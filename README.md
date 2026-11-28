@@ -4,7 +4,7 @@
 
 [中文文档](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Chromium Kernel Docs](chromium/README.md) · [API Reference](docs/API.md)
 
-Moltskin is an open-source, local-first multi-profile fingerprint browser built on our own patched **Moltskin Chromium** kernel (`158.0.8127.88`, C++ patches `0001`–`0032`). Every profile runs in an isolated OS process and `user_data_dir` with self-consistent hardware/software fingerprints, per-window authenticated HTTP/HTTPS/SOCKS5 proxy bridging, portable login state, `.crx`/`.zip` extension mounting, and stealth MCP / Python SDK automation.
+Moltskin is an open-source, local-first multi-profile fingerprint browser built on our own patched **Moltskin Chromium** kernel (`158.0.8127.88`, C++ patches `0001`–`0033`). Every profile runs in an isolated OS process and `user_data_dir` with self-consistent hardware/software fingerprints, per-window authenticated HTTP/HTTPS/SOCKS5 proxy bridging, an AdsPower-class social media operations suite (encrypted credentials, RFC 6238 2FA TOTP & biometric autofill, multi-window arrangement & isolated-world Synchronizer, Paste-as-Human, shared bookmarks, and Cookie Robot warm-up), portable login state, `.crx`/`.zip` extension mounting, and stealth MCP / Python SDK automation.
 
 > **macOS Apple Silicon Alpha:** Prebuilt packages are published on [GitHub Releases](https://github.com/yushui2022/Moltskin/releases). It is an active preview build under continuous iteration — see [Release notes](docs/release-notes-0.8.0-alpha.2.md) and [macOS Alpha Guide](docs/release-macos-alpha.md).
 
@@ -41,10 +41,16 @@ Moltskin is an open-source, local-first multi-profile fingerprint browser built 
 - **Follow Host IP (`直连模式`)**: Profiles without a proxy automatically display the `直` direct-mode badge alongside the host machine's detected public exit IP and country (`154.64.x.x / US`, `223.166.x.x / CN`).
 - **Credential-Safe Local `ProxyBridge`**: Upstream proxy passwords are encrypted at rest (`Fernet`) and terminated by an async `127.0.0.1` loopback bridge — credentials never appear in Chromium CLI flags or process listings.
 
-### 4. Extensions, Portable Login State, SDK & MCP
+### 4. Social Media Multi-Account Operations Suite (AdsPower Parity)
+- **Encrypted Credentials, Built-In 2FA (TOTP) & Biometric 1-Click Autofill**: Presets for X (Twitter), TikTok, Instagram, Facebook, Reddit, YouTube, Discord, LinkedIn, Telegram, Pinterest, and Amazon; `Fernet`-encrypted passwords and Base32 / `otpauth://totp/...` secrets; live 30-second 6-digit TOTP codes in both the panel and `workbench.html`; and isolated-world login/password/OTP field detection with humanized typing.
+- **Paste as Human Typing**: Type long captions or replies character-by-character with biometric digraph keystroke cadence (ASCII + CJK) and **zero DOM `paste` events**.
+- **Multi-Window Tile/Cascade Arrangement & Isolated-World Synchronizer**: Tile or cascade open windows (`grid`, `horizontal`, `cascade`) via CDP `Browser.setWindowBounds`, replicate Master window URL/click/scroll/input events to Followers in real time inside `Page.createIsolatedWorld`, or broadcast per-window distinct copy (`paste_unique`) to avoid duplicate-content throttling.
+- **Shared Bookmark Bar & Cookie Robot Warm-Up**: Non-destructively merge global or group bookmarks (`bookmarks.html` or `Title | URL`) into each Chromium profile's `Default/Bookmarks` on launch while preserving user-starred bookmarks, and run automated humanized warm-up browsing (`social_global`, `ecommerce_us`, `tech_creator`, or custom URLs).
+
+### 5. Extensions, Portable Login State, SDK & MCP
 - **Chromium Extension Center**: Upload `.crx` (CRX2/CRX3, preserving official public keys & 32-char extension IDs) or `.zip` (MV2/MV3) packages and mount them per profile.
 - **Cookies, Sync & Cross-Machine Backups**: Import/export JSON, Netscape `cookies.txt`, Playwright `storage_state`, and Hubstudio formats (including one-shot CDP `Storage.setCookies` injection for session-only cookies on launch); sync cookies + `LocalStorage` + `IndexedDB` across profiles; and export lightweight encrypted login-state backups.
-- **AI-Ready MCP Server & Behavioral Biometrics (`humanize.py`)**: **50 MCP tools** enabling Claude Code, OpenAI Codex, Claude Desktop, and Cursor to orchestrate fingerprints, parse/bind `curl` vendor proxies, and drive live pages with Fitts/Bézier cursor trajectories, Gaussian hitboxes, biometric keystroke dynamics, and native multimodal screenshots.
+- **AI-Ready MCP Server & Behavioral Biometrics (`humanize.py`)**: **57 MCP tools** enabling Claude Code, OpenAI Codex, Claude Desktop, and Cursor to orchestrate fingerprints, parse/bind `curl` vendor proxies, run social media 2FA/autofill/synchronizer/warm-up flows, and drive live pages with Fitts/Bézier cursor trajectories, Gaussian hitboxes, biometric keystroke dynamics, and native multimodal screenshots.
 
 ---
 
@@ -64,7 +70,7 @@ Moltskin is an open-source, local-first multi-profile fingerprint browser built 
                                 │ 1 isolated process + user_data_dir per window
 ┌───────────────────────────────▼──────────────────────────────────┐
 │  Moltskin Chromium 158.0.8127.88 (Moltskin Browser.app / chrome) │
-│  C++ Patches 0001..0032 (Blink / WebGL / Audio / Geo / WebRTC)   │
+│  C++ Patches 0001..0033 (Blink / WebGL / Audio / Geo / WebRTC)   │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -163,13 +169,14 @@ args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
 }
 ```
 
-### 2. All 50 Built-In MCP Tools
+### 2. All 57 Built-In MCP Tools
 
 | Category | Tools |
 |---|---|
 | **Profiles & Fingerprints (13)** | `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info` |
 | **Smart Proxy & Network (8)** | `parse_proxy_text`, `test_proxy`, `get_direct_ip`, `assign_profile_proxy`, `align_profile_proxy`, `list_proxies`, `create_proxy`, `check_proxy` |
 | **Stealth & Humanized Page Control (16)** | `list_pages`, `new_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `evaluate_page`, `screenshot_page` |
+| **Social Media, Synchronizer & Warm-Up (7)** | `get_profile_totp`, `autofill_profile_login`, `paste_as_human`, `arrange_windows`, `broadcast_windows`, `warmup_profile`, `manage_bookmarks` |
 | **Cookies, Extensions & Schedules (13)** | `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats` |
 
 ### 3. Python SDK

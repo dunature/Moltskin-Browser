@@ -1,0 +1,425 @@
+"""Social media platform catalog, RFC 6238 TOTP 2FA generator, and biometric autofill."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import re
+import struct
+import time
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+from . import cdp
+
+SOCIAL_PLATFORMS: dict[str, dict[str, str]] = {
+    "x": {
+        "id": "x",
+        "label": "X (Twitter)",
+        "short": "X",
+        "color": "#0f172a",
+        "url": "https://x.com/i/flow/login",
+        "home_url": "https://x.com/home",
+    },
+    "tiktok": {
+        "id": "tiktok",
+        "label": "TikTok",
+        "short": "TK",
+        "color": "#111827",
+        "url": "https://www.tiktok.com/login",
+        "home_url": "https://www.tiktok.com/",
+    },
+    "instagram": {
+        "id": "instagram",
+        "label": "Instagram",
+        "short": "IG",
+        "color": "#be185d",
+        "url": "https://www.instagram.com/accounts/login/",
+        "home_url": "https://www.instagram.com/",
+    },
+    "facebook": {
+        "id": "facebook",
+        "label": "Facebook",
+        "short": "FB",
+        "color": "#1d4ed8",
+        "url": "https://www.facebook.com/login",
+        "home_url": "https://www.facebook.com/",
+    },
+    "reddit": {
+        "id": "reddit",
+        "label": "Reddit",
+        "short": "RD",
+        "color": "#ea580c",
+        "url": "https://www.reddit.com/login/",
+        "home_url": "https://www.reddit.com/",
+    },
+    "youtube": {
+        "id": "youtube",
+        "label": "YouTube",
+        "short": "YT",
+        "color": "#dc2626",
+        "url": "https://accounts.google.com/ServiceLogin?service=youtube",
+        "home_url": "https://studio.youtube.com/",
+    },
+    "discord": {
+        "id": "discord",
+        "label": "Discord",
+        "short": "DC",
+        "color": "#4f46e5",
+        "url": "https://discord.com/login",
+        "home_url": "https://discord.com/app",
+    },
+    "linkedin": {
+        "id": "linkedin",
+        "label": "LinkedIn",
+        "short": "IN",
+        "color": "#0369a1",
+        "url": "https://www.linkedin.com/login",
+        "home_url": "https://www.linkedin.com/feed/",
+    },
+    "telegram": {
+        "id": "telegram",
+        "label": "Telegram",
+        "short": "TG",
+        "color": "#0284c7",
+        "url": "https://web.telegram.org/",
+        "home_url": "https://web.telegram.org/",
+    },
+    "pinterest": {
+        "id": "pinterest",
+        "label": "Pinterest",
+        "short": "PT",
+        "color": "#b91c1c",
+        "url": "https://www.pinterest.com/login/",
+        "home_url": "https://www.pinterest.com/",
+    },
+    "amazon": {
+        "id": "amazon",
+        "label": "Amazon",
+        "short": "AMZ",
+        "color": "#b45309",
+        "url": "https://sellercentral.amazon.com/",
+        "home_url": "https://sellercentral.amazon.com/",
+    },
+    "custom": {
+        "id": "custom",
+        "label": "自定义平台",
+        "short": "WEB",
+        "color": "#475569",
+        "url": "",
+        "home_url": "",
+    },
+}
+
+_BASE32_CLEAN_RE = re.compile(r"[\s\-]+")
+
+
+class TOTPError(ValueError):
+    """Invalid TOTP secret or otpauth URI."""
+
+
+def normalize_platform(value: str | None) -> str:
+    if not value:
+        return ""
+    clean = value.strip().lower()
+    if clean == "twitter":
+        clean = "x"
+    if clean and clean not in SOCIAL_PLATFORMS:
+        raise ValueError(f"不支持的社媒平台标识：{value}")
+    return clean
+
+
+def parse_totp_input(raw: str) -> dict[str, Any]:
+    """Parse either a raw Base32 2FA key or an `otpauth://totp/...` QR URI."""
+    text = (raw or "").strip()
+    if not text:
+        raise TOTPError("2FA 密钥不能为空")
+
+    issuer = ""
+    account_label = ""
+    digits = 6
+    period = 30
+    algo = "SHA1"
+
+    if text.lower().startswith("otpauth://"):
+        parsed = urlparse(text)
+        if parsed.scheme.lower() != "otpauth" or parsed.netloc.lower() != "totp":
+            raise TOTPError("仅支持 otpauth://totp/ 动态口令格式")
+        account_label = unquote(parsed.path.lstrip("/"))
+        qs = parse_qs(parsed.query)
+        secret_raw = (qs.get("secret") or [""])[0]
+        issuer = (qs.get("issuer") or [""])[0]
+        if not issuer and ":" in account_label:
+            issuer = account_label.split(":", 1)[0]
+        if "digits" in qs:
+            try:
+                digits = int(qs["digits"][0])
+            except ValueError as exc:
+                raise TOTPError("TOTP 位数无效") from exc
+        if "period" in qs:
+            try:
+                period = int(qs["period"][0])
+            except ValueError as exc:
+                raise TOTPError("TOTP 周期无效") from exc
+        if "algorithm" in qs:
+            algo = qs["algorithm"][0].strip().upper()
+    else:
+        secret_raw = text
+
+    cleaned = _BASE32_CLEAN_RE.sub("", secret_raw).upper().rstrip("=")
+    if not cleaned or not re.fullmatch(r"[A-Z2-7]+", cleaned):
+        raise TOTPError("2FA 密钥必须是有效的 Base32 字符（A-Z、2-7）或 otpauth:// 链接")
+    if digits not in (6, 8):
+        raise TOTPError("TOTP 验证码位数仅支持 6 位或 8 位")
+    if not 10 <= period <= 120:
+        raise TOTPError("TOTP 刷新周期须在 10–120 秒之间")
+    if algo not in ("SHA1", "SHA256", "SHA512"):
+        raise TOTPError(f"不支持的 TOTP 哈希算法：{algo}")
+
+    padded = cleaned + ("=" * ((8 - len(cleaned) % 8) % 8))
+    key_bytes = base64.b32decode(padded, casefold=True)
+    return {
+        "secret": cleaned,
+        "key_bytes": key_bytes,
+        "digits": digits,
+        "period": period,
+        "algorithm": algo,
+        "issuer": issuer,
+        "label": account_label,
+    }
+
+
+def generate_totp(raw_secret: str, *, timestamp: float | None = None) -> dict[str, Any]:
+    """Compute RFC 6238 TOTP code and remaining validity window."""
+    spec = parse_totp_input(raw_secret)
+    now_ts = time.time() if timestamp is None else float(timestamp)
+    period = spec["period"]
+    counter = int(now_ts // period)
+    remaining = period - int(now_ts % period)
+
+    digest_mod = {
+        "SHA1": hashlib.sha1,
+        "SHA256": hashlib.sha256,
+        "SHA512": hashlib.sha512,
+    }[spec["algorithm"]]
+    msg = struct.pack(">Q", counter)
+    mac = hmac.new(spec["key_bytes"], msg, digest_mod).digest()
+    offset = mac[-1] & 0x0F
+    binary = struct.unpack(">I", mac[offset : offset + 4])[0] & 0x7FFFFFFF
+    code = str(binary % (10 ** spec["digits"])).zfill(spec["digits"])
+
+    return {
+        "code": code,
+        "digits": spec["digits"],
+        "period": period,
+        "remaining_seconds": remaining,
+        "issuer": spec["issuer"],
+        "label": spec["label"],
+    }
+
+
+_DETECT_AUTH_FIELDS_JS = """
+(() => {
+  const isVisible = (el) => {
+    if (!el || el.disabled || el.readOnly) return false;
+    const st = window.getComputedStyle(el);
+    if (!st || st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 20 && r.height > 14;
+  };
+  const cssSelector = (el) => {
+    if (el.id && /^[A-Za-z_][A-Za-z0-9_\\-:.]*$/.test(el.id)) {
+      const byId = '#' + CSS.escape(el.id);
+      if (document.querySelectorAll(byId).length === 1) return byId;
+    }
+    for (const attr of ['name', 'autocomplete', 'data-testid', 'aria-label', 'placeholder']) {
+      const v = el.getAttribute(attr);
+      if (v && v.length <= 80) {
+        const c = `${el.tagName.toLowerCase()}[${attr}="${CSS.escape(v)}"]`;
+        try { if (document.querySelectorAll(c).length === 1) return c; } catch (_) {}
+      }
+    }
+    const all = Array.from(document.querySelectorAll(el.tagName.toLowerCase()));
+    const idx = all.indexOf(el);
+    return idx >= 0 ? `${el.tagName.toLowerCase()}:nth-of-type(${idx + 1})` : '';
+  };
+  const inputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"])'))
+    .filter(isVisible);
+
+  const hintOf = (el) => [
+    el.getAttribute('autocomplete') || '',
+    el.getAttribute('name') || '',
+    el.getAttribute('id') || '',
+    el.getAttribute('placeholder') || '',
+    el.getAttribute('aria-label') || '',
+  ].join(' ').toLowerCase();
+
+  let otpEl = inputs.find((el) => {
+    const h = hintOf(el);
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    return ac === 'one-time-code' || /\\b(otp|totp|2fa|mfa|two.?factor|verification.?code|auth.?code|security.?code|验证码|动态码)\\b/.test(h);
+  }) || null;
+
+  let passEl = inputs.find((el) => (el.getAttribute('type') || '').toLowerCase() === 'password') || null;
+
+  let userEl = inputs.find((el) => {
+    if (el === otpEl || el === passEl) return false;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    if (!['text', 'email', 'tel', ''].includes(type)) return false;
+    const h = hintOf(el);
+    return /\\b(user|username|email|login|account|phone|handle|identifier|账号|邮箱|手机|用户名)\\b/.test(h);
+  }) || null;
+
+  if (!userEl && passEl) {
+    const passIdx = inputs.indexOf(passEl);
+    for (let i = passIdx - 1; i >= 0; i--) {
+      const cand = inputs[i];
+      const t = (cand.getAttribute('type') || 'text').toLowerCase();
+      if (cand !== otpEl && ['text', 'email', 'tel', ''].includes(t)) {
+        userEl = cand;
+        break;
+      }
+    }
+  }
+
+  const pickUnique = (el) => {
+    if (!el) return '';
+    if (!el.hasAttribute('data-moltskin-autofill')) {
+      el.setAttribute('data-moltskin-autofill', Math.random().toString(36).slice(2, 10));
+    }
+    return cssSelector(el);
+  };
+  // Clean temporary attribute immediately; cssSelector uses native DOM attributes/structure
+  const res = {
+    username_selector: userEl ? cssSelector(userEl) : '',
+    password_selector: passEl ? cssSelector(passEl) : '',
+    otp_selector: otpEl ? cssSelector(otpEl) : '',
+    url: location.href,
+  };
+  return res;
+})()
+"""
+
+
+def autofill_credentials(
+    profile_dir: str,
+    *,
+    username: str = "",
+    password: str = "",
+    totp_secret: str = "",
+    target_id: str = "",
+    submit: bool = False,
+    speed: float = 1.15,
+) -> dict[str, Any]:
+    """Detect visible login / password / 2FA fields in isolated world and human-type them."""
+    with cdp.CDPBrowserSession(profile_dir) as session:
+        sid, target = session.attach_page(target_id)
+        detected = session.eval_isolated(sid, _DETECT_AUTH_FIELDS_JS) or {}
+
+    tid = target["target_id"]
+    filled_fields: list[str] = []
+
+    if username and detected.get("username_selector"):
+        cdp.fill(
+            profile_dir,
+            detected["username_selector"],
+            username,
+            target_id=tid,
+            clear=True,
+            submit=False,
+            humanize_input=True,
+            speed=speed,
+        )
+        filled_fields.append("username")
+
+    if password and detected.get("password_selector"):
+        cdp.fill(
+            profile_dir,
+            detected["password_selector"],
+            password,
+            target_id=tid,
+            clear=True,
+            submit=False,
+            humanize_input=True,
+            speed=speed,
+        )
+        filled_fields.append("password")
+
+    totp_code = None
+    if totp_secret and detected.get("otp_selector"):
+        totp_code = generate_totp(totp_secret)["code"]
+        cdp.fill(
+            profile_dir,
+            detected["otp_selector"],
+            totp_code,
+            target_id=tid,
+            clear=True,
+            submit=False,
+            humanize_input=True,
+            speed=speed,
+        )
+        filled_fields.append("totp")
+
+    if submit and filled_fields:
+        cdp.press_key(profile_dir, "Enter", target_id=tid, humanize_input=True, speed=speed)
+
+    return {
+        "target_id": tid,
+        "url": detected.get("url", ""),
+        "filled_fields": filled_fields,
+        "totp_code": totp_code,
+    }
+
+
+def paste_as_human_typing(
+    profile_dir: str,
+    text: str,
+    *,
+    selector: str = "",
+    clear: bool = False,
+    submit: bool = False,
+    target_id: str = "",
+    speed: float = 1.15,
+) -> dict[str, Any]:
+    """Type text character-by-character with biometric keystroke dynamics (no Ctrl+V paste event)."""
+    if not text:
+        raise cdp.CDPError("EMPTY_TEXT", "仿真输入的文本不能为空", 422)
+    if selector and selector.strip():
+        filled = cdp.fill(
+            profile_dir,
+            selector.strip(),
+            text,
+            target_id=target_id,
+            clear=clear,
+            submit=submit,
+            humanize_input=True,
+            speed=speed,
+        )
+        return {
+            **filled,
+            "typed": True,
+            "length": len(text),
+        }
+
+    with cdp.CDPBrowserSession(profile_dir) as session:
+        sid, target = session.attach_page(target_id)
+        if clear:
+            cdp._trusted_clear_focused(session, sid, humanized=True)
+        if len(text) <= 400:
+            keystrokes = cdp._dispatch_typing_plan(session, sid, text, speed=speed)
+        else:
+            # Chunk longer essays into natural sentence-sized bursts with brief pauses
+            keystrokes = 0
+            for idx in range(0, len(text), 120):
+                chunk = text[idx : idx + 120]
+                keystrokes += cdp._dispatch_typing_plan(session, sid, chunk, speed=max(speed, 1.8))
+        if submit:
+            time.sleep(0.05)
+            cdp._dispatch_key(session, sid, "Enter", humanized=True, speed=speed)
+        return {
+            "target_id": target["target_id"],
+            "typed": True,
+            "length": len(text),
+            "keystrokes": keystrokes,
+        }

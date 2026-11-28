@@ -198,11 +198,16 @@ def create_profile(
     auto_preset: bool = True,
     os_family: str = "auto",
     startup_urls: list[str] | None = None,
+    social_platform: str = "",
+    account_username: str = "",
+    account_password: str = "",
+    totp_secret: str = "",
 ) -> dict[str, Any]:
     """Create an isolated Moltskin Chromium profile with a coherent fingerprint preset.
 
-    Optionally pass `proxy_text` (e.g. vendor `curl -U "user:pass" -x "host:port" ...`,
-    `socks5h://user:pass@host:port`, or `host:port:user:pass`) to parse and bind a proxy immediately.
+    Optionally bind a social platform (`x`, `tiktok`, `instagram`, `facebook`, `reddit`, `youtube`,
+    `discord`, `linkedin`, `telegram`, `pinterest`, `amazon`), encrypted login credentials,
+    Base32/`otpauth://` 2FA TOTP secret, and raw `proxy_text`.
     """
     body: dict[str, Any] = {
         "name": name,
@@ -212,6 +217,10 @@ def create_profile(
         "tags": tags or [],
         "remark": remark,
         "headless": headless,
+        "social_platform": social_platform,
+        "account_username": account_username,
+        "account_password": account_password,
+        "totp_secret": totp_secret,
     }
     if startup_urls:
         body["startup_page"] = "custom"
@@ -901,6 +910,143 @@ def screenshot_page(
     fmt = str(res.get("format") or ("jpeg" if format == "jpeg" else "png")).lower()
     raw = base64.b64decode(res["data_base64"])
     return Image(data=raw, format=fmt)
+
+
+# ---------------------------------------------------------------------------
+# Social media 2FA, biometric autofill, Synchronizer, Bookmarks & Cookie Robot
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def get_profile_totp(profile_id: str) -> dict[str, Any]:
+    """Generate the current 6-digit RFC 6238 2FA TOTP verification code for a profile."""
+    return _request("GET", f"/profiles/{profile_id}/totp")
+
+
+@mcp.tool()
+def autofill_profile_login(
+    profile_id: str,
+    submit: bool = False,
+    target_id: str = "",
+) -> dict[str, Any]:
+    """Detect visible username, password, or 2FA OTP inputs on the active page and human-type saved credentials."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/autofill",
+        json={"submit": submit, "target_id": target_id},
+    )
+
+
+@mcp.tool()
+def paste_as_human(
+    profile_id: str,
+    text: str,
+    selector: str = "",
+    clear: bool = False,
+    submit: bool = False,
+    target_id: str = "",
+    speed: float = 1.2,
+) -> dict[str, Any]:
+    """Type clipboard/post text character-by-character with biometric keystroke cadence (avoids Ctrl+V paste events)."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/paste-human",
+        json={
+            "text": text,
+            "selector": selector,
+            "clear": clear,
+            "submit": submit,
+            "target_id": target_id,
+            "speed": speed,
+        },
+    )
+
+
+@mcp.tool()
+def arrange_windows(
+    layout: str = "grid",
+    profile_ids: list[str] | None = None,
+    screen_width: int = 1728,
+    screen_height: int = 1040,
+    columns: int = 0,
+) -> dict[str, Any]:
+    """Tile or cascade open browser windows (`layout`: `grid`, `horizontal`, or `cascade`)."""
+    return _request(
+        "POST",
+        "/windows/arrange",
+        json={
+            "layout": layout,
+            "profile_ids": profile_ids or [],
+            "screen_width": screen_width,
+            "screen_height": screen_height,
+            "columns": columns,
+        },
+    )
+
+
+@mcp.tool()
+def broadcast_windows(
+    action: str = "navigate",
+    profile_ids: list[str] | None = None,
+    url: str = "",
+    text: str = "",
+    texts_per_window: list[str] | None = None,
+    selector: str = "",
+    delta_y: float = 500.0,
+    submit: bool = False,
+) -> dict[str, Any]:
+    """Synchronize an action across multiple open windows (`navigate`, `paste_same`, `paste_unique`, `scroll`)."""
+    return _request(
+        "POST",
+        "/synchronizer/broadcast",
+        json={
+            "action": action,
+            "profile_ids": profile_ids or [],
+            "url": url,
+            "text": text,
+            "texts_per_window": texts_per_window or [],
+            "selector": selector,
+            "delta_y": delta_y,
+            "submit": submit,
+        },
+    )
+
+
+@mcp.tool()
+def warmup_profile(
+    profile_id: str,
+    preset: str = "social_global",
+    urls: list[str] | None = None,
+    dwell_seconds: float = 2.0,
+) -> dict[str, Any]:
+    """Run Cookie Robot warm-up (`social_global`, `ecommerce_us`, `tech_creator`, or custom `urls`) to build organic browsing history."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/warmup",
+        json={"preset": preset, "urls": urls or [], "dwell_seconds": dwell_seconds},
+    )
+
+
+@mcp.tool()
+def manage_bookmarks(
+    action: str = "list",
+    title: str = "",
+    url: str = "",
+    folder: str = "",
+    group_id: str = "",
+    bookmark_id: str = "",
+    bulk_text: str = "",
+) -> Any:
+    """Manage shared browser bookmarks (`action`: `list`, `create`, `bulk_import`, `delete`)."""
+    if action == "list":
+        return _request("GET", "/bookmarks", params={"group_id": group_id})
+    if action == "create":
+        return _request("POST", "/bookmarks", json={"title": title, "url": url, "folder": folder, "group_id": group_id})
+    if action == "bulk_import":
+        return _request("POST", "/bookmarks/bulk", json={"text": bulk_text, "folder": folder, "group_id": group_id})
+    if action == "delete":
+        return _request("DELETE", f"/bookmarks/{bookmark_id}")
+    raise ValueError(f"Unsupported bookmark action: {action}")
 
 
 if __name__ == "__main__":

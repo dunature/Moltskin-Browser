@@ -1172,6 +1172,27 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: #c9c9c9; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Social media operations, 2FA pills, and multi-window modals */
+.social-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 5px;
+  font-size: 11px; font-weight: 600; color: #fff; line-height: 1.45; letter-spacing: .01em;
+  vertical-align: middle;
+}
+.warm-tag {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; color: #15803d; background: #dcfce7; border: 1px solid #bbf7d0;
+}
+.mini-act {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 5px;
+  border: 1px solid var(--line-strong, #d5d9e2); background: #fff; color: var(--fg-2, #334155);
+  font-size: 11px; font-weight: 600; cursor: pointer; transition: border-color .15s, color .15s, background .15s;
+}
+.mini-act:hover { border-color: var(--brand, #2563eb); color: var(--brand, #2563eb); background: #f8fafc; }
+#syncMask[hidden], #bookmarksMask[hidden], #pasteHumanMask[hidden], #warmupMask[hidden],
+#syncMask [hidden], #bookmarksMask [hidden], #pasteHumanMask [hidden], #warmupMask [hidden] {
+  display: none !important;
+}
 </style>
 </head>
 <body>
@@ -1337,6 +1358,9 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <p>管理独立浏览器环境、代理与登录状态</p>
         </div>
         <div class="head-actions">
+          <button class="btn" id="arrangeWinBtn" type="button" title="一键排列打开的浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>窗口排列</button>
+          <button class="btn" id="syncCenterBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>同步器</button>
+          <button class="btn" id="bookmarksBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>书签预设</button>
           <button class="btn" data-action="import"><svg class="i"><use href="#i-import"/></svg>导入</button>
           <button class="btn" data-action="export"><svg class="i"><use href="#i-export"/></svg>导出</button>
           <button class="btn" id="trashBtn" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>回收站</button>
@@ -1402,6 +1426,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <div class="spacer"></div>
           <button class="btn small" data-batch="launch"><svg class="i"><use href="#i-play"/></svg>打开</button>
           <button class="btn small" data-batch="stop"><svg class="i"><use href="#i-stop"/></svg>关闭</button>
+          <button class="btn small" data-batch="warmup"><svg class="i"><use href="#i-cookie"/></svg>自动养号</button>
           <button class="btn small" data-batch="move">移动分组</button>
           <button class="btn small" data-batch="tag">编辑标签</button>
           <button class="btn small" data-batch="export">导出</button>
@@ -1783,6 +1808,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <div class="editor-layout">
       <nav class="editor-nav" aria-label="窗口设置分区">
         <button type="button" aria-controls="profileBasics" aria-current="location"><svg class="i"><use href="#i-folder"/></svg>基本信息</button>
+        <button type="button" aria-controls="profileSocial"><svg class="i"><use href="#i-shield"/></svg>社媒与账号</button>
         <button type="button" aria-controls="profileBrowser"><svg class="i"><use href="#i-window"/></svg>浏览器</button>
         <button type="button" data-engine="chromium" aria-controls="profileFingerprint"><svg class="i"><use href="#i-finger"/></svg>指纹设置</button>
         <button type="button" data-engine="chromium" aria-controls="profileHardware"><svg class="i"><use href="#i-bolt"/></svg>硬件资源</button>
@@ -1799,6 +1825,49 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             </div>
             <div class="field"><label for="fTags">标签</label><input class="input" id="fTags" placeholder="多个标签用逗号分隔"></div>
             <div class="field full"><label for="fRemark">备注</label><input class="input" id="fRemark" placeholder="可选"></div>
+          </div>
+        </details>
+        <details class="editor-section" id="profileSocial" name="profile-sections">
+          <summary><strong>社媒平台与账号托管（账密 / 2FA）</strong><span class="editor-summary" id="fSocialSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
+          <div class="editor-fields">
+            <div class="field">
+              <label for="fSocialPlatform">社媒 / 业务平台</label>
+              <div class="field-row">
+                <select class="select" id="fSocialPlatform" style="flex:1">
+                  <option value="">不指定平台</option>
+                  <option value="x">X (Twitter)</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="reddit">Reddit</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="discord">Discord</option>
+                  <option value="linkedin">LinkedIn</option>
+                  <option value="telegram">Telegram</option>
+                  <option value="pinterest">Pinterest</option>
+                  <option value="amazon">Amazon</option>
+                  <option value="custom">自定义平台</option>
+                </select>
+                <button class="btn small" type="button" id="fApplyPlatformUrl" title="将该平台主页设为自定义启动页">设为启动页</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="fAccountUser">登录账号 / 邮箱 / 手机</label>
+              <input class="input" id="fAccountUser" dir="ltr" spellcheck="false" autocomplete="off" placeholder="例如 @handle 或 user@example.com">
+            </div>
+            <div class="field">
+              <label for="fAccountPass">登录密码（Fernet 本地加密保存）</label>
+              <input class="input" id="fAccountPass" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="留空不修改已存密码">
+              <span class="hint" id="fAccountPassHint">打开窗口后支持一键拟人节律自动填入，避免粘贴风控。</span>
+            </div>
+            <div class="field">
+              <label for="fTotpSecret">2FA 密钥（Base32 或 otpauth:// 链接）</label>
+              <div class="field-row">
+                <input class="input" id="fTotpSecret" dir="ltr" spellcheck="false" autocomplete="off" style="flex:1" placeholder="例如 JBSWY3DPEHPK3PXP">
+                <button class="btn small" type="button" id="fPreviewTotpBtn">预览验证码</button>
+              </div>
+              <span class="hint" id="fTotpHint">支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。</span>
+            </div>
           </div>
         </details>
         <details class="editor-section" id="profileBrowser" name="profile-sections">
@@ -2474,6 +2543,167 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   </div>
 </dialog>
 
+<!-- 多窗口群控同步器（AdsPower 风格 Synchronizer） -->
+<dialog class="mask" id="syncMask" aria-labelledby="syncModalTitle">
+  <div class="modal" style="width:min(680px, 95vw)">
+    <div class="head">
+      <span id="syncModalTitle">多窗口同步器与群控分发（Synchronizer）</span>
+      <button class="x" data-close="syncMask" aria-label="关闭同步器"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:var(--panel-2);border:1px solid var(--border)">
+        <div>
+          <strong id="syncStateBadge">实时主从同步：未开启</strong>
+          <div class="hint" id="syncStateSub">在主控窗口内的点击、滚轮、输入与跳转可无痕镜像到所有被控窗口（零 Runtime.enable）。</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn small" type="button" id="syncTileGridBtn">宫格平铺运行窗口</button>
+          <button class="btn small primary" type="button" id="syncToggleBtn">开启实时同步</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label for="syncMasterSelect">主控窗口（Master · 须已打开）</label>
+          <select class="select" id="syncMasterSelect"></select>
+        </div>
+        <div class="field">
+          <label>同步项勾选</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;min-height:32px;align-items:center;font-size:12.5px">
+            <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="syncOptUrl" checked>网址跳转</label>
+            <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="syncOptClick" checked>鼠标点击</label>
+            <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="syncOptScroll" checked>页面滚轮</label>
+            <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="syncOptKey" checked>输入与按键</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>被控窗口（Followers · 勾选参与同步或群控广播的运行中窗口）</label>
+        <div id="syncFollowersBox" style="max-height:130px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px"></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border-soft);padding-top:12px;display:flex;flex-direction:column;gap:10px">
+        <strong style="font-size:13px">群控广播动作（支持独立剪贴板逐窗口差异化仿真输入）</strong>
+        <div class="field-row">
+          <input class="input" id="syncBroadcastUrl" style="flex:1" dir="ltr" spellcheck="false" placeholder="输入网址（如 https://x.com/home）一键在全部勾选窗口同步打开">
+          <button class="btn small" type="button" id="syncGoUrlBtn">同步打开网址</button>
+        </div>
+        <div class="field">
+          <label for="syncBroadcastText">仿真人工打字内容（若选「逐窗口分发不同文案」，每行对应 1 个窗口，防止多号文案雷同）</label>
+          <textarea class="input" id="syncBroadcastText" rows="3" placeholder="第 1 个窗口输入的文案&#10;第 2 个窗口输入的文案"></textarea>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+          <input class="input" id="syncTargetSelector" style="width:220px" dir="ltr" spellcheck="false" placeholder="可选输入框 CSS 选择器（留空输至当前焦点）">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn small" type="button" id="syncTypeSameBtn">全窗口仿真输入相同文案</button>
+            <button class="btn small primary" type="button" id="syncTypeUniqueBtn">逐窗口分发不同文案</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" data-close="syncMask">关闭面板</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 全局与分组书签预设管理 -->
+<dialog class="mask" id="bookmarksMask" aria-labelledby="bookmarksModalTitle">
+  <div class="modal" style="width:min(650px, 95vw)">
+    <div class="head">
+      <span id="bookmarksModalTitle">全局与分组书签预设（启动窗口自动挂载书签栏）</span>
+      <button class="x" data-close="bookmarksMask" aria-label="关闭书签管理"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <p class="hint" style="margin:0">添加的书签会在窗口启动时无损同步至浏览器书签栏（同时完整保留你在窗口内手动收藏的书签）。</p>
+      <div style="display:grid;grid-template-columns:1.1fr 1.6fr 0.9fr 1fr auto;gap:6px;align-items:end">
+        <div class="field"><label for="bmTitle">名称</label><input class="input" id="bmTitle" placeholder="TikTok 创作者后台"></div>
+        <div class="field"><label for="bmUrl">网址</label><input class="input" id="bmUrl" dir="ltr" spellcheck="false" placeholder="https://www.tiktok.com/creator-center"></div>
+        <div class="field"><label for="bmFolder">文件夹（可选）</label><input class="input" id="bmFolder" placeholder="社媒后台"></div>
+        <div class="field"><label for="bmGroup">适用范围</label><select class="select" id="bmGroup"><option value="">全部窗口</option></select></div>
+        <button class="btn primary" type="button" id="bmAddBtn">添加</button>
+      </div>
+      <details style="border:1px solid var(--border-soft);border-radius:8px;padding:8px 10px">
+        <summary style="cursor:pointer;font-size:12.5px;color:var(--muted)">批量导入书签（支持浏览器导出的 bookmarks.html 或「名称 | 网址」每行一条）</summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <textarea class="input" id="bmBulkText" rows="3" spellcheck="false" placeholder="X 创作者后台 | https://x.com/home&#10;Meta Business | https://business.facebook.com/"></textarea>
+          <div style="display:flex;justify-content:flex-end"><button class="btn small primary" type="button" id="bmBulkImportBtn">批量导入</button></div>
+        </div>
+      </details>
+      <div id="bmListWrap" style="max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px">
+        <table class="grid" style="min-width:100%">
+          <thead><tr><th>书签名称</th><th>网址</th><th>文件夹 / 范围</th><th style="width:72px">操作</th></tr></thead>
+          <tbody id="bmRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" data-close="bookmarksMask">完成</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 单窗口仿真人工粘贴（Paste as Human Typing） -->
+<dialog class="mask" id="pasteHumanMask" aria-labelledby="pasteHumanTitle">
+  <div class="modal" style="width:480px">
+    <div class="head">
+      <span id="pasteHumanTitle">仿真人工输入（规避 Ctrl+V 粘贴检测）</span>
+      <button class="x" data-close="pasteHumanMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:10px">
+      <div class="hint">请先在目标浏览器窗口内点击要输入的文本框（或指定下方选择器），系统将按真人击键停留与双字母组节奏逐字敲入。</div>
+      <div class="field">
+        <label for="phText">要仿真敲入的文本内容</label>
+        <textarea class="input" id="phText" rows="4" placeholder="粘贴需要逐字输入的帖子文案、简介或验证码…"></textarea>
+      </div>
+      <div class="field">
+        <label for="phSelector">目标元素选择器（可选，留空直接输入到窗口当前光标焦点处）</label>
+        <input class="input" id="phSelector" dir="ltr" spellcheck="false" placeholder="例如 textarea 或 [contenteditable=&quot;true&quot;]">
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" id="phSubmit">输入完毕后自动按回车提交</label>
+    </div>
+    <div class="foot">
+      <button class="btn" data-close="pasteHumanMask">取消</button>
+      <button class="btn primary" id="phConfirmBtn">开始仿真输入</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Cookie Robot 自动养号预热 -->
+<dialog class="mask" id="warmupMask" aria-labelledby="warmupModalTitle">
+  <div class="modal" style="width:500px">
+    <div class="head">
+      <span id="warmupModalTitle">Cookie Robot 自动养号预热</span>
+      <button class="x" data-close="warmupMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:10px">
+      <div class="hint" id="warmupTargetHint">自动访问高权重日常站点并执行拟人阅读停留与惯性滚动，为新社媒环境积累自然的本地 Cookie 与浏览记录。</div>
+      <div class="field">
+        <label for="wuPreset">预设站点池</label>
+        <select class="select" id="wuPreset">
+          <option value="social_global">海外社媒通用池（Wikipedia / BBC / Reddit / YouTube / IMDb）</option>
+          <option value="ecommerce_us">北美电商消费池（NYTimes / Amazon / eBay / BestBuy）</option>
+          <option value="tech_creator">科技创作者池（HN / GitHub / StackOverflow / Medium）</option>
+          <option value="custom">自定义预热网址列表</option>
+        </select>
+      </div>
+      <div class="field" id="wuCustomWrap" hidden>
+        <label for="wuUrls">自定义预热网址（每行一个 http:// 或 https://）</label>
+        <textarea class="input" id="wuUrls" rows="4" dir="ltr" spellcheck="false" placeholder="https://www.wikipedia.org/&#10;https://www.reddit.com/"></textarea>
+      </div>
+      <div class="field">
+        <label for="wuDwell">每站点基准阅读停留秒数</label>
+        <input class="input" id="wuDwell" type="number" min="1" max="15" step="0.5" value="2.5">
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" data-close="warmupMask">取消</button>
+      <button class="btn primary" id="wuStartBtn">开始养号预热</button>
+    </div>
+  </div>
+</dialog>
+
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <input type="file" id="extFile" accept=".crx,.zip,application/x-chrome-extension,application/zip" hidden>
 <input type="file" id="restoreFile" accept=".zip,application/zip" hidden>
@@ -3107,7 +3337,7 @@ function rowHtml(p, index) {
     <td class="profile-identity">
       <div class="cell-name">
         <button type="button" class="txt" data-action="detail" data-id="${p.id}" aria-haspopup="dialog" title="${esc(p.name)}">${esc(p.name)}</button>
-        <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span></span>
+        <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}</span>
       </div>
     </td>
     ${c.sequence ? `<td class="dim">${(state.pageNo - 1) * state.pageSize + index + 1}</td>` : ""}
@@ -3490,6 +3720,8 @@ async function handleProfileAction(e) {
   const { action, id } = el.dataset;
   if (action === "detail") return openDetail(id);
   if (action === "quick-proxy") return openQuickProxyModal(id, el.dataset.seq);
+  if (action === "copy-totp") return copyProfileTotp(id);
+  if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
   if (action === "stop") return stopProfile(id);
   if (action === "create") return openProfileModal();
@@ -3513,9 +3745,14 @@ function openRowMenu(anchor, id) {
   const p = state.profiles.find((x) => x.id === id);
   if (!p) return;
   const running = p.status === "running";
+  const hasCreds = Boolean(p.account_username || p.has_account_password || p.has_totp);
   const html = `
     <button data-cmd="${running ? "stop" : "start"}" data-id="${id}" ${state.busy.has(id) ? "disabled" : ""}>${icon(running ? "stop" : "play")}${running ? "关闭窗口" : "打开窗口"}</button>
     <button data-cmd="detail" data-id="${id}">${icon("finger")}查看详情</button>
+    ${hasCreds ? `<button data-cmd="autofill" data-id="${id}" ${running ? "" : "disabled"}>${icon("shield")}一键仿真填入账密/2FA</button>` : ""}
+    ${p.has_totp ? `<button data-cmd="copy-totp" data-id="${id}">${icon("copy")}复制 2FA 动态码</button>` : ""}
+    <button data-cmd="paste-human" data-id="${id}" ${running ? "" : "disabled"}>${icon("bolt")}仿真人工输入文本</button>
+    <button data-cmd="warmup" data-id="${id}">${icon("cookie")}Cookie Robot 自动养号</button>
     <div class="sep"></div>
     <button data-cmd="edit" data-id="${id}">${icon("edit")}编辑环境</button>
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
@@ -3535,6 +3772,10 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "detail") return openDetail(id);
   if (cmd === "edit") return openProfileModal(id);
   if (cmd === "quick-proxy") return openQuickProxyModal(id);
+  if (cmd === "autofill") return autofillProfileLogin(id);
+  if (cmd === "copy-totp") return copyProfileTotp(id);
+  if (cmd === "paste-human") return openPasteHumanModal(id);
+  if (cmd === "warmup") return openWarmupModal([id]);
   if (cmd === "duplicate") return duplicateProfile(id);
   if (cmd === "trash") return trashProfile(id);
   if (cmd === "randomize-chromium") {
@@ -3579,6 +3820,7 @@ async function runBatch(action) {
   if (!ids.length) return;
   if (action === "clear") { state.selected.clear(); renderList(); return; }
   if (action === "export") return exportProfiles(ids);
+  if (action === "warmup") return openWarmupModal(ids);
 
   if (action === "launch" || action === "stop") {
     await runBatchJob(action, ids);
@@ -4401,6 +4643,14 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   $("fHeadless").value = p?.headless ? "1" : "0";
   $("fTags").value = (p?.tags || []).join(", ");
   $("fRemark").value = p?.remark || "";
+  $("fSocialPlatform").value = p?.social_platform || "";
+  $("fAccountUser").value = p?.account_username || "";
+  $("fAccountPass").value = "";
+  $("fAccountPass").placeholder = p?.has_account_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
+  $("fTotpSecret").value = "";
+  $("fTotpSecret").placeholder = p?.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://...";
+  $("fTotpHint").textContent = p?.has_totp ? "已配置 2FA 动态验证，可在列表或窗口起始页一键获取验证码。" : "支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。";
+  updateSocialSummary();
   $("fStartupPage").value = p?.startup_page || "default";
   $("fStartupUrls").value = (p?.startup_urls || []).join("\n");
   $("fBlockImages").checked = Boolean(p?.block_images);
@@ -4515,8 +4765,14 @@ $("confirmProfile").onclick = async () => {
     group_id: $("fGroup").value || null,
     headless: $("fHeadless").value === "1",
     remark: $("fRemark").value.trim(),
+    social_platform: $("fSocialPlatform").value,
+    account_username: $("fAccountUser").value.trim(),
     tags: $("fTags").value.split(",").map((x) => x.trim()).filter(Boolean),
   };
+  if ($("fAccountPass").value) payload.account_password = $("fAccountPass").value;
+  else if (!state.editingId) payload.account_password = "";
+  if ($("fTotpSecret").value.trim()) payload.totp_secret = $("fTotpSecret").value.trim();
+  else if (!state.editingId) payload.totp_secret = "";
   form.saving = true;
   renderPresetAction();
   try {
@@ -6703,6 +6959,388 @@ function canAutoRefresh() {
   if (active && (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA")) return false;
   return true;
 }
+
+/* ---------------- 社媒运营套件（账密/2FA · 窗口排列 · 同步器 · 书签 · Cookie Robot） ---------------- */
+const SOCIAL_META = {
+  x: { label: "X", color: "#0f172a", url: "https://x.com/home" },
+  tiktok: { label: "TK", color: "#111827", url: "https://www.tiktok.com/" },
+  instagram: { label: "IG", color: "#be185d", url: "https://www.instagram.com/" },
+  facebook: { label: "FB", color: "#1d4ed8", url: "https://www.facebook.com/" },
+  reddit: { label: "RD", color: "#ea580c", url: "https://www.reddit.com/" },
+  youtube: { label: "YT", color: "#dc2626", url: "https://studio.youtube.com/" },
+  discord: { label: "DC", color: "#4f46e5", url: "https://discord.com/app" },
+  linkedin: { label: "IN", color: "#0369a1", url: "https://www.linkedin.com/feed/" },
+  telegram: { label: "TG", color: "#0284c7", url: "https://web.telegram.org/" },
+  pinterest: { label: "PT", color: "#b91c1c", url: "https://www.pinterest.com/" },
+  amazon: { label: "AMZ", color: "#b45309", url: "https://sellercentral.amazon.com/" },
+  custom: { label: "WEB", color: "#475569", url: "" },
+};
+
+function socialRowBadges(p) {
+  const parts = [];
+  if (p.social_platform && SOCIAL_META[p.social_platform]) {
+    const m = SOCIAL_META[p.social_platform];
+    const acct = p.account_username ? ` · ${p.account_username}` : "";
+    parts.push(`<span class="social-pill" style="background:${m.color}" title="${esc(m.label + acct)}">${esc(m.label)}${p.account_username ? ` <span style="font-weight:400;opacity:.92">${esc(p.account_username.slice(0, 14))}</span>` : ""}</span>`);
+  } else if (p.account_username) {
+    parts.push(`<span class="social-pill" style="background:#334155" title="${esc(p.account_username)}">${esc(p.account_username.slice(0, 14))}</span>`);
+  }
+  if (p.has_totp) {
+    parts.push(`<button type="button" class="mini-act" data-action="copy-totp" data-id="${p.id}" title="点击复制当前 6 位 2FA 动态验证码">2FA</button>`);
+  }
+  if (p.status === "running" && (p.account_username || p.has_account_password || p.has_totp)) {
+    parts.push(`<button type="button" class="mini-act" data-action="autofill" data-id="${p.id}" title="在运行窗口内一键拟人填入账号/密码/2FA">填入</button>`);
+  }
+  if (p.cookie_robot_warmed_at) {
+    parts.push(`<span class="warm-tag" title="已完成 Cookie Robot 预热：${esc(fmtTime(p.cookie_robot_warmed_at))}">已养号</span>`);
+  }
+  return parts.join("");
+}
+
+function updateSocialSummary() {
+  const plat = $("fSocialPlatform").selectedOptions[0]?.text || "";
+  const user = $("fAccountUser").value.trim();
+  const items = [ $("fSocialPlatform").value ? plat : "", user ].filter(Boolean);
+  $("fSocialSummary").textContent = items.join(" · ") || "可选托管账密与 2FA";
+}
+["fSocialPlatform", "fAccountUser"].forEach((id) => $(id).addEventListener("input", updateSocialSummary));
+$("fSocialPlatform").addEventListener("change", updateSocialSummary);
+
+$("fApplyPlatformUrl").onclick = () => {
+  const key = $("fSocialPlatform").value;
+  const url = SOCIAL_META[key]?.url;
+  if (!url) return toast("请先选择一个内置社媒平台", true);
+  $("fStartupPage").value = "custom";
+  const existing = parseStartupUrlsInput("f");
+  if (!existing.includes(url)) existing.unshift(url);
+  $("fStartupUrls").value = existing.slice(0, 10).join("\n");
+  renderStartupHint("f");
+  toast(`已将 ${url} 添加到启动页`);
+};
+
+$("fPreviewTotpBtn").onclick = async () => {
+  const raw = $("fTotpSecret").value.trim();
+  if (!raw && state.editingId) {
+    try {
+      const data = await api(`/profiles/${state.editingId}/totp`);
+      $("fTotpHint").textContent = `当前 2FA 验证码：${data.code}（${data.remaining_seconds}s 后刷新）`;
+      return;
+    } catch (err) { return toast(err.message, true); }
+  }
+  if (!raw) return toast("请先粘贴 Base32 2FA 密钥或 otpauth:// 链接", true);
+  try {
+    const data = await api("/totp/generate", { method: "POST", body: JSON.stringify({ secret: raw }) });
+    $("fTotpHint").textContent = `实时验证码预览：${data.code}（剩余有效 ${data.remaining_seconds}s）`;
+  } catch (err) { toast(err.message, true); }
+};
+
+async function copyProfileTotp(id) {
+  try {
+    const data = await api(`/profiles/${id}/totp`);
+    try { await navigator.clipboard.writeText(data.code); } catch (_) {}
+    toast(`2FA 验证码：${data.code}（已复制 · 剩余 ${data.remaining_seconds}s）`);
+  } catch (err) { toast(err.message, true); }
+}
+
+async function autofillProfileLogin(id) {
+  try {
+    toast("正在识别登录表单并拟人敲入…");
+    const res = await api(`/profiles/${id}/autofill`, { method: "POST", body: JSON.stringify({ submit: false }) });
+    if (!res.filled_fields?.length) {
+      toast("当前标签页未检测到可见的账号/密码/2FA 输入框", true);
+    } else {
+      toast(`已完成拟人填入：${res.filled_fields.join(" + ")}`);
+    }
+  } catch (err) { toast(err.message, true); }
+}
+
+/* 窗口一键排列 */
+$("arrangeWinBtn").onclick = (e) => {
+  openPop(e.currentTarget, `
+    <div class="pop-title">排列已打开窗口</div>
+    <button data-arrange="grid">${icon("grid")}宫格自动平铺（Grid）</button>
+    <button data-arrange="horizontal">${icon("columns")}横向并排对齐</button>
+    <button data-arrange="cascade">${icon("window")}瀑布流层叠排列</button>
+  `, { align: "right" });
+};
+pop.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-arrange]");
+  if (!btn) return;
+  const layout = btn.dataset.arrange;
+  closePop();
+  try {
+    const sw = window.screen?.availWidth || 1728;
+    const sh = Math.max(600, (window.screen?.availHeight || 1050) - 28);
+    const res = await api("/windows/arrange", {
+      method: "POST",
+      body: JSON.stringify({ layout, screen_width: sw, screen_height: sh }),
+    });
+    toast(`已按${layout === "grid" ? "宫格" : layout === "horizontal" ? "并排" : "层叠"}排列 ${res.count} 个窗口`);
+  } catch (err) { toast(err.message, true); }
+});
+
+/* 仿真人工输入 */
+let pasteHumanTargetId = null;
+function openPasteHumanModal(id) {
+  pasteHumanTargetId = id;
+  const p = state.profiles.find((x) => x.id === id);
+  $("pasteHumanTitle").textContent = `仿真人工输入 · ${p?.name || id}`;
+  $("phText").value = "";
+  $("phSelector").value = "";
+  $("phSubmit").checked = false;
+  openModal("pasteHumanMask", $("phText"));
+}
+$("phConfirmBtn").onclick = async () => {
+  if (!pasteHumanTargetId) return;
+  const text = $("phText").value;
+  if (!text) return toast("请输入要敲入的内容", true);
+  const btn = $("phConfirmBtn");
+  btn.disabled = true;
+  try {
+    await api(`/profiles/${pasteHumanTargetId}/paste-human`, {
+      method: "POST",
+      body: JSON.stringify({
+        text,
+        selector: $("phSelector").value.trim(),
+        submit: $("phSubmit").checked,
+      }),
+    });
+    closeModal("pasteHumanMask");
+    toast("已完成仿真人工输入");
+  } catch (err) { toast(err.message, true); }
+  finally { btn.disabled = false; }
+};
+
+/* 多窗口同步器 */
+async function refreshSyncModal() {
+  const running = state.profiles.filter((p) => p.status === "running");
+  let syncStatus = { active: false, master_profile_id: "", follower_profile_ids: [], replicated_events: 0 };
+  try { syncStatus = await api("/synchronizer/status"); } catch (_) {}
+
+  $("syncStateBadge").textContent = syncStatus.active
+    ? `实时主从同步：运行中（已同步 ${syncStatus.replicated_events || 0} 次操作）`
+    : "实时主从同步：未开启";
+  $("syncToggleBtn").textContent = syncStatus.active ? "停止实时同步" : "开启实时同步";
+  $("syncToggleBtn").className = "btn small " + (syncStatus.active ? "danger" : "primary");
+
+  const masterSel = $("syncMasterSelect");
+  if (!running.length) {
+    masterSel.innerHTML = '<option value="">当前没有运行中的窗口（请先打开至少 2 个窗口）</option>';
+    $("syncFollowersBox").innerHTML = '<div class="muted" style="font-size:12px">暂无运行中的浏览器窗口。</div>';
+    return;
+  }
+  const chosenMaster = syncStatus.master_profile_id || running[0].id;
+  masterSel.innerHTML = running.map((p) => `<option value="${p.id}" ${p.id === chosenMaster ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const renderFollowers = () => {
+    const mId = masterSel.value;
+    const activeSet = new Set(syncStatus.follower_profile_ids?.length ? syncStatus.follower_profile_ids : running.map((r) => r.id));
+    const others = running.filter((p) => p.id !== mId);
+    $("syncFollowersBox").innerHTML = others.length
+      ? others.map((p) => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px">
+          <input type="checkbox" data-sync-follower="${p.id}" ${activeSet.has(p.id) ? "checked" : ""}>
+          <span>${esc(p.name)}</span>
+          <span class="dim" style="margin-left:auto">${esc(p.proxy?.exit_ip || "直连")}</span>
+        </label>`).join("")
+      : '<div class="muted" style="font-size:12px">请再打开至少 1 个窗口作为被控端。</div>';
+  };
+  masterSel.onchange = renderFollowers;
+  renderFollowers();
+}
+
+function selectedSyncWindowIds(includeMaster = true) {
+  const followers = [...$("syncFollowersBox").querySelectorAll("input[data-sync-follower]:checked")].map((el) => el.dataset.syncFollower);
+  const master = $("syncMasterSelect").value;
+  return includeMaster && master ? [master, ...followers] : followers;
+}
+
+$("syncCenterBtn").onclick = async () => {
+  await refresh({ silent: true });
+  await refreshSyncModal();
+  openModal("syncMask");
+};
+$("syncTileGridBtn").onclick = async () => {
+  const ids = selectedSyncWindowIds(true);
+  try {
+    const sw = window.screen?.availWidth || 1728;
+    const sh = Math.max(600, (window.screen?.availHeight || 1050) - 28);
+    const res = await api("/windows/arrange", { method: "POST", body: JSON.stringify({ layout: "grid", profile_ids: ids, screen_width: sw, screen_height: sh }) });
+    toast(`已宫格排列 ${res.count} 个窗口`);
+  } catch (err) { toast(err.message, true); }
+};
+$("syncToggleBtn").onclick = async () => {
+  try {
+    const cur = await api("/synchronizer/status");
+    if (cur.active) {
+      await api("/synchronizer/stop", { method: "POST" });
+      toast("已停止实时主从同步");
+    } else {
+      const master = $("syncMasterSelect").value;
+      const followers = selectedSyncWindowIds(false);
+      await api("/synchronizer/start", {
+        method: "POST",
+        body: JSON.stringify({
+          master_profile_id: master,
+          follower_profile_ids: followers,
+          arrange_layout: "grid",
+          sync_url: $("syncOptUrl").checked,
+          sync_clicks: $("syncOptClick").checked,
+          sync_scroll: $("syncOptScroll").checked,
+          sync_keyboard: $("syncOptKey").checked,
+        }),
+      });
+      toast("已开启实时主从同步并自动宫格对齐窗口");
+    }
+    await refreshSyncModal();
+  } catch (err) { toast(err.message, true); }
+};
+$("syncGoUrlBtn").onclick = async () => {
+  const url = $("syncBroadcastUrl").value.trim();
+  if (!url) return toast("请输入要同步打开的网址", true);
+  const ids = selectedSyncWindowIds(true);
+  try {
+    const res = await api("/synchronizer/broadcast", { method: "POST", body: JSON.stringify({ action: "navigate", profile_ids: ids, url }) });
+    toast(`已在 ${res.ok} 个窗口同步打开网址`, res.failed > 0);
+  } catch (err) { toast(err.message, true); }
+};
+$("syncTypeSameBtn").onclick = async () => {
+  const text = $("syncBroadcastText").value;
+  if (!text) return toast("请输入文案内容", true);
+  const ids = selectedSyncWindowIds(true);
+  try {
+    const res = await api("/synchronizer/broadcast", {
+      method: "POST",
+      body: JSON.stringify({ action: "paste_same", profile_ids: ids, text, selector: $("syncTargetSelector").value.trim() }),
+    });
+    toast(`已在 ${res.ok} 个窗口完成仿真输入`, res.failed > 0);
+  } catch (err) { toast(err.message, true); }
+};
+$("syncTypeUniqueBtn").onclick = async () => {
+  const lines = $("syncBroadcastText").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (!lines.length) return toast("请每行填写一条要分发的差异化文案", true);
+  const ids = selectedSyncWindowIds(true);
+  try {
+    const res = await api("/synchronizer/broadcast", {
+      method: "POST",
+      body: JSON.stringify({ action: "paste_unique", profile_ids: ids, texts_per_window: lines, selector: $("syncTargetSelector").value.trim() }),
+    });
+    toast(`已向 ${res.ok} 个窗口分发独立文案`, res.failed > 0);
+  } catch (err) { toast(err.message, true); }
+};
+
+/* 全局与分组书签预设 */
+async function loadBookmarksModal() {
+  $("bmGroup").innerHTML = '<option value="">全部窗口</option>' + state.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("");
+  const list = await api("/bookmarks");
+  $("bmRows").innerHTML = list.length
+    ? list.map((b) => `<tr>
+        <td><b>${esc(b.title)}</b></td>
+        <td class="mono muted" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(b.url)}">${esc(b.url)}</td>
+        <td class="muted">${esc([b.folder || "书签栏根目录", b.group_name || "全部窗口"].join(" · "))}</td>
+        <td><button class="icon-btn danger" data-bm-del="${b.id}" aria-label="删除书签">${icon("trash")}</button></td>
+      </tr>`).join("")
+    : '<tr><td colspan="4" class="muted" style="text-align:center;padding:18px">还没有共享书签，添加后所有新打开窗口的书签栏会自动展示。</td></tr>';
+}
+$("bookmarksBtn").onclick = async () => {
+  try {
+    await loadBookmarksModal();
+    openModal("bookmarksMask", $("bmTitle"));
+  } catch (err) { toast(err.message, true); }
+};
+$("bmAddBtn").onclick = async () => {
+  const title = $("bmTitle").value.trim();
+  const url = $("bmUrl").value.trim();
+  if (!title || !url) return toast("请填写书签名称和网址", true);
+  try {
+    await api("/bookmarks", {
+      method: "POST",
+      body: JSON.stringify({ title, url, folder: $("bmFolder").value.trim(), group_id: $("bmGroup").value }),
+    });
+    $("bmTitle").value = "";
+    $("bmUrl").value = "";
+    await loadBookmarksModal();
+    toast("书签已添加，下次打开窗口自动生效");
+  } catch (err) { toast(err.message, true); }
+};
+$("bmBulkImportBtn").onclick = async () => {
+  const text = $("bmBulkText").value.trim();
+  if (!text) return toast("请粘贴书签内容", true);
+  try {
+    const res = await api("/bookmarks/bulk", {
+      method: "POST",
+      body: JSON.stringify({ text, folder: $("bmFolder").value.trim(), group_id: $("bmGroup").value }),
+    });
+    $("bmBulkText").value = "";
+    await loadBookmarksModal();
+    toast(`成功导入 ${res.created} 条书签`);
+  } catch (err) { toast(err.message, true); }
+};
+$("bmRows").addEventListener("click", async (e) => {
+  const del = e.target.closest("[data-bm-del]");
+  if (!del) return;
+  try {
+    await api(`/bookmarks/${del.dataset.bmDel}`, { method: "DELETE" });
+    await loadBookmarksModal();
+  } catch (err) { toast(err.message, true); }
+});
+
+/* Cookie Robot 自动养号预热 */
+let warmupIds = [];
+$("wuPreset").onchange = () => { $("wuCustomWrap").hidden = $("wuPreset").value !== "custom"; };
+function openWarmupModal(ids) {
+  warmupIds = ids;
+  $("warmupModalTitle").textContent = `Cookie Robot 自动养号（${ids.length} 个环境）`;
+  $("wuPreset").value = "social_global";
+  $("wuCustomWrap").hidden = true;
+  openModal("warmupMask");
+}
+$("wuStartBtn").onclick = async () => {
+  if (!warmupIds.length) return;
+  const preset = $("wuPreset").value;
+  const urls = preset === "custom" ? $("wuUrls").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+  if (preset === "custom" && !urls.length) return toast("请至少填写一个预热网址", true);
+  const dwell = Number($("wuDwell").value) || 2.5;
+  closeModal("warmupMask");
+
+  const names = new Map(state.profiles.map((p) => [p.id, p.name]));
+  $("jobTitle").textContent = "Cookie Robot 自动养号预热";
+  $("jobSummary").textContent = `准备中…（${warmupIds.length} 个环境）`;
+  $("jobBarFill").style.width = "0%";
+  $("jobList").innerHTML = warmupIds.map((id) => `<div class="job-row" data-job="${id}">
+    <span class="grow">${esc(names.get(id) || id)}</span><span class="st">等待</span></div>`).join("");
+  openModal("jobMask");
+
+  try {
+    const job = await api("/warmup/batch", {
+      method: "POST",
+      body: JSON.stringify({ ids: warmupIds, preset: preset === "custom" ? "social_global" : preset, urls, dwell_seconds: dwell }),
+    });
+    const tick = async () => {
+      let current;
+      try { current = await api(`/jobs/${job.id}`); } catch (_) { return; }
+      const pct = current.total ? Math.round((current.done / current.total) * 100) : 100;
+      $("jobBarFill").style.width = pct + "%";
+      $("jobSummary").textContent = `完成 ${current.done}/${current.total} · 成功 ${current.ok} · 失败 ${current.failed}`;
+      for (const item of current.items) {
+        const row = $("jobList").querySelector(`[data-job="${item.id}"]`);
+        if (!row) continue;
+        row.className = "job-row " + item.state;
+        row.querySelector(".st").textContent = { pending: "等待", running: "养号中", done: "已完成", failed: "失败" }[item.state] || item.state;
+      }
+      if (current.state === "finished") {
+        clearInterval(jobTimer);
+        jobTimer = null;
+        toast(`Cookie Robot 养号完成：成功 ${current.ok} 个`, current.failed > 0);
+        await refresh();
+      }
+    };
+    await tick();
+    clearInterval(jobTimer);
+    jobTimer = setInterval(tick, 900);
+  } catch (err) {
+    closeModal("jobMask");
+    toast(err.message, true);
+  }
+};
 
 /* ---------------- 启动 ---------------- */
 (function init() {

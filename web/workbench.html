@@ -395,6 +395,35 @@
     </nav>
 
     <div class="grid-two">
+      <section class="card" id="socialAccountCard" hidden aria-labelledby="socialHeading">
+        <div class="card-title" style="padding-bottom:10px;border-bottom:1px solid var(--rule)">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="shortcut-badge" id="socialBadge" style="width:auto;padding-inline:9px;color:#fff;background:#0f172a">SOC</span>
+            <h2 id="socialHeading">绑定社媒账号与 2FA 动态口令</h2>
+          </div>
+          <a class="action" id="openPlatformBtn" href="#" target="_blank" rel="noopener noreferrer" hidden>打开平台登录页 ↗</a>
+        </div>
+        <dl class="network-fields" style="padding-top:6px">
+          <div>
+            <dt>登录账号</dt>
+            <dd style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span id="socialUsername">—</span>
+              <button class="action" type="button" id="copyUsernameBtn" hidden>复制账号</button>
+              <span class="feedback" id="userCopyStatus" role="status"></span>
+            </dd>
+          </div>
+          <div>
+            <dt>2FA 验证码</dt>
+            <dd style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong id="totpCode" style="font:650 18px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.08em;color:#1d4ed8">未配置</strong>
+              <span id="totpRemain" style="font-size:12px;color:var(--muted)"></span>
+              <button class="action" type="button" id="copyTotpBtn" hidden>复制验证码</button>
+              <span class="feedback" id="totpCopyStatus" role="status"></span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <section class="card" aria-labelledby="networkHeading">
         <div class="network-top">
           <div>
@@ -464,6 +493,55 @@
     show("architecture", absent);
     const kernelName = profile.engine === "chromium" ? "Moltskin Browser" : profile.engine;
     show("kernel", profile.browser_version ? [kernelName, profile.browser_version].filter(Boolean).join(" ") : absent);
+
+    const PLATFORM_META = {
+      x: { label: "X (Twitter)", short: "X", color: "#0f172a", url: "https://x.com/home" },
+      tiktok: { label: "TikTok", short: "TK", color: "#111827", url: "https://www.tiktok.com/" },
+      instagram: { label: "Instagram", short: "IG", color: "#be185d", url: "https://www.instagram.com/" },
+      facebook: { label: "Facebook", short: "FB", color: "#1d4ed8", url: "https://www.facebook.com/" },
+      reddit: { label: "Reddit", short: "RD", color: "#ea580c", url: "https://www.reddit.com/" },
+      youtube: { label: "YouTube", short: "YT", color: "#dc2626", url: "https://studio.youtube.com/" },
+      discord: { label: "Discord", short: "DC", color: "#4f46e5", url: "https://discord.com/app" },
+      linkedin: { label: "LinkedIn", short: "IN", color: "#0369a1", url: "https://www.linkedin.com/feed/" },
+      telegram: { label: "Telegram", short: "TG", color: "#0284c7", url: "https://web.telegram.org/" },
+      pinterest: { label: "Pinterest", short: "PT", color: "#b91c1c", url: "https://www.pinterest.com/" },
+      amazon: { label: "Amazon", short: "AMZ", color: "#b45309", url: "https://sellercentral.amazon.com/" },
+      custom: { label: "自定义平台", short: "WEB", color: "#475569", url: "" },
+    };
+    if (profile.social_platform || profile.account_username || profile.has_totp) {
+      element("socialAccountCard").hidden = false;
+      const meta = PLATFORM_META[profile.social_platform] || { label: "账号托管", short: "ACC", color: "#2563eb", url: "" };
+      const badge = element("socialBadge");
+      badge.textContent = meta.short;
+      badge.style.background = meta.color;
+      show("socialHeading", meta.label + " · 账号与 2FA 验证");
+      if (meta.url) {
+        const link = element("openPlatformBtn");
+        link.href = meta.url;
+        link.textContent = "打开 " + meta.label + " ↗";
+        link.hidden = false;
+      }
+      if (profile.account_username) {
+        show("socialUsername", profile.account_username);
+        element("copyUsernameBtn").hidden = false;
+        element("copyUsernameBtn").addEventListener("click", () => copyFrom("socialUsername", "userCopyStatus"));
+      }
+      if (profile.has_totp) {
+        const refreshTotp = async () => {
+          try {
+            const res = await fetchJson(window.location.origin + window.location.pathname + "/totp");
+            if (res?.data?.code) {
+              show("totpCode", res.data.code);
+              show("totpRemain", `(${res.data.remaining_seconds}s 后刷新)`);
+              element("copyTotpBtn").hidden = false;
+            }
+          } catch { /* ignore */ }
+        };
+        element("copyTotpBtn").addEventListener("click", () => copyFrom("totpCode", "totpCopyStatus"));
+        refreshTotp();
+        setInterval(refreshTotp, 2000);
+      }
+    }
 
     function openQuickTarget() {
       const raw = element("quickUrl").value.trim();

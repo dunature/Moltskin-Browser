@@ -13,7 +13,7 @@ import time
 
 from platforms import current as host_platform
 
-from . import cdp, chromium, config, cookies as cookie_store, db, extensions, geoip, observation
+from . import bookmarks_warmup, cdp, chromium, config, cookies as cookie_store, db, extensions, geoip, observation
 from .proxy_bridge import ProxyBridge, ProxyBridgeError
 from .proxy_settings import chromium_proxy_server
 from .secret_store import decrypt
@@ -370,6 +370,15 @@ def launch(profile_id: str, actor: str = "local") -> dict:
         try:
             profile_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             (profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
+            bm_rows = conn.execute(
+                "SELECT id, title, url, folder FROM bookmarks "
+                "WHERE group_id IS NULL OR group_id=? ORDER BY sort_order, created_at",
+                (current["group_id"],),
+            ).fetchall()
+            if bm_rows:
+                bookmarks_warmup.sync_bookmarks_to_chromium_profile(
+                    profile_dir, [dict(r) for r in bm_rows]
+                )
             with log_path.open("w", encoding="utf-8") as log_handle:
                 preview = {
                     key: current[key]

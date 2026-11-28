@@ -83,6 +83,11 @@ CREATE TABLE IF NOT EXISTS profiles (
   startup_page     TEXT NOT NULL DEFAULT 'default' CHECK (startup_page IN ('default','dashboard','blank','restore','custom')),
   startup_urls     TEXT NOT NULL DEFAULT '[]',
   block_images     INTEGER NOT NULL DEFAULT 0 CHECK (block_images IN (0,1)),
+  social_platform  TEXT NOT NULL DEFAULT '',
+  account_username TEXT NOT NULL DEFAULT '',
+  account_password TEXT NOT NULL DEFAULT '',
+  totp_secret      TEXT NOT NULL DEFAULT '',
+  cookie_robot_warmed_at TEXT,
   browser_version  TEXT,
   fingerprint      TEXT NOT NULL DEFAULT '{}',
   user_data_dir    TEXT NOT NULL,
@@ -182,6 +187,18 @@ CREATE TABLE IF NOT EXISTS schedules (
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id          TEXT PRIMARY KEY,
+  title       TEXT NOT NULL,
+  url         TEXT NOT NULL,
+  folder      TEXT NOT NULL DEFAULT '',
+  group_id    TEXT REFERENCES groups(id) ON DELETE CASCADE,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_bookmarks_group ON bookmarks(group_id, sort_order);
 """
 
 
@@ -255,6 +272,15 @@ def init_db() -> None:
             if not is_encrypted(row["password"]):
                 conn.execute("UPDATE proxies SET password=? WHERE id=?",
                              (encrypt(row["password"]), row["id"]))
+        for col in ("account_password", "totp_secret"):
+            for row in conn.execute(
+                f"SELECT id, {col} AS val FROM profiles WHERE {col} IS NOT NULL AND {col} != ''"
+            ):
+                if not is_encrypted(row["val"]):
+                    conn.execute(
+                        f"UPDATE profiles SET {col}=? WHERE id=?",
+                        (encrypt(row["val"]), row["id"]),
+                    )
         for key, value in config.DEFAULTS.items():
             conn.execute(
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
@@ -329,6 +355,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "startup_page": "TEXT NOT NULL DEFAULT 'default' CHECK (startup_page IN ('default','dashboard','blank','restore','custom'))",
         "startup_urls": "TEXT NOT NULL DEFAULT '[]'",
         "block_images": "INTEGER NOT NULL DEFAULT 0 CHECK (block_images IN (0,1))",
+        "social_platform": "TEXT NOT NULL DEFAULT ''",
+        "account_username": "TEXT NOT NULL DEFAULT ''",
+        "account_password": "TEXT NOT NULL DEFAULT ''",
+        "totp_secret": "TEXT NOT NULL DEFAULT ''",
+        "cookie_robot_warmed_at": "TEXT",
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -396,6 +427,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   startup_page     TEXT NOT NULL DEFAULT 'default' CHECK (startup_page IN ('default','dashboard','blank','restore','custom')),
                   startup_urls     TEXT NOT NULL DEFAULT '[]',
                   block_images     INTEGER NOT NULL DEFAULT 0 CHECK (block_images IN (0,1)),
+                  social_platform  TEXT NOT NULL DEFAULT '',
+                  account_username TEXT NOT NULL DEFAULT '',
+                  account_password TEXT NOT NULL DEFAULT '',
+                  totp_secret      TEXT NOT NULL DEFAULT '',
+                  cookie_robot_warmed_at TEXT,
                   browser_version  TEXT,
                   fingerprint      TEXT NOT NULL DEFAULT '{}',
                   user_data_dir    TEXT NOT NULL,

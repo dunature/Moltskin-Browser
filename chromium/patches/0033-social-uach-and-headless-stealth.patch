@@ -1,0 +1,23 @@
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -452,7 +452,9 @@ std::string GetUserAgentInternal() {
+   if (const std::optional<blink::MoltskinBrand> brand =
+           blink::GetMoltskinBrand()) {
+     product = "Chrome/" + brand->version;
+   }
+-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kHeadless)) {
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kHeadless) &&
++      !base::CommandLine::ForCurrentProcess()->HasSwitch(
++          blink::switches::kMoltskinHideWebdriver)) {
+     product.insert(0, "Headless");
+   }
+ 
+@@ -699,7 +701,7 @@ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
+   // Notes: Sending low entropy hints with empty values may cause requests being
+   // blocked by web application firewall software, etc.
+   std::optional<std::string> custom_ua = GetUserAgentFromCommandLine();
+-  if (custom_ua.has_value()) {
++  if (custom_ua.has_value() && !platform_override) {
+     return base::FeatureList::IsEnabled(blink::features::kUACHOverrideBlank)
+                ? blink::UserAgentMetadata()
+                : metadata;

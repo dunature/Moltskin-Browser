@@ -59,7 +59,7 @@ Chromium 窗口可在「运行平台与架构」选择 Windows、macOS 或 Linux
 - `getHighEntropyValues()` 返回的 `architecture`、`bitness` 和 `platformVersion`
 - HTTP `Sec-CH-UA-Platform`、`Sec-CH-UA-Platform-Version`、`Sec-CH-UA-Arch` 和 `Sec-CH-UA-Bitness`
 
-手动填写 User-Agent 时，该 UA 优先于平台预设生成的默认值；Client Hints 仍按平台预设返回。平台预设不会改变渲染、字体或 JavaScript 引擎，也不模拟对应系统的 GPU 和音频设备。[实机回归](../tests/test_chromium_platform_settings.py)
+手动填写 User-Agent（或使用一键跨系统画像同时传入 `--user-agent` 与 `--moltskin-platform`）时，该 UA 优先于平台预设生成的默认值；补丁 `0033-social-uach-and-headless-stealth.patch` 移除了上游 `GetUserAgentMetadata()` 在存在 `--user-agent` 时的 `kUACHOverrideBlank` 提前置空逻辑，确保高熵 Client Hints（`Sec-CH-UA-Platform-Version`、`Sec-CH-UA-Arch`、`Sec-CH-UA-Bitness`、`Sec-CH-UA-Full-Version-List`）仍完整按平台与品牌预设返回，并在启用 `--moltskin-hide-webdriver` 时剥离无头模式的 `HeadlessChrome` 令牌。平台预设不会改变渲染、字体或 JavaScript 引擎，也不模拟对应系统的 GPU 和音频设备。[实机回归](../tests/test_social_media_suite.py)
 
 ### WebGL 显卡型号
 

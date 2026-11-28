@@ -856,6 +856,109 @@ class MoltskinClient:
             json={"target_id": target_id, "full_page": full_page, "format": format},
         )
 
+    # Social media 2FA, autofill, Synchronizer, Bookmarks & Cookie Robot -------
+
+    def get_totp(self, profile_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/profiles/{profile_id}/totp")
+
+    def autofill(self, profile_id: str, *, submit: bool = False, target_id: str = "") -> dict[str, Any]:
+        return self._request("POST", f"/profiles/{profile_id}/autofill", json={"submit": submit, "target_id": target_id})
+
+    def paste_human(
+        self,
+        profile_id: str,
+        text: str,
+        *,
+        selector: str = "",
+        clear: bool = False,
+        submit: bool = False,
+        target_id: str = "",
+        speed: float = 1.2,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/paste-human",
+            json={
+                "text": text,
+                "selector": selector,
+                "clear": clear,
+                "submit": submit,
+                "target_id": target_id,
+                "speed": speed,
+            },
+        )
+
+    def arrange_windows(
+        self,
+        *,
+        layout: str = "grid",
+        profile_ids: list[str] | None = None,
+        screen_width: int = 1728,
+        screen_height: int = 1040,
+        columns: int = 0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/windows/arrange",
+            json={
+                "layout": layout,
+                "profile_ids": profile_ids or [],
+                "screen_width": screen_width,
+                "screen_height": screen_height,
+                "columns": columns,
+            },
+        )
+
+    def broadcast_windows(
+        self,
+        action: str = "navigate",
+        *,
+        profile_ids: list[str] | None = None,
+        url: str = "",
+        text: str = "",
+        texts_per_window: list[str] | None = None,
+        selector: str = "",
+        delta_y: float = 500.0,
+        submit: bool = False,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/synchronizer/broadcast",
+            json={
+                "action": action,
+                "profile_ids": profile_ids or [],
+                "url": url,
+                "text": text,
+                "texts_per_window": texts_per_window or [],
+                "selector": selector,
+                "delta_y": delta_y,
+                "submit": submit,
+            },
+        )
+
+    def warmup_profile(
+        self,
+        profile_id: str,
+        *,
+        preset: str = "social_global",
+        urls: list[str] | None = None,
+        dwell_seconds: float = 2.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/warmup",
+            json={"preset": preset, "urls": urls or [], "dwell_seconds": dwell_seconds},
+        )
+
+    def list_bookmarks(self, group_id: str = "") -> list[dict[str, Any]]:
+        return self._request("GET", "/bookmarks", params={"group_id": group_id})
+
+    def create_bookmark(self, title: str, url: str, *, folder: str = "", group_id: str = "") -> dict[str, Any]:
+        return self._request("POST", "/bookmarks", json={"title": title, "url": url, "folder": folder, "group_id": group_id})
+
+    def delete_bookmark(self, bookmark_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/bookmarks/{bookmark_id}")
+
     # MCP-matching method aliases for ergonomic parity ------------------------
     navigate_page = navigate
     snapshot_page = snapshot

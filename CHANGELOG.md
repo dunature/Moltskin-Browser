@@ -4,6 +4,13 @@
 
 ### Added
 
+- **对标 AdsPower 的社媒多账号运营套件（57 个 MCP 工具）**：
+  - **账号凭证加密、RFC 6238 2FA 动态码与一键生物特征填表**（`social_accounts.py`）：内置 X、TikTok、Instagram、Facebook、Reddit、YouTube、Discord、LinkedIn 等 12 类社媒快捷预设；账号密码与 Base32 / `otpauth://totp/...` 密钥经 `Fernet` 加密落盘，控制面板与窗口专属起始页（`workbench.html`）实时展示 6 位动态验证码倒计时，支持隔离域识别登录/密码/OTP 输入框并按拟人击键节奏一键填入。
+  - **拟人粘贴输入（Paste as Human Typing）**：按双字母组节奏（支持 ASCII 与 CJK IME 分段）逐字真实输入长文案，全程零 `paste` 剪贴板事件触发。
+  - **多窗口一键排列与无痕多窗口同步器（`window_manager.py`）**：支持 `grid`（宫格平铺）、`horizontal`（横向并排）、`cascade`（层叠瀑布）窗口自动排版；提供基于 `Page.createIsolatedWorld` 的主从实时同步器及 `paste_unique` 多窗口差异化独立文案群发。
+  - **共享书签无损注入与 Cookie Robot 自动养号（`bookmarks_warmup.py`）**：支持 Netscape `bookmarks.html` 与批量文本导入，启动窗口时无损合并至 `Default/Bookmarks` 并自动开启书签栏（保留用户手存书签）；内置 `social_global`、`ecommerce_us`、`tech_creator` 站点池拟人滑动预热。
+- **内核补丁 `0033-social-uach-and-headless-stealth`**：修复同时传入 `--user-agent` 与 `--moltskin-platform` 时上游 `GetUserAgentMetadata()` 触发 `kUACHOverrideBlank` 提前返回导致 `Sec-CH-UA-Arch` / `Bitness` / `Platform-Version` / `Full-Version-List` 被置空的风控漏洞，并在 `--moltskin-hide-webdriver` 下彻底抑制无头模式 `HeadlessChrome` UA 标识。
+- **行为生物特征引擎（`humanize.py`）**：为无痕 CDP 与 MCP 页面操控引入每标签页持久光标记忆、费茨定律 + 非对称最小急动度曲线 + 三次贝塞尔手腕弧线 + 阻尼微震颤与过冲回正、二维截断高斯热区采样、多帧惯性滚轮以及双字母组击键动力学。
 - **纯自研 Moltskin Chromium 单内核架构**：彻底移除第三方 Firefox/Camoufox 运行时依赖，全链路（环境生命周期、一键随机指纹预设、无头 CreepJS 自检截图、隔离域指纹实测、Cookie/存储同步、备份恢复及代理/离线 MMDB 探测）统一收口至自研 Moltskin Chromium 内核，并支持历史数据库与旧备份自动无感迁移。
 - **一键自洽真实硬件画像与启动页增强（`PROFILE_FORMAT_VERSION = 17`）**：支持按宿主机或指定系统一键生成逻辑自洽的 OS、Chrome UA、Client Hints、ANGLE 显卡、屏幕/窗口尺寸、CPU/内存、Canvas/Audio 微噪声配置；支持「恢复上次打开的标签页」与「自定义多标签启动网址」。
 - **内核补丁 `0031-geolocation-and-webrtc-ip`**：支持按代理出口经纬度自动微抖动拟真（`auto`）或自定义坐标（`custom`）覆盖 `navigator.geolocation`（同步 `Permissions` 状态为 `granted`），并支持 `--moltskin-webrtc-public-ip` 将 WebRTC ICE 公网候选地址替换为代理出口 IP。

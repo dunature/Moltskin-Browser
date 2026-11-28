@@ -439,6 +439,22 @@ All page endpoints reject `Runtime.enable`, `Debugger.enable`, and `Console.enab
 | POST | `/profiles/{id}/pages/evaluate` | Evaluate JS without `Runtime.enable` (`expression`, `isolated`, `await_promise`) |
 | POST | `/profiles/{id}/pages/screenshot` | Capture viewport or `full_page` PNG/JPEG screenshot |
 
+## Social Media Operations, Multi-Window Synchronizer, Bookmarks & Warm-Up
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/social/platforms` | List supported social media platforms and Cookie Robot warm-up presets |
+| POST | `/totp/generate` | Preview RFC 6238 6/8-digit 2FA code from Base32 secret or `otpauth://totp/...` URI |
+| GET | `/profiles/{id}/totp` | Generate live 2FA code + remaining validity seconds for a profile |
+| GET | `/profiles/{id}/credentials` | Reveal stored `account_username` and decrypted `account_password` |
+| POST | `/profiles/{id}/autofill` | Detect login/password/OTP inputs in isolated world and human-type saved credentials (`submit`, `speed`) |
+| POST | `/profiles/{id}/paste-human` | Biometric character-by-character typing with zero DOM `paste` events (`text`, `selector`, `clear`, `submit`) |
+| POST | `/windows/arrange` | Tile or cascade open browser windows (`layout`: `grid` \| `horizontal` \| `cascade`) via CDP `Browser.setWindowBounds` |
+| GET / POST | `/synchronizer/status` · `/start` · `/stop` | Manage real-time isolated-world Master -> Followers window event synchronization |
+| POST | `/synchronizer/broadcast` | Multi-window broadcast (`navigate`, `paste_same`, `paste_unique` per-window distinct copy, `scroll`) |
+| GET / POST / DELETE | `/bookmarks` · `/bookmarks/bulk` · `/bookmarks/{id}` | Manage global/group shared bookmarks non-destructively injected into Chromium's `Default/Bookmarks` |
+| POST | `/profiles/{id}/warmup` · `/warmup/batch` | Run Cookie Robot warm-up (`social_global` \| `ecommerce_us` \| `tech_creator` or custom `urls`) |
+
 ## MCP Server (Claude Code / Codex / Claude Desktop / Cursor)
 
 Start `Moltskin.app` or `python run.py`, then point your MCP client at `moltskin/services/core/mcp_server.py` (auto-discovers `./data` and `~/Library/Application Support/Moltskin` on macOS):
@@ -459,10 +475,11 @@ claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/
 }
 ```
 
-50 tools exposed:
+57 tools exposed:
 - **Profiles & Fingerprints**: `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info`
 - **Smart Proxy & Network**: `parse_proxy_text`, `test_proxy`, `get_direct_ip`, `assign_profile_proxy`, `align_profile_proxy`, `list_proxies`, `create_proxy`, `check_proxy`
 - **Stealth & Humanized Page Control**: `list_pages`, `new_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `evaluate_page`, `screenshot_page` (returns native MCP `Image` content)
+- **Social Media, Synchronizer & Warm-Up**: `get_profile_totp`, `autofill_profile_login`, `paste_as_human`, `arrange_windows`, `broadcast_windows`, `warmup_profile`, `manage_bookmarks`
 - **Cookies, Sync, Extensions & Schedules**: `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats`
 
 ## Python SDK
