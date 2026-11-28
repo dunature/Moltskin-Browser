@@ -8,9 +8,8 @@ from moltskin.services.core.security import get_token
 
 
 @pytest.fixture
-def client(data_dir, monkeypatch):
+def client(data_dir):
     db.init_db()
-    monkeypatch.setattr(main, "get_random_preset", lambda **_: {"navigator": {"platform": "Win32"}})
     with TestClient(main.app, headers={"Authorization": "Bearer " + get_token()}) as api:
         yield api
 

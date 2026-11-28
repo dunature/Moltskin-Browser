@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 
-@pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs installed browser engines")
-@pytest.mark.parametrize("engine", ["chromium", "camoufox"])
+@pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs installed Chromium")
+@pytest.mark.parametrize("engine", ["chromium"])
 def test_image_loading_and_storage_after_profile_restore(data_dir, monkeypatch, engine):
     from moltskin.services.core import config, main
     from moltskin.services.core.security import get_token

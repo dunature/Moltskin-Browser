@@ -84,14 +84,14 @@ def test_backup_skips_symlinks_outside_the_data_root(data_dir, tmp_path):
     with db.session() as conn:
         conn.execute(
             "INSERT INTO profiles(id,name,engine,user_data_dir,status,created_at,updated_at) "
-            "VALUES ('fox','Fox','camoufox',?,'ready',?,?)",
-            (str(config.profile_directory("fox")), db.now(), db.now()),
+            "VALUES ('chrome_a','Chrome','chromium',?,'ready',?,?)",
+            (str(config.profile_directory("chrome_a")), db.now(), db.now()),
         )
-    base = config.profile_directory("fox")
-    (base / "storage").mkdir(parents=True)
+    base = config.profile_directory("chrome_a")
+    (base / "Default" / "Local Storage").mkdir(parents=True)
     secret = tmp_path / "outside-secret"
     secret.write_text("do not archive")
-    (base / "storage" / "leak").symlink_to(secret)
+    (base / "Default" / "Local Storage" / "leak").symlink_to(secret)
     extensions = config.DATA_DIR / "extensions" / "leak"
     extensions.mkdir(parents=True)
     (extensions / "leak").symlink_to(secret)
@@ -103,7 +103,7 @@ def test_backup_skips_symlinks_outside_the_data_root(data_dir, tmp_path):
     finally:
         shutil.rmtree(archive.parent, ignore_errors=True)
 
-    assert "profiles/fox/storage/leak" not in names
+    assert "profiles/chrome_a/Default/Local Storage/leak" not in names
     assert "extensions/leak/leak" not in names
 
 
@@ -115,7 +115,7 @@ def test_invalid_recycled_json_is_a_bad_backup(data_dir, tmp_path):
         conn.execute(
             "INSERT INTO trashed_profiles (id,name,engine,trashed_at,profile_json,sessions_json,extensions_json) "
             "VALUES (?,?,?,?,?,?,?)",
-            ("recycled", "Saved", "camoufox", db.now(), "{not json", "[]", "[]"),
+            ("recycled", "Saved", "chromium", db.now(), "{not json", "[]", "[]"),
         )
     archive = make_archive(source)
 

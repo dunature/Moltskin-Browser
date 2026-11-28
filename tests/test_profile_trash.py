@@ -32,8 +32,8 @@ def test_archived_profile_is_hidden_until_restored_with_data_history_and_binding
     proxy = api.post("/api/v1/proxies", json={
         "name": "proxy", "host": "proxy.invalid", "port": 80,
     }).raise_for_status().json()["data"]["id"]
-    profile = create(api, "work", engine="camoufox", group_id=group, proxy_id=proxy, tags=["team"],
-                     remark="note", fingerprint={"preset": {"navigator": {"platform": "Linux"}}})
+    profile = create(api, "work", group_id=group, proxy_id=proxy, tags=["team"],
+                     remark="note", chromium_platform="linux:6.8.0:x86_64")
     pid = profile["id"]
     marker = Path(profile["user_data_dir"]) / "persistent-state"
     marker.write_bytes(b"saved before archive")
@@ -56,7 +56,7 @@ def test_archived_profile_is_hidden_until_restored_with_data_history_and_binding
 
     api.post(f"{url}/trash").raise_for_status()
     entry, = api.get(TRASH).raise_for_status().json()["data"]
-    assert (entry["id"], entry["name"], entry["engine"]) == (pid, "work", "camoufox")
+    assert (entry["id"], entry["name"], entry["engine"]) == (pid, "work", "chromium")
     assert entry["trashed_at"] and not entry["purge_started"]
     assert api.get(PROFILES).json()["data"]["items"] == []
     assert api.get(url).status_code == 404
@@ -104,15 +104,16 @@ def test_archiving_preserves_daily_launch_limits_and_restoring_respects_profile_
 def test_restore_after_name_reuse_and_removal_of_linked_resources(api):
     group = api.post("/api/v1/groups", json={"name": "old"}).json()["data"]["id"]
     proxy = api.post("/api/v1/proxies", json={"name": "old", "host": "example.invalid", "port": 80}).json()["data"]["id"]
-    original = create(api, "shared", engine="camoufox", group_id=group, proxy_id=proxy,
-                      fingerprint={"preset": {"navigator": {"platform": "Linux"}}})
+    original = create(api, "shared", group_id=group, proxy_id=proxy,
+                      chromium_platform="linux:6.8.0:x86_64")
     pid = original["id"]
     with db.session() as conn:
         conn.execute("INSERT INTO extensions (id, name, created_at) VALUES ('old', 'old', ?)", (db.now(),))
         conn.execute("INSERT INTO profile_extensions VALUES (?, 'old')", (pid,))
     api.post(f"{PROFILES}/{pid}/trash").raise_for_status()
     api.delete(f"/api/v1/groups/{group}").raise_for_status()
-    api.delete(f"/api/v1/proxies/{proxy}").raise_for_status()
+    with db.session() as conn:
+        conn.execute("DELETE FROM proxies WHERE id=?", (proxy,))
     api.delete("/api/v1/extensions/old").raise_for_status()
     replacement = create(api, "shared")
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -142,7 +143,7 @@ def test_batch_skips_active_session_without_stranding_other_profiles(api, state)
 
 
 def test_selftest_reserves_only_its_profile_until_completion(api, monkeypatch):
-    pid = create(api, "selftest", engine="camoufox", fingerprint={"preset": {"navigator": {"platform": "Linux"}}})["id"]
+    pid = create(api, "selftest", chromium_platform="linux:6.8.0:x86_64")["id"]
     other = create(api, "other")["id"]
     started, release = Event(), Event()
 

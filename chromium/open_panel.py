@@ -16,8 +16,9 @@ import time
 from pathlib import Path
 
 if __package__:
-    from . import native
+    from . import macos_bundle, native
 else:
+    import macos_bundle
     import native
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,7 @@ def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
 def open_manager(port: int, data: Path) -> None:
     binary, _ = native.probe(native.default_binary(), capability="moltskin-panel")
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    panel_binary = macos_bundle.ensure_panel_app(binary, data) if sys.platform == "darwin" else binary
     with (data / "panel.lock").open("a") as lock, (data / "panel.log").open("a") as log:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_service(port, data, log)
@@ -151,7 +153,7 @@ def open_manager(port: int, data: Path) -> None:
             if result.returncode == 0 and result.stdout.strip() == "yes":
                 return
         saved_port.write_text(str(port), encoding="utf-8")
-        args = [str(binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
+        args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
                 "--no-first-run", "--no-default-browser-check", app_switch]
         child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                  start_new_session=True)

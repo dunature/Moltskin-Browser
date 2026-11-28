@@ -93,13 +93,14 @@ def main() -> int:
     check("非法 JSON 返回 422", code == 422, f"实际 {code}")
 
     # ---------------------------------------------------------- 指纹导入导出闭环
-    prof = data("POST", "/profiles", json={"name": f"e2e-roundtrip-{stamp}", "headless": True})
+    preset_fields = data("POST", "/profile-preset-preview", json={})["fields"]
+    prof = data("POST", "/profiles", json={"name": f"e2e-roundtrip-{stamp}", "headless": True, **preset_fields})
     created.append(prof["id"])
     before = data("GET", f"/profiles/{prof['id']}")
     with httpx.Client(base_url=API, headers={"Authorization": f"Bearer {TOKEN}"}, timeout=60) as c:
         exported = c.get("/export/profiles").json()
     entry = next(p for p in exported["profiles"] if p["name"] == f"e2e-roundtrip-{stamp}")
-    check("导出包含指纹预设", bool(entry.get("fingerprint", {}).get("preset")))
+    check("导出包含指纹预设", bool(entry.get("chromium_user_agent") and entry.get("chromium_webgl")))
 
     call("DELETE", f"/profiles/{prof['id']}", params={"delete_data": "true"})
     created.remove(prof["id"])
@@ -214,9 +215,11 @@ def main() -> int:
     check("PATCH null 移出分组", patched["group"] is None)
     call("DELETE", f"/groups/{group['id']}")
 
+    preset_probe = data("POST", "/profile-preset-preview", json={"platform_key": "windows"})["fields"]
+    patched = data("PATCH", f"/profiles/{probe['id']}", json=preset_probe)
     before_ua = patched["fingerprint_preview"]["user_agent"]
-    patched = data("PATCH", f"/profiles/{probe['id']}", json={"os": "macos"})
-    after_ua = patched["fingerprint_preview"]["user_agent"]
+    reset_res = data("POST", f"/profiles/{probe['id']}/reset-fingerprint", json={"platform_key": "macos"})
+    after_ua = reset_res["fingerprint_preview"]["user_agent"]
     check("换系统会重建指纹", "Macintosh" in after_ua and after_ua != before_ua, after_ua)
 
     # ---------------------------------------------------------- 上限与严格代理

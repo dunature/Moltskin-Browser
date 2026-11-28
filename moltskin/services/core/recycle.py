@@ -52,7 +52,7 @@ def remove_profile_record(conn: sqlite3.Connection, profile_id: str, delete_data
     if row["status"] == "running":
         raise _error(409, "PROFILE_RUNNING", "请先关闭环境")
     directory = row["user_data_dir"] if delete_data else None
-    if delete_data and row["engine"] == "chromium":
+    if delete_data:
         path = _profile_dir(profile_id, directory)
         if chromium_owns_directory(path):
             raise _error(409, "PROFILE_RUNNING", "请先关闭环境")
@@ -103,7 +103,7 @@ def archive(profile_id: str) -> dict:
         path = _profile_dir(profile_id, row["user_data_dir"])
         sessions = db.rows_to_dicts(conn.execute("SELECT * FROM sessions WHERE profile_id=?", (profile_id,)))
         if (row["status"] == "running" or any(s["state"] in ("starting", "running", "stopping") for s in sessions)
-                or row["engine"] == "chromium" and chromium_owns_directory(path)):
+                or chromium_owns_directory(path)):
             raise _error(409, "PROFILE_RUNNING", "请先关闭环境")
         extensions = [r[0] for r in conn.execute("SELECT ext_id FROM profile_extensions WHERE profile_id=?", (profile_id,))]
         ts = db.now()
@@ -139,6 +139,8 @@ def restore(profile_id: str) -> None:
             profile = _profile_data(row)
             path = _profile_dir(profile_id, profile.get("user_data_dir"))
             profile["name"] = db.available_profile_name(conn, row["name"])
+            profile["engine"] = "chromium"
+            profile["os"] = "native"
             if profile.get("group_id") and not conn.execute("SELECT 1 FROM groups WHERE id=?", (profile["group_id"],)).fetchone():
                 profile["group_id"] = None
             if profile.get("proxy_id") and not conn.execute("SELECT 1 FROM proxies WHERE id=?", (profile["proxy_id"],)).fetchone():
@@ -168,13 +170,11 @@ def restore(profile_id: str) -> None:
 
 
 def purge(profile_id: str) -> None:
-    # Commit intent first. Even after a crash or partial rmtree the remaining files
-    # can only be purged, never mistaken for a completely restorable profile.
     with db.session() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = _record(conn, profile_id)
         path = _profile_dir(profile_id, _profile_data(row).get("user_data_dir"))
-        if row["engine"] == "chromium" and chromium_owns_directory(path):
+        if chromium_owns_directory(path):
             raise _error(409, "PROFILE_RUNNING", "请先关闭环境")
         conn.execute("UPDATE trashed_profiles SET purge_started=1 WHERE id=?", (profile_id,))
 

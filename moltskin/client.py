@@ -1,9 +1,12 @@
-"""Minimal Python SDK for the Moltskin local API."""
+"""Python SDK for the Moltskin local API."""
 
 from __future__ import annotations
 
+import hmac
 import os
 from pathlib import Path
+import secrets
+import sys
 from typing import Any
 
 import httpx
@@ -21,15 +24,82 @@ class MoltskinError(RuntimeError):
         self.status = status
 
 
-def _default_token() -> str:
-    token = os.environ.get("MOLTSKIN_TOKEN")
-    if token:
-        return token
-    data_dir = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data"))
-    token_file = data_dir / "api.token"
-    if token_file.exists():
-        return token_file.read_text(encoding="utf-8").strip()
-    raise MoltskinError("TOKEN_NOT_FOUND", f"API token not found at {token_file}")
+def _candidate_data_dirs() -> list[Path]:
+    explicit = os.environ.get("MOLTSKIN_DATA_DIR")
+    if explicit:
+        return [Path(explicit).expanduser()]
+    dirs = [ROOT / "data"]
+    if sys.platform == "darwin":
+        mac_dir = Path.home() / "Library" / "Application Support" / "Moltskin"
+        if mac_dir not in dirs:
+            dirs.append(mac_dir)
+    return dirs
+
+
+def _probe_live_service(base_url: str, token: str) -> bool:
+    challenge = secrets.token_hex(12)
+    try:
+        res = httpx.get(
+            f"{base_url}/api/v1/health",
+            params={"panel_challenge": challenge},
+            timeout=0.6,
+        )
+        if res.status_code != 200:
+            return False
+        proof = res.json().get("panel_proof")
+        expected = hmac.digest(
+            token.encode("utf-8"),
+            b"moltskin-panel-v1\0" + challenge.encode("utf-8"),
+            "sha256",
+        ).hex()
+        return isinstance(proof, str) and hmac.compare_digest(proof, expected)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _resolve_default_connection(
+    base_url: str | None = None,
+    token: str | None = None,
+) -> tuple[str, str]:
+    explicit_api = (base_url or os.environ.get("MOLTSKIN_API", "")).strip().rstrip("/")
+    explicit_token = (token or os.environ.get("MOLTSKIN_TOKEN", "")).strip()
+    if explicit_api and explicit_token:
+        return explicit_api, explicit_token
+
+    candidates: list[tuple[str, str]] = []
+    for data_dir in _candidate_data_dirs():
+        token_file = data_dir / "api.token"
+        if not token_file.is_file():
+            continue
+        tok = explicit_token or token_file.read_text(encoding="utf-8").strip()
+        if not tok:
+            continue
+        if explicit_api:
+            url = explicit_api
+        else:
+            port = "8765"
+            port_file = data_dir / "manager-port"
+            if port_file.is_file():
+                raw_port = port_file.read_text(encoding="utf-8").strip()
+                if raw_port.isdigit():
+                    port = raw_port
+            url = f"http://127.0.0.1:{port}"
+        candidates.append((url, tok))
+
+    if explicit_token and not candidates:
+        return (explicit_api or "http://127.0.0.1:8765"), explicit_token
+
+    if not candidates:
+        token_file = _candidate_data_dirs()[0] / "api.token"
+        raise MoltskinError("TOKEN_NOT_FOUND", f"API token not found at {token_file}")
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    for url, tok in candidates:
+        if _probe_live_service(url, tok):
+            return url, tok
+    return candidates[0]
 
 
 class MoltskinClient:
@@ -41,10 +111,11 @@ class MoltskinClient:
         token: str | None = None,
         timeout: float = 180.0,
     ):
-        self.base_url = (base_url or os.environ.get("MOLTSKIN_API", "http://127.0.0.1:8765")).rstrip("/")
+        resolved_url, resolved_token = _resolve_default_connection(base_url, token)
+        self.base_url = resolved_url
         self._client = httpx.Client(
             base_url=f"{self.base_url}/api/v1",
-            headers={"Authorization": f"Bearer {token or _default_token()}"},
+            headers={"Authorization": f"Bearer {resolved_token}"},
             timeout=timeout,
         )
 
@@ -86,12 +157,6 @@ class MoltskinClient:
         sort: str = "last_opened",
         order: str = "desc",
     ) -> list[dict[str, Any]]:
-        """List profiles.
-
-        status: ready, running, crashed, draft, opened, unopened, stopped.
-        field:  all, name, remark, proxy, group; op: contains, not_contains, equals.
-        sort:   last_opened, created_at, name, status, open_count.
-        """
         data = self._request(
             "GET",
             "/profiles",
@@ -115,24 +180,58 @@ class MoltskinClient:
     def create_profile(
         self,
         name: str,
-        os: str = "windows",
+        os_family: str = "auto",
         proxy_id: str | None = None,
+        proxy_text: str = "",
         tags: list[str] | None = None,
         remark: str = "",
+        group_id: str | None = None,
         headless: bool = False,
+        auto_preset: bool = True,
+        startup_urls: list[str] | None = None,
+        **extra: Any,
     ) -> dict[str, Any]:
-        return self._request(
-            "POST",
-            "/profiles",
-            json={
-                "name": name,
-                "os": os,
-                "proxy_id": proxy_id,
-                "tags": tags or [],
-                "remark": remark,
-                "headless": headless,
-            },
-        )
+        legacy_os = extra.pop("os", None)
+        if os_family == "auto" and legacy_os in ("windows", "macos", "linux"):
+            os_family = legacy_os
+        body: dict[str, Any] = {
+            "name": name,
+            "engine": "chromium",
+            "proxy_id": proxy_id,
+            "group_id": group_id,
+            "tags": tags or [],
+            "remark": remark,
+            "headless": headless,
+            **extra,
+        }
+        if startup_urls:
+            body.setdefault("startup_page", "custom")
+            body["startup_urls"] = startup_urls
+        if auto_preset:
+            preset = self.generate_chromium_preset(os_family=os_family)
+            for key in (
+                "chromium_platform",
+                "chromium_user_agent",
+                "chromium_webgl",
+                "chromium_screen",
+                "browser_window_size",
+                "chromium_hardware_concurrency",
+                "chromium_device_memory",
+                "chromium_canvas_noise",
+                "chromium_audio_noise",
+                "geolocation",
+                "webrtc_policy",
+            ):
+                body.setdefault(key, preset.get(key))
+        created = self._request("POST", "/profiles", json=body)
+        if proxy_text and proxy_text.strip():
+            res = self.assign_proxy(created["id"], mode="custom", text=proxy_text)
+            return res.get("profile", created)
+        return created
+
+    def update_profile(self, profile_id: str, **fields: Any) -> dict[str, Any]:
+        payload = {k: v for k, v in fields.items() if v is not None}
+        return self._request("PATCH", f"/profiles/{profile_id}", json=payload)
 
     def delete_profile(self, profile_id: str, delete_data: bool = True) -> dict[str, Any]:
         return self._request("DELETE", f"/profiles/{profile_id}", params={"delete_data": delete_data})
@@ -154,9 +253,13 @@ class MoltskinClient:
     def duplicate_profile(self, profile_id: str) -> dict[str, Any]:
         return self._request("POST", f"/profiles/{profile_id}/duplicate")
 
-    def reset_fingerprint(self, profile_id: str) -> dict[str, Any]:
-        """New fingerprint preset, cookies kept. The profile must be stopped."""
-        return self._request("POST", f"/profiles/{profile_id}/reset-fingerprint")
+    def reset_fingerprint(self, profile_id: str, os_family: str = "auto") -> dict[str, Any]:
+        """New coherent Chromium fingerprint preset, cookies kept. The profile must be stopped."""
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/randomize-chromium",
+            json={"os_family": os_family},
+        )
 
     def generate_chromium_preset(
         self,
@@ -171,11 +274,7 @@ class MoltskinClient:
         )
 
     def randomize_chromium(self, profile_id: str, os_family: str = "auto") -> dict[str, Any]:
-        return self._request(
-            "POST",
-            f"/profiles/{profile_id}/randomize-chromium",
-            json={"os_family": os_family},
-        )
+        return self.reset_fingerprint(profile_id, os_family=os_family)
 
     def launch(self, profile_id: str) -> dict[str, Any]:
         return self._request("POST", f"/profiles/{profile_id}/launch")
@@ -199,7 +298,6 @@ class MoltskinClient:
         return data["cookies"]
 
     def set_cookies(self, profile_id: str, cookies: Any, mode: str = "merge") -> dict[str, Any]:
-        """cookies 可以是列表、storage_state dict 或 Netscape cookies.txt 文本。"""
         payload = {"text": cookies, "mode": mode} if isinstance(cookies, str) else {"cookies": cookies, "mode": mode}
         return self._request("PUT", f"/profiles/{profile_id}/cookies", json=payload)
 
@@ -326,7 +424,7 @@ class MoltskinClient:
             },
         )
 
-    # Proxies ------------------------------------------------------------------
+    # Proxies & smart proxy parser --------------------------------------------
 
     def list_proxies(self) -> list[dict[str, Any]]:
         return self._request("GET", "/proxies")
@@ -353,8 +451,81 @@ class MoltskinClient:
             },
         )
 
-    def check_proxy(self, proxy_id: str) -> dict[str, Any]:
-        return self._request("POST", f"/proxies/{proxy_id}/check")
+    def parse_proxy(self, text: str) -> dict[str, Any]:
+        """Parse vendor curl / URI / host:port:user:pass proxy snippet."""
+        return self._request("POST", "/proxies/parse", json={"text": text})
+
+    def test_proxy(
+        self,
+        *,
+        text: str = "",
+        protocol: str = "http",
+        host: str = "",
+        port: int = 0,
+        username: str | None = None,
+        password: str | None = None,
+        channel: str = "ipinfo",
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"channel": channel}
+        if text and text.strip():
+            payload["text"] = text
+        else:
+            payload.update(
+                {
+                    "protocol": protocol,
+                    "host": host,
+                    "port": port,
+                    "username": username,
+                    "password": password,
+                }
+            )
+        return self._request("POST", "/proxies/test", json=payload)
+
+    def direct_ip(self, *, refresh: bool = False, channel: str = "ipinfo") -> dict[str, Any]:
+        return self._request("GET", "/network/direct-ip", params={"refresh": refresh, "channel": channel})
+
+    def assign_proxy(
+        self,
+        profile_id: str,
+        *,
+        mode: str = "custom",
+        text: str = "",
+        proxy_id: str | None = None,
+        protocol: str = "http",
+        host: str = "",
+        port: int = 0,
+        username: str | None = None,
+        password: str | None = None,
+        name: str | None = None,
+        channel: str = "ipinfo",
+        auto_check: bool = True,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"mode": mode, "channel": channel, "auto_check": auto_check}
+        if mode == "pool":
+            payload["proxy_id"] = proxy_id
+        elif mode == "custom":
+            if text and text.strip():
+                payload["text"] = text
+                if name:
+                    payload["name"] = name
+            else:
+                payload.update(
+                    {
+                        "name": name,
+                        "protocol": protocol,
+                        "host": host,
+                        "port": port,
+                        "username": username,
+                        "password": password,
+                    }
+                )
+        return self._request("PUT", f"/profiles/{profile_id}/proxy", json=payload)
+
+    def align_proxy(self, profile_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/profiles/{profile_id}/align-proxy")
+
+    def check_proxy(self, proxy_id: str, channel: str = "ipinfo") -> dict[str, Any]:
+        return self._request("POST", f"/proxies/{proxy_id}/check", params={"channel": channel})
 
     def check_all_proxies(self) -> list[dict[str, Any]]:
         ids = [proxy["id"] for proxy in self.list_proxies()]
@@ -394,11 +565,10 @@ class MoltskinClient:
         return response.json()
 
     def import_profiles(self, profiles: list[dict[str, Any]] | dict[str, Any]) -> dict[str, Any]:
-        """Import a complete configuration export or a legacy list of profiles."""
         payload = {"profiles": profiles} if isinstance(profiles, list) else profiles
         return self._request("POST", "/import/profiles", json=payload)
 
-    # Page-level control (Chromium) -------------------------------------------
+    # Stealth page-level control (Moltskin Chromium) --------------------------
 
     def list_pages(self, profile_id: str) -> list[dict[str, Any]]:
         return self._request("GET", f"/profiles/{profile_id}/pages")["pages"]
@@ -429,6 +599,44 @@ class MoltskinClient:
             },
         )
 
+    def navigate_history(
+        self,
+        profile_id: str,
+        action: str = "back",
+        *,
+        target_id: str = "",
+        timeout: float = 15.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/history",
+            json={"action": action, "target_id": target_id, "timeout": timeout},
+        )
+
+    def wait_for(
+        self,
+        profile_id: str,
+        *,
+        selector: str = "",
+        text: str = "",
+        url_contains: str = "",
+        state: str = "visible",
+        timeout: float = 15.0,
+        target_id: str = "",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/wait",
+            json={
+                "selector": selector,
+                "text": text,
+                "url_contains": url_contains,
+                "state": state,
+                "timeout": timeout,
+                "target_id": target_id,
+            },
+        )
+
     def snapshot(
         self,
         profile_id: str,
@@ -447,6 +655,22 @@ class MoltskinClient:
             },
         )
 
+    def move_mouse(
+        self,
+        profile_id: str,
+        x: float,
+        y: float,
+        *,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/move",
+            json={"x": x, "y": y, "target_id": target_id, "humanize": humanize, "speed": speed},
+        )
+
     def click(
         self,
         profile_id: str,
@@ -457,6 +681,8 @@ class MoltskinClient:
         target_id: str = "",
         button: str = "left",
         click_count: int = 1,
+        humanize: bool = True,
+        speed: float = 1.0,
     ) -> dict[str, Any]:
         return self._request(
             "POST",
@@ -468,6 +694,90 @@ class MoltskinClient:
                 "target_id": target_id,
                 "button": button,
                 "click_count": click_count,
+                "humanize": humanize,
+                "speed": speed,
+            },
+        )
+
+    def hover(
+        self,
+        profile_id: str,
+        selector: str | None = None,
+        *,
+        x: float | None = None,
+        y: float | None = None,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/hover",
+            json={
+                "selector": selector,
+                "x": x,
+                "y": y,
+                "target_id": target_id,
+                "humanize": humanize,
+                "speed": speed,
+            },
+        )
+
+    def drag(
+        self,
+        profile_id: str,
+        *,
+        source_selector: str | None = None,
+        target_selector: str | None = None,
+        source_x: float | None = None,
+        source_y: float | None = None,
+        target_x: float | None = None,
+        target_y: float | None = None,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/drag",
+            json={
+                "source_selector": source_selector,
+                "target_selector": target_selector,
+                "source_x": source_x,
+                "source_y": source_y,
+                "target_x": target_x,
+                "target_y": target_y,
+                "target_id": target_id,
+                "humanize": humanize,
+                "speed": speed,
+            },
+        )
+
+    def scroll(
+        self,
+        profile_id: str,
+        *,
+        delta_x: float = 0.0,
+        delta_y: float = 600.0,
+        selector: str | None = None,
+        x: float | None = None,
+        y: float | None = None,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/scroll",
+            json={
+                "delta_x": delta_x,
+                "delta_y": delta_y,
+                "selector": selector,
+                "x": x,
+                "y": y,
+                "target_id": target_id,
+                "humanize": humanize,
+                "speed": speed,
             },
         )
 
@@ -480,6 +790,8 @@ class MoltskinClient:
         target_id: str = "",
         clear: bool = True,
         submit: bool = False,
+        humanize: bool = True,
+        speed: float = 1.0,
     ) -> dict[str, Any]:
         return self._request(
             "POST",
@@ -490,14 +802,24 @@ class MoltskinClient:
                 "target_id": target_id,
                 "clear": clear,
                 "submit": submit,
+                "humanize": humanize,
+                "speed": speed,
             },
         )
 
-    def press_key(self, profile_id: str, key: str, *, target_id: str = "") -> dict[str, Any]:
+    def press_key(
+        self,
+        profile_id: str,
+        key: str,
+        *,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
         return self._request(
             "POST",
             f"/profiles/{profile_id}/pages/press",
-            json={"key": key, "target_id": target_id},
+            json={"key": key, "target_id": target_id, "humanize": humanize, "speed": speed},
         )
 
     def evaluate(
@@ -533,3 +855,15 @@ class MoltskinClient:
             f"/profiles/{profile_id}/pages/screenshot",
             json={"target_id": target_id, "full_page": full_page, "format": format},
         )
+
+    # MCP-matching method aliases for ergonomic parity ------------------------
+    navigate_page = navigate
+    snapshot_page = snapshot
+    click_page = click
+    hover_page = hover
+    drag_page = drag
+    scroll_page = scroll
+    wait_for_page = wait_for
+    fill_page = fill
+    evaluate_page = evaluate
+    screenshot_page = screenshot

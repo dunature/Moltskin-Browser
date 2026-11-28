@@ -3,125 +3,444 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7fa">
+  <meta name="theme-color" content="#0b1938">
   <meta name="referrer" content="no-referrer">
-  <title>窗口工作台 · Moltskin</title>
-  <link rel="icon" href="/favicon-32.png">
+  <title>独立指纹环境起始页 · Moltskin Browser</title>
+  <link rel="icon" href="/browser-favicon.svg" type="image/svg+xml">
   <style>
-    :root { color-scheme: light; --ink: #1d2636; --muted: #586579; --rule: #e0e5ed; --accent: #3859c7; }
+    :root {
+      color-scheme: light;
+      --ink: #0f172a;
+      --muted: #55657d;
+      --rule: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; color: var(--ink); background: #f6f7fa; font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
-    h1, h2, p, dl, dd { margin: 0; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(960px 380px at 50% -120px, rgba(37, 99, 235, 0.14), transparent 70%),
+        var(--bg);
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, p, dl, dd { margin: 0; }
     [hidden] { display: none !important; }
-    button, a { font: inherit; }
+    button, a, input { font: inherit; }
     button { cursor: pointer; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-    .bar { border-bottom: 1px solid var(--rule); background: #fff; }
-    .bar-inner, main { width: min(1120px, 100%); margin: 0 auto; padding-inline: clamp(18px, 5vw, 54px); }
-    .bar-inner { display: flex; align-items: center; gap: 16px; min-height: 64px; }
-    .brand { display: flex; align-items: center; gap: 7px; font: bold italic 25px/1 Georgia, serif; letter-spacing: -.06em; }
-    .brand img { width: 33px; height: 26px; }
-    .bar-label { border-left: 1px solid var(--rule); padding-left: 16px; color: var(--muted); }
-    main { padding-block: clamp(24px, 4vw, 42px) 56px; }
-    .heading { margin-bottom: 22px; }
-    h1 { font-size: clamp(25px, 4vw, 36px); line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
-    .meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 9px; color: var(--muted); font-size: 13px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* Top browser environment strip (distinct cobalt browser identity, no control-panel sidebar/chameleon) */
+    .topbar {
+      background: linear-gradient(95deg, #091533 0%, #102a6b 58%, #0e4a7b 100%);
+      color: #f8fafc;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .topbar-inner, main {
+      width: min(1140px, 100%);
+      margin: 0 auto;
+      padding-inline: clamp(16px, 4vw, 44px);
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      min-height: 58px;
+      padding-block: 8px;
+    }
+    .browser-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .browser-brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      box-shadow: 0 2px 10px rgba(6, 182, 212, 0.35);
+    }
+    .env-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #bae6fd;
+      background: rgba(14, 165, 233, 0.18);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+    }
+    .env-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+    }
+    .topbar-links {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .runtime-top-link {
+      color: #e0f2fe;
+      text-decoration: none;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: background .15s;
+    }
+    .runtime-top-link:hover { background: rgba(255, 255, 255, 0.18); }
+
+    main { padding-block: clamp(20px, 3.5vw, 34px) 52px; }
+
+    /* Window hero + quick search/URL bar */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .window-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+    }
+    h1 {
+      font-size: clamp(22px, 3.4vw, 30px);
+      line-height: 1.22;
+      letter-spacing: -0.025em;
+      overflow-wrap: anywhere;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 18px;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
     .meta span { overflow-wrap: anywhere; }
-    .meta b { font-weight: 500; color: #37465b; }
-    h2 { font-size: 17px; line-height: 1.45; letter-spacing: -.015em; }
-    .card { border: 1px solid #d7dce4; border-radius: 14px; background: #fff; overflow: hidden; }
-    .network-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;
-      padding: 23px clamp(16px, 3vw, 28px); background: linear-gradient(110deg, #eef3ff, #f6f8fd); border-bottom: 1px solid #dce3f0; }
+    .meta b { font-weight: 600; color: #334155; }
+
+    .omnibox {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 6px 6px 6px 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+    .omnibox:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .omnibox input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+    }
+    .omnibox-btn {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      white-space: nowrap;
+    }
+    .omnibox-btn:hover { filter: brightness(1.06); }
+
+    /* Quick navigation bookmarks (BitBrowser-style start page shortcuts) */
+    .shortcuts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+      gap: 9px;
+      margin-bottom: 18px;
+    }
+    .shortcut {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--rule);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: border-color .15s, transform .12s, box-shadow .15s;
+      min-width: 0;
+    }
+    .shortcut:hover {
+      border-color: #93c5fd;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+    }
+    .shortcut-badge {
+      flex: 0 0 26px;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1d4ed8;
+      background: #dbeafe;
+    }
+    .shortcut-badge.probe {
+      color: #0369a1;
+      background: #e0f2fe;
+    }
+    .shortcut span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Cards */
+    .grid-two {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .card {
+      border: 1px solid #d8e1ec;
+      border-radius: 14px;
+      background: var(--card);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .network-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 20px clamp(16px, 3vw, 26px);
+      background: linear-gradient(115deg, #0f2459 0%, #1e3a8a 60%, #0c4a6e 100%);
+      color: #f8fafc;
+    }
     .network-top > div:first-child { min-width: 0; }
-    .network-top h2 { color: #354d88; font-size: 14px; }
-    .ip-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 13px; margin-top: 5px; }
-    #ip { font: 600 clamp(23px, 3.7vw, 39px)/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -.035em; overflow-wrap: anywhere; }
-    #ip[data-state] { font-family: inherit; font-size: clamp(20px, 3vw, 28px); line-height: 1.5; }
-    #networkStatus { color: var(--muted); align-self: center; font-size: 12px; }
-    .network-fields, .details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(20px, 4vw, 44px); padding: 2px clamp(16px, 3vw, 28px) 12px; }
-    dl > div { display: grid; grid-template-columns: minmax(85px, 31%) minmax(0, 1fr); align-content: start; gap: 5px 12px;
-      border-bottom: 1px solid var(--rule); padding-block: 13px; }
-    dt { color: var(--muted); }
+    .network-top h2 {
+      color: #93c5fd;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .ip-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 6px;
+    }
+    #ip {
+      font: 650 clamp(22px, 3.4vw, 34px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      overflow-wrap: anywhere;
+    }
+    #ip[data-state] {
+      font-family: inherit;
+      font-size: clamp(18px, 2.6vw, 24px);
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+    #networkStatus {
+      color: #bae6fd;
+      align-self: center;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .network-fields, .details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(18px, 4vw, 40px);
+      padding: 4px clamp(16px, 3vw, 26px) 12px;
+    }
+    dl > div {
+      display: grid;
+      grid-template-columns: minmax(84px, 31%) minmax(0, 1fr);
+      align-content: start;
+      gap: 5px 12px;
+      border-bottom: 1px solid var(--rule);
+      padding-block: 11px;
+    }
+    dl > div:last-child { border-bottom: 0; }
+    dt { color: var(--muted); font-size: 13px; }
     dd { font-weight: 500; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-    .environment { margin-top: 18px; }
-    .card-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 19px clamp(16px, 3vw, 28px) 4px; }
-    .runtime-link { color: var(--accent); text-decoration: none; font-size: 13px; }
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 17px clamp(16px, 3vw, 26px) 4px;
+    }
+    .card-title h2 { font-size: 16px; letter-spacing: -0.01em; }
+    .runtime-link { color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 500; }
     .runtime-link:hover { text-decoration: underline; }
-    .details .wide { grid-column: 1 / -1; grid-template-columns: minmax(85px, calc((100% - clamp(20px, 4vw, 44px)) * .155)) minmax(0, 1fr); }
+    .details .wide {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(84px, calc((100% - clamp(18px, 4vw, 40px)) * .155)) minmax(0, 1fr);
+    }
     .remark { white-space: pre-wrap; }
-    .ua-value { font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ua-value { font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #1e293b; }
     .ua-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .action { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; border: 1px solid #b9c8e9;
-      padding: 3px 11px; border-radius: 7px; font-size: 13px; color: #294896; background: #fff; }
-    .action:hover { background: #eaf0ff; }
-    .feedback, .notice { color: var(--muted); font-size: 13px; }
+    .action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      border: 1px solid #bfdbfe;
+      padding: 3px 11px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #1d4ed8;
+      background: #eff6ff;
+    }
+    .action:hover { background: #dbeafe; }
+    .network-top .action {
+      border-color: rgba(191, 219, 254, 0.45);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+    .network-top .action:hover { background: rgba(255, 255, 255, 0.24); }
+    .feedback, .notice { color: var(--muted); font-size: 12.5px; }
+    .network-top .feedback { color: #e0f2fe; }
     .feedback:empty { display: none; }
     .notice { margin-bottom: 12px; }
+
     @media (max-width: 700px) {
-      .bar-inner { min-height: 54px; }
+      .topbar-inner { min-height: 50px; }
+      .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .network-fields, .details { grid-template-columns: minmax(0, 1fr); }
-      dl > div, .details .wide { grid-template-columns: minmax(88px, 31%) minmax(0, 1fr); padding-block: 10px; }
+      dl > div, .details .wide { grid-template-columns: minmax(84px, 32%) minmax(0, 1fr); padding-block: 10px; }
       .network-top { padding-block: 16px; }
       .details .ua-row { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
 </head>
 <body>
-  <header class="bar"><div class="bar-inner">
-    <div class="brand" lang="en"><img src="/logo.svg" alt="">Moltskin</div><span class="bar-label">窗口工作台</span>
-  </div></header>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="browser-brand">
+        <img src="/browser-favicon.svg" alt="">
+        <span>Moltskin Browser</span>
+        <span class="env-badge"><span class="env-dot"></span>独立隔离环境</span>
+      </div>
+      <div class="topbar-links">
+        <a class="runtime-top-link" href="/runtime.html" target="_blank" rel="noopener noreferrer">指纹实测探针 ↗</a>
+      </div>
+    </div>
+  </header>
+
   <main>
-    <noscript><p class="notice">请启用 JavaScript 查看窗口与网络信息。</p></noscript>
-    <header class="heading">
-      <h1 id="windowName">当前窗口</h1>
-      <p class="meta">
-        <span>窗口 ID <b id="windowId">—</b></span>
-        <span>启动时间 <b id="startedAt">—</b></span>
-      </p>
-    </header>
-    <section class="card" aria-labelledby="networkHeading">
-      <div class="network-top">
+    <noscript><p class="notice">请启用 JavaScript 查看窗口网络与环境参数。</p></noscript>
+
+    <section class="hero">
+      <div class="window-banner">
         <div>
-          <h2 id="networkHeading">当前窗口的出口 IP</h2>
-          <div class="ip-line">
-            <strong id="ip" data-state="loading">正在查询…</strong>
-            <button class="action" type="button" id="copyIp" hidden>复制 IP</button>
-            <button class="action" type="button" id="retryIp" hidden>重新检测</button>
-            <span class="feedback" id="ipCopyStatus" role="status"></span>
-          </div>
+          <h1 id="windowName">当前窗口</h1>
+          <p class="meta">
+            <span>环境 ID <b id="windowId">—</b></span>
+            <span>本次启动 <b id="startedAt">—</b></span>
+          </p>
         </div>
-        <p id="networkStatus" role="status">正在连接 IPinfo…</p>
       </div>
-      <dl class="network-fields">
-        <div><dt>IP 所在地区</dt><dd id="ipRegion">—</dd></div>
-        <div><dt>IP 所在时区</dt><dd id="ipTimezone">—</dd></div>
-        <div><dt>纬度 / 经度</dt><dd id="ipCoordinates">—</dd></div>
-        <div><dt>当地时间</dt><dd id="ipClock">—</dd></div>
-        <div><dt>邮政编码</dt><dd id="ipPostal">—</dd></div>
-        <div><dt>代理设置</dt><dd id="proxy">—</dd></div>
-      </dl>
-    </section>
-    <section class="card environment" aria-labelledby="environmentHeading">
-      <div class="card-title">
-        <h2 id="environmentHeading">窗口环境</h2>
-        <a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener noreferrer">查看本窗口参数 <span aria-hidden="true">↗</span></a>
+
+      <div class="omnibox" role="search">
+        <input id="quickUrl" type="text" autocomplete="off" spellcheck="false" placeholder="输入网址（如 pixelscan.net）或搜索关键词，按回车直达…">
+        <button class="omnibox-btn" type="button" id="quickGo">前往</button>
       </div>
-      <dl class="details">
-        <div><dt>窗口名称</dt><dd id="environmentName">—</dd></div>
-        <div><dt>所属分组</dt><dd id="group">—</dd></div>
-        <div><dt>内核版本</dt><dd id="kernel">—</dd></div>
-        <div><dt>系统平台</dt><dd id="platform">—</dd></div>
-        <div><dt>CPU 架构</dt><dd id="architecture">—</dd></div>
-        <div><dt>浏览器时区</dt><dd id="browserTimezone">—</dd></div>
-        <div class="wide"><dt>网站首选语言</dt><dd id="language">—</dd></div>
-        <div class="wide"><dt>备注</dt><dd class="remark" id="remark">—</dd></div>
-        <div class="wide ua-row"><dt>User-Agent</dt><dd>
-          <code class="ua-value" id="ua">—</code>
-          <div class="ua-tools"><button class="action" type="button" id="copyUa">复制 UA</button><span class="feedback" id="uaCopyStatus" role="status"></span></div>
-        </dd></div>
-      </dl>
     </section>
+
+    <nav class="shortcuts" aria-label="快捷导航">
+      <a class="shortcut" href="https://www.browserscan.net/zh" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge probe">BS</span><span>BrowserScan 检测</span></a>
+      <a class="shortcut" href="https://pixelscan.net/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge probe">PX</span><span>PixelScan 检测</span></a>
+      <a class="shortcut" href="https://abrahamjuliot.github.io/creepjs/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge probe">CJ</span><span>CreepJS 指纹</span></a>
+      <a class="shortcut" href="https://ipinfo.io/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge probe">IP</span><span>IPinfo 归属地</span></a>
+      <a class="shortcut" href="https://www.google.com/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge">G</span><span>Google 搜索</span></a>
+      <a class="shortcut" href="https://x.com/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge">X</span><span>X / Twitter</span></a>
+      <a class="shortcut" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge">YT</span><span>YouTube</span></a>
+      <a class="shortcut" href="https://github.com/" target="_blank" rel="noopener noreferrer"><span class="shortcut-badge">GH</span><span>GitHub</span></a>
+    </nav>
+
+    <div class="grid-two">
+      <section class="card" aria-labelledby="networkHeading">
+        <div class="network-top">
+          <div>
+            <h2 id="networkHeading">当前窗口出口网络与定位</h2>
+            <div class="ip-line">
+              <strong id="ip" data-state="loading">正在查询…</strong>
+              <button class="action" type="button" id="copyIp" hidden>复制 IP</button>
+              <button class="action" type="button" id="retryIp" hidden>重新检测</button>
+              <span class="feedback" id="ipCopyStatus" role="status"></span>
+            </div>
+          </div>
+          <p id="networkStatus" role="status">正在连接 IPinfo…</p>
+        </div>
+        <dl class="network-fields">
+          <div><dt>IP 所在地区</dt><dd id="ipRegion">—</dd></div>
+          <div><dt>IP 所在时区</dt><dd id="ipTimezone">—</dd></div>
+          <div><dt>纬度 / 经度</dt><dd id="ipCoordinates">—</dd></div>
+          <div><dt>当地时间</dt><dd id="ipClock">—</dd></div>
+          <div><dt>邮政编码</dt><dd id="ipPostal">—</dd></div>
+          <div><dt>代理通道</dt><dd id="proxy">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="environmentHeading">
+        <div class="card-title">
+          <h2 id="environmentHeading">本窗口环境指纹摘要</h2>
+          <a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener noreferrer">查看完整硬件与图形实测 <span aria-hidden="true">↗</span></a>
+        </div>
+        <dl class="details">
+          <div><dt>窗口名称</dt><dd id="environmentName">—</dd></div>
+          <div><dt>所属分组</dt><dd id="group">—</dd></div>
+          <div><dt>浏览器内核</dt><dd id="kernel">—</dd></div>
+          <div><dt>系统平台</dt><dd id="platform">—</dd></div>
+          <div><dt>CPU 架构</dt><dd id="architecture">—</dd></div>
+          <div><dt>浏览器时区</dt><dd id="browserTimezone">—</dd></div>
+          <div class="wide"><dt>网站首选语言</dt><dd id="language">—</dd></div>
+          <div class="wide"><dt>备注</dt><dd class="remark" id="remark">—</dd></div>
+          <div class="wide ua-row"><dt>User-Agent</dt><dd>
+            <code class="ua-value" id="ua">—</code>
+            <div class="ua-tools"><button class="action" type="button" id="copyUa">复制 UA</button><span class="feedback" id="uaCopyStatus" role="status"></span></div>
+          </dd></div>
+        </dl>
+      </section>
+    </div>
   </main>
+
   <script type="application/json" id="workbenchContext">__WORKBENCH_CONTEXT__</script>
   <script>
     "use strict";
@@ -130,7 +449,7 @@
     function show(id, value) { element(id).textContent = value; }
     const profile = JSON.parse(element("workbenchContext").textContent);
     show("windowName", profile.name);
-    document.title = profile.name + " · 窗口工作台 · Moltskin";
+    document.title = profile.name + " · Moltskin Browser";
     show("environmentName", profile.name);
     show("windowId", profile.id);
     const started = new Date(profile.started_at || "");
@@ -143,14 +462,36 @@
     show("browserTimezone", Intl.DateTimeFormat().resolvedOptions().timeZone || absent);
     show("platform", navigator.userAgentData?.platform || navigator.platform || absent);
     show("architecture", absent);
-    const kernelName = profile.engine === "chromium" ? "Chromium" : profile.engine;
+    const kernelName = profile.engine === "chromium" ? "Moltskin Browser" : profile.engine;
     show("kernel", profile.browser_version ? [kernelName, profile.browser_version].filter(Boolean).join(" ") : absent);
+
+    function openQuickTarget() {
+      const raw = element("quickUrl").value.trim();
+      if (!raw) return;
+      if (/^https?:\/\//i.test(raw)) {
+        window.location.assign(raw);
+        return;
+      }
+      if (!/\s/.test(raw) && /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/.*)?$/i.test(raw)) {
+        window.location.assign("https://" + raw);
+        return;
+      }
+      window.location.assign("https://www.google.com/search?q=" + encodeURIComponent(raw));
+    }
+    element("quickGo").addEventListener("click", openQuickTarget);
+    element("quickUrl").addEventListener("keydown", ev => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        openQuickTarget();
+      }
+    });
+
     async function readBrowser() {
       try {
         const hints = await navigator.userAgentData?.getHighEntropyValues(["fullVersionList", "platformVersion", "architecture", "bitness"]);
         if (!hints) return;
-        const chromium = hints.fullVersionList?.find(item => item.brand === "Chromium");
-        if (!profile.browser_version && chromium?.version) show("kernel", "Chromium " + chromium.version);
+        const chromium = hints.fullVersionList?.find(item => item.brand === "Chromium" || item.brand === "Google Chrome");
+        if (!profile.browser_version && chromium?.version) show("kernel", "Moltskin Browser " + chromium.version);
         if (hints.platform) show("platform", [hints.platform, hints.platformVersion].filter(Boolean).join(" "));
         if (hints.architecture) show("architecture", [hints.architecture, hints.bitness && hints.bitness + " 位"].filter(Boolean).join(" · "));
       } catch { /* The browser can withhold high-entropy hints. */ }

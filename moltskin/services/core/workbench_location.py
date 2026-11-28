@@ -1,9 +1,14 @@
-"""Look up a public address in existing Camoufox MMDB files without network access."""
+"""Look up a public address in local MaxMind MMDB files without network access."""
+
+from __future__ import annotations
 
 from ipaddress import IPv4Address, IPv6Address, ip_address
+import os
 from pathlib import Path
 
 from platformdirs import user_cache_dir
+
+from . import config
 
 
 def public_address(value: str) -> str:
@@ -44,16 +49,36 @@ def _location(record) -> dict[str, str]:
     return result
 
 
+def mmdb_directories() -> list[Path]:
+    dirs: list[Path] = []
+    custom = os.environ.get("MOLTSKIN_GEOIP_DIR", "").strip()
+    if custom:
+        dirs.append(Path(custom).expanduser())
+    dirs.append(config.DATA_DIR / "geoip")
+    dirs.append(Path(user_cache_dir("moltskin")) / "geoip" / "mmdb")
+    return dirs
+
+
 def lookup(address: str) -> dict[str, str]:
     try:
         import maxminddb
     except ImportError:
         return {}
-    directory = Path(user_cache_dir("camoufox")) / "geoip" / "mmdb"
     family = "ipv4" if isinstance(ip_address(address), IPv4Address) else "ipv6"
-    # The default AIO DB covers both families. Older GeoLite2 caches store them separately.
-    for suffix in ("combined", family):
-        for path in sorted(directory.glob(f"*-{suffix}.mmdb")):
+    for directory in mmdb_directories():
+        if not directory.is_dir():
+            continue
+        for suffix in ("combined", family):
+            for path in sorted(directory.glob(f"*-{suffix}.mmdb")):
+                try:
+                    if path.is_file():
+                        with maxminddb.open_database(str(path)) as reader:
+                            result = _location(reader.get(address))
+                        if result:
+                            return result
+                except (OSError, ValueError, maxminddb.InvalidDatabaseError):
+                    continue
+        for path in sorted(directory.glob("GeoLite2-*.mmdb")):
             try:
                 if path.is_file():
                     with maxminddb.open_database(str(path)) as reader:

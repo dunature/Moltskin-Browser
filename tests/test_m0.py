@@ -52,7 +52,7 @@ def main() -> int:
 
         name = f"test-{int(time.time())}"
         headless = "--headful" not in sys.argv
-        r = client.post("/api/v1/profiles", json={"name": name, "os": "windows", "headless": headless})
+        r = client.post("/api/v1/profiles", json={"name": name, "headless": headless})
         r.raise_for_status()
         profile = r.json()["data"]
         print("[2] created:", profile["id"], profile["name"])

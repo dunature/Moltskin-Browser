@@ -1,7 +1,6 @@
-"""环境 Cookie 的读写（支持 Camoufox 与 Chromium）。
+"""Moltskin Chromium 环境 Cookie 的读写与跨平台便携迁移。
 
-Camoufox 持久 Cookie 写入 Firefox 的 ``cookies.sqlite``；会话 Cookie 在下次启动时交给浏览器。
-Chromium 持久 Cookie 写入 ``Default/Network/Cookies``（v24 明文迁移兼容格式）并同步加密保存
+Cookie 写入 ``Default/Network/Cookies``（v24 明文迁移兼容格式）并同步加密保存
 ``moltskin-portable-cookies.enc`` 便携快照，实现跨机器备份恢复与环境间复制。
 写入前必须确保环境已关闭。
 """
@@ -21,8 +20,8 @@ from typing import Any
 
 from . import secret_store
 
-SESSION_FILENAME = "moltskin-session-cookies.sqlite"
 CHROMIUM_PORTABLE_FILENAME = "moltskin-portable-cookies.enc"
+PENDING_SESSION_FILENAME = "moltskin-pending-session-cookies.enc"
 CHROMIUM_EPOCH_DELTA = 11644473600
 
 CHROMIUM_SAME_SITE_TO_INT = {
@@ -39,15 +38,6 @@ CHROMIUM_INT_TO_SAME_SITE = {
     2: "strict",
 }
 
-SAME_SITE_TO_INT = {
-    "unspecified": 256,
-    "none": 0,
-    "no_restriction": 0,
-    "lax": 1,
-    "strict": 2,
-}
-INT_TO_SAME_SITE = {0: "no_restriction", 1: "lax", 2: "strict", 256: "unspecified"}
-
 
 class CookieImportError(ValueError):
     """An import error safe to show without disclosing cookie contents."""
@@ -55,269 +45,6 @@ class CookieImportError(ValueError):
 
 class CookieScopeExportError(ValueError):
     """The requested format cannot represent a cookie's scope."""
-
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS moz_cookies (
-  id INTEGER PRIMARY KEY,
-  originAttributes TEXT NOT NULL DEFAULT '',
-  name TEXT, value TEXT, host TEXT, path TEXT,
-  expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER,
-  isSecure INTEGER, isHttpOnly INTEGER, inBrowserElement INTEGER DEFAULT 0,
-  sameSite INTEGER DEFAULT 0, schemeMap INTEGER DEFAULT 0,
-  isPartitionedAttributeSet INTEGER DEFAULT 0, updateTime INTEGER,
-  CONSTRAINT moz_uniqueid UNIQUE (name, host, path, originAttributes)
-);
-"""
-
-
-def cookies_path(user_data_dir: str | Path) -> Path:
-    return Path(user_data_dir) / "cookies.sqlite"
-
-
-def _connect(user_data_dir: str | Path, writable: bool = False) -> sqlite3.Connection:
-    path = cookies_path(user_data_dir)
-    if writable:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        return sqlite3.connect(path, timeout=10)
-    if not path.exists():
-        raise FileNotFoundError(str(path))
-    # 优先按普通只读打开，这样能看到 WAL 里刚写入但未 checkpoint 的 Cookie；
-    # 打不开（例如被完全锁住）再退回 immutable，至少能导出旧数据。
-    uri = path.resolve().as_uri() + "?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=5)
-    try:
-        conn.execute("SELECT 1 FROM moz_cookies LIMIT 1")
-    except sqlite3.Error:
-        conn.close()
-        conn = sqlite3.connect(uri + "&immutable=1", uri=True, timeout=5)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def read_cookies(
-    user_data_dir: str | Path, domain: str = "", *, engine: str = "camoufox"
-) -> list[dict[str, Any]]:
-    if engine == "chromium":
-        return read_chromium_cookies(user_data_dir, domain)
-    path = cookies_path(user_data_dir)
-    if not path.exists():
-        return []
-    conn = _connect(user_data_dir)
-    try:
-        session_path = Path(user_data_dir) / SESSION_FILENAME
-        has_session_file = session_path.is_file()
-        if has_session_file:
-            conn.execute(
-                "ATTACH DATABASE ? AS session_import", (session_path.resolve().as_uri() + "?mode=ro",)
-            )
-        conn.execute("BEGIN")
-        version = conn.execute("PRAGMA user_version").fetchone()[0]
-        condition = " WHERE host LIKE ?" if domain else ""
-        params = (f"%{domain}",) if domain else ()
-        rows = conn.execute("SELECT * FROM moz_cookies" + condition, params)
-        columns = {column[0] for column in rows.description}
-        items = []
-        for row in rows:
-            expiry = row["expiry"] or 0
-            if version >= 16:
-                expiry = expiry / 1000
-            same_site = INT_TO_SAME_SITE.get(row["sameSite"], "unspecified")
-            if version == 0:
-                same_site = {0: "unspecified", 3: "no_restriction"}.get(row["sameSite"], same_site)
-            item = {
-                "name": row["name"],
-                "value": row["value"],
-                "domain": row["host"],
-                "path": row["path"] or "/",
-                "expires": expiry if version else (expiry or -1),
-                "secure": bool(row["isSecure"]),
-                "httpOnly": bool(row["isHttpOnly"]),
-                "sameSite": same_site,
-            }
-            if "originAttributes" in columns and row["originAttributes"]:
-                item["originAttributes"] = row["originAttributes"]
-            if "isPartitionedAttributeSet" in columns and row["isPartitionedAttributeSet"]:
-                item["isPartitionedAttributeSet"] = True
-            items.append(item)
-        if has_session_file and conn.execute(
-            "SELECT 1 FROM session_import.sqlite_master WHERE name='moltskin_pending_session'"
-        ).fetchone():
-            queued = conn.execute(
-                "SELECT cookie FROM session_import.moltskin_pending_session" + condition, params
-            )
-            items.extend(json.loads(row[0]) for row in queued)
-        return sorted(items, key=lambda item: (item["domain"], item["name"], item["path"]))
-    finally:
-        conn.close()
-
-
-def _has_pending_table(conn: sqlite3.Connection) -> bool:
-    return (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='moltskin_pending_session'"
-        ).fetchone()
-        is not None
-    )
-
-
-def apply_pending_session_cookies(user_data_dir: str | Path, context: Any) -> None:
-    """Deliver a session-only import once. No persistent expiry is fabricated."""
-    # Firefox locks its own database while running. The import queue lives
-    # alongside it and a successful delivery is acknowledged immediately.
-    path = Path(user_data_dir) / SESSION_FILENAME
-    if not path.is_file():
-        return
-    conn = sqlite3.connect(path, timeout=10)
-    try:
-        if not _has_pending_table(conn):
-            return
-        rows = conn.execute("SELECT rowid, cookie FROM moltskin_pending_session").fetchall()
-        if not rows:
-            return
-        values = []
-        for _, encoded in rows:
-            item = json.loads(encoded)
-            item.pop("expires")
-            same_site = item.pop("sameSite")
-            if same_site != "unspecified":
-                item["sameSite"] = {"no_restriction": "None", "lax": "Lax", "strict": "Strict"}[
-                    same_site
-                ]
-            values.append(item)
-        try:
-            context.add_cookies(values)
-        except Exception:  # noqa: BLE001 - redact Playwright diagnostics
-            # Playwright exceptions can contain full Cookie values.
-            raise RuntimeError("无法将导入的会话 Cookie 加载到环境中，请检查文件格式。") from None
-        conn.executemany("DELETE FROM moltskin_pending_session WHERE rowid=? AND cookie=?", rows)
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def _now_us() -> int:
-    return int(time.time() * 1_000_000)
-
-
-def write_cookies(
-    user_data_dir: str | Path,
-    cookies: Iterable[dict[str, Any]],
-    mode: str = "merge",
-    *,
-    engine: str = "camoufox",
-) -> dict[str, int | str]:
-    """把浏览器格式的 Cookie 写入环境。
-
-    mode="replace" 会先清空；"merge" 则按 (name, host, path) 覆盖同名 Cookie。
-    """
-    if engine == "chromium":
-        return write_chromium_cookies(user_data_dir, cookies, mode=mode)
-    items = [_normalize(raw) for raw in cookies]
-    conn = _connect(user_data_dir, writable=True)
-    inserted = 0
-    try:
-        # Rollback journaling, rather than WAL, allows SQLite's super-journal
-        # to atomically commit changes to both databases on a stopped profile.
-        conn.execute("PRAGMA journal_mode=DELETE")
-        conn.execute(
-            "ATTACH DATABASE ? AS session_import", (str(Path(user_data_dir) / SESSION_FILENAME),)
-        )
-        conn.execute("PRAGMA session_import.journal_mode=DELETE")
-        conn.execute("BEGIN IMMEDIATE")
-        conn.execute(SCHEMA)
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS session_import.moltskin_pending_session "
-            "(host TEXT, path TEXT, name TEXT, cookie TEXT NOT NULL, "
-            "PRIMARY KEY (host, path, name))"
-        )
-        if mode == "replace":
-            conn.execute("DELETE FROM moz_cookies")
-            conn.execute("DELETE FROM session_import.moltskin_pending_session")
-        version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
-            # Older Moltskin imports used native v17 columns but stored seconds
-            # and a different SameSite encoding. Upgrade within the import transaction.
-            for name, value, host, path, secure, http_only, same_site in conn.execute(
-                "SELECT name,value,host,path,isSecure,isHttpOnly,sameSite FROM moz_cookies "
-                "WHERE expiry=0 AND originAttributes='' AND COALESCE(isPartitionedAttributeSet,0)=0"
-            ):
-                legacy = {
-                    "name": name,
-                    "value": value,
-                    "domain": host,
-                    "path": path,
-                    "secure": bool(secure),
-                    "httpOnly": bool(http_only),
-                    "expires": -1,
-                    "sameSite": {0: "unspecified", 1: "lax", 2: "strict", 3: "no_restriction"}.get(
-                        same_site, "unspecified"
-                    ),
-                }
-                conn.execute(
-                    "INSERT OR REPLACE INTO session_import.moltskin_pending_session VALUES (?, ?, ?, ?)",
-                    (host, path, name, json.dumps(legacy)),
-                )
-            conn.execute("DELETE FROM moz_cookies WHERE expiry=0 AND originAttributes='' AND COALESCE(isPartitionedAttributeSet,0)=0")
-            conn.execute(
-                "UPDATE moz_cookies SET expiry=expiry*1000, "
-                "sameSite=CASE sameSite WHEN 3 THEN 0 WHEN 0 THEN 256 ELSE sameSite END"
-            )
-            conn.execute("PRAGMA user_version=17")
-            version = 17
-        expiry_unit = 1000 if version >= 16 else 1
-        for cookie in items:
-            key = (cookie["domain"], cookie["path"], cookie["name"])
-            if cookie["expires"] == -1:
-                conn.execute(
-                    "DELETE FROM moz_cookies WHERE host=? AND path=? AND name=? AND originAttributes=''",
-                    key,
-                )
-                conn.execute(
-                    "INSERT OR REPLACE INTO session_import.moltskin_pending_session VALUES (?, ?, ?, ?)",
-                    (*key, json.dumps(cookie)),
-                )
-                inserted += 1
-                continue
-            conn.execute(
-                "DELETE FROM session_import.moltskin_pending_session WHERE host=? AND path=? AND name=?",
-                key,
-            )
-            expiry = round(cookie["expires"] * expiry_unit)
-            now_us = _now_us()
-            # The cookie key includes originAttributes. Imported, unpartitioned
-            # rows must not overwrite a browser-owned partition with the same name.
-            record = {
-                "name": cookie["name"],
-                "value": cookie["value"],
-                "host": cookie["domain"],
-                "path": cookie["path"],
-                "expiry": expiry,
-                "lastAccessed": now_us,
-                "creationTime": now_us,
-                "isSecure": int(cookie["secure"]),
-                "isHttpOnly": int(cookie["httpOnly"]),
-                "sameSite": SAME_SITE_TO_INT[cookie["sameSite"]],
-            }
-            if version >= 17:
-                record["updateTime"] = now_us
-            columns = ", ".join(record)
-            placeholders = ", ".join("?" for _ in record)
-            updates = ", ".join(
-                f"{key}=excluded.{key}"
-                for key in record
-                if key not in {"name", "host", "path", "creationTime"}
-            )
-            conn.execute(
-                f"INSERT INTO moz_cookies ({columns}) VALUES ({placeholders}) "
-                f"ON CONFLICT(name, host, path, originAttributes) DO UPDATE SET {updates}",
-                tuple(record.values()),
-            )
-            inserted += 1
-        conn.commit()
-    finally:
-        conn.close()
-    return {"applied": inserted, "mode": mode}
 
 
 def _flag(value: Any) -> bool:
@@ -343,7 +70,6 @@ def _expiry(value: Any) -> float:
             result = (date if date.tzinfo else date.replace(tzinfo=timezone.utc)).timestamp()
         except (ValueError, OverflowError, OSError):
             raise CookieImportError("Cookie 到期时间格式无效") from None
-    # JSON timestamps use Unix seconds. Keep millisecond precision in SQLite.
     if not math.isfinite(result) or result > 253402300799:
         raise CookieImportError("Cookie 到期时间超出范围")
     return -1 if result == -1 else max(result, 0)
@@ -421,7 +147,7 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
         "none": "no_restriction",
         "": "unspecified",
     }.get(same_site, same_site)
-    if same_site not in SAME_SITE_TO_INT:
+    if same_site not in CHROMIUM_SAME_SITE_TO_INT:
         raise CookieImportError("Cookie SameSite 字段无效")
     return {
         "name": name,
@@ -438,7 +164,12 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
 def to_netscape(cookies: Iterable[dict[str, Any]]) -> str:
     lines = ["# Netscape HTTP Cookie File", "# Exported by Moltskin", ""]
     for c in cookies:
-        if c.get("originAttributes") or c.get("isPartitionedAttributeSet"):
+        if (
+            c.get("originAttributes")
+            or c.get("isPartitionedAttributeSet")
+            or c.get("top_frame_site_key")
+            or c.get("partitionKey")
+        ):
             raise CookieScopeExportError("Netscape 格式无法保存 Cookie 的分区或容器信息，请导出 JSON。")
         domain = c["domain"]
         include_sub = "TRUE" if domain.startswith(".") else "FALSE"
@@ -498,7 +229,6 @@ def parse_netscape(text: str) -> list[dict[str, Any]]:
 def parse_payload(payload: Any) -> tuple[list[dict[str, Any]], str]:
     """Accept native JSON, storage_state, Netscape and Hubstudio per-profile exports."""
     source = "json"
-    # Hubstudio returns a JSON-encoded array in the data field of its API envelope.
     for _ in range(6):
         if isinstance(payload, list):
             if any(isinstance(row, dict) and "Name" in row for row in payload):
@@ -637,11 +367,69 @@ def _read_portable_chromium_cookies(
         return []
 
 
+def save_pending_session_cookies(
+    user_data_dir: str | Path,
+    cookies: Iterable[dict[str, Any]],
+    *,
+    key: bytes | None = None,
+) -> int:
+    base = Path(user_data_dir)
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    session_items: list[dict[str, Any]] = []
+    for raw in cookies:
+        try:
+            norm = _normalize(raw)
+        except CookieImportError:
+            continue
+        if norm["expires"] == -1:
+            session_items.append(norm)
+    target = base / PENDING_SESSION_FILENAME
+    if not session_items:
+        target.unlink(missing_ok=True)
+        return 0
+    encoded = secret_store.encrypt(json.dumps(session_items, ensure_ascii=False), key=key)
+    assert encoded is not None
+    target.write_text(encoded, encoding="utf-8")
+    try:
+        os.chmod(target, 0o600)
+    except OSError:
+        pass
+    return len(session_items)
+
+
+def read_pending_session_cookies(
+    user_data_dir: str | Path, *, key: bytes | None = None
+) -> list[dict[str, Any]]:
+    path = Path(user_data_dir) / PENDING_SESSION_FILENAME
+    if not path.is_file() or path.is_symlink():
+        return []
+    try:
+        raw_text = secret_store.decrypt(path.read_text(encoding="utf-8").strip(), key=key)
+        if not raw_text:
+            return []
+        parsed = json.loads(raw_text)
+        if not isinstance(parsed, list):
+            return []
+        return [
+            item
+            for raw in parsed
+            if isinstance(raw, dict)
+            for item in (_normalize(raw),)
+            if item["expires"] == -1
+        ]
+    except (OSError, ValueError, json.JSONDecodeError, CookieImportError):
+        return []
+
+
+def clear_pending_session_cookies(user_data_dir: str | Path) -> None:
+    (Path(user_data_dir) / PENDING_SESSION_FILENAME).unlink(missing_ok=True)
+
+
 def read_chromium_cookies(user_data_dir: str | Path, domain: str = "") -> list[dict[str, Any]]:
     base = Path(user_data_dir)
-    merged: dict[tuple[str, str, str], dict[str, Any]] = {}
+    merged: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for item in _read_portable_chromium_cookies(base):
-        merged[(item["domain"], item["path"], item["name"])] = item
+        merged[(item["domain"], item["path"], item["name"], "")] = item
 
     for candidate in (base / "Default" / "Network" / "Cookies", base / "Default" / "Cookies"):
         if not candidate.is_file() or candidate.is_symlink():
@@ -652,20 +440,20 @@ def read_chromium_cookies(user_data_dir: str | Path, domain: str = "") -> list[d
             conn = sqlite3.connect(uri, uri=True, timeout=5)
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
-                "SELECT host_key, name, value, encrypted_value, path, expires_utc, "
-                "is_secure, is_httponly, has_expires, is_persistent, samesite "
-                "FROM cookies WHERE top_frame_site_key=''"
+                "SELECT host_key, top_frame_site_key, has_cross_site_ancestor, name, value, "
+                "encrypted_value, path, expires_utc, is_secure, is_httponly, has_expires, "
+                "is_persistent, samesite FROM cookies"
             ).fetchall()
             for row in rows:
                 val = row["value"] or ""
                 enc = row["encrypted_value"] or b""
-                # Only overwrite/insert from SQLite when plaintext is available.
                 if enc and not val:
                     continue
                 is_session = not row["has_expires"] or not row["is_persistent"]
                 expires = -1 if is_session else _chromium_utc_to_unix(int(row["expires_utc"] or 0))
-                key = (row["host_key"], row["path"] or "/", row["name"])
-                merged[key] = {
+                top_site = row["top_frame_site_key"] or ""
+                key = (row["host_key"], row["path"] or "/", row["name"], top_site)
+                item: dict[str, Any] = {
                     "name": row["name"],
                     "value": val,
                     "domain": row["host_key"],
@@ -675,6 +463,12 @@ def read_chromium_cookies(user_data_dir: str | Path, domain: str = "") -> list[d
                     "httpOnly": bool(row["is_httponly"]),
                     "sameSite": CHROMIUM_INT_TO_SAME_SITE.get(row["samesite"], "unspecified"),
                 }
+                if top_site:
+                    item["partitionKey"] = top_site
+                    item["isPartitionedAttributeSet"] = True
+                elif row["has_cross_site_ancestor"]:
+                    item["isPartitionedAttributeSet"] = True
+                merged[key] = item
         except sqlite3.Error:
             continue
         finally:
@@ -687,7 +481,7 @@ def read_chromium_cookies(user_data_dir: str | Path, domain: str = "") -> list[d
         for item in merged.values()
         if not needle or needle in item["domain"].lower()
     ]
-    return sorted(items, key=lambda item: (item["domain"], item["name"], item["path"]))
+    return sorted(items, key=lambda item: (item["domain"], item["name"], item["path"], item.get("partitionKey", "")))
 
 
 def _write_chromium_sqlite(
@@ -699,8 +493,8 @@ def _write_chromium_sqlite(
     conn = sqlite3.connect(db_path, timeout=10)
     try:
         conn.execute("PRAGMA journal_mode=DELETE")
-        conn.execute("BEGIN IMMEDIATE")
         conn.executescript(CHROMIUM_SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")
         for meta_key, meta_val in (
             ("mmap_status", "-1"),
             ("version", "24"),
@@ -748,6 +542,9 @@ def _write_chromium_sqlite(
                 ),
             )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -759,6 +556,9 @@ def write_chromium_cookies(
 ) -> dict[str, int | str]:
     base = Path(user_data_dir)
     items = [_normalize(raw) for raw in cookies]
+    for item in items:
+        if item.get("partitionKey") or item.get("isPartitionedAttributeSet") or item.get("originAttributes"):
+            raise CookieImportError("此批 Cookie 含有分区、容器或第一方限制，暂不支持导入或复制")
     replace_all = mode == "replace"
     if replace_all:
         legacy = base / "Default" / "Cookies"
@@ -770,13 +570,38 @@ def write_chromium_cookies(
 
     if replace_all:
         portable = items
+        pending = [c for c in items if c["expires"] == -1]
     else:
         by_key = {(c["domain"], c["path"], c["name"]): c for c in _read_portable_chromium_cookies(base)}
+        pending_by_key = {(c["domain"], c["path"], c["name"]): c for c in read_pending_session_cookies(base)}
         for c in items:
-            by_key[(c["domain"], c["path"], c["name"])] = c
+            key = (c["domain"], c["path"], c["name"])
+            by_key[key] = c
+            if c["expires"] == -1:
+                pending_by_key[key] = c
+            else:
+                pending_by_key.pop(key, None)
         portable = list(by_key.values())
+        pending = list(pending_by_key.values())
     save_portable_chromium_cookies(base, portable)
+    save_pending_session_cookies(base, pending)
     return {"applied": len(items), "mode": mode}
+
+
+def read_cookies(
+    user_data_dir: str | Path, domain: str = "", *, engine: str = "chromium"
+) -> list[dict[str, Any]]:
+    return read_chromium_cookies(user_data_dir, domain)
+
+
+def write_cookies(
+    user_data_dir: str | Path,
+    cookies: Iterable[dict[str, Any]],
+    mode: str = "merge",
+    *,
+    engine: str = "chromium",
+) -> dict[str, int | str]:
+    return write_chromium_cookies(user_data_dir, cookies, mode=mode)
 
 
 def hydrate_portable_chromium_cookies(
@@ -787,6 +612,10 @@ def hydrate_portable_chromium_cookies(
     machine's OS Keychain/DPAPI secret.
     """
     base = Path(user_data_dir)
+    pending_path = base / PENDING_SESSION_FILENAME
+    if pending_path.is_file() and not pending_path.is_symlink():
+        pending_items = read_pending_session_cookies(base, key=backup_key)
+        save_pending_session_cookies(base, pending_items)
     portable_path = base / CHROMIUM_PORTABLE_FILENAME
     if not portable_path.is_file() or portable_path.is_symlink():
         return 0

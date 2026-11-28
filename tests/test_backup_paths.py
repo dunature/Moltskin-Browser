@@ -20,8 +20,8 @@ def fixture_archive(source: Path, ids, *, legacy=False):
         for i, ident in enumerate(ids):
             c.execute(
                 "INSERT INTO profiles(id,name,engine,user_data_dir,local_fonts,status,last_session_id,created_at,updated_at) "
-                "VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)",
-                (ident, f"profile {i}", "camoufox" if legacy or i != 1 else "chromium",
+                "VALUES (?, ?, 'chromium', ?, ?, 'running', ?, ?, ?)",
+                (ident, f"profile {i}",
                  str(source / "profiles" / ident), "restricted" if not legacy and i == 1 else "standard",
                  f"current{i}", db.now(), db.now()),
             )
@@ -41,7 +41,7 @@ def fixture_archive(source: Path, ids, *, legacy=False):
             c.execute("ALTER TABLE profiles DROP COLUMN local_fonts")
             c.execute("ALTER TABLE profiles DROP COLUMN engine")
         else:
-            c.execute("UPDATE profiles SET hardware_reporting='limited', canvas_readback='blocked', webgl_debug_info='blocked' WHERE engine='chromium'")
+            c.execute("UPDATE profiles SET hardware_reporting='limited', canvas_readback='blocked', webgl_debug_info='blocked' WHERE local_fonts='restricted'")
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w") as zf:
         zf.write(database, backup.DB_NAME)
@@ -112,12 +112,12 @@ def test_backup_restores_recycled_profile_into_new_data_root(data_dir, monkeypat
     from moltskin.services.core.security import get_token
 
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as source:
-        created = source.post("/api/v1/profiles", json={"name": "回收站迁移", "engine": "camoufox"})
+        created = source.post("/api/v1/profiles", json={"name": "回收站迁移", "engine": "chromium"})
         profile = created.raise_for_status().json()["data"]
         ident = profile["id"]
-        storage = Path(profile["user_data_dir"]) / "storage"
-        storage.mkdir()
-        (storage / "marker").write_bytes(b"archived local storage")
+        storage = Path(profile["user_data_dir"]) / "Default" / "Local Storage" / "leveldb"
+        storage.mkdir(parents=True)
+        (storage / "marker.ldb").write_bytes(b"archived local storage")
         source.post(f"/api/v1/profiles/{ident}/trash").raise_for_status()
         archive = source.get("/api/v1/backup?include_profiles=true").raise_for_status().content
 
@@ -133,7 +133,7 @@ def test_backup_restores_recycled_profile_into_new_data_root(data_dir, monkeypat
         assert dest.get(f"/api/v1/profiles/{ident}").status_code == 404
         restored = dest.post(f"/api/v1/trash/profiles/{ident}/restore").raise_for_status().json()["data"]
         assert Path(restored["user_data_dir"]) == config.PROFILES_DIR / ident
-        assert (config.PROFILES_DIR / ident / "storage" / "marker").read_bytes() == b"archived local storage"
+        assert (config.PROFILES_DIR / ident / "Default" / "Local Storage" / "leveldb" / "marker.ldb").read_bytes() == b"archived local storage"
 
 
 def test_invalid_recycled_session_cannot_replace_live_database(data_dir, tmp_path):
@@ -141,11 +141,11 @@ def test_invalid_recycled_session_cannot_replace_live_database(data_dir, tmp_pat
     source_db = tmp_path / "source.db"
     with closing(sqlite3.connect(source_db)) as conn, conn:
         conn.executescript(db.SCHEMA)
-        profile = {"id": "recycled", "name": "Saved", "engine": "camoufox", "status": "ready"}
+        profile = {"id": "recycled", "name": "Saved", "engine": "chromium", "status": "ready"}
         conn.execute(
             "INSERT INTO trashed_profiles (id,name,engine,trashed_at,profile_json,sessions_json,extensions_json) "
             "VALUES (?,?,?,?,?,?,?)",
-            ("recycled", "Saved", "camoufox", db.now(), json.dumps(profile),
+            ("recycled", "Saved", "chromium", db.now(), json.dumps(profile),
              json.dumps([{"profile_id": "recycled", "state": "running"}]), "[]"),
         )
     archive = io.BytesIO()

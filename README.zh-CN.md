@@ -2,147 +2,228 @@
 
 <p align="center"><img src="docs/logo-wordmark.svg" width="320" alt="Moltskin"></p>
 
-[English](README.md)
+[English](README.md) · [更新记录](CHANGELOG.md) · [Chromium 内核构建与补丁说明](chromium/README.md) · [逐项指纹能力对照](chromium/fingerprint-coverage.md) · [API 文档](docs/API.md)
 
-Moltskin 是可自行部署的多环境指纹浏览器。每个环境有独立的数据目录。**0.5.0 alpha** 使用 Camoufox（Firefox）提供指纹预设和独立代理。当前开发分支也可启动自编 Chromium 预览版，按环境管理网站权限。[更新记录](CHANGELOG.md) · [快速开始](#快速开始)
+Moltskin 是开源、本地优先（Local-first）的多环境指纹浏览器，底层完全基于自研编译的 **Moltskin Chromium** 内核（锁定上游 `158.0.8127.88`，含 `0001`–`0032` 共 32 个 C++ 内核补丁），无任何第三方浏览器包依赖。每个窗口拥有独立的系统进程与 `user_data_dir` 数据目录，支持一键生成自洽真实硬件画像、直接粘贴代理商 `curl` 命令解析、跟随本机直连 IP 探测、`.crx`/`.zip` 扩展挂载、跨机便携登录态备份，以及无痕页面级 MCP / Python SDK 自动化控制。
 
-**内测版：** 最新的 macOS Apple Silicon Alpha 已发布到 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.8.0-alpha.2)。这是早期内测版本，目前不推荐日常或生产使用，后续会持续升级与维护。[发布说明](docs/release-notes-0.8.0-alpha.2.md)
+> **macOS Apple Silicon 预览版：** 最新免编译独立体验包已发布至 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases)，解压即可在本地运行，详见 [发布说明](docs/release-notes-0.8.0-alpha.2.md) 与 [macOS 安装指南](docs/release-macos-alpha.md)。
 
-## Chromium 开发路线
+---
 
-双击 Mac 上的 Moltskin，先进入独立的管理窗口。在「浏览器窗口」中点击某个环境的「打开」，面板显示启动状态，随后可在该环境自己的浏览器中使用标签页和地址栏。默认设置下，Chromium 的首个标签页显示该窗口的工作台。
+## 核心特性
 
-创建环境时可以选择 Camoufox 或 Chromium，并在 Chromium 环境中分别限制 Canvas 2D 读取、WebGL 显卡调试信息、网站可见的 CPU 并发数与设备内存、本机字体枚举、摄像头与麦克风采集以及网站定位；还可按窗口设置屏幕、平台、WebGL 显卡，以及 Canvas/WebGL 像素噪声和 AudioContext 指纹噪声。社媒与电商建议使用与宿主相同的系统画像；跨系统预设仍会有字体、Emoji 和语音差异。在该窗口打开「查看当前浏览器实测值」可以核对图形隐私设置的效果。重启后沿用该环境的内核和数据目录。Chromium 已在 Apple Silicon 和 Ubuntu x86-64 上运行。在专用 Ubuntu 主机上，单个 SSH 用户可从自己电脑的浏览器打开和操作 Linux Chromium 窗口，断线后可重连仍在运行的会话。[部署 Linux 网页远程窗口](chromium/remote/README.md) · [构建与使用 Chromium 预览版](chromium/README.md) · [逐项指纹能力对照](chromium/fingerprint-coverage.md)
+### 1. 纯自研 Moltskin Chromium 指纹内核（补丁 `0001`–`0032`）
+- **一键随机生成自洽真实画像**：新建窗口左下角点击「一键随机生成指纹配置」（或批量新建开启自动画像），自动生成逻辑自洽的真实机型参数组合（`macOS` / `Windows` / `Linux`），同步覆盖 User-Agent、`Sec-CH-UA` 高熵 Client Hints（`Google Chrome` 品牌序列）、屏幕分辨率与工作区尺寸、`devicePixelRatio`、WebGL1/WebGL2 渲染器（跨系统 Windows 自动启用 ANGLE D3D11 参数画像与 HLSL 着色器翻译）及 WebGPU `adapter.info`、CPU 核数（`hardwareConcurrency`）、内存容量（`deviceMemory`）与磁盘配额（Storage Quota 防关联偏移）。
+- **边缘感知 Canvas/WebGL 像素噪声 & 保静音 AudioContext 噪声**：仅对文字、路径、渐变与抗锯齿边缘施加确定性单通道 `±1` 微扰，纯色填充与已知像素探针保持逐字节原样；音频噪声对离线渲染、解码与 `AnalyserNode` 施加听感不可闻的稳定微扰，静音帧保持严格零值。
+- **语言、字体、语音与设备隐私**：按窗口同步 `Accept-Language`、Blink ICU 默认区域与匹配系统的语音合成列表；跨系统 Windows 画像自动白名单过滤 macOS 专有字体族；支持限制本机字体枚举、阻止摄像头/麦克风采集、虚拟化音视频设备标签与硬件上限保护。
+- **代理定位拟真与 WebRTC 公网 IP 替换（`0031`）**：支持按代理出口 IP 自动解析经纬度并注入每窗口固定微抖动（`auto`）或自定义经纬度（`custom`）；默认阻断非代理 WebRTC UDP，并支持将 ICE 公网候选地址直接替换为代理出口 IP（`--moltskin-webrtc-public-ip`），兼顾零真实 IP 泄露与 PixelScan / BrowserScan 自然度校验。
+- **自动化隐藏与无痕 CDP 通道（`0009`、`0030`）**：根级剥离 `AutomationControlled` 运行态特征，主窗口与 Worker 的 `navigator.webdriver` 恒为 `false`；内置自动化严格通过 `Page.createIsolatedWorld` 隔离域与硬件级 `Input` 可信事件驱动，底层硬性拦截 `Runtime.enable` 以规避反爬探针。
 
-| 里程碑 | 交付时怎样验证 |
+### 2. 对标商用软件的桌面双应用形态与专属起始页（`0032`）
+- **macOS 控制面板与指纹浏览器完全独立**：
+  - **`Moltskin.app`（控制面板客户端）**：翡翠绿控制台圆角图标，程序坞（Dock）与左上角菜单栏独立显示 **`Moltskin`**，集中管理全部环境、代理、分组、扩展与定时任务。
+  - **`Moltskin Browser.app`（独立指纹窗口）**：深海蓝轨道地球圆角图标，程序坞与系统菜单栏独立显示 **`Moltskin Browser`**（彻底告别 `Chromium` 字样），并在每个打开窗口的 Dock 图标上自动打上原生窗口序号角标（`1`、`2`…）。
+- **指纹窗口专属起始页（`workbench.html`）**：打开环境后进入深海蓝风格的独立环境起始页（也可按窗口设为「恢复上次打开的标签页」或「自定义多标签启动网址」），自带网址/搜索直达栏、`BrowserScan / PixelScan / CreepJS / IPinfo` 等快捷导航书签、实时出口 IP 归属地卡片与本窗口指纹实测摘要。
+
+### 3. 智能代理解析（支持 `curl` 命令）与跟随本机直连 IP
+- **直接粘贴购买的代理内容**：无需手工拆分字段，直接粘贴 **Decodo / Smartproxy**、Oxylabs、Bright Data、IPRoyal、PIA/922 等代理商后台复制的整段内容，例如：
+  ```text
+  美国
+  curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"
+  ```
+  同样兼容 `curl --socks5-hostname ...`、`socks5h://user:pass@host:port`、`protocol://host:port:user:pass`、`host:port:user:pass` 及多行中英文键值格式，粘贴瞬间自动识别协议、主机、端口、子账号、含特殊字符密码、粘性 IP 备注与推荐查询渠道。
+- **多渠道出口检测与行内 `✎` 快捷改代理**：支持 `IPinfo`、`Decodo (IPinfo)`、`IP-API`、`ipify + 本地离线库` 四种查询渠道；窗口列表每行「代理 IP」列旁提供 `✎` 按钮，一键弹出 **「修改代理（序号：X）」** 窗口完成粘贴、检测与绑定，并自动对齐空白时区和语言。
+- **直连模式（跟随本机 IP）实时展示**：未绑定代理的环境自动显示橙色 **`直`** 角标及本机真实公网出口 IP 与国家（如 `223.166.x.x / 中国(CN)`）。
+- **零密码泄露本地代理桥（`ProxyBridge`）**：代理密码使用本机 `Fernet` 密钥加密落盘；运行时由高性能 `asyncio` 本地回环代理桥完成上游 HTTP Basic / SOCKS5 认证，浏览器命令行与系统进程列表中绝不出现明文代理密码。
+
+### 4. 扩展中心、便携登录态同步与 AI 自动化
+- **Chromium 扩展中心**：支持上传 `.crx`（解析 CRX2/CRX3 头部并保留官方公钥与固定 32 位扩展 ID）和 `.zip`（MV2/MV3）扩展，按窗口勾选挂载，扩展本地存储随环境目录持久化。
+- **Cookie、跨环境同步与跨机恢复**：支持 JSON、Netscape `cookies.txt`、Playwright `storage_state` 与 Hubstudio 格式导入导出（含无到期时间会话级 Cookie 首次启动经 CDP 先行注入）；支持环境间同步 Cookie、`LocalStorage`、`IndexedDB`；关闭窗口时自动生成加密便携快照，备份包可在不同机器间恢复登录态。
+- **MCP Server 与 Python SDK**：内置 **50 个** MCP 工具与自研拟人行为生物特征引擎（`humanize.py`），支持 **Claude Code、OpenAI Codex、Claude Desktop、Cursor** 等 AI Agent 直接编排多环境/智能代理，并以无痕隔离域 + 拟人鼠标曲线/击键动力学 + 多模态视觉截图方式操控真实网页。
+
+---
+
+## AI Agent 与无痕浏览器 MCP（Claude Code / Codex / Cursor）
+
+Moltskin 内置生产级 **MCP（Model Context Protocol）Server**（[`moltskin/services/core/mcp_server.py`](moltskin/services/core/mcp_server.py)）与 **行为生物特征引擎**（[`moltskin/services/core/humanize.py`](moltskin/services/core/humanize.py)），让 **Claude Code、OpenAI Codex、Claude Desktop、Cursor** 等 AI 编程/自动化智能体直接调用你的指纹浏览器集群。
+
+### 与普通 Playwright / Chrome MCP 的核心区别
+
+| 对比维度 | 普通浏览器 MCP（Playwright / Chrome DevTools） | Moltskin 无痕指纹浏览器 MCP |
+|---|---|---|
+| **账号与指纹隔离** | 单一裸浏览器，多账号共享硬件指纹 | 每窗口独立系统进程、`user_data_dir` 与自洽真实硬件画像（`0001`–`0032`） |
+| **代理与风控对齐** | 需手工挂全局代理，易暴露真实时区/WebRTC IP | 支持直接传入代理商 `curl -U ... -x ...` 文本，自动加密桥接并对齐时区、语言、经纬度与 WebRTC 公网 IP |
+| **协议层反爬隐身** | 开启 `Runtime.enable` 与 `navigator.webdriver`，易触发 Cloudflare / Brotector 探针 | C++ 根级剥离 `AutomationControlled`，**硬性封禁 `Runtime.enable`**；DOM 快照与等待均运行于 `Page.createIsolatedWorld` 隔离域 |
+| **行为生物特征（`humanize`）** | 鼠标 0ms 瞬移、死点几何正中心、0ms 按下抬起、整串文本瞬间注入 | 默认开启 **费茨定律（Fitts's Law）+ 最小急动度曲线（Minimum-Jerk）+ 三次贝塞尔手腕弧线 + 生理微震颤 + 过冲微调**、**截断二维高斯随机落点**（输入框自动偏左落点 + `elementFromPoint` 遮挡校验）、**惯性衰减多帧滚轮**与**双字母组击键动力学（Dwell/Flight 节奏 + 硬件级 `selectAll` 清空，全程 `InputEvent.isTrusted === true`）** |
+| **多模态视觉与安全** | 常返回大体积 Base64 文本或明文暴露表单密码 | `snapshot_page` 自动将密码框脱敏为 `***`；`screenshot_page` 直接返回原生 MCP `ImageContent` 视觉图像块，多模态大模型可直接看图且不挤占文本上下文 |
+| **零配置连接** | 需手动配置端口与鉴权密钥 | 自动探测源码 `./data` 与 macOS 桌面端 `~/Library/Application Support/Moltskin` 的运行端口及 `api.token` |
+
+### 1. 接入客户端配置（先启动 `Moltskin.app` 或 `run.py`）
+
+#### Claude Code（终端一行命令接入）
+```bash
+claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/moltskin/services/core/mcp_server.py
+```
+
+#### OpenAI Codex CLI（编辑 `~/.codex/config.toml`）
+```toml
+[mcp_servers.moltskin]
+command = "/path/to/Moltskin/.venv/bin/python"
+args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
+```
+
+#### Claude Desktop / Cursor（`claude_desktop_config.json` 或 `.cursor/mcp.json`）
+```json
+{
+  "mcpServers": {
+    "moltskin": {
+      "command": "/path/to/Moltskin/.venv/bin/python",
+      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
+    }
+  }
+}
+```
+> 若自定义了数据目录或端口，可在 `env` 中按需补充 `"MOLTSKIN_DATA_DIR"` 或 `"MOLTSKIN_API": "http://127.0.0.1:8765"`；默认安装（含 macOS 独立包）零环境变量即可自动发现。
+
+### 2. 内置 50 个 MCP 工具全景
+
+| 能力域 | MCP 工具列表 |
 |---|---|
-| 自编内核 | 在 Linux x86-64 和 macOS arm64 上编译同一份上游源码。两端都能从空环境启动，产物可核对版本和校验值。 |
-| 双内核共存 | 新建环境时可在面板选择内核。已有 Camoufox 环境保留原数据，两个 Chromium 环境可以独立运行和重启。 |
-| 第一项内核隐私设置 | 用同一个测试页验证两个环境各自的字体、音视频采集和定位权限。交换策略并重启，分别核对网页的读取或采集结果。 |
-| 网页兼容性与环境隔离 | 核对开启字体限制后网页字体的加载、回退和排版。在同一站点验证两个环境的本地存储、IndexedDB 与缓存，重启并清除其中一个环境的测试数据后，另一个仍能读回自己的数据。 |
-| Linux 云端使用 | 在 Linux 云节点验证两位成员可以分别操控各自的会话，并测试断线重连和撤权。 |
-| 跟进上游发布 | 跟踪 Chromium Beta 与 Stable，在升级分支应用补丁、编译双平台，验证环境升级和恢复，再发布稳定版。 |
+| **环境与指纹生命周期（13）** | `list_profiles`、`get_profile`、`create_profile`（支持一键自洽画像与直接传入 `proxy_text`）、`update_profile`、`trash_profile`、`batch_profiles`、`launch_profile`、`stop_profile`、`profile_status`、`verify_profile`、`run_self_test`、`reset_fingerprint`、`engine_info` |
+| **智能代理解析与网络（8）** | `parse_proxy_text`（解析 `curl` / `socks5h://` / 代理商文本）、`test_proxy`、`get_direct_ip`（检测本机直连出口 IP）、`assign_profile_proxy`（切换直连 / 代理池 / 粘贴自定义代理）、`align_profile_proxy`（按出口 IP 对齐时区与语言）、`list_proxies`、`create_proxy`、`check_proxy` |
+| **无痕与拟人页面操控（16）** | `list_pages`、`new_page`、`close_page`、`navigate_page`、`navigate_history`（`back` / `forward` / `reload`）、`wait_for_page`（隔离域异步等待）、`snapshot_page`（隔离域元素树 + 密码脱敏）、`move_mouse`、`click_page`、`hover_page`、`drag_page`、`scroll_page`、`fill_page`、`press_key`（以上交互默认开启 `humanize=True` 拟人轨迹与击键动力学，支持 `speed` 倍速调节）、`evaluate_page`、`screenshot_page`（原生视觉图像块） |
+| **登录态、扩展与调度（13）** | `get_cookies`、`set_cookies`、`copy_cookies`、`sync_profile_state`（跨环境同步 Cookie / LocalStorage / IndexedDB）、`list_extensions`、`set_profile_extensions`、`list_schedules`、`create_schedule`、`run_schedule`、`list_groups`、`create_group`、`list_tags`、`stats` |
 
-准备团队试用时，可查阅[企业版能力差距与验收建议](docs/enterprise-readiness.zh-CN.md)，核对 Chromium 环境的网络配置、成员授权、远程操作和数据恢复范围。
+### 3. 给 Claude / Codex 的自然语言指令示例
 
-**计划中的 GitHub 机器人。** 有人提交普通 Bug 时，机器人会追问缺失信息，或复现问题并提交带回归测试的修复草稿 PR。有人新建或更新 PR 时，机器人会报告验证的提交、修复前失败的用例和修复后的结果，由维护者审核合并。[参与贡献](CONTRIBUTING.md)
+```text
+帮我创建一个名为「US-Shop-01」的 Windows 指纹窗口，绑定下面这段代理并对齐出口时区，然后启动窗口打开 https://ipinfo.io/json 截图给我看：
+美国
+curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"
+```
+
+### 4. Python SDK 示例
+
+```python
+from moltskin.client import MoltskinClient
+
+with MoltskinClient() as client:
+    profile = client.create_profile(
+        "us-store-01",
+        os_family="windows",
+        proxy_text='curl -U "user:pass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"',
+    )
+    client.launch(profile["id"])
+    client.navigate_page(profile["id"], "https://example.com")
+    client.wait_for_page(profile["id"], text="Example Domain")
+    print(client.snapshot_page(profile["id"])["text"])
+    client.stop(profile["id"])
+```
+
+---
+
+## 系统架构
+
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│  Moltskin 控制面板 (Moltskin.app / 纯原生 HTML·CSS·JS 前端)       │
+└───────────────────────────────┬──────────────────────────────────┘
+                                │ HTTP + Bearer Token (127.0.0.1)
+┌───────────────────────────────▼──────────────────────────────────┐
+│  FastAPI 本地核心服务 (moltskin/services/core)                    │
+│  环境生命周期 · 智能代理解析 · 异步本地代理桥 · Cookie/存储同步   │
+│  扩展管理 · 轻量登录态备份 · 定时任务 · 无痕隔离域 CDP / MCP      │
+│  SQLite (WAL) + Fernet 密钥库 + 本地离线 MaxMind MMDB             │
+└───────────────────────────────┬──────────────────────────────────┘
+                                │ 每窗口独立进程 + 独立 user_data_dir
+┌───────────────────────────────▼──────────────────────────────────┐
+│  自研 Moltskin Chromium 158.0.8127.88 (Moltskin Browser.app)     │
+│  C++ 内核补丁 0001..0032 (Blink / WebGL / Audio / Geo / WebRTC)  │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+---
 
 ## 快速开始
 
-### Docker（推荐）
+### 方式一：macOS Apple Silicon 独立发布包（开箱即用）
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases) 下载并解压 `Moltskin-<版本>-macOS-arm64.zip`（或在源码目录执行 `./release/macos/build_alpha.sh` 自行打包）。
+2. 首次使用双击 **`Setup.command`** 自动创建 `.venv` 并安装轻量 Python 依赖。
+3. 双击 **`Start Moltskin.command`** 启动独立的 `Moltskin` 桌面控制面板（也可运行一次 **`Install Moltskin.command`** 将启动器安装到 `~/Applications/Moltskin.app`）。
+
+### 方式二：源码运行（macOS / Linux）
+环境要求：Python 3.10+、[uv](https://github.com/astral-sh/uv)（或标准 `venv`），以及编译好的 **Moltskin Chromium** 内核包（macOS `arm64` 与 Ubuntu `x86_64` 编译步骤见 [chromium/README.md](chromium/README.md)，Linux 远程桌面窗口见 [chromium/remote/README.md](chromium/remote/README.md)）。
 
 ```bash
 git clone https://github.com/yushui2022/Moltskin.git
 cd Moltskin
-docker compose up -d
-```
 
-打开 <http://127.0.0.1:8765>。首次构建会下载 Camoufox 浏览器（约 1.3GB）。
-
-### 本地运行
-
-需要 Python 3.10+ 和 [uv](https://github.com/astral-sh/uv)。
-
-```bash
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/camoufox fetch
+
+# 指定本机编译好的 Moltskin Chromium 路径：
+export MOLTSKIN_CHROMIUM_BINARY="$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app"
+
+# 启动独立桌面管理窗口与后台服务：
+.venv/bin/python chromium/open_panel.py
+
+# 或仅启动本地 Web 控制服务（浏览器访问 http://127.0.0.1:8765）：
 .venv/bin/python run.py
 ```
 
-浏览器打开 <http://127.0.0.1:8765>。
+---
 
-## 与 Camoufox 的关系
+## 目录结构
 
-Camoufox 环境使用以下公开组件来启动浏览器、生成指纹和处理代理地理定位。
-
-- `Camoufox()` / `persistent_context`：启动与持久化
-- `camoufox.ip.Proxy` / `proxy_exit_geo`：代理出口 IP 与时区
-- `camoufox.geolocation.get_geolocation`：国家、语言、经纬度
-- `camoufox.multiversion.list_installed`：内核版本
-
-在 0.5.0 中，Moltskin 负责环境管理、进程监管、本地 API、界面和数据库。
-
-## 当前能力
-
-- 创建和复制环境。面板中移入回收站的环境会保留本地浏览器数据，可单独恢复或永久删除。
-- 一键启动 Camoufox（持久化 profile，登录态保留）
-- Camoufox 环境创建时保存指纹预设，后续启动复用同一份预设
-- Camoufox 环境详情并排显示预设值与最近一次启动的浏览器实测值，可核对 CPU 核数、屏幕、UA 和 WebGL 等字段。缺少读数时显示「未验证」。
-- Camoufox 的 CreepJS 指纹自检和截图
-- 分组、标签、批量打开/关闭/删除/移动
-- 环境配置可全部导出，也可勾选后单独导出。导入结果列出重名后的名称，以及每条跳过记录的原因。
-- MCP Server（15 个工具）
-- Python SDK
-- 一键关闭，状态自动回收
-- 在「代理 IP → 批量导入」粘贴列表或选择 TXT、CSV 文件。预览按行标出重复项和错误，每次可导入最多 500 条有效代理。代理池支持检测出口 IP、国家、时区和延迟。
-- Chromium 窗口可选系统网络，也可绑定代理库中未设置凭据的 HTTP、HTTPS 或 SOCKS5 代理。重启保留绑定。变更窗口的网络配置前需先关闭窗口。固定代理时禁用非代理 WebRTC UDP。[网络设置与适用范围](chromium/README.md#窗口代理)
-- Chromium 内核补丁隐藏 `navigator.webdriver`，即使通过 Playwright/CDP 启动也返回 `false`；屏幕尺寸/像素比预设同步 `screen`、`devicePixelRatio` 和媒体查询；平台预设同步 `navigator.platform`、UA 和 Client Hints；网站首选语言同时同步 `Intl` 默认区域和语音列表；跨系统 Windows 画像会过滤 macOS 专有字体族，并稳定 WebGL 参数与扩展列表；同系统画像保留宿主特征；WebGL 显卡预设覆盖调试扩展读取的厂商和型号；Canvas 与 WebGL 像素噪声为每个环境生成稳定且互不相同的微小颜色扰动；AudioContext 指纹噪声对离线渲染、解码音频和 AnalyserNode 读数加入听感不可闻的稳定扰动。[实机回归](tests/test_chromium_webdriver.py) · [屏幕回归](tests/test_chromium_screen.py) · [平台回归](tests/test_chromium_platform_settings.py) · [显卡回归](tests/test_chromium_webgl_info.py) · [像素噪声回归](tests/test_chromium_canvas_noise.py) · [音频噪声回归](tests/test_chromium_audio_noise.py)
-- 环境列表、搜索、状态筛选
-- 单个或批量创建时可选「管理首页（全部环境）」「空白页」或「沿用默认设置」，也可禁止加载网页图片。两个内核均支持，修改在下次启动时生效，配置可随环境导出。
-- 并发上限、无头模式
-- 本地 API Token 鉴权
-- 默认情况下，有头 Chromium 打开该窗口自己的工作台，显示出口 IP、环境信息和浏览器实测值。无头 Chromium 打开空白页，Camoufox 遵循面板的启动设置。
-- 启动时清理孤儿浏览器进程
-- 后台定时巡检过期代理
-- CI 冒烟测试
-
-## 目录
-
-```
+```text
 Moltskin/
-├── moltskin/             # Python 包
-│   ├── services/core/    # FastAPI、启动器、Runner、代理检测
-│   └── client.py         # Python SDK
-├── web/index.html        # 管理界面
-├── tests/                # 测试
-├── run.py                # 启动入口
-└── data/                 # 运行时（数据库、profile、日志、token）
+├── chromium/                 # 自研 Chromium 内核锁定版本、32 个 C++ 补丁、构建与桌面启动脚本
+│   ├── patches/              # 0001..0032 内核补丁集
+│   ├── macos_bundle.py       # macOS 双应用包（Moltskin / Moltskin Browser）品牌与图标注入
+│   └── open_panel.py         # 桌面管理窗口启动器
+├── moltskin/
+│   ├── services/core/        # FastAPI、启动监管、智能代理解析、代理桥、无痕 CDP、备份与 MCP
+│   └── client.py             # Python SDK 客户端
+├── platforms/                # 宿主系统适配层（macOS / Linux / Windows 进程与锁管理）
+├── release/macos/            # macOS 独立发行包构建脚本（build_alpha.sh）
+├── web/                      # 控制面板（index.html）、指纹窗口起始页（workbench.html）与实测页
+├── tests/                    # 单元、API、UI 与原生浏览器实机回归测试套件
+└── run.py                    # HTTP 服务直接启动入口
 ```
 
-## 测试
+---
+
+## 常用环境变量
+
+| 变量名 | 默认值 | 说明 |
+|---|---|---|
+| `MOLTSKIN_DATA_DIR` | `./data` | 数据库、浏览器环境目录、扩展、日志与 API Token 存储根目录 |
+| `MOLTSKIN_CHROMIUM_BINARY` | 自动探测 | 指向 `Moltskin Browser.app` / `Chromium.app` 或 Linux `chrome` 可执行文件 |
+| `MOLTSKIN_CHROMIUM_BUILDS_DIR` | 未设置 | 多版本内核目录（可为单个窗口固定指定内核版本） |
+| `MOLTSKIN_GEOIP_DIR` | 自动探测 | 本地离线 MaxMind `.mmdb` 地理库目录 |
+| `MOLTSKIN_HOST` | `127.0.0.1` | 本地 API 监听地址 |
+| `MOLTSKIN_PORT` | `8765` | 本地 API 与面板端口 |
+| `MOLTSKIN_HEADLESS` | 未设置 | 设为 `1` 时强制所有窗口以无头模式运行 |
+
+---
+
+## 测试验证
 
 ```bash
-.venv/bin/python tests/test_m0.py            # 无头
-.venv/bin/python tests/test_m0.py --headful  # 有头
+pip install -r requirements-dev.txt
+
+# 快速 API 与代理解析单元测试（无需启动浏览器）：
+.venv/bin/python -m pytest -q tests/test_smoke.py tests/test_smart_proxy_module.py
+
+# 完整原生 Moltskin Chromium 实机指纹 + 面板交互 + 无痕 CDP 全量回归测试：
+MOLTSKIN_TEST_NATIVE_BROWSERS=1 \
+MOLTSKIN_CHROMIUM_BINARY="$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app/Contents/MacOS/Chromium" \
+.venv/bin/python -m pytest -q tests
 ```
 
-## API
+---
 
-Base：`http://127.0.0.1:8765/api/v1`
-Token：`data/api.token`
+## 许可证与免责声明
 
-```bash
-TOKEN=$(cat data/api.token)
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/api/v1/profiles
-```
-
-- `GET /profiles`
-- `POST /profiles`
-- `POST /profiles/{id}/launch`
-- `POST /profiles/{id}/stop`
-- `GET /profiles/{id}/status`
-- `GET/POST /proxies`、`POST /proxies/{id}/check`
-- `GET/PUT /settings`
-
-完整定义见 OpenAPI：<http://127.0.0.1:8765/docs>
-
-## 说明
-
-- 每个环境的浏览器数据存放在 `data/profiles/<id>/`。
-- 同一环境同时只能运行一个进程（runner 内文件锁）。
-- 关闭浏览器窗口后，服务会在几秒内更新状态。
-- 数据默认全部在本地，不上传。
-
-## 许可证
-
-Moltskin 使用 Apache License 2.0，见 [LICENSE](LICENSE)。
-
-Camoufox 是独立项目，使用 MPL-2.0，见 [NOTICE](NOTICE)。
-内置的 Noto Sans SC 字体使用 SIL OFL 1.1（`web/fonts/OFL.txt`）。
-
-## 免责声明
-
-Moltskin 是浏览器环境管理工具，仅用于合规的测试、隐私、自有数据采集和多账号运营。
-不提供批量注册、身份欺诈、接码、绕过实名等能力。指纹检测是持续的对抗过程，
-不承诺 100% 不被检测。
+- **开源协议**：本项目采用 **Apache License 2.0** 许可证发布，详见 [LICENSE](LICENSE) 与第三方声明 [NOTICE](NOTICE)。
+- **合规声明**：Moltskin 是浏览器环境隔离与管理工具，仅用于合法合规的软件测试、隐私保护、自有数据采集与符合目标平台规则的多账号运营；不提供批量注册、身份欺诈、接码或绕过实名核验等能力。

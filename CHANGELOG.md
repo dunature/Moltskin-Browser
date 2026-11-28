@@ -4,6 +4,11 @@
 
 ### Added
 
+- **纯自研 Moltskin Chromium 单内核架构**：彻底移除第三方 Firefox/Camoufox 运行时依赖，全链路（环境生命周期、一键随机指纹预设、无头 CreepJS 自检截图、隔离域指纹实测、Cookie/存储同步、备份恢复及代理/离线 MMDB 探测）统一收口至自研 Moltskin Chromium 内核，并支持历史数据库与旧备份自动无感迁移。
+- **一键自洽真实硬件画像与启动页增强（`PROFILE_FORMAT_VERSION = 17`）**：支持按宿主机或指定系统一键生成逻辑自洽的 OS、Chrome UA、Client Hints、ANGLE 显卡、屏幕/窗口尺寸、CPU/内存、Canvas/Audio 微噪声配置；支持「恢复上次打开的标签页」与「自定义多标签启动网址」。
+- **内核补丁 `0031-geolocation-and-webrtc-ip`**：支持按代理出口经纬度自动微抖动拟真（`auto`）或自定义坐标（`custom`）覆盖 `navigator.geolocation`（同步 `Permissions` 状态为 `granted`），并支持 `--moltskin-webrtc-public-ip` 将 WebRTC ICE 公网候选地址替换为代理出口 IP。
+- **内核补丁 `0032-macos-app-identity-and-badge` 与桌面双应用分离**：控制面板（`Moltskin.app`，翡翠绿控制台图标）与打开的指纹窗口（`Moltskin Browser.app`，深海蓝轨道地球图标）彻底分离，修正系统菜单栏与 Dock 品牌名称，支持原生 macOS Dock 窗口序号角标（`1`、`2`…），并重构独立指纹窗口专属起始页（`workbench.html`）。
+- **智能代理解析（含 `curl` 命令）与跟随本机直连 IP 模块**：支持直接粘贴代理商（如 Decodo/Smartproxy、Oxylabs 等）带地区备注的 `curl -U ... -x ...` 测试命令、多协议 URI 与四段式拼接串；新增 `IPinfo` / `Decodo` / `IP-API` / `ipify` 多渠道探测、直连模式本机公网出口 IP 展示（橙色 `直` 角标）以及列表行内 `✎` 快捷修改代理弹窗。
 - **Chromium 扩展生态（`.crx` / `.zip` MV2 & MV3）**：支持直接上传 `.crx`（解析 CRX2/CRX3 二进制头并保留官方扩展公钥与 32 位 `chrome.runtime.id`）及 `.zip` 扩展，支持 `_locales` 多语言清单解析、按 Chromium 环境独立挂载与跨目录/重启状态持久化。
 - **Chromium 登录态轻量备份、跨机恢复与同步**：`include_profiles=True` 覆盖 Chromium 环境的 `Default/Network/Cookies`、SQLite `LocalStorage`/`SessionStorage`、`IndexedDB`、`WebStorage` 与扩展本地存储，自动剔除缓存与锁文件；停止环境时自动保存加密便携 Cookie 快照，支持跨机器恢复水合及环境间 Cookie/存储同步。
 - **无痕页面级 MCP 操控与 SDK**：新增私有回环 `DevToolsActivePort` 客户端（硬性禁止 `Runtime.enable` / `Debugger.enable` / `Console.enable`），基于 `Page.createIsolatedWorld` 与 `Input` 可信事件提供标签页管理、`navigate_page`、`snapshot_page`、`click_page`、`fill_page`、`press_key`、`evaluate_page` 与 `screenshot_page` 工具。

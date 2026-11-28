@@ -2,30 +2,11 @@
 
 <p align="center"><img src="docs/logo-wordmark.svg" width="320" alt="Moltskin"></p>
 
-[中文文档](README.zh-CN.md)
+[中文文档](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Chromium Kernel Docs](chromium/README.md) · [API Reference](docs/API.md)
 
-Moltskin is a self-hosted browser for managing isolated profiles. Each profile has its own data directory. The **0.5.0 alpha** uses Camoufox for fingerprint presets and per-profile proxies. This development branch also supports a native Chromium preview with per-profile permissions. [Camoufox](https://github.com/daijro/camoufox) · [Changelog](CHANGELOG.md) · [Quick start](#quick-start)
+Moltskin is an open-source, local-first multi-profile fingerprint browser built on our own patched **Moltskin Chromium** kernel (`158.0.8127.88`, C++ patches `0001`–`0032`). Every profile runs in an isolated OS process and `user_data_dir` with self-consistent hardware/software fingerprints, per-window authenticated HTTP/HTTPS/SOCKS5 proxy bridging, portable login state, `.crx`/`.zip` extension mounting, and stealth MCP / Python SDK automation.
 
-**Internal beta:** the latest macOS Apple Silicon alpha is on [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.8.0-alpha.2). It is an early build, not recommended for regular or production use yet; it will keep receiving upgrades and maintenance. [Release notes](docs/release-notes-0.8.0-alpha.2.md)
-
-## Chromium roadmap
-
-Open Moltskin on macOS to see the window list in a dedicated desktop manager. Click **Open** on a profile to see its launch status and use its browser in a separate window with tabs and an address bar. With the default settings, each Chromium window opens its own workbench in the first tab.
-
-Select Camoufox or Chromium when creating a profile. Chromium profiles have separate settings for 2D canvas readback, WebGL debug renderer information, reported CPU concurrency and device memory, local fonts, media capture and site geolocation. Open the local runtime report inside a profile to check its graphics privacy settings. Each profile keeps its engine and data directory across restarts. The build runs on Apple Silicon and Ubuntu x86-64. On a dedicated Ubuntu host, one SSH user can open a Linux Chromium window in a desktop browser through noVNC and reconnect to the same running session. [Set up the Linux remote viewer](chromium/remote/README.md) [Build and run the Chromium preview](chromium/README.md) · [Fingerprint surface coverage (中文)](chromium/fingerprint-coverage.md)
-
-Chromium profiles can use the system network or a fixed HTTP, HTTPS or SOCKS5 proxy without stored credentials. The binding persists across restarts. Close the profile before changing its network settings. Fixed proxies also disable non-proxied WebRTC UDP. The native build includes a `navigator.webdriver` patch that keeps the value false even under Playwright/CDP automation. For social-media and e-commerce profiles, prefer the host operating system so fonts, emoji and speech stay coherent; cross-OS presets remain available but are easier to detect. Profiles can also select screen geometry, device pixel ratio, host platform and CPU architecture; the kernel keeps `screen`, media queries, `navigator.platform`, the default User-Agent and User-Agent Client Hints consistent. The selected website language also sets the renderer ICU locale used by `Intl` and a stable Windows-style speech-synthesis voice list. A Windows platform preset applies the cross-platform font allowlist and stable WebGL parameters only when the selected system differs from the host; same-OS profiles keep host fonts, speech and WebGL details. A WebGL graphics preset overrides the unmasked vendor and renderer strings exposed by `WEBGL_debug_renderer_info`. Profiles can enable deterministic Canvas 2D and WebGL pixel noise: each profile gets a stable per-pixel +/-1 color perturbation while alpha stays unchanged. AudioContext noise adds an inaudible, stable sample perturbation to OfflineAudioContext rendering, decoded audio and AnalyserNode float/byte frequency and time-domain readbacks. [Profile and proxy API](docs/API.md) · [WebDriver regression](tests/test_chromium_webdriver.py) · [Platform regression](tests/test_chromium_platform_settings.py) · [WebGL regression](tests/test_chromium_webgl_info.py) · [Canvas noise regression](tests/test_chromium_canvas_noise.py) · [Audio noise regression](tests/test_chromium_audio_noise.py)
-
-| Milestone | What we will verify |
-|---|---|
-| Build the engine | Build a pinned Chromium revision on Linux x86-64 and macOS arm64. Launch each build from a clean profile and record its version and checksum. |
-| Launch both engines | Choose the engine for each new profile in the dashboard. Existing Camoufox profiles keep their data. Separate Chromium profiles can run and restart independently. |
-| Ship a native privacy setting | Exercise local font access, media capture and location permissions on the same test origin in two profiles. Swap policies and restart to verify each profile independently. |
-| Site compatibility and profile isolation | Check web font loading, fallback and text layout with local font enumeration restricted. On the same origin, verify local storage, IndexedDB and Cache Storage in two profiles. Restart them, clear the test records in one and check that the other still reads its own data. |
-| Remote sessions on Linux | Verify that two team members can operate their own sessions on a Linux node. Test reconnection and access revocation. |
-| Maintain releases | Track upstream Beta and Stable, apply our patches on upgrade branches, build both platforms and test profile upgrades and recovery before publishing. |
-
-**Planned GitHub automation.** When someone reports a bug, the bot will ask for missing details or reproduce it and open a draft fix with a regression test. On new or updated pull requests, it will report the tested commit, what failed before the change and what passed afterward. Maintainers review and merge. [Contributing](CONTRIBUTING.md)
+> **macOS Apple Silicon Alpha:** Prebuilt packages are published on [GitHub Releases](https://github.com/yushui2022/Moltskin/releases). It is an active preview build under continuous iteration — see [Release notes](docs/release-notes-0.8.0-alpha.2.md) and [macOS Alpha Guide](docs/release-macos-alpha.md).
 
 ![Moltskin overview](docs/screenshots/overview.png)
 
@@ -37,76 +18,67 @@ Chromium profiles can use the system network or a fixed HTTP, HTTPS or SOCKS5 pr
 |---|---|---|
 | ![Extensions](docs/screenshots/extensions.png) | ![Schedules](docs/screenshots/schedules.png) | ![Detail](docs/screenshots/profile-detail.png) |
 
-## Why Moltskin
+---
 
-- **Local-first** — profiles, cookies and logs stay on your machine. No cloud account.
-- **Persistent Camoufox presets** — each Camoufox profile saves its fingerprint preset at creation and reuses it across launches.
-- **Isolated by default** — one browser process and one `user_data_dir` per profile.
-- **Auditable kernel** — built on Camoufox, an open-source Firefox fork with C++-level fingerprint patches.
-- **API-first** — manage profiles, proxies and sessions over HTTP, through the Python SDK or with the MCP server.
+## Key Capabilities
 
-## Features
+### 1. Self-Developed Moltskin Chromium Kernel (`0001`–`0032`)
+- **One-Click Self-Consistent Profiles**: Generate realistic, internally coherent hardware/OS bundles (`macOS`, `Windows`, `Linux`) matching User-Agent, `Sec-CH-UA` high-entropy Client Hints (`Google Chrome` brand list), screen/workspace geometry & DPR, WebGL1/WebGL2 (`ANGLE D3D11` HLSL translated shaders on cross-OS Windows, Metal on macOS) & WebGPU `adapter.info`, CPU logical cores (`hardwareConcurrency`), RAM (`deviceMemory`), and per-profile storage quota.
+- **Edge-Aware Canvas & Silence-Preserving Audio Noise**: Deterministic per-profile `±1` pixel perturbation on anti-aliased text/paths/gradients (preserving solid fills and known-pixel probes byte-for-byte) plus inaudible sample perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode`.
+- **Locale, Fonts, Speech & Media Privacy**: Per-window language (`Accept-Language` + Blink ICU locale + OS-appropriate `speechSynthesis` voices), cross-OS font allowlisting, Local Font Access blocking, camera/microphone blocking, virtual media device labels, and hardware reporting caps.
+- **Geolocation & WebRTC Public IP Alignment (`0031`)**: Auto-spoof `navigator.geolocation` with deterministic micro-jitter around the proxy exit IP's coordinates (or custom lat/lon), disable non-proxied WebRTC UDP, and synthesize matching public ICE candidates (`--moltskin-webrtc-public-ip`) with zero host IP leak.
+- **Automation & CDP Stealth (`0009`, `0030`)**: `navigator.webdriver` stays `false` across Window and Worker contexts, `AutomationControlled` runtime flags are stripped at the Blink root, and built-in page automation operates strictly through `Page.createIsolatedWorld` + trusted `Input` events (`Runtime.enable` is hard-blocked).
 
-| Area | Status |
-|---|---|
-| Create, edit and duplicate profiles. Restore individual profiles from the recycle bin or permanently delete their local data. | ✅ |
-| Launch / stop, persistent cookies and logins | ✅ |
-| One process per profile, duplicate-launch protection | ✅ |
-| Camoufox fingerprint preset persisted per profile | ✅ |
-| Camoufox fingerprint preview (UA, screen, WebGL, cores) | ✅ |
-| Camoufox preset and browser readings compared on launch, with separate configuration and proxy checks | ✅ |
-| Camoufox CreepJS self-test with screenshot | ✅ |
-| Proxy pool with TXT/CSV or clipboard import, per-line validation, duplicate detection, and exit IP / country / timezone / latency checks | ✅ |
-| Camoufox GeoIP alignment (timezone, locale, coordinates) | ✅ |
-| Local API with bearer token | ✅ |
-| Manager UI: dashboard, window list, groups, proxies, logs, settings | ✅ |
-| Sortable columns, pagination, column visibility, table/card views | ✅ |
-| Keyword search with field + operator, group/tag filters | ✅ |
-| Batch open/stop/delete/move/tag/export, batch create | ✅ |
-| Manager page opened inside the browser on launch | ✅ |
-| Orphan browser cleanup on startup | ✅ |
-| Scheduled proxy health checks | ✅ |
-| Groups, tags, JSON import/export | ✅ |
-| Cookie import / export (JSON, Netscape), copy between profiles | ✅ |
-| Extension center: upload, assign per profile, loaded on launch | ✅ |
-| Batch open/stop with per-environment progress | ✅ |
-| Scheduled launch / stop tasks (daily or every N minutes) | ✅ |
-| In-browser console button (sidebar / toolbar / Alt+Shift+M) | ✅ |
-| Environment sync: cookies + localStorage + IndexedDB | ✅ |
-| Backup / restore (database, extensions, optional login state) | ✅ |
-| MCP server, Python SDK | ✅ |
-| macOS desktop manager (local Chromium build) | ✅ |
+### 2. Dual-App Desktop Experience (`Moltskin` vs `Moltskin Browser`)
+- **Separate Desktop Identities on macOS (`0032`)**:
+  - **`Moltskin.app` (Control Panel)**: Dedicated emerald console app icon and `Moltskin` menu bar / Dock identity for managing profiles, proxies, groups, extensions, and schedules.
+  - **`Moltskin Browser.app` (Isolated Profile Windows)**: Distinct cobalt orbital-globe browser icon, `Moltskin Browser` menu bar identity, native macOS Dock window-number badges (`1`, `2`, …), and an orbital globe toolbar button.
+- **Dedicated Browser Environment Start Page (`workbench.html`)**: Each launched browser window opens its own isolated start page (or custom startup URLs / restored session tabs) featuring live exit IP & geolocation telemetry, an omnibox URL/search bar, and one-click fingerprint verification shortcuts (`BrowserScan`, `PixelScan`, `CreepJS`, `IPinfo`).
 
-### Profile startup page
+### 3. Smart Proxy Parser & Direct Host IP Detection
+- **Paste Purchased Proxies Directly**: Paste raw vendor snippets straight from **Decodo / Smartproxy**, Oxylabs, Bright Data, IPRoyal, PIA/922, etc. — including multi-line `region label + curl -U "user:pass" -x "host:port" "https://..."` commands, `socks5h://user:pass@host:port`, `protocol://host:port:user:pass`, `host:port:user:pass`, or key-value blocks.
+- **Multi-Channel Probing & Inline Quick Edit**: Switch between `IPinfo`, `Decodo (IPinfo)`, `IP-API`, and `ipify + offline MMDB` lookup channels; test proxies before saving; and click the inline `✎` button in any window row to switch or paste proxies on the fly.
+- **Follow Host IP (`直连模式`)**: Profiles without a proxy automatically display the `直` direct-mode badge alongside the host machine's detected public exit IP and country (`154.64.x.x / US`, `223.166.x.x / CN`).
+- **Credential-Safe Local `ProxyBridge`**: Upstream proxy passwords are encrypted at rest (`Fernet`) and terminated by an async `127.0.0.1` loopback bridge — credentials never appear in Chromium CLI flags or process listings.
 
-Choose the local dashboard, a blank page, or the engine default when creating or
-editing a profile. With the default startup settings, headed Chromium opens that
-window's workbench, showing its exit IP, environment and browser readings. Headless
-Chromium opens a blank tab. Camoufox follows the dashboard's startup setting.
-Both engines can also block webpage images per
-profile. Changes apply on the next launch and are included in profile exports.
+### 4. Extensions, Portable Login State, SDK & MCP
+- **Chromium Extension Center**: Upload `.crx` (CRX2/CRX3, preserving official public keys & 32-char extension IDs) or `.zip` (MV2/MV3) packages and mount them per profile.
+- **Cookies, Sync & Cross-Machine Backups**: Import/export JSON, Netscape `cookies.txt`, Playwright `storage_state`, and Hubstudio formats (including one-shot CDP `Storage.setCookies` injection for session-only cookies on launch); sync cookies + `LocalStorage` + `IndexedDB` across profiles; and export lightweight encrypted login-state backups.
+- **AI-Ready MCP Server & Behavioral Biometrics (`humanize.py`)**: **50 MCP tools** enabling Claude Code, OpenAI Codex, Claude Desktop, and Cursor to orchestrate fingerprints, parse/bind `curl` vendor proxies, and drive live pages with Fitts/Bézier cursor trajectories, Gaussian hitboxes, biometric keystroke dynamics, and native multimodal screenshots.
 
-![Manager inside the browser](docs/screenshots/in-browser.png)
+---
 
-## Quick start
+## Architecture
 
-### Docker (recommended)
-
-```bash
-git clone https://github.com/yushui2022/Moltskin.git
-cd Moltskin
-docker compose up -d
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│  Moltskin Control Panel (Moltskin.app / Web UI — Vanilla HTML/JS)│
+└───────────────────────────────┬──────────────────────────────────┘
+                                │ HTTP + Bearer Token (127.0.0.1)
+┌───────────────────────────────▼──────────────────────────────────┐
+│  FastAPI Local Service (moltskin/services/core)                  │
+│  profiles · smart proxy parser · async ProxyBridge · cookies     │
+│  extensions · state sync · backups · scheduler · stealth CDP/MCP │
+│  SQLite (WAL) + Fernet Secret Store + Offline MaxMind MMDB       │
+└───────────────────────────────┬──────────────────────────────────┘
+                                │ 1 isolated process + user_data_dir per window
+┌───────────────────────────────▼──────────────────────────────────┐
+│  Moltskin Chromium 158.0.8127.88 (Moltskin Browser.app / chrome) │
+│  C++ Patches 0001..0032 (Blink / WebGL / Audio / Geo / WebRTC)   │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-Open <http://127.0.0.1:8765>.
+---
 
-The first build downloads the Camoufox browser (~1.3 GB) and takes several minutes.
-The resulting image is large (several GB) because it bundles the browser.
-Profiles and the SQLite database are stored in `./data`.
+## Quick Start
 
-### Local (macOS / Linux)
+### Option 1: macOS Apple Silicon Release Bundle
+1. Download and unzip `Moltskin-<version>-macOS-arm64.zip` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases) (or build locally via `./release/macos/build_alpha.sh`).
+2. Double-click **`Setup.command`** once to create the local Python `.venv`.
+3. Double-click **`Start Moltskin.command`** to launch the `Moltskin` desktop control panel (or run **`Install Moltskin.command`** to add `Moltskin.app` to `~/Applications`).
 
-Requirements: Python 3.10+, [uv](https://github.com/astral-sh/uv), and macOS or Linux.
+### Option 2: Run from Source (macOS / Linux)
+Requirements: Python 3.10+, [uv](https://github.com/astral-sh/uv) (or `venv`), and a built **Moltskin Chromium** binary (see [chromium/README.md](chromium/README.md) for building on macOS `arm64` and Ubuntu `x86_64`, plus [Linux remote noVNC viewer](chromium/remote/README.md)).
 
 ```bash
 git clone https://github.com/yushui2022/Moltskin.git
@@ -114,169 +86,145 @@ cd Moltskin
 
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/camoufox fetch
 
+# Point to your compiled Moltskin Chromium bundle or binary:
+export MOLTSKIN_CHROMIUM_BINARY="$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app"
+
+# Open the native desktop panel + background service:
+.venv/bin/python chromium/open_panel.py
+
+# Or start the headless/web HTTP service directly on http://127.0.0.1:8765:
 .venv/bin/python run.py
 ```
 
-Then open <http://127.0.0.1:8765>.
+---
 
-## How it works
+## API Overview
 
-```text
-┌─────────────────────────────────────────────┐
-│  Web UI (React-free, plain HTML/CSS/JS)     │
-└──────────────────┬──────────────────────────┘
-                   │ HTTP + token
-┌──────────────────▼──────────────────────────┐
-│  FastAPI service                            │
-│  profiles · proxies · launcher · sessions   │
-│  SQLite                                     │
-└──────────────────┬──────────────────────────┘
-                   │ subprocess per profile
-┌──────────────────▼──────────────────────────┐
-│  Runner (Python)                            │
-│  Camoufox(persistent_context=True, ...)     │
-└──────────────────┬──────────────────────────┘
-                   │
-              Firefox / Camoufox
-```
-
-- Each profile has its own `user_data_dir`; Firefox locks it, so a profile cannot run twice.
-- The fingerprint preset is generated once at profile creation and stored in SQLite.
-  Every launch passes the same preset to Camoufox.
-- Proxy checks and GeoIP lookups use Camoufox's own components
-  (`camoufox.ip`, `camoufox.geolocation`).
-
-## Tests
-
-```bash
-pip install -r requirements-dev.txt
-pytest -q tests/test_smoke.py
-```
-
-The smoke tests use a temporary data directory and do not launch a browser.
-The full integration test is `tests/test_m0.py`.
-
-## API
-
-Base URL: `http://127.0.0.1:8765/api/v1`
-
-The token is generated at first start and stored in `data/api.token`.
+Base URL: `http://127.0.0.1:8765/api/v1`  
+Bearer token is generated on first run at `data/api.token`.
 
 ```bash
 TOKEN=$(cat data/api.token)
-
-curl -H "Authorization: Bearer $TOKEN" \
-  http://127.0.0.1:8765/api/v1/profiles
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/api/v1/profiles
 ```
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/profiles` | List profiles |
-| POST | `/profiles` | Create a profile |
-| POST | `/profiles/{id}/launch` | Launch |
-| POST | `/profiles/{id}/stop` | Stop |
-| GET | `/profiles/{id}/status` | Status |
-| GET/POST | `/proxies` | Proxy pool |
-| POST | `/proxies/{id}/check` | Check exit IP / geo |
-| POST | `/profiles/{id}/verify` | Fingerprint / proxy consistency checks |
-| POST | `/profiles/{id}/self-test` | Open CreepJS, screenshot, save report |
-| POST | `/profiles/batch` | Batch launch / stop / delete / move / tag |
-| GET | `/export/profiles` | Export profiles as JSON |
-| POST | `/export/profiles` | Export selected profile IDs in the same JSON format |
-| POST | `/import/profiles` | Import profiles from JSON |
-| GET/PUT | `/settings` | Settings |
-| GET | `/engine` | Camoufox builds and local Moltskin Chromium availability |
+| `GET / POST` | `/profiles` | List or create browser profiles |
+| `POST` | `/chromium/fingerprint-preset` | Generate a self-consistent Chromium hardware/OS preset |
+| `POST` | `/profiles/{id}/launch` · `/stop` | Start or stop an isolated browser window |
+| `PUT` | `/profiles/{id}/proxy` | Bind direct mode, pool proxy, or inline custom/pasted proxy |
+| `POST` | `/proxies/parse` · `/proxies/test` | Parse raw `curl` / vendor proxy text and test exit IP/geo |
+| `GET` | `/network/direct-ip` | Detect host direct public exit IP and country |
+| `GET / POST` | `/proxies` · `/proxies/bulk` | Manage proxy pool and bulk import up to 500 endpoints |
+| `POST` | `/profiles/{id}/verify` · `/self-test` | Runtime fingerprint verification & headless CreepJS report |
+| `GET / PUT / DELETE` | `/profiles/{id}/cookies` | Import/export/clear cookies (JSON, Netscape, Hubstudio) |
+| `POST` | `/profiles/{id}/pages/*` | Stealth isolated-world page navigation, snapshot, input & eval |
+| `GET / POST` | `/export/profiles` · `/import/profiles` | Portable profile JSON export & import (`v17`) |
+| `GET / POST` | `/backup` · `/backup/restore` | Full SQLite, extensions & portable login-state archive |
 
-Interactive docs: <http://127.0.0.1:8765/docs>
-Full endpoint reference: [docs/API.md](docs/API.md)
+Interactive OpenAPI docs: `http://127.0.0.1:8765/docs` · Full reference: [docs/API.md](docs/API.md)
 
-## MCP server
+---
 
-Start Moltskin, then add this to Claude Desktop, Cursor or any MCP client:
+## AI Agent & Stealth Browser MCP (Claude Code / Codex / Cursor)
 
+Moltskin ships a built-in **Model Context Protocol (MCP) Server** ([`moltskin/services/core/mcp_server.py`](moltskin/services/core/mcp_server.py)) and **Behavioral Biometrics Engine** ([`moltskin/services/core/humanize.py`](moltskin/services/core/humanize.py)) so AI coding and automation agents can orchestrate isolated anti-detect browser environments alongside human-like stealth page interactions:
+
+- **Zero-`Runtime.enable` Stealth (`0009` + `0030`)**: `CDPBrowserSession` strictly blocks `Runtime.enable`, `Debugger.enable`, and `Console.enable`. DOM snapshots (`snapshot_page`) and async waits (`wait_for_page`) execute inside `Page.createIsolatedWorld` (redacting `<input type="password">` values as `***`).
+- **Behavioral Biometrics (`humanize=True` by default)**: Per-tab stateful cursor memory, Fitts's Law + asymmetric minimum-jerk velocity profiles, cubic Bézier forearm/wrist arcs with damped 8–12 Hz physiological tremor and overshoot homing, truncated 2D Gaussian hitbox sampling (left-biased on wide text inputs + `elementFromPoint` occlusion checks), inertial multi-frame wheel momentum, and digraph keystroke dynamics (dwell/flight timing + hardware-trusted `selectAll` clearing with `InputEvent.isTrusted === true`).
+- **Native Multimodal Vision**: `screenshot_page` returns a native MCP `ImageContent` block rather than raw base64 JSON text, allowing vision models to inspect pages directly without blowing up text context tokens.
+- **Smart Vendor Proxy Binding & Zero-Config Discovery**: Pass raw `curl -U ... -x ...` vendor snippets straight to `create_profile` or `assign_profile_proxy`; on both source checkouts (`./data`) and macOS desktop installs (`~/Library/Application Support/Moltskin`), the MCP server auto-discovers the active port and `api.token`.
+
+### 1. Client Setup (start `Moltskin.app` or `run.py` first)
+
+#### Claude Code
+```bash
+claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/moltskin/services/core/mcp_server.py
+```
+
+#### OpenAI Codex CLI (`~/.codex/config.toml`)
+```toml
+[mcp_servers.moltskin]
+command = "/path/to/Moltskin/.venv/bin/python"
+args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
+```
+
+#### Claude Desktop / Cursor (`mcp.json`)
 ```json
 {
   "mcpServers": {
     "moltskin": {
       "command": "/path/to/Moltskin/.venv/bin/python",
-      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"],
-      "env": { "MOLTSKIN_API": "http://127.0.0.1:8765" }
+      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
     }
   }
 }
 ```
 
-The server exposes 15 tools: create/list/launch/stop profiles, proxies, groups,
-consistency checks, self-test and batch operations.
+### 2. All 50 Built-In MCP Tools
 
-## Python SDK
+| Category | Tools |
+|---|---|
+| **Profiles & Fingerprints (13)** | `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info` |
+| **Smart Proxy & Network (8)** | `parse_proxy_text`, `test_proxy`, `get_direct_ip`, `assign_profile_proxy`, `align_profile_proxy`, `list_proxies`, `create_proxy`, `check_proxy` |
+| **Stealth & Humanized Page Control (16)** | `list_pages`, `new_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `evaluate_page`, `screenshot_page` |
+| **Cookies, Extensions & Schedules (13)** | `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats` |
+
+### 3. Python SDK
 
 ```python
 from moltskin.client import MoltskinClient
 
 with MoltskinClient() as client:
-    profile = client.create_profile("shop-ph-01", proxy_id="px_...")
+    profile = client.create_profile(
+        "us-store-01",
+        os_family="windows",
+        proxy_text='curl -U "user:pass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"',
+    )
     client.launch(profile["id"])
-    print(client.status(profile["id"]))
+    client.navigate_page(profile["id"], "https://example.com")
+    client.wait_for_page(profile["id"], text="Example Domain")
+    print(client.snapshot_page(profile["id"])["text"])
     client.stop(profile["id"])
 ```
+
+---
 
 ## Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `MOLTSKIN_DATA_DIR` | `data` | Data directory |
-| `MOLTSKIN_HOST` | `127.0.0.1` | Bind host |
-| `MOLTSKIN_PORT` | `8765` | Service port |
-| `MOLTSKIN_HEADLESS` | unset | Force headless mode (Docker sets `1`) |
-| `MOLTSKIN_OPEN_MANAGER` | `1` | Open the manager page on launch |
+| `MOLTSKIN_DATA_DIR` | `./data` | SQLite database, profiles, extensions, logs & token root |
+| `MOLTSKIN_CHROMIUM_BINARY` | auto-detected | Path to `Moltskin Browser.app` / `Chromium.app` (macOS) or `chrome` (Linux) |
+| `MOLTSKIN_CHROMIUM_BUILDS_DIR` | unset | Optional directory of versioned Moltskin Chromium builds |
+| `MOLTSKIN_GEOIP_DIR` | auto-detected | Optional directory containing offline MaxMind `.mmdb` databases |
+| `MOLTSKIN_HOST` | `127.0.0.1` | HTTP bind address |
+| `MOLTSKIN_PORT` | `8765` | HTTP service port |
+| `MOLTSKIN_HEADLESS` | unset | Force headless browser launches when set to `1` |
+| `MOLTSKIN_OPEN_MANAGER` | `1` | Allow opening session workbench / manager startup pages |
 
-## Comparison
-
-| | Moltskin | BitBrowser | AdsPower | Multilogin |
-|---|---|---|---|---|
-| Open source | ✅ | ❌ | ❌ | ❌ |
-| Self-hosted / local data | ✅ | ❌ | ❌ | ❌ |
-| Browser kernel | Camoufox (Firefox), Chromium development preview | Chromium + Firefox | Multi | Custom |
-| Stable fingerprint per profile | Camoufox presets | ✅ | ✅ | ✅ |
-| Team & permissions | 🚧 | ✅ | ✅ | ✅ |
-| MCP / AI agents | 🚧 | ✅ (7.1.5+) | Beta | Bridge |
-| Price | Free | Freemium | Freemium | Paid |
-
-## Disclaimer
-
-Moltskin is a browser profile management tool. It is intended for legitimate
-testing, privacy, scraping your own data, and multi-account operations that
-comply with the target platform's terms and applicable law.
-
-It does not provide, and must not be used for, bulk account registration,
-identity fraud, captcha farming, or bypassing platform KYC. Fingerprint
-detection is an ongoing arms race; no tool can guarantee 100% undetectability.
-
-## Credits
-
-The interface design language is inspired by [Twenty](https://github.com/twentyhq/twenty).
-Only visual tokens and layout patterns were reimplemented for this project; no
-Twenty source code is included.
+---
 
 ## Testing
 
 ```bash
-pytest tests -q                       # unit / smoke
-python tests/test_e2e.py              # full loop against a running service
-python tests/test_edge.py             # input limits, quotas, error paths
-python tests/test_runtime.py          # real browser identity, reaper, scheduler
+pip install -r requirements-dev.txt
+
+# Fast API & unit tests (no native browser required):
+pytest -q tests/test_smoke.py tests/test_smart_proxy_module.py
+
+# Full native Chromium + UI + stealth CDP regression suite:
+MOLTSKIN_TEST_NATIVE_BROWSERS=1 \
+MOLTSKIN_CHROMIUM_BINARY="$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app/Contents/MacOS/Chromium" \
+pytest -q tests
 ```
 
-## License
+---
 
-Moltskin is licensed under the Apache License 2.0 — see [LICENSE](LICENSE).
-Commercial use, closed-source forks and redistribution are allowed.
+## Disclaimer & License
 
-It builds on Camoufox: the Python package is MIT, the patched Firefox browser
-build is MPL-2.0. Moltskin runs both unmodified, so nothing in this repository
-becomes MPL-covered. See [NOTICE](NOTICE) for the full third-party list, the
-bundled Noto Sans SC / Inter fonts (SIL OFL 1.1) and what redistribution of the
-browser binary requires.
+Moltskin is a browser environment management tool intended for legitimate testing, privacy protection, authorized data collection, and compliant multi-account operations. It does not provide capabilities for bulk account registration, identity fraud, captcha farming, or bypassing platform KYC.
+
+Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).

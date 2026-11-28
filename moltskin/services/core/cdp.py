@@ -19,6 +19,8 @@ import struct
 import time
 from typing import Any
 
+from . import humanize
+
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -190,14 +192,14 @@ class CDPBrowserSession:
     def close(self) -> None:
         self._ws.close()
 
-    def call(
+    def send_async(
         self,
         method: str,
         params: dict[str, Any] | None = None,
         *,
         session_id: str | None = None,
-    ) -> dict[str, Any]:
-        # Hard guard: never allow callers to enable observable Runtime/Debugger domains.
+    ) -> int:
+        """Queue a CDP command in FIFO order without blocking on per-frame compositor ACK."""
         if method in ("Runtime.enable", "Debugger.enable", "Console.enable"):
             raise CDPError("CDP_FORBIDDEN_METHOD", f"反检测安全策略禁止调用 {method}", 422)
         self._next_id += 1
@@ -208,6 +210,16 @@ class CDPBrowserSession:
         if session_id:
             msg["sessionId"] = session_id
         self._ws.send_json(msg)
+        return call_id
+
+    def call(
+        self,
+        method: str,
+        params: dict[str, Any] | None = None,
+        *,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        call_id = self.send_async(method, params, session_id=session_id)
         while True:
             incoming = self._ws.recv_json()
             if incoming.get("id") != call_id:
@@ -248,9 +260,13 @@ class CDPBrowserSession:
                     return p
             raise CDPError("TARGET_NOT_FOUND", f"未找到标签页 {target_id}", 404)
         if pages:
-            # Prefer a non-workbench user page if available; otherwise return the first tab.
+            # Prefer a non-workbench, non-internal user page if available; otherwise return the first tab.
             for p in pages:
-                if "/workbench/" not in p["url"] and p["url"] != "about:blank":
+                if (
+                    "/workbench/" not in p["url"]
+                    and p["url"] != "about:blank"
+                    and not p["url"].startswith("chrome://")
+                ):
                     return p
             return pages[0]
         if not create_if_empty:
@@ -441,28 +457,86 @@ _SNAPSHOT_JS = """
 """
 
 
-def _locate_selector_js(selector: str) -> str:
+def _find_element_iife(selector: str) -> str:
     sel_json = json.dumps(selector)
+    return f"""(() => {{
+      const raw = {sel_json};
+      if (raw.startsWith('text=')) {{
+        const needle = raw.slice(5).trim().toLowerCase();
+        const candidates = Array.from(document.querySelectorAll(
+          'a,button,label,input,textarea,select,[role="button"],[role="link"],[role="tab"],[role="menuitem"],span,div,li,p,h1,h2,h3'
+        ));
+        return candidates.find((n) => (n.innerText || n.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase().includes(needle)) || null;
+      }}
+      return document.querySelector(raw);
+    }})()"""
+
+
+def _locate_selector_js(
+    selector: str,
+    *,
+    scroll_into_view: bool = True,
+    jitter: bool = False,
+) -> str:
+    scroll_stmt = (
+        "el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });"
+        if scroll_into_view
+        else ""
+    )
+    jitter_flag = "true" if jitter else "false"
     return f"""
 (() => {{
-  const raw = {sel_json};
-  let el = null;
-  if (raw.startsWith('text=')) {{
-    const needle = raw.slice(5).trim().toLowerCase();
-    const candidates = Array.from(document.querySelectorAll('a,button,label,[role="button"],[role="link"],[role="tab"],span,div'));
-    el = candidates.find((n) => (n.innerText || n.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase().includes(needle)) || null;
-  }} else {{
-    el = document.querySelector(raw);
-  }}
+  const el = {_find_element_iife(selector)};
   if (!el) return null;
-  el.scrollIntoView({{ block: 'center', inline: 'center', behavior: 'instant' }});
+  {scroll_stmt}
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return {{ hidden: true }};
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  let cx = r.left + r.width / 2;
+  let cy = r.top + r.height / 2;
+  if ({jitter_flag} && r.width > 4 && r.height > 4) {{
+    const gauss = () => {{
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }};
+    const padX = Math.max(1.5, Math.min(r.width * 0.16, r.width * 0.4));
+    const padY = Math.max(1.5, Math.min(r.height * 0.18, r.height * 0.4));
+    const isText = (tag === 'input' || tag === 'textarea')
+      && !['submit','button','checkbox','radio','range','color','file'].includes(type)
+      && r.width >= 110;
+    const meanRx = isText ? 0.36 : (0.46 + Math.random() * 0.08);
+    const meanRy = 0.47 + Math.random() * 0.07;
+    const sigX = r.width * (isText ? 0.11 : 0.14);
+    const sigY = r.height * 0.14;
+    for (let attempt = 0; attempt < 4; attempt++) {{
+      const tx = Math.max(r.left + padX, Math.min(r.right - padX, r.left + r.width * meanRx + gauss() * sigX));
+      const ty = Math.max(r.top + padY, Math.min(r.bottom - padY, r.top + r.height * meanRy + gauss() * sigY));
+      const hit = document.elementFromPoint(tx, ty);
+      if (!hit || hit === el || el.contains(hit) || hit.contains(el)) {{
+        cx = Math.round(tx * 10) / 10;
+        cy = Math.round(ty * 10) / 10;
+        break;
+      }}
+    }}
+  }}
+  let hasValue = false;
+  if ('value' in el) hasValue = String(el.value || '').length > 0;
+  else if (el.isContentEditable) hasValue = String(el.textContent || '').length > 0;
   return {{
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
-    tag: el.tagName.toLowerCase(),
-    type: (el.getAttribute('type') || '').toLowerCase(),
+    x: cx,
+    y: cy,
+    left: r.left,
+    top: r.top,
+    width: r.width,
+    height: r.height,
+    viewport_w: window.innerWidth || 1280,
+    viewport_h: window.innerHeight || 800,
+    tag,
+    type,
+    has_value: hasValue,
   }};
 }})()
 """
@@ -497,38 +571,57 @@ def navigate(
         raise CDPError("INVALID_URL", "导航地址不能为空", 422)
     if wait_until not in ("none", "domcontentloaded", "load"):
         raise CDPError("INVALID_WAIT_UNTIL", "wait_until 须为 none、domcontentloaded 或 load", 422)
+    clean_url = url.strip()
     with CDPBrowserSession(profile_dir, timeout=timeout) as cdp:
         sid, target = cdp.attach_page(target_id)
-        nav = cdp.call("Page.navigate", {"url": url.strip()}, session_id=sid)
+        prev_loader = (
+            cdp.call("Page.getFrameTree", session_id=sid)
+            .get("frameTree", {})
+            .get("frame", {})
+            .get("loaderId")
+        )
+        nav = cdp.call("Page.navigate", {"url": clean_url}, session_id=sid)
         if nav.get("errorText"):
             raise CDPError("NAVIGATION_FAILED", f"页面加载失败：{nav['errorText']}", 502)
+        expected_loader = nav.get("loaderId")
         if wait_until != "none":
             deadline = time.monotonic() + timeout
             desired = ("interactive", "complete") if wait_until == "domcontentloaded" else ("complete",)
             while time.monotonic() < deadline:
                 try:
+                    if expected_loader and expected_loader != prev_loader:
+                        cur_loader = (
+                            cdp.call("Page.getFrameTree", session_id=sid)
+                            .get("frameTree", {})
+                            .get("frame", {})
+                            .get("loaderId")
+                        )
+                        if cur_loader != expected_loader:
+                            time.sleep(0.05)
+                            continue
                     info = cdp.eval_isolated(
                         sid,
                         "({url: location.href, title: document.title || '', state: document.readyState})",
                     )
-                    if isinstance(info, dict) and info.get("state") in desired and info.get("url") != "about:blank" or url.strip() == "about:blank":
-                        if isinstance(info, dict) and info.get("state") in desired:
-                            return {
-                                "target_id": target["target_id"],
-                                "url": info["url"],
-                                "title": info["title"],
-                                "ready_state": info["state"],
-                            }
+                    if isinstance(info, dict) and info.get("state") in desired and (
+                        info.get("url") != "about:blank" or clean_url == "about:blank"
+                    ):
+                        return {
+                            "target_id": target["target_id"],
+                            "url": info["url"],
+                            "title": info["title"],
+                            "ready_state": info["state"],
+                        }
                 except CDPError:
                     pass
-                time.sleep(0.08)
+                time.sleep(0.06)
         info = cdp.eval_isolated(
             sid,
             "({url: location.href, title: document.title || '', state: document.readyState})",
         ) or {}
         return {
             "target_id": target["target_id"],
-            "url": info.get("url", url),
+            "url": info.get("url", clean_url),
             "title": info.get("title", ""),
             "ready_state": info.get("state", ""),
         }
@@ -551,23 +644,141 @@ def snapshot(
         return {"target_id": target["target_id"], **(data or {})}
 
 
-def _dispatch_click(cdp: CDPBrowserSession, sid: str, x: float, y: float, button: str = "left", click_count: int = 1) -> None:
-    btn = button if button in ("left", "right", "middle") else "left"
-    cdp.call(
+def _move_cursor(
+    cdp: CDPBrowserSession,
+    sid: str,
+    target_id: str,
+    end_x: float,
+    end_y: float,
+    *,
+    humanized: bool = True,
+    speed: float = 1.0,
+    target_width: float = 36.0,
+    viewport_w: float = 1280.0,
+    viewport_h: float = 800.0,
+    buttons: int = 0,
+    button_name: str = "none",
+) -> int:
+    """Move cursor to `(end_x, end_y)`, optionally streaming a humanized Bézier/Fitts trajectory."""
+    profile_key = str(cdp.profile_dir)
+    if not humanized:
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseMoved", "x": end_x, "y": end_y, "button": button_name, "buttons": buttons},
+            session_id=sid,
+        )
+        humanize.update_cursor(profile_key, target_id, end_x, end_y)
+        return 1
+
+    start_x, start_y = humanize.get_or_seed_cursor(profile_key, target_id, viewport_w, viewport_h)
+    samples = humanize.generate_mouse_trajectory(
+        (start_x, start_y),
+        (end_x, end_y),
+        target_width=target_width,
+        speed=speed,
+        allow_overshoot=(buttons == 0),
+    )
+    # Stream intermediate trajectory frames at real HID cadence without stalling on
+    # occluded/background tab 1Hz compositor ACKs, then flush & sync on the final frame.
+    cdp.send_async(
         "Input.dispatchMouseEvent",
-        {"type": "mouseMoved", "x": x, "y": y, "button": "none"},
+        {"type": "mouseMoved", "x": start_x, "y": start_y, "button": button_name, "buttons": buttons},
         session_id=sid,
     )
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        {"type": "mousePressed", "x": x, "y": y, "button": btn, "clickCount": click_count},
-        session_id=sid,
+    last_idx = len(samples) - 1
+    for idx, sample in enumerate(samples):
+        if sample.dt > 0:
+            time.sleep(sample.dt)
+        params = {"type": "mouseMoved", "x": sample.x, "y": sample.y, "button": button_name, "buttons": buttons}
+        if idx < last_idx:
+            cdp.send_async("Input.dispatchMouseEvent", params, session_id=sid)
+        else:
+            cdp.call("Input.dispatchMouseEvent", params, session_id=sid)
+    humanize.update_cursor(profile_key, target_id, end_x, end_y)
+    return len(samples) + 1
+
+
+def _button_mask(button: str) -> tuple[str, int]:
+    if button == "right":
+        return "right", 2
+    if button == "middle":
+        return "middle", 4
+    return "left", 1
+
+
+def _dispatch_click(
+    cdp: CDPBrowserSession,
+    sid: str,
+    target_id: str,
+    x: float,
+    y: float,
+    *,
+    button: str = "left",
+    click_count: int = 1,
+    humanized: bool = True,
+    speed: float = 1.0,
+    target_width: float = 36.0,
+    viewport_w: float = 1280.0,
+    viewport_h: float = 800.0,
+) -> int:
+    btn, mask = _button_mask(button)
+    moves = _move_cursor(
+        cdp,
+        sid,
+        target_id,
+        x,
+        y,
+        humanized=humanized,
+        speed=speed,
+        target_width=target_width,
+        viewport_w=viewport_w,
+        viewport_h=viewport_h,
     )
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        {"type": "mouseReleased", "x": x, "y": y, "button": btn, "clickCount": click_count},
-        session_id=sid,
-    )
+    clicks = max(1, min(int(click_count), 3))
+    if not humanized:
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mousePressed", "x": x, "y": y, "button": btn, "buttons": mask, "clickCount": clicks},
+            session_id=sid,
+        )
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseReleased", "x": x, "y": y, "button": btn, "buttons": 0, "clickCount": clicks},
+            session_id=sid,
+        )
+        return moves
+
+    timings = humanize.sample_click_timings(speed=speed)
+    time.sleep(timings["pre_press_sec"])
+    cur_x, cur_y = x, y
+    for idx in range(1, clicks + 1):
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
+            session_id=sid,
+        )
+        if idx == 1 and (timings["slip_dx"] or timings["slip_dy"]):
+            time.sleep(timings["hold_sec"] * 0.45)
+            cur_x = round(cur_x + timings["slip_dx"], 1)
+            cur_y = round(cur_y + timings["slip_dy"], 1)
+            cdp.call(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
+                session_id=sid,
+            )
+            moves += 1
+            time.sleep(timings["hold_sec"] * 0.55)
+        else:
+            time.sleep(timings["hold_sec"])
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
+            session_id=sid,
+        )
+        if idx < clicks:
+            time.sleep(timings["inter_click_sec"])
+    humanize.update_cursor(str(cdp.profile_dir), target_id, cur_x, cur_y)
+    return moves
 
 
 def click(
@@ -579,22 +790,48 @@ def click(
     target_id: str = "",
     button: str = "left",
     click_count: int = 1,
+    humanize_input: bool = True,
+    speed: float = 1.0,
 ) -> dict[str, Any]:
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id)
+        tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
-            pos = cdp.eval_isolated(sid, _locate_selector_js(selector))
+            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
             if pos.get("hidden"):
                 raise CDPError("ELEMENT_HIDDEN", f"目标元素不可见：{selector}", 422)
             cx, cy = float(pos["x"]), float(pos["y"])
+            tw = min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0))
+            vw = float(pos.get("viewport_w") or 1280.0)
+            vh = float(pos.get("viewport_h") or 800.0)
         elif x is not None and y is not None:
             cx, cy = float(x), float(y)
         else:
             raise CDPError("MISSING_TARGET", "click 需要提供 selector 或 (x, y) 坐标", 422)
-        _dispatch_click(cdp, sid, cx, cy, button=button, click_count=max(1, int(click_count)))
-        return {"target_id": target["target_id"], "clicked": True, "x": round(cx, 1), "y": round(cy, 1)}
+        moves = _dispatch_click(
+            cdp,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            button=button,
+            click_count=max(1, int(click_count)),
+            humanized=humanize_input,
+            speed=speed,
+            target_width=tw,
+            viewport_w=vw,
+            viewport_h=vh,
+        )
+        return {
+            "target_id": target["target_id"],
+            "clicked": True,
+            "x": round(cx, 1),
+            "y": round(cy, 1),
+            "humanized": humanize_input,
+            "trajectory_steps": moves,
+        }
 
 
 _KEY_DEFS: dict[str, tuple[int, str, str]] = {
@@ -611,13 +848,20 @@ _KEY_DEFS: dict[str, tuple[int, str, str]] = {
 }
 
 
-def _dispatch_key(cdp: CDPBrowserSession, sid: str, key: str) -> None:
+def _dispatch_key(
+    cdp: CDPBrowserSession,
+    sid: str,
+    key: str,
+    *,
+    humanized: bool = True,
+    speed: float = 1.0,
+) -> None:
+    dwell = (0.048 / max(0.25, min(float(speed or 1.0), 4.0))) if humanized else 0.0
     if key in _KEY_DEFS:
         vk, k_val, code = _KEY_DEFS[key]
         down_params: dict[str, Any] = {
             "type": "rawKeyDown",
             "windowsVirtualKeyCode": vk,
-            "nativeVirtualKeyCode": vk,
             "key": k_val,
             "code": code,
         }
@@ -628,12 +872,13 @@ def _dispatch_key(cdp: CDPBrowserSession, sid: str, key: str) -> None:
             down_params["text"] = " "
             down_params["unmodifiedText"] = " "
         cdp.call("Input.dispatchKeyEvent", down_params, session_id=sid)
+        if dwell > 0:
+            time.sleep(dwell)
         cdp.call(
             "Input.dispatchKeyEvent",
             {
                 "type": "keyUp",
                 "windowsVirtualKeyCode": vk,
-                "nativeVirtualKeyCode": vk,
                 "key": k_val,
                 "code": code,
             },
@@ -646,6 +891,8 @@ def _dispatch_key(cdp: CDPBrowserSession, sid: str, key: str) -> None:
             {"type": "keyDown", "text": key, "unmodifiedText": key, "key": key, "windowsVirtualKeyCode": vk},
             session_id=sid,
         )
+        if dwell > 0:
+            time.sleep(dwell)
         cdp.call(
             "Input.dispatchKeyEvent",
             {"type": "keyUp", "key": key, "windowsVirtualKeyCode": vk},
@@ -653,6 +900,90 @@ def _dispatch_key(cdp: CDPBrowserSession, sid: str, key: str) -> None:
         )
     else:
         raise CDPError("UNSUPPORTED_KEY", f"不支持的按键名称：{key}", 422)
+
+
+def _trusted_clear_focused(cdp: CDPBrowserSession, sid: str, *, humanized: bool = True) -> None:
+    """Clear the focused input/textarea/contenteditable using trusted hardware key commands."""
+    cdp.call(
+        "Input.dispatchKeyEvent",
+        {
+            "type": "rawKeyDown",
+            "windowsVirtualKeyCode": 65,
+            "key": "a",
+            "code": "KeyA",
+            "commands": ["selectAll"],
+        },
+        session_id=sid,
+    )
+    cdp.call(
+        "Input.dispatchKeyEvent",
+        {"type": "keyUp", "windowsVirtualKeyCode": 65, "key": "a", "code": "KeyA"},
+        session_id=sid,
+    )
+    if humanized:
+        time.sleep(0.025)
+    _dispatch_key(cdp, sid, "Backspace", humanized=humanized)
+
+
+def _dispatch_typing_plan(cdp: CDPBrowserSession, sid: str, value: str, *, speed: float = 1.0) -> int:
+    plan = humanize.generate_typing_plan(str(value), speed=speed)
+    for step in plan:
+        if step.flight_sec > 0:
+            time.sleep(step.flight_sec)
+        if step.kind == "key":
+            modifiers = 8 if step.shift else 0
+            if step.shift:
+                cdp.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": "rawKeyDown",
+                        "windowsVirtualKeyCode": 16,
+                        "key": "Shift",
+                        "code": "ShiftLeft",
+                        "modifiers": 8,
+                    },
+                    session_id=sid,
+                )
+            down_type = "rawKeyDown" if step.key in ("Enter", "Tab") else "keyDown"
+            down_params: dict[str, Any] = {
+                "type": down_type,
+                "windowsVirtualKeyCode": step.vk,
+                "key": step.key,
+                "code": step.code,
+                "modifiers": modifiers,
+            }
+            if step.key != "Tab":
+                down_params["text"] = step.text
+                down_params["unmodifiedText"] = step.text.lower() if step.shift and step.text.isalpha() else step.text
+            cdp.call("Input.dispatchKeyEvent", down_params, session_id=sid)
+            if step.dwell_sec > 0:
+                time.sleep(step.dwell_sec)
+            cdp.call(
+                "Input.dispatchKeyEvent",
+                {
+                    "type": "keyUp",
+                    "windowsVirtualKeyCode": step.vk,
+                    "key": step.key,
+                    "code": step.code,
+                    "modifiers": modifiers,
+                },
+                session_id=sid,
+            )
+            if step.shift:
+                cdp.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": "keyUp",
+                        "windowsVirtualKeyCode": 16,
+                        "key": "Shift",
+                        "code": "ShiftLeft",
+                        "modifiers": 0,
+                    },
+                    session_id=sid,
+                )
+        else:
+            cdp.call("Input.insertText", {"text": step.text}, session_id=sid)
+    return len(plan)
 
 
 def fill(
@@ -663,21 +994,37 @@ def fill(
     target_id: str = "",
     clear: bool = True,
     submit: bool = False,
+    humanize_input: bool = True,
+    speed: float = 1.0,
 ) -> dict[str, Any]:
     if not selector:
         raise CDPError("MISSING_SELECTOR", "fill 需要提供 selector", 422)
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id)
-        pos = cdp.eval_isolated(sid, _locate_selector_js(selector))
+        pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
         if pos is None:
             raise CDPError("ELEMENT_NOT_FOUND", f"未找到输入框：{selector}", 404)
         if pos.get("hidden"):
             raise CDPError("ELEMENT_HIDDEN", f"输入框不可见：{selector}", 422)
 
+        find_expr = _find_element_iife(selector)
+        keystrokes = 0
         if pos.get("tag") == "select":
+            _move_cursor(
+                cdp,
+                sid,
+                target["target_id"],
+                float(pos["x"]),
+                float(pos["y"]),
+                humanized=humanize_input,
+                speed=speed,
+                target_width=min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0)),
+                viewport_w=float(pos.get("viewport_w") or 1280.0),
+                viewport_h=float(pos.get("viewport_h") or 800.0),
+            )
             sel_js = f"""
             (() => {{
-              const el = document.querySelector({json.dumps(selector)});
+              const el = {find_expr};
               if (!el) return false;
               el.value = {json.dumps(value)};
               el.dispatchEvent(new Event('input', {{ bubbles: true }}));
@@ -687,48 +1034,480 @@ def fill(
             """
             cdp.eval_isolated(sid, sel_js)
         else:
-            _dispatch_click(cdp, sid, float(pos["x"]), float(pos["y"]))
-            if clear:
-                clear_js = f"""
-                (() => {{
-                  const el = document.querySelector({json.dumps(selector)});
-                  if (!el) return;
-                  el.focus();
-                  if ('value' in el) {{
-                    const proto = el.tagName === 'TEXTAREA'
-                      ? window.HTMLTextAreaElement.prototype
-                      : window.HTMLInputElement.prototype;
-                    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-                    if (desc && desc.set) desc.set.call(el, '');
-                    else el.value = '';
-                    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                  }} else if (el.isContentEditable) {{
-                    el.textContent = '';
-                  }}
-                }})()
-                """
-                cdp.eval_isolated(sid, clear_js)
-            if value:
-                cdp.call("Input.insertText", {"text": str(value)}, session_id=sid)
+            _dispatch_click(
+                cdp,
+                sid,
+                target["target_id"],
+                float(pos["x"]),
+                float(pos["y"]),
+                humanized=humanize_input,
+                speed=speed,
+                target_width=min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0)),
+                viewport_w=float(pos.get("viewport_w") or 1280.0),
+                viewport_h=float(pos.get("viewport_h") or 800.0),
+            )
+            if clear and pos.get("has_value", True):
+                _trusted_clear_focused(cdp, sid, humanized=humanize_input)
+                # Fallback only if custom JS input mask prevented selectAll+Backspace
+                still_non_empty = cdp.eval_isolated(
+                    sid,
+                    f"(() => {{ const el = {find_expr}; return Boolean(el && 'value' in el && el.value.length > 0); }})()",
+                )
+                if still_non_empty:
+                    cdp.eval_isolated(
+                        sid,
+                        f"""
+                        (() => {{
+                          const el = {find_expr};
+                          if (!el) return;
+                          const proto = el.tagName === 'TEXTAREA'
+                            ? window.HTMLTextAreaElement.prototype
+                            : window.HTMLInputElement.prototype;
+                          const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+                          if (desc && desc.set) desc.set.call(el, '');
+                          else el.value = '';
+                          el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                        }})()
+                        """,
+                    )
+            text_str = str(value)
+            if text_str:
+                if humanize_input and len(text_str) <= 180:
+                    keystrokes = _dispatch_typing_plan(cdp, sid, text_str, speed=speed)
+                else:
+                    if humanize_input:
+                        time.sleep(0.045 / max(0.25, min(float(speed or 1.0), 4.0)))
+                    cdp.call("Input.insertText", {"text": text_str}, session_id=sid)
+                    keystrokes = 1
             cdp.eval_isolated(
                 sid,
                 f"""
                 (() => {{
-                  const el = document.querySelector({json.dumps(selector)});
+                  const el = {find_expr};
                   if (el) el.dispatchEvent(new Event('change', {{ bubbles: true }}));
                 }})()
                 """,
             )
         if submit:
-            _dispatch_key(cdp, sid, "Enter")
-        return {"target_id": target["target_id"], "filled": True, "selector": selector}
+            if humanize_input:
+                time.sleep(0.055 / max(0.25, min(float(speed or 1.0), 4.0)))
+            _dispatch_key(cdp, sid, "Enter", humanized=humanize_input, speed=speed)
+        return {
+            "target_id": target["target_id"],
+            "filled": True,
+            "selector": selector,
+            "humanized": humanize_input,
+            "keystrokes": keystrokes,
+        }
 
 
-def press_key(profile_dir: str | Path, key: str, *, target_id: str = "") -> dict[str, Any]:
+def move_mouse(
+    profile_dir: str | Path,
+    x: float,
+    y: float,
+    *,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    cx, cy = float(x), float(y)
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id)
-        _dispatch_key(cdp, sid, key)
-        return {"target_id": target["target_id"], "pressed": key}
+        vp = cdp.eval_isolated(
+            sid, "({w: Math.max(1, window.innerWidth || 1280), h: Math.max(1, window.innerHeight || 800)})"
+        ) or {"w": 1280, "h": 800}
+        steps = _move_cursor(
+            cdp,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            humanized=humanize_input,
+            speed=speed,
+            viewport_w=float(vp["w"]),
+            viewport_h=float(vp["h"]),
+        )
+        return {
+            "target_id": target["target_id"],
+            "moved": True,
+            "x": round(cx, 1),
+            "y": round(cy, 1),
+            "humanized": humanize_input,
+            "trajectory_steps": steps,
+        }
+
+
+def hover(
+    profile_dir: str | Path,
+    selector: str | None = None,
+    *,
+    x: float | None = None,
+    y: float | None = None,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    with CDPBrowserSession(profile_dir) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        tw, vw, vh = 36.0, 1280.0, 800.0
+        if selector:
+            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            if pos is None:
+                raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
+            if pos.get("hidden"):
+                raise CDPError("ELEMENT_HIDDEN", f"目标元素不可见：{selector}", 422)
+            cx, cy = float(pos["x"]), float(pos["y"])
+            tw = min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0))
+            vw = float(pos.get("viewport_w") or 1280.0)
+            vh = float(pos.get("viewport_h") or 800.0)
+        elif x is not None and y is not None:
+            cx, cy = float(x), float(y)
+        else:
+            raise CDPError("MISSING_TARGET", "hover 需要提供 selector 或 (x, y) 坐标", 422)
+        steps = _move_cursor(
+            cdp,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            humanized=humanize_input,
+            speed=speed,
+            target_width=tw,
+            viewport_w=vw,
+            viewport_h=vh,
+        )
+        return {
+            "target_id": target["target_id"],
+            "hovered": True,
+            "x": round(cx, 1),
+            "y": round(cy, 1),
+            "humanized": humanize_input,
+            "trajectory_steps": steps,
+        }
+
+
+def drag(
+    profile_dir: str | Path,
+    *,
+    source_selector: str | None = None,
+    target_selector: str | None = None,
+    source_x: float | None = None,
+    source_y: float | None = None,
+    target_x: float | None = None,
+    target_y: float | None = None,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    with CDPBrowserSession(profile_dir) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        vw, vh = 1280.0, 800.0
+        if source_selector:
+            s_pos = cdp.eval_isolated(sid, _locate_selector_js(source_selector, jitter=humanize_input))
+            if s_pos is None:
+                raise CDPError("ELEMENT_NOT_FOUND", f"未找到拖拽起点元素：{source_selector}", 404)
+            if s_pos.get("hidden"):
+                raise CDPError("ELEMENT_HIDDEN", f"拖拽起点元素不可见：{source_selector}", 422)
+            sx, sy = float(s_pos["x"]), float(s_pos["y"])
+            vw = float(s_pos.get("viewport_w") or 1280.0)
+            vh = float(s_pos.get("viewport_h") or 800.0)
+        elif source_x is not None and source_y is not None:
+            sx, sy = float(source_x), float(source_y)
+        else:
+            raise CDPError("MISSING_SOURCE", "drag 需要提供 source_selector 或 (source_x, source_y)", 422)
+
+        if target_selector:
+            t_pos = cdp.eval_isolated(sid, _locate_selector_js(target_selector, scroll_into_view=False, jitter=humanize_input))
+            if t_pos is None:
+                raise CDPError("ELEMENT_NOT_FOUND", f"未找到拖拽目标元素：{target_selector}", 404)
+            if t_pos.get("hidden"):
+                raise CDPError("ELEMENT_HIDDEN", f"拖拽目标元素不可见：{target_selector}", 422)
+            tx, ty = float(t_pos["x"]), float(t_pos["y"])
+        elif target_x is not None and target_y is not None:
+            tx, ty = float(target_x), float(target_y)
+        else:
+            raise CDPError("MISSING_TARGET", "drag 需要提供 target_selector 或 (target_x, target_y)", 422)
+
+        spd = max(0.25, min(float(speed or 1.0), 4.0))
+        s1 = _move_cursor(
+            cdp, sid, target["target_id"], sx, sy, humanized=humanize_input, speed=spd, viewport_w=vw, viewport_h=vh
+        )
+        if humanize_input:
+            time.sleep(0.045 / spd)
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mousePressed", "x": sx, "y": sy, "button": "left", "buttons": 1, "clickCount": 1},
+            session_id=sid,
+        )
+        if humanize_input:
+            time.sleep(0.075 / spd)
+        s2 = _move_cursor(
+            cdp,
+            sid,
+            target["target_id"],
+            tx,
+            ty,
+            humanized=humanize_input,
+            speed=spd * 0.72,
+            viewport_w=vw,
+            viewport_h=vh,
+            buttons=1,
+            button_name="left",
+        )
+        if humanize_input:
+            time.sleep(0.055 / spd)
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseReleased", "x": tx, "y": ty, "button": "left", "buttons": 0, "clickCount": 1},
+            session_id=sid,
+        )
+        return {
+            "target_id": target["target_id"],
+            "dragged": True,
+            "from": {"x": round(sx, 1), "y": round(sy, 1)},
+            "to": {"x": round(tx, 1), "y": round(ty, 1)},
+            "humanized": humanize_input,
+            "trajectory_steps": s1 + s2,
+        }
+
+
+def scroll(
+    profile_dir: str | Path,
+    *,
+    delta_x: float = 0.0,
+    delta_y: float = 600.0,
+    selector: str | None = None,
+    x: float | None = None,
+    y: float | None = None,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    dx, dy = float(delta_x), float(delta_y)
+    with CDPBrowserSession(profile_dir) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        vp = cdp.eval_isolated(
+            sid,
+            "({w: Math.max(1, window.innerWidth || 1280), h: Math.max(1, window.innerHeight || 800)})",
+        ) or {"w": 1280, "h": 800}
+        vw, vh = float(vp["w"]), float(vp["h"])
+
+        if selector:
+            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            if pos is None:
+                raise CDPError("ELEMENT_NOT_FOUND", f"未找到滚动容器：{selector}", 404)
+            if pos.get("hidden"):
+                raise CDPError("ELEMENT_HIDDEN", f"滚动容器不可见：{selector}", 422)
+            cx, cy = float(pos["x"]), float(pos["y"])
+            _move_cursor(
+                cdp, sid, target["target_id"], cx, cy, humanized=humanize_input, speed=speed, viewport_w=vw, viewport_h=vh
+            )
+        elif x is not None and y is not None:
+            cx, cy = float(x), float(y)
+            _move_cursor(
+                cdp, sid, target["target_id"], cx, cy, humanized=humanize_input, speed=speed, viewport_w=vw, viewport_h=vh
+            )
+        else:
+            cx, cy = humanize.get_or_seed_cursor(str(cdp.profile_dir), target["target_id"], vw, vh)
+            if not (8.0 <= cx <= vw - 8.0 and 8.0 <= cy <= vh - 8.0):
+                cx, cy = vw / 2.0, vh / 2.0
+
+        before = cdp.eval_isolated(
+            sid, "({x: Math.round(window.scrollX), y: Math.round(window.scrollY)})"
+        ) or {"x": 0, "y": 0}
+
+        if humanize_input:
+            wheel_steps = humanize.generate_wheel_steps(dx, dy, speed=speed)
+            last_w = len(wheel_steps) - 1
+            for idx, (s_dx, s_dy, s_dt) in enumerate(wheel_steps):
+                params = {"type": "mouseWheel", "x": cx, "y": cy, "deltaX": s_dx, "deltaY": s_dy}
+                if idx < last_w:
+                    cdp.send_async("Input.dispatchMouseEvent", params, session_id=sid)
+                    time.sleep(s_dt)
+                else:
+                    cdp.call("Input.dispatchMouseEvent", params, session_id=sid)
+            ticks = len(wheel_steps)
+        else:
+            cdp.call(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseWheel", "x": cx, "y": cy, "deltaX": dx, "deltaY": dy},
+                session_id=sid,
+            )
+            ticks = 1
+
+        after = before
+        deadline = time.monotonic() + 0.22
+        while time.monotonic() < deadline:
+            time.sleep(0.035)
+            after = cdp.eval_isolated(
+                sid, "({x: Math.round(window.scrollX), y: Math.round(window.scrollY)})"
+            ) or after
+            if after.get("x") != before.get("x") or after.get("y") != before.get("y"):
+                break
+        return {
+            "target_id": target["target_id"],
+            "scrolled": True,
+            "delta_x": dx,
+            "delta_y": dy,
+            "scroll_x": after.get("x", 0),
+            "scroll_y": after.get("y", 0),
+            "humanized": humanize_input,
+            "wheel_ticks": ticks,
+        }
+
+
+def wait_for(
+    profile_dir: str | Path,
+    *,
+    selector: str = "",
+    text: str = "",
+    url_contains: str = "",
+    state: str = "visible",
+    timeout: float = 15.0,
+    target_id: str = "",
+) -> dict[str, Any]:
+    if state not in ("visible", "attached", "hidden"):
+        raise CDPError("INVALID_STATE", "state 须为 visible、attached 或 hidden", 422)
+    sel = (selector or "").strip()
+    txt = (text or "").strip()
+    url_sub = (url_contains or "").strip()
+    if not sel and not txt and not url_sub:
+        raise CDPError("MISSING_CONDITION", "wait_for 需提供 selector、text 或 url_contains 至少一项", 422)
+    wait_sec = max(0.1, min(float(timeout), 120.0))
+    find_expr = _find_element_iife(sel) if sel else "null"
+    url_expr = f"location.href.includes({json.dumps(url_sub)})" if url_sub else "true"
+    check_script = f"""
+    (() => {{
+      const urlOk = {url_expr};
+      if (!urlOk) return {{ matched: false, url: location.href, title: document.title || '' }};
+      const textNeedle = {json.dumps(txt)};
+      if (textNeedle) {{
+        const bodyTxt = (document.body && (document.body.innerText || document.body.textContent)) || '';
+        if (!bodyTxt.includes(textNeedle)) {{
+          return {{ matched: false, url: location.href, title: document.title || '' }};
+        }}
+      }}
+      const hasSel = {json.dumps(bool(sel))};
+      if (hasSel) {{
+        const el = {find_expr};
+        const isVis = (node) => {{
+          if (!node) return false;
+          const st = window.getComputedStyle(node);
+          if (!st || st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+          const r = node.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }};
+        const mode = {json.dumps(state)};
+        const selOk = mode === 'attached' ? Boolean(el) : (mode === 'hidden' ? !isVis(el) : isVis(el));
+        if (!selOk) return {{ matched: false, url: location.href, title: document.title || '' }};
+      }}
+      return {{ matched: true, url: location.href, title: document.title || '' }};
+    }})()
+    """
+    started = time.monotonic()
+    deadline = started + wait_sec
+    last_info: dict[str, Any] = {}
+    with CDPBrowserSession(profile_dir, timeout=max(wait_sec + 5.0, 15.0)) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        while True:
+            try:
+                res = cdp.eval_isolated(sid, check_script)
+                if isinstance(res, dict):
+                    last_info = res
+                    if res.get("matched"):
+                        return {
+                            "target_id": target["target_id"],
+                            "matched": True,
+                            "url": res.get("url", ""),
+                            "title": res.get("title", ""),
+                            "elapsed_ms": int((time.monotonic() - started) * 1000),
+                        }
+            except CDPError:
+                pass
+            if time.monotonic() >= deadline:
+                raise CDPError(
+                    "WAIT_TIMEOUT",
+                    f"等待页面条件超时（{wait_sec:.1f}s）：当前 URL={last_info.get('url', '')}",
+                    408,
+                )
+            time.sleep(0.08)
+
+
+def navigate_history(
+    profile_dir: str | Path,
+    action: str = "back",
+    *,
+    target_id: str = "",
+    timeout: float = 15.0,
+) -> dict[str, Any]:
+    act = (action or "").strip().lower()
+    if act not in ("back", "forward", "reload"):
+        raise CDPError("INVALID_HISTORY_ACTION", "action 须为 back、forward 或 reload", 422)
+    with CDPBrowserSession(profile_dir, timeout=timeout) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        navigated = True
+        if act == "reload":
+            cdp.call("Page.reload", {"ignoreCache": False}, session_id=sid)
+        else:
+            hist = cdp.call("Page.getNavigationHistory", session_id=sid)
+            idx = int(hist.get("currentIndex", 0))
+            entries = hist.get("entries") or []
+            next_idx = idx - 1 if act == "back" else idx + 1
+            if 0 <= next_idx < len(entries):
+                cdp.call(
+                    "Page.navigateToHistoryEntry",
+                    {"entryId": entries[next_idx]["id"]},
+                    session_id=sid,
+                )
+            else:
+                navigated = False
+
+        if navigated:
+            deadline = time.monotonic() + min(timeout, 8.0)
+            while time.monotonic() < deadline:
+                time.sleep(0.06)
+                try:
+                    info = cdp.eval_isolated(
+                        sid,
+                        "({url: location.href, title: document.title || '', state: document.readyState})",
+                    )
+                    if isinstance(info, dict) and info.get("state") in ("interactive", "complete"):
+                        return {
+                            "target_id": target["target_id"],
+                            "action": act,
+                            "navigated": True,
+                            "url": info.get("url", ""),
+                            "title": info.get("title", ""),
+                            "ready_state": info.get("state", ""),
+                        }
+                except CDPError:
+                    pass
+        info = cdp.eval_isolated(
+            sid,
+            "({url: location.href, title: document.title || '', state: document.readyState})",
+        ) or {}
+        return {
+            "target_id": target["target_id"],
+            "action": act,
+            "navigated": navigated,
+            "url": info.get("url", ""),
+            "title": info.get("title", ""),
+            "ready_state": info.get("state", ""),
+        }
+
+
+def press_key(
+    profile_dir: str | Path,
+    key: str,
+    *,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    with CDPBrowserSession(profile_dir) as cdp:
+        sid, target = cdp.attach_page(target_id)
+        _dispatch_key(cdp, sid, key, humanized=humanize_input, speed=speed)
+        return {"target_id": target["target_id"], "pressed": key, "humanized": humanize_input}
 
 
 def evaluate(
@@ -807,3 +1586,56 @@ def export_live_cookies(profile_dir: str | Path) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def apply_session_cookies_and_open(
+    profile_dir: str | Path,
+    cookies: list[dict[str, Any]],
+    urls: list[str] | tuple[str, ...] = (),
+    *,
+    timeout: float = 8.0,
+) -> int:
+    """Inject pending imported session cookies via Storage.setCookies before opening startup URLs."""
+    cdp_same_site = {
+        "no_restriction": "None",
+        "none": "None",
+        "lax": "Lax",
+        "strict": "Strict",
+    }
+    params: list[dict[str, Any]] = []
+    for c in cookies:
+        entry: dict[str, Any] = {
+            "name": c["name"],
+            "value": c.get("value", ""),
+            "domain": c["domain"],
+            "path": c.get("path") or "/",
+            "secure": bool(c.get("secure")),
+            "httpOnly": bool(c.get("httpOnly")),
+        }
+        ss = cdp_same_site.get(str(c.get("sameSite") or "").lower())
+        if ss:
+            entry["sameSite"] = ss
+        exp = float(c.get("expires") or -1)
+        if exp > 0:
+            entry["expires"] = exp
+        params.append(entry)
+    with CDPBrowserSession(profile_dir, timeout=timeout) as session:
+        if params:
+            session.call("Storage.setCookies", {"cookies": params})
+        if urls:
+            deadline = time.monotonic() + 3.0
+            sid = None
+            while time.monotonic() < deadline:
+                try:
+                    sid, _ = session.attach_page("")
+                    break
+                except CDPError:
+                    time.sleep(0.05)
+            if sid is not None:
+                session.call("Page.navigate", {"url": urls[0]}, session_id=sid)
+                for extra in urls[1:]:
+                    session.call("Target.createTarget", {"url": extra})
+            else:
+                for u in urls:
+                    session.call("Target.createTarget", {"url": u})
+    return len(params)

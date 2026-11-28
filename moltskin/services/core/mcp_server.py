@@ -1,35 +1,121 @@
 """Moltskin MCP server.
 
-Exposes profile, proxy and self-test operations as MCP tools over stdio.
-Start the Moltskin service first, then point your MCP client at:
+Exposes profile lifecycle, smart proxy parsing/binding, fingerprint verification,
+cookie/state sync, and stealth page-level automation operations as MCP tools over
+stdio for Moltskin Chromium environments.
 
-    python /path/to/Moltskin/moltskin/services/core/mcp_server.py
+Start the Moltskin desktop app or HTTP service first, then point your MCP client
+(Claude Code, OpenAI Codex, Claude Desktop, Cursor, etc.) at:
+
+    /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/moltskin/services/core/mcp_server.py
 """
 
 from __future__ import annotations
 
+import base64
+import hmac
 import os
 from pathlib import Path
+import secrets
+import sys
 from typing import Any
 
 import httpx
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
 
 ROOT = Path(__file__).resolve().parents[3]
-API_URL = os.environ.get("MOLTSKIN_API", "http://127.0.0.1:8765").rstrip("/")
+
+
+def _candidate_data_dirs() -> list[Path]:
+    explicit = os.environ.get("MOLTSKIN_DATA_DIR")
+    if explicit:
+        return [Path(explicit).expanduser()]
+    dirs = [ROOT / "data"]
+    if sys.platform == "darwin":
+        mac_dir = Path.home() / "Library" / "Application Support" / "Moltskin"
+        if mac_dir not in dirs:
+            dirs.append(mac_dir)
+    return dirs
+
+
+def _probe_live_service(base_url: str, token: str) -> bool:
+    challenge = secrets.token_hex(12)
+    try:
+        res = httpx.get(
+            f"{base_url}/api/v1/health",
+            params={"panel_challenge": challenge},
+            timeout=0.6,
+        )
+        if res.status_code != 200:
+            return False
+        proof = res.json().get("panel_proof")
+        expected = hmac.digest(
+            token.encode("utf-8"),
+            b"moltskin-panel-v1\0" + challenge.encode("utf-8"),
+            "sha256",
+        ).hex()
+        return isinstance(proof, str) and hmac.compare_digest(proof, expected)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _resolve_connection() -> tuple[str, str]:
+    """Auto-discover API URL and Bearer token across CLI data/ and macOS desktop installs."""
+    explicit_api = os.environ.get("MOLTSKIN_API", "").strip().rstrip("/")
+    explicit_token = os.environ.get("MOLTSKIN_TOKEN", "").strip()
+    if explicit_api and explicit_token:
+        return explicit_api, explicit_token
+
+    candidates: list[tuple[str, str, Path]] = []
+    for data_dir in _candidate_data_dirs():
+        token_file = data_dir / "api.token"
+        if not token_file.is_file():
+            continue
+        tok = explicit_token or token_file.read_text(encoding="utf-8").strip()
+        if not tok:
+            continue
+        if explicit_api:
+            url = explicit_api
+        else:
+            port = "8765"
+            port_file = data_dir / "manager-port"
+            if port_file.is_file():
+                raw_port = port_file.read_text(encoding="utf-8").strip()
+                if raw_port.isdigit():
+                    port = raw_port
+            url = f"http://127.0.0.1:{port}"
+        candidates.append((url, tok, data_dir))
+
+    if explicit_token and not candidates:
+        return (explicit_api or "http://127.0.0.1:8765"), explicit_token
+
+    if not candidates:
+        expected_path = _candidate_data_dirs()[0] / "api.token"
+        raise FileNotFoundError(
+            f"Moltskin API token not found at {expected_path}. Start Moltskin first or set MOLTSKIN_DATA_DIR."
+        )
+
+    if len(candidates) == 1:
+        return candidates[0][0], candidates[0][1]
+
+    for url, tok, _ in candidates:
+        if _probe_live_service(url, tok):
+            return url, tok
+    return candidates[0][0], candidates[0][1]
 
 
 def _token() -> str:
-    token = os.environ.get("MOLTSKIN_TOKEN")
-    if token:
-        return token
-    path = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")) / "api.token"
-    return path.read_text(encoding="utf-8").strip()
+    return _resolve_connection()[1]
+
+
+def _api_url() -> str:
+    return _resolve_connection()[0]
 
 
 def _request(method: str, path: str, **kwargs: Any) -> Any:
-    headers = {"Authorization": f"Bearer {_token()}"}
-    with httpx.Client(base_url=f"{API_URL}/api/v1", headers=headers, timeout=180) as client:
+    api_url, token = _resolve_connection()
+    headers = {"Authorization": f"Bearer {token}"}
+    with httpx.Client(base_url=f"{api_url}/api/v1", headers=headers, timeout=180) as client:
         response = client.request(method, path, **kwargs)
     if response.status_code >= 400:
         try:
@@ -44,17 +130,35 @@ def _request(method: str, path: str, **kwargs: Any) -> Any:
 mcp = MCPServer(
     "moltskin",
     instructions=(
-        "Moltskin manages isolated anti-detect browser profiles built on patched Chromium and Camoufox. "
-        "Use these tools to create/launch/stop profiles, manage proxies and extensions, "
-        "and perform stealth page-level automation (navigate_page, snapshot_page, click_page, "
-        "fill_page, press_key, evaluate_page, screenshot_page) on running Chromium profiles."
+        "Moltskin manages isolated anti-detect browser environments built on patched Moltskin Chromium "
+        "(C++ patches 0001..0032). Every profile has its own OS process, user_data_dir, coherent hardware "
+        "fingerprint, and optional authenticated HTTP/HTTPS/SOCKS5 proxy bridge.\n"
+        "Typical workflow:\n"
+        "1. Discover or create an environment (`list_profiles`, `create_profile`), optionally binding a raw "
+        "vendor/curl proxy snippet via `assign_profile_proxy` or `proxy_text`.\n"
+        "2. Start the window (`launch_profile`), then inspect & drive pages stealthily (`navigate_page`, "
+        "`snapshot_page`, `wait_for_page`, `click_page`, `hover_page`, `fill_page`, `scroll_page`, "
+        "`press_key`, `navigate_history`, `evaluate_page`, `screenshot_page`).\n"
+        "3. `snapshot_page` runs in an isolated world (zero Runtime.enable) and redacts password values; "
+        "`screenshot_page` returns a native MCP Image block for visual inspection."
     ),
 )
 
 
+# ---------------------------------------------------------------------------
+# Profile lifecycle & fingerprint management
+# ---------------------------------------------------------------------------
+
+
 @mcp.tool()
-def list_profiles(status: str = "", q: str = "", tag: str = "",
-                  sort: str = "last_opened", order: str = "desc") -> list[dict[str, Any]]:
+def list_profiles(
+    status: str = "",
+    q: str = "",
+    tag: str = "",
+    group_id: str = "",
+    sort: str = "last_opened",
+    order: str = "desc",
+) -> list[dict[str, Any]]:
     """List browser profiles.
 
     status: ready, running, crashed, draft, opened, unopened, stopped.
@@ -68,6 +172,7 @@ def list_profiles(status: str = "", q: str = "", tag: str = "",
             "status": status,
             "q": q,
             "tag": tag,
+            "group_id": group_id,
             "sort": sort,
             "order": order,
         },
@@ -84,72 +189,299 @@ def get_profile(profile_id: str) -> dict[str, Any]:
 @mcp.tool()
 def create_profile(
     name: str,
-    engine: str = "chromium",
-    os: str = "windows",
     proxy_id: str | None = None,
+    proxy_text: str = "",
     tags: list[str] | None = None,
     remark: str = "",
+    group_id: str | None = None,
     headless: bool = False,
+    auto_preset: bool = True,
+    os_family: str = "auto",
+    startup_urls: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Create an isolated browser profile (engine: 'chromium' or 'camoufox')."""
+    """Create an isolated Moltskin Chromium profile with a coherent fingerprint preset.
+
+    Optionally pass `proxy_text` (e.g. vendor `curl -U "user:pass" -x "host:port" ...`,
+    `socks5h://user:pass@host:port`, or `host:port:user:pass`) to parse and bind a proxy immediately.
+    """
     body: dict[str, Any] = {
         "name": name,
-        "engine": engine,
+        "engine": "chromium",
         "proxy_id": proxy_id,
+        "group_id": group_id,
         "tags": tags or [],
         "remark": remark,
         "headless": headless,
     }
-    if engine == "camoufox":
-        body["os"] = os
-    return _request("POST", "/profiles", json=body)
+    if startup_urls:
+        body["startup_page"] = "custom"
+        body["startup_urls"] = startup_urls
+    if auto_preset:
+        preset = _request("POST", "/chromium/fingerprint-preset", json={"os_family": os_family})
+        for key in (
+            "chromium_platform",
+            "chromium_user_agent",
+            "chromium_webgl",
+            "chromium_screen",
+            "browser_window_size",
+            "chromium_hardware_concurrency",
+            "chromium_device_memory",
+            "chromium_canvas_noise",
+            "chromium_audio_noise",
+            "geolocation",
+            "webrtc_policy",
+        ):
+            if key in preset:
+                body[key] = preset[key]
+    created = _request("POST", "/profiles", json=body)
+    if proxy_text and proxy_text.strip():
+        assigned = _request(
+            "PUT",
+            f"/profiles/{created['id']}/proxy",
+            json={"mode": "custom", "text": proxy_text, "auto_check": True},
+        )
+        return assigned.get("profile", created)
+    return created
+
+
+@mcp.tool()
+def update_profile(
+    profile_id: str,
+    name: str | None = None,
+    remark: str | None = None,
+    group_id: str | None = None,
+    tags: list[str] | None = None,
+    headless: bool | None = None,
+    startup_page: str | None = None,
+    startup_urls: list[str] | None = None,
+    browser_language: str | None = None,
+    browser_timezone: str | None = None,
+) -> dict[str, Any]:
+    """Update metadata, startup tabs, or locale/timezone on a stopped profile."""
+    payload: dict[str, Any] = {}
+    for key, val in (
+        ("name", name),
+        ("remark", remark),
+        ("group_id", group_id),
+        ("tags", tags),
+        ("headless", headless),
+        ("startup_page", startup_page),
+        ("startup_urls", startup_urls),
+        ("browser_language", browser_language),
+        ("browser_timezone", browser_timezone),
+    ):
+        if val is not None:
+            payload[key] = val
+    return _request("PATCH", f"/profiles/{profile_id}", json=payload)
+
+
+@mcp.tool()
+def trash_profile(profile_id: str) -> dict[str, Any]:
+    """Move a stopped profile to the recycle bin while preserving its local login data."""
+    return _request("POST", f"/profiles/{profile_id}/trash")
 
 
 @mcp.tool()
 def launch_profile(profile_id: str) -> dict[str, Any]:
-    """Launch a profile. Returns a session id."""
+    """Launch a profile window. Returns session metadata."""
     return _request("POST", f"/profiles/{profile_id}/launch")
 
 
 @mcp.tool()
 def stop_profile(profile_id: str) -> dict[str, Any]:
-    """Stop a running profile."""
+    """Stop a running profile and snapshot its live cookies."""
     return _request("POST", f"/profiles/{profile_id}/stop")
 
 
 @mcp.tool()
 def profile_status(profile_id: str) -> dict[str, Any]:
-    """Get the live status of a profile."""
+    """Get the live running status and active session info of a profile."""
     return _request("GET", f"/profiles/{profile_id}/status")
 
 
 @mcp.tool()
 def verify_profile(profile_id: str) -> dict[str, Any]:
-    """Compare the last Camoufox launch readings with the preset and check the proxy configuration."""
+    """Compare Moltskin Chromium runtime readings with the configured fingerprint and verify proxy alignment."""
     return _request("POST", f"/profiles/{profile_id}/verify")
 
 
 @mcp.tool()
 def run_self_test(profile_id: str) -> dict[str, Any]:
-    """Open CreepJS in the profile and return a screenshot URL plus extracted report."""
+    """Open CreepJS in Moltskin Chromium and return a screenshot URL plus extracted report."""
     return _request("POST", f"/profiles/{profile_id}/self-test")
 
 
 @mcp.tool()
-def reset_fingerprint(profile_id: str) -> dict[str, Any]:
-    """Generate a new fingerprint preset for a stopped profile, keeping cookies."""
-    return _request("POST", f"/profiles/{profile_id}/reset-fingerprint")
+def reset_fingerprint(profile_id: str, os_family: str = "auto") -> dict[str, Any]:
+    """Generate a new coherent Chromium fingerprint bundle for a stopped profile, keeping cookies."""
+    return _request("POST", f"/profiles/{profile_id}/randomize-chromium", json={"os_family": os_family})
+
+
+@mcp.tool()
+def sync_profile_state(
+    target_profile_id: str,
+    source_profile_id: str,
+    parts: str = "cookies,storage",
+) -> dict[str, Any]:
+    """Copy cookies, LocalStorage, and IndexedDB from source_profile_id to target_profile_id (both stopped)."""
+    return _request(
+        "POST",
+        f"/profiles/{target_profile_id}/sync-from/{source_profile_id}",
+        params={"parts": parts},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Smart proxy parsing, host direct IP, & proxy pool
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def parse_proxy_text(text: str) -> dict[str, Any]:
+    """Parse raw proxy text (`curl -U "user:pass" -x "host:port" ...`, `socks5h://...`, `host:port:user:pass`, KV blocks)."""
+    return _request("POST", "/proxies/parse", json={"text": text})
+
+
+@mcp.tool()
+def test_proxy(
+    proxy_text: str = "",
+    protocol: str = "http",
+    host: str = "",
+    port: int = 0,
+    username: str = "",
+    password: str = "",
+    channel: str = "ipinfo",
+) -> dict[str, Any]:
+    """Test a proxy's connectivity, exit IP, country, timezone, and latency without saving it.
+
+    channel: ipinfo, decodo, ipapi, or ipify.
+    """
+    payload: dict[str, Any] = {"channel": channel}
+    if proxy_text and proxy_text.strip():
+        payload["text"] = proxy_text
+    else:
+        payload.update(
+            {
+                "protocol": protocol,
+                "host": host,
+                "port": port,
+                "username": username or None,
+                "password": password or None,
+            }
+        )
+    return _request("POST", "/proxies/test", json=payload)
+
+
+@mcp.tool()
+def get_direct_ip(refresh: bool = False, channel: str = "ipinfo") -> dict[str, Any]:
+    """Detect the host machine's direct (non-proxied) public exit IP, country, and timezone."""
+    return _request("GET", "/network/direct-ip", params={"refresh": refresh, "channel": channel})
+
+
+@mcp.tool()
+def assign_profile_proxy(
+    profile_id: str,
+    mode: str = "custom",
+    proxy_text: str = "",
+    proxy_id: str = "",
+    protocol: str = "http",
+    host: str = "",
+    port: int = 0,
+    username: str = "",
+    password: str = "",
+    name: str = "",
+    channel: str = "ipinfo",
+    auto_check: bool = True,
+) -> dict[str, Any]:
+    """Bind or switch a stopped profile's proxy (`mode`: `direct`, `pool`, or `custom`).
+
+    - `mode="direct"`: Follow host machine IP (unbind proxy).
+    - `mode="pool"`: Bind an existing proxy by `proxy_id`.
+    - `mode="custom"`: Pass raw `proxy_text` (e.g. `美国\\ncurl -U "user:pass" -x "host:port" ...`)
+      or explicit `protocol`/`host`/`port`/`username`/`password` to upsert and bind in one step.
+    """
+    payload: dict[str, Any] = {
+        "mode": mode,
+        "channel": channel,
+        "auto_check": auto_check,
+    }
+    if mode == "pool":
+        payload["proxy_id"] = proxy_id or None
+    elif mode == "custom":
+        if proxy_text and proxy_text.strip():
+            payload["text"] = proxy_text
+            if name:
+                payload["name"] = name
+        else:
+            payload.update(
+                {
+                    "name": name or None,
+                    "protocol": protocol,
+                    "host": host,
+                    "port": port,
+                    "username": username or None,
+                    "password": password or None,
+                }
+            )
+    return _request("PUT", f"/profiles/{profile_id}/proxy", json=payload)
+
+
+@mcp.tool()
+def align_profile_proxy(profile_id: str) -> dict[str, Any]:
+    """Probe a profile's bound proxy and align its `browser_timezone` and `browser_language` to the exit IP."""
+    return _request("POST", f"/profiles/{profile_id}/align-proxy")
+
+
+@mcp.tool()
+def list_proxies() -> list[dict[str, Any]]:
+    """List configured proxies in the proxy pool and their last check result."""
+    return _request("GET", "/proxies")
+
+
+@mcp.tool()
+def create_proxy(
+    name: str,
+    host: str,
+    port: int,
+    protocol: str = "http",
+    username: str | None = None,
+    password: str | None = None,
+) -> dict[str, Any]:
+    """Add a proxy (http, https or socks5) to the proxy pool."""
+    return _request(
+        "POST",
+        "/proxies",
+        json={
+            "name": name,
+            "protocol": protocol,
+            "host": host,
+            "port": port,
+            "username": username,
+            "password": password,
+        },
+    )
+
+
+@mcp.tool()
+def check_proxy(proxy_id: str, channel: str = "ipinfo") -> dict[str, Any]:
+    """Check a saved proxy's exit IP, country, timezone and latency."""
+    return _request("POST", f"/proxies/{proxy_id}/check", params={"channel": channel})
+
+
+# ---------------------------------------------------------------------------
+# Cookies, extensions, groups, schedules & system telemetry
+# ---------------------------------------------------------------------------
 
 
 @mcp.tool()
 def get_cookies(profile_id: str, domain: str = "") -> dict[str, Any]:
-    """Read a profile's cookies from its Firefox profile (works while stopped)."""
+    """Read a profile's cookies (live via CDP when running, or from disk when stopped)."""
     return _request("GET", f"/profiles/{profile_id}/cookies", params={"domain": domain})
 
 
 @mcp.tool()
 def set_cookies(profile_id: str, cookies_json: str, mode: str = "merge") -> dict[str, Any]:
-    """Import cookies from a JSON array, storage_state or Netscape cookies.txt text."""
+    """Import cookies into a stopped profile from JSON, Playwright storage_state, Hubstudio, or Netscape text."""
     import json as _json
 
     try:
@@ -168,7 +500,7 @@ def copy_cookies(target_profile_id: str, source_profile_id: str) -> dict[str, An
 
 @mcp.tool()
 def list_extensions() -> list[dict[str, Any]]:
-    """List uploaded browser extensions."""
+    """List uploaded browser extensions (.crx / .zip)."""
     return _request("GET", "/extensions")
 
 
@@ -227,42 +559,6 @@ def stats() -> dict[str, Any]:
 
 
 @mcp.tool()
-def list_proxies() -> list[dict[str, Any]]:
-    """List configured proxies and their last check result."""
-    return _request("GET", "/proxies")
-
-
-@mcp.tool()
-def create_proxy(
-    name: str,
-    host: str,
-    port: int,
-    protocol: str = "http",
-    username: str | None = None,
-    password: str | None = None,
-) -> dict[str, Any]:
-    """Add a proxy (http, https or socks5)."""
-    return _request(
-        "POST",
-        "/proxies",
-        json={
-            "name": name,
-            "protocol": protocol,
-            "host": host,
-            "port": port,
-            "username": username,
-            "password": password,
-        },
-    )
-
-
-@mcp.tool()
-def check_proxy(proxy_id: str) -> dict[str, Any]:
-    """Check a proxy's exit IP, country, timezone and latency."""
-    return _request("POST", f"/proxies/{proxy_id}/check")
-
-
-@mcp.tool()
 def list_groups() -> list[dict[str, Any]]:
     """List profile groups."""
     return _request("GET", "/groups")
@@ -281,7 +577,7 @@ def batch_profiles(
     group_id: str | None = None,
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Batch action: launch, stop, delete, move or tag."""
+    """Batch action: launch, stop, trash, delete, move or tag."""
     return _request(
         "POST",
         "/profiles/batch",
@@ -291,8 +587,13 @@ def batch_profiles(
 
 @mcp.tool()
 def engine_info() -> dict[str, Any]:
-    """Chromium / Camoufox / Playwright versions and installed browser builds."""
+    """Installed Moltskin Chromium builds and C++ kernel capabilities."""
     return _request("GET", "/engine")
+
+
+# ---------------------------------------------------------------------------
+# Stealth page-level automation (running Moltskin Chromium windows)
+# ---------------------------------------------------------------------------
 
 
 @mcp.tool()
@@ -329,13 +630,55 @@ def navigate_page(
 
 
 @mcp.tool()
+def navigate_history(
+    profile_id: str,
+    action: str = "back",
+    target_id: str = "",
+) -> dict[str, Any]:
+    """Navigate browser history or reload a tab (`action`: `back`, `forward`, or `reload`)."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/history",
+        json={"action": action, "target_id": target_id},
+    )
+
+
+@mcp.tool()
+def wait_for_page(
+    profile_id: str,
+    selector: str = "",
+    text: str = "",
+    url_contains: str = "",
+    state: str = "visible",
+    timeout: float = 15.0,
+    target_id: str = "",
+) -> dict[str, Any]:
+    """Wait in an isolated world until a selector (`CSS` or `text=...`), visible text, or URL substring matches.
+
+    `state`: `visible` (default), `attached`, or `hidden`.
+    """
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/wait",
+        json={
+            "selector": selector,
+            "text": text,
+            "url_contains": url_contains,
+            "state": state,
+            "timeout": timeout,
+            "target_id": target_id,
+        },
+    )
+
+
+@mcp.tool()
 def snapshot_page(
     profile_id: str,
     target_id: str = "",
     max_elements: int = 120,
     include_text: bool = True,
 ) -> dict[str, Any]:
-    """Inspect a running Chromium tab in an isolated world (returns visible text and interactive selectors)."""
+    """Inspect a running Chromium tab in an isolated world (returns visible text and interactive selectors; passwords redacted)."""
     return _request(
         "POST",
         f"/profiles/{profile_id}/pages/snapshot",
@@ -348,6 +691,23 @@ def snapshot_page(
 
 
 @mcp.tool()
+def move_mouse(
+    profile_id: str,
+    x: float,
+    y: float,
+    target_id: str = "",
+    humanize: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    """Move the mouse cursor to `(x, y)` along a humanized Fitts/Bézier trajectory (`humanize=True` by default)."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/move",
+        json={"x": x, "y": y, "target_id": target_id, "humanize": humanize, "speed": speed},
+    )
+
+
+@mcp.tool()
 def click_page(
     profile_id: str,
     selector: str = "",
@@ -356,8 +716,10 @@ def click_page(
     target_id: str = "",
     button: str = "left",
     click_count: int = 1,
+    humanize: bool = True,
+    speed: float = 1.0,
 ) -> dict[str, Any]:
-    """Click an element by CSS/text= selector or (x, y) coordinates using trusted input events."""
+    """Click an element (`CSS` or `text=...`) or `(x, y)` with humanized cursor trajectory, Gaussian hitbox & press dwell."""
     return _request(
         "POST",
         f"/profiles/{profile_id}/pages/click",
@@ -368,6 +730,93 @@ def click_page(
             "target_id": target_id,
             "button": button,
             "click_count": click_count,
+            "humanize": humanize,
+            "speed": speed,
+        },
+    )
+
+
+@mcp.tool()
+def hover_page(
+    profile_id: str,
+    selector: str = "",
+    x: float | None = None,
+    y: float | None = None,
+    target_id: str = "",
+    humanize: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    """Glide the cursor onto an element (`CSS` or `text=...`) or `(x, y)` to trigger hover menus/tooltips."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/hover",
+        json={
+            "selector": selector or None,
+            "x": x,
+            "y": y,
+            "target_id": target_id,
+            "humanize": humanize,
+            "speed": speed,
+        },
+    )
+
+
+@mcp.tool()
+def drag_page(
+    profile_id: str,
+    source_selector: str = "",
+    target_selector: str = "",
+    source_x: float | None = None,
+    source_y: float | None = None,
+    target_x: float | None = None,
+    target_y: float | None = None,
+    target_id: str = "",
+    humanize: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    """Drag from `source_selector` / `(source_x, source_y)` to `target_selector` / `(target_x, target_y)` with humanized motion."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/drag",
+        json={
+            "source_selector": source_selector or None,
+            "target_selector": target_selector or None,
+            "source_x": source_x,
+            "source_y": source_y,
+            "target_x": target_x,
+            "target_y": target_y,
+            "target_id": target_id,
+            "humanize": humanize,
+            "speed": speed,
+        },
+    )
+
+
+@mcp.tool()
+def scroll_page(
+    profile_id: str,
+    delta_x: float = 0.0,
+    delta_y: float = 600.0,
+    selector: str = "",
+    x: float | None = None,
+    y: float | None = None,
+    target_id: str = "",
+    humanize: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    """Scroll the page (or container `selector`) using inertial momentum mouseWheel frames (`delta_y > 0` scrolls down)."""
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/scroll",
+        json={
+            "delta_x": delta_x,
+            "delta_y": delta_y,
+            "selector": selector or None,
+            "x": x,
+            "y": y,
+            "target_id": target_id,
+            "humanize": humanize,
+            "speed": speed,
         },
     )
 
@@ -380,8 +829,10 @@ def fill_page(
     target_id: str = "",
     clear: bool = True,
     submit: bool = False,
+    humanize: bool = True,
+    speed: float = 1.0,
 ) -> dict[str, Any]:
-    """Focus and type text into an input/textarea/select in a running Chromium tab."""
+    """Focus, clear via trusted key commands, and type text with biometric keystroke cadence (`humanize=True`)."""
     return _request(
         "POST",
         f"/profiles/{profile_id}/pages/fill",
@@ -391,17 +842,25 @@ def fill_page(
             "target_id": target_id,
             "clear": clear,
             "submit": submit,
+            "humanize": humanize,
+            "speed": speed,
         },
     )
 
 
 @mcp.tool()
-def press_key(profile_id: str, key: str, target_id: str = "") -> dict[str, Any]:
-    """Press a keyboard key (e.g. Enter, Tab, Escape, ArrowDown) in a running Chromium tab."""
+def press_key(
+    profile_id: str,
+    key: str,
+    target_id: str = "",
+    humanize: bool = True,
+    speed: float = 1.0,
+) -> dict[str, Any]:
+    """Press a keyboard key (e.g. Enter, Tab, Escape, Backspace, ArrowDown, Space) with realistic press dwell."""
     return _request(
         "POST",
         f"/profiles/{profile_id}/pages/press",
-        json={"key": key, "target_id": target_id},
+        json={"key": key, "target_id": target_id, "humanize": humanize, "speed": speed},
     )
 
 
@@ -432,13 +891,16 @@ def screenshot_page(
     target_id: str = "",
     full_page: bool = False,
     format: str = "png",
-) -> dict[str, Any]:
-    """Capture a base64 PNG/JPEG screenshot of a running Chromium tab."""
-    return _request(
+) -> Image:
+    """Capture a visual screenshot of a running Chromium tab as a native MCP Image block."""
+    res = _request(
         "POST",
         f"/profiles/{profile_id}/pages/screenshot",
         json={"target_id": target_id, "full_page": full_page, "format": format},
     )
+    fmt = str(res.get("format") or ("jpeg" if format == "jpeg" else "png")).lower()
+    raw = base64.b64decode(res["data_base64"])
+    return Image(data=raw, format=fmt)
 
 
 if __name__ == "__main__":

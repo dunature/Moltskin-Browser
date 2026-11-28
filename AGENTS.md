@@ -21,24 +21,27 @@ web/index.html, web/runtime.html, web/workbench.html
         │
         ▼
 moltskin/services/core/main.py       FastAPI、环境 CRUD、导入导出、API
-        ├── db.py                    SQLite schema、迁移、事务
+        ├── db.py                    SQLite schema、迁移、事务（纯 Moltskin Chromium 单内核）
         ├── launcher.py              启动、停止、状态回收、会话
         ├── chromium.py              Chromium 启动参数与能力校验
-        ├── proxy_bridge.py          每环境本地代理桥（HTTP/SOCKS5 认证）
-        ├── secret_store.py          代理密码本地加密
-        ├── geoip.py                 出口国家到语言/时区的映射
+        ├── chromium_presets.py      一键生成自洽真实 Chromium 指纹画像
+        ├── cdp.py                   零 Runtime.enable 隐身本地回环 CDP 客户端
+        ├── proxy_bridge.py          每环境 asyncio 本地代理桥（HTTP/HTTPS/SOCKS5 认证）
+        ├── proxy_checker.py         自研代理连通性与出口地区探测
+        ├── workbench_location.py    离线 MaxMind MMDB 公网 IP 定位解析
+        ├── secret_store.py          代理密码与便携 Cookie 本地加密
+        ├── geoip.py                 出口国家到语言/时区映射与经纬度防关联微抖动
         ├── config.py                预设、路径、产物配置
-        ├── observation.py           Camoufox 实测
-        ├── platform_preview.py      Chromium 平台预览
+        ├── observation.py           Chromium 启动采样实测
+        ├── selftest.py              Chromium CreepJS 无头自检截图
+        ├── platform_preview.py      Chromium 本地平台 UA-CH 预览
         └── ...
         │
-        ├── chromium/                Chromium 补丁、构建、能力探测
-        │     ├── patches/0001..0022
-        │     ├── native.py
-        │     ├── build_linux.py
-        │     └── ...
-        │
-        └── Camoufox 路径           现有 Firefox/Camoufox 引擎与产品能力
+        └── chromium/                自研 Chromium 补丁序列（0001..0031）、构建与能力探测
+              ├── patches/0001..0031
+              ├── native.py
+              ├── build_linux.py
+              └── ...
 ```
 
 ### 2.1 数据与配置
@@ -51,7 +54,7 @@ moltskin/services/core/main.py       FastAPI、环境 CRUD、导入导出、API
   - 字体、媒体、定位、Canvas、WebGL 调试信息
   - Canvas/Audio 噪声
   - 硬件并发数/设备内存、硬件报告上限、渲染进程、JS 堆
-- 导入导出格式当前为 **16**。
+- 导入导出格式当前为 **17**。
 - 修改环境字段必须同步检查：
   1. `main.py` 模型
   2. `db.py` 新库 schema 和迁移
@@ -120,6 +123,7 @@ moltskin-workbench-button
 | `0028-hardware-and-anticorrelation` | 硬件参数、配额、电池、音频与设备防关联 |
 | `0029-webgl2-d3d11-and-speech-fix` | Windows D3D11 WebGL2 参数/扩展对齐与本机语音修复 |
 | `0030-cdp-stealth` | CDP 反检测隐身、自动化提示条屏蔽与 D3D11 HLSL 调试着色器 |
+| `0031-geolocation-and-webrtc-ip` | 按代理经纬度自动拟真 Geolocation（绕过系统定位权限）与 WebRTC 公网 IP 替换 |
 
 ### 2.3 平台差异边界
 

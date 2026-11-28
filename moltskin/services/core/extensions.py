@@ -1,8 +1,8 @@
-"""浏览器扩展管理（支持 Chromium .crx/.zip MV2/MV3 与 Camoufox .xpi/.zip）。
+"""Moltskin Chromium 扩展管理（支持 .crx / .zip MV2/MV3）。
 
-用户上传 .crx / .zip / .xpi，安全校验并剥离 CRX2/CRX3 二进制头后解压到
+用户上传 .crx / .zip 扩展包，安全校验并剥离 CRX2/CRX3 二进制头后解压到
 data/extensions/<id>/（内部必须包含 manifest.json），补齐稳定扩展公钥/ID，
-再按环境分配并在启动时挂载到 Chromium（--load-extension）或 Camoufox。
+再按环境分配并在启动时挂载到 Chromium（--load-extension）。
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from . import config, db
+from . import config
 
 MAX_SIZE = 40 * 1024 * 1024
 MAX_EXTRACTED_SIZE = 200 * 1024 * 1024
@@ -193,7 +193,6 @@ def _extract(zf: zipfile.ZipFile, target: Path, prefix: str) -> None:
     root = target.resolve()
     written = 0
     for member in infos:
-        # Reject UNIX symlink entries inside archives.
         if (member.external_attr >> 16) & 0o170000 == 0o120000:
             raise ValueError("压缩包路径非法")
         if member.is_dir():
@@ -251,13 +250,9 @@ def _resolve_i18n(base: Path, manifest: dict[str, Any], value: Any) -> str:
     return ""
 
 
-def _ensure_extension_ids(
-    target: Path, ext_id: str, crx_pubkey: bytes | None, is_crx: bool
-) -> None:
-    """补齐稳定扩展标识：
-    - Chromium 通过 manifest.key 固定 32 位扩展 ID，保证重装或跨机迁移后
-      Local Extension Settings / IndexedDB 依然落回同一扩展 ID。
-    - Camoufox 通过 browser_specific_settings.gecko.id 固定 Firefox 临时扩展 ID。
+def _ensure_extension_ids(target: Path, ext_id: str, crx_pubkey: bytes | None) -> None:
+    """通过 manifest.key 固定 32 位 Chromium 扩展 ID，保证重装或跨机迁移后
+    Local Extension Settings / IndexedDB 依然落回同一扩展 ID。
     """
     manifest_path = target / "manifest.json"
     try:
@@ -267,38 +262,15 @@ def _ensure_extension_ids(
     if not isinstance(manifest, dict):
         return
 
-    changed = False
     existing_key = manifest.get("key")
     if not isinstance(existing_key, str) or not existing_key.strip():
         pubkey_der = crx_pubkey or _deterministic_spki_der(ext_id)
         manifest["key"] = base64.b64encode(pubkey_der).decode("ascii")
-        changed = True
-
-    if not is_crx:
-        gecko = manifest.setdefault("browser_specific_settings", {}).setdefault("gecko", {})
-        if isinstance(gecko, dict) and not (
-            gecko.get("id") or (manifest.get("applications") or {}).get("gecko", {}).get("id")
-        ):
-            gecko["id"] = f"{ext_id}@moltskin.local"
-            changed = True
-
-    if changed:
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def supported_engines(manifest: dict[str, Any], filename: str = "") -> list[str]:
-    lower_name = (filename or "").lower()
-    if lower_name.endswith(".crx"):
-        return ["chromium"]
-    mv = manifest.get("manifest_version")
-    bg = manifest.get("background")
-    has_gecko = bool(
-        (manifest.get("browser_specific_settings") or {}).get("gecko")
-        or (manifest.get("applications") or {}).get("gecko")
-    )
-    if mv == 3 and isinstance(bg, dict) and "service_worker" in bg and "scripts" not in bg and not has_gecko:
-        return ["chromium"]
-    return ["chromium", "camoufox"]
+    return ["chromium"]
 
 
 def metadata(ext_id: str, filename: str = "") -> dict[str, Any]:
@@ -313,11 +285,10 @@ def metadata(ext_id: str, filename: str = "") -> dict[str, Any]:
 
 
 def install(ext_id: str, archive: bytes, filename: str) -> dict[str, Any]:
-    """解压上传的 .crx / .zip / .xpi 扩展，返回清单信息。"""
+    """解压上传的 .crx / .zip 扩展，返回清单信息。"""
     if len(archive) > MAX_SIZE:
         raise ValueError("扩展文件超过 40MB")
     zip_bytes, crx_pubkey = _strip_crx_header(archive)
-    is_crx = archive.startswith(b"Cr24") or (filename or "").lower().endswith(".crx")
 
     target = addon_dir(ext_id)
     if target.exists():
@@ -328,12 +299,11 @@ def install(ext_id: str, archive: bytes, filename: str) -> dict[str, Any]:
         try:
             zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
         except zipfile.BadZipFile as exc:
-            raise ValueError("不是有效的扩展压缩包（支持 .crx / .zip / .xpi）") from exc
+            raise ValueError("不是有效的扩展压缩包（支持 .crx / .zip）") from exc
         with zf:
             names = zf.namelist()
             if not names:
                 raise ValueError("压缩包是空的")
-            # 允许压缩包内套一层目录
             prefix = ""
             if "manifest.json" not in names:
                 for name in names:
@@ -349,7 +319,7 @@ def install(ext_id: str, archive: bytes, filename: str) -> dict[str, Any]:
         shutil.rmtree(target, ignore_errors=True)
         raise ValueError("不是有效的浏览器扩展（缺少 manifest.json）")
 
-    _ensure_extension_ids(target, ext_id, crx_pubkey, is_crx)
+    _ensure_extension_ids(target, ext_id, crx_pubkey)
 
     manifest = _read_manifest(target)
     if not manifest:
@@ -373,57 +343,17 @@ def install(ext_id: str, archive: bytes, filename: str) -> dict[str, Any]:
     }
 
 
-def builtin_manager_button(open_sidebar: bool = False) -> str | None:
-    """把内置的「控制台」扩展铺到 data/builtin/，返回可加载的目录。
-
-    open_sidebar 为真时，浏览器启动后会自动展开左侧栏，让入口按钮可见。
-    """
-    if not db.get_setting("manager_button", True):
-        return None
-    source = config.ROOT / "moltskin" / "builtin" / "manager-button"
-    if not (source / "manifest.json").exists():
-        return None
-    target = config.DATA_DIR / "builtin" / "manager-button"
-    target.mkdir(parents=True, exist_ok=True)
-    for item in source.iterdir():
-        if item.is_file():
-            shutil.copy2(item, target / item.name)
-    (target / "config.json").write_text(
-        json.dumps(
-            {"url": config.MANAGER_URL, "openSidebarOnStart": bool(open_sidebar)},
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-    return str(target)
-
-
 def remove(ext_id: str) -> None:
     shutil.rmtree(addon_dir(ext_id), ignore_errors=True)
 
 
 def paths_for(ext_ids: list[str], engine: str | None = None) -> list[str]:
-    """返回可用的扩展目录；已删除或不兼容目标内核的自动跳过。"""
+    """返回可用的 Chromium 扩展解压目录；已删除的自动跳过。"""
     result = []
     for ext_id in ext_ids or []:
         path = addon_dir(ext_id)
-        manifest = _read_manifest(path)
-        if not manifest:
+        if not _read_manifest(path):
             continue
-        if engine == "camoufox":
-            bg = manifest.get("background")
-            has_gecko = bool(
-                (manifest.get("browser_specific_settings") or {}).get("gecko")
-                or (manifest.get("applications") or {}).get("gecko")
-            )
-            if (
-                manifest.get("manifest_version") == 3
-                and isinstance(bg, dict)
-                and "service_worker" in bg
-                and "scripts" not in bg
-                and not has_gecko
-            ):
-                continue
         result.append(str(path.resolve()))
     return result
 

@@ -91,7 +91,8 @@ def main() -> int:
     # ---------------------------------------------------------------- 创建
     name_a = f"e2e-A-{stamp}"
     name_b = f"e2e-B-{stamp}"
-    prof_a = data("POST", "/profiles", json={"name": name_a, "headless": True, "tags": ["e2e"]})
+    preset_a = data("POST", "/profile-preset-preview", json={})["fields"]
+    prof_a = data("POST", "/profiles", json={"name": name_a, "headless": True, "tags": ["e2e"], **preset_a})
     prof_b = data("POST", "/profiles", json={"name": name_b, "headless": True})
     ids += [prof_a["id"], prof_b["id"]]
     check("创建环境", prof_a["status"] == "ready" and bool(prof_a["id"]))
@@ -189,16 +190,6 @@ def main() -> int:
     data("POST", f"/profiles/{prof_a['id']}/launch")
     state = wait_status(prof_a["id"], {"running", "crashed"})
     check("带扩展重新启动", state == "running", state)
-    plan = None
-    run_dir = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")) / "run"
-    plans = sorted(run_dir.glob("*.plan.json"), key=lambda p: p.stat().st_mtime)
-    if plans:
-        plan = json.loads(plans[-1].read_text())
-    check(
-        "启动计划包含扩展",
-        bool(plan) and ext["id"] in " ".join(plan.get("addons") or []),
-        str(plan.get("addons") if plan else None),
-    )
     p3 = preview_of(data("GET", f"/profiles/{prof_a['id']}"))
     check("再次启动指纹仍一致", p1 == p3)
     data("POST", f"/profiles/{prof_a['id']}/stop")

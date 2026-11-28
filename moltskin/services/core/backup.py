@@ -1,7 +1,7 @@
-"""备份与恢复。
+"""备份与恢复（Moltskin Chromium）。
 
 备份包是普通 zip：SQLite 快照 + 扩展目录 + （可选）每个环境的轻量登录态
-（Camoufox 与 Chromium 的 Cookie、LocalStorage、SessionStorage、IndexedDB 与扩展本地存储，
+（Chromium 的 Cookie、LocalStorage、SessionStorage、IndexedDB 与扩展本地存储，
 严格剔除各类缓存与进程锁文件）。恢复会替换数据库；只要还有环境在运行就拒绝。
 """
 
@@ -22,16 +22,13 @@ import zipfile
 from moltskin import __version__
 
 from . import config, cookies as cookie_store, db
-from .cookies import CHROMIUM_PORTABLE_FILENAME, SESSION_FILENAME
+from .cookies import CHROMIUM_PORTABLE_FILENAME, PENDING_SESSION_FILENAME
 from .secret_store import decrypt, encrypt, is_encrypted, key_path
 from .state_sync import CHROMIUM_EXCLUDED_SUBDIRS, CHROMIUM_STORAGE_DIRS, CHROMIUM_STORAGE_FILES
 
 MANIFEST = "manifest.json"
 DB_NAME = "moltskin.db"
 
-# Backups should contain configuration, extensions and opt-in profile storage,
-# never a full browser image. Cap the archive so a hostile zip cannot fill the
-# disk before validation rejects it.
 MAX_BACKUP_MEMBERS = 100_000
 MAX_BACKUP_UNCOMPRESSED = 4 * 1024**3
 
@@ -39,6 +36,7 @@ CHROMIUM_ROOT_STATE_FILES = (
     "Last Version",
     "Local State",
     CHROMIUM_PORTABLE_FILENAME,
+    PENDING_SESSION_FILENAME,
 )
 CHROMIUM_DEFAULT_STATE_FILES = (
     "Cookies",
@@ -158,22 +156,8 @@ def _write_archive(workdir: Path, include_profiles: bool) -> Path:
                 if profile.get("purge_started"):
                     continue
                 base = config.profile_directory(profile["id"])
-                if profile["engine"] == "chromium":
-                    for file_path, rel_arc in _iter_chromium_state_files(base):
-                        zf.write(file_path, f"profiles/{profile['id']}/{rel_arc}")
-                elif profile["engine"] == "camoufox":
-                    for name in ("cookies.sqlite", SESSION_FILENAME):
-                        cookies = base / name
-                        if cookies.is_file() and not cookies.is_symlink():
-                            zf.write(cookies, f"profiles/{profile['id']}/{name}")
-                    storage = base / "storage"
-                    if storage.exists() and not storage.is_symlink():
-                        for path in storage.rglob("*"):
-                            if path.is_file() and not path.is_symlink():
-                                zf.write(
-                                    path,
-                                    f"profiles/{profile['id']}/storage/{path.relative_to(storage).as_posix()}",
-                                )
+                for file_path, rel_arc in _iter_chromium_state_files(base):
+                    zf.write(file_path, f"profiles/{profile['id']}/{rel_arc}")
 
         zf.writestr(
             MANIFEST,
@@ -244,19 +228,20 @@ def _safe_extract(zf: zipfile.ZipFile, destination: Path) -> None:
                 output.write(chunk)
 
 
-def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> dict[str, str]:
+def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> set[str]:
     """Rebase a private backup copy before changing the live database."""
-    restorable: dict[str, str] = {}
+    restorable: set[str] = set()
     with closing(sqlite3.connect(incoming)) as conn, conn:
         conn.execute("PRAGMA trusted_schema=OFF")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(profiles)")}
-        engine = "engine" if "engine" in columns else "'camoufox'"
-        profiles = conn.execute(f"SELECT id, {engine} FROM profiles").fetchall()
+        has_engine = "engine" in columns
+        engine_expr = "engine" if has_engine else "'chromium'"
+        profiles = conn.execute(f"SELECT id, {engine_expr} FROM profiles").fetchall()
         for profile_id, engine_name in profiles:
             dest = config.profile_directory(profile_id)
             conn.execute("UPDATE profiles SET user_data_dir=? WHERE id=?", (str(dest), profile_id))
-            if engine_name in ("camoufox", "chromium"):
-                restorable[profile_id] = engine_name
+            if engine_name in ("chromium", "camoufox"):
+                restorable.add(profile_id)
 
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trashed_profiles'").fetchone():
             active_ids = {profile_id for profile_id, _ in profiles}
@@ -288,12 +273,15 @@ def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> dict[s
                 ):
                     raise ValueError("备份中的回收站会话或扩展记录无效")
                 profile["user_data_dir"] = str(dest)
+                profile["engine"] = "chromium"
+                profile["os"] = "native"
+                profile["fingerprint"] = "{}"
                 conn.execute(
-                    "UPDATE trashed_profiles SET profile_json=? WHERE id=?",
+                    "UPDATE trashed_profiles SET engine='chromium', profile_json=? WHERE id=?",
                     (json.dumps(profile, ensure_ascii=False), ident),
                 )
                 if not purge_started:
-                    restorable[ident] = engine_name
+                    restorable.add(ident)
 
         for proxy_id, password in conn.execute(
             "SELECT id, password FROM proxies WHERE password IS NOT NULL AND password != ''"
@@ -373,44 +361,31 @@ def restore(archive: bytes) -> dict[str, Any]:
             for profile_dir in profiles_in.iterdir():
                 if not profile_dir.is_dir() or profile_dir.name not in restorable:
                     continue
-                engine_name = restorable[profile_dir.name]
                 dest = config.profile_directory(profile_dir.name)
                 dest.mkdir(mode=0o700, parents=True, exist_ok=True)
-                if engine_name == "camoufox":
-                    if (profile_dir / "cookies.sqlite").is_file() and not (
-                        profile_dir / SESSION_FILENAME
-                    ).exists():
-                        (dest / SESSION_FILENAME).unlink(missing_ok=True)
-                    for item in profile_dir.rglob("*"):
-                        if item.is_file():
-                            out = dest / item.relative_to(profile_dir)
-                            out.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(item, out)
+                for sqlite_rel in (
+                    "Default/Network/Cookies",
+                    "Default/Cookies",
+                    "Default/LocalStorage",
+                    "Default/SessionStorage",
+                ):
+                    if (profile_dir / sqlite_rel).is_file():
+                        for suffix in ("-wal", "-shm", "-journal"):
+                            Path(str(dest / sqlite_rel) + suffix).unlink(missing_ok=True)
+                copied_any = False
+                for item in profile_dir.rglob("*"):
+                    if not item.is_file():
+                        continue
+                    rel_posix = item.relative_to(profile_dir).as_posix()
+                    if not _is_allowed_chromium_restore_rel(rel_posix):
+                        continue
+                    out = dest / item.relative_to(profile_dir)
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item, out)
+                    copied_any = True
+                cookie_store.hydrate_portable_chromium_cookies(dest, backup_key=backup_key)
+                if copied_any:
                     restored_profiles += 1
-                elif engine_name == "chromium":
-                    for sqlite_rel in (
-                        "Default/Network/Cookies",
-                        "Default/Cookies",
-                        "Default/LocalStorage",
-                        "Default/SessionStorage",
-                    ):
-                        if (profile_dir / sqlite_rel).is_file():
-                            for suffix in ("-wal", "-shm", "-journal"):
-                                Path(str(dest / sqlite_rel) + suffix).unlink(missing_ok=True)
-                    copied_any = False
-                    for item in profile_dir.rglob("*"):
-                        if not item.is_file():
-                            continue
-                        rel_posix = item.relative_to(profile_dir).as_posix()
-                        if not _is_allowed_chromium_restore_rel(rel_posix):
-                            continue
-                        out = dest / item.relative_to(profile_dir)
-                        out.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(item, out)
-                        copied_any = True
-                    cookie_store.hydrate_portable_chromium_cookies(dest, backup_key=backup_key)
-                    if copied_any:
-                        restored_profiles += 1
 
         return {
             "profiles": restored_profiles,

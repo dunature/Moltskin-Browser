@@ -1,20 +1,20 @@
-"""Read-only diagnostics from the blank document of a Camoufox launch."""
+"""Read-only runtime diagnostics from a Moltskin Chromium session."""
 
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import tempfile
-from datetime import datetime
-from pathlib import Path
+from typing import Any
 
-from . import config, db
+from . import cdp, config, db
 
-
-_READ = """() => {
-    if (location.href !== 'about:blank') return null;
+_READ_ISOLATED_JS = """
+(() => {
     const values = {
         user_agent: navigator.userAgent,
         platform: navigator.platform,
@@ -30,21 +30,38 @@ _READ = """() => {
             values.webgl_renderer = gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
         }
         if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
-    } catch (_) {
-        // Graphics diagnostics can be unavailable while the other values still work.
-    }
+    } catch (_) {}
     return values;
-}"""
+})()
+"""
 
 
-def _config_key(os_name, fingerprint, headless, proxy_id) -> str:
-    settings = [os_name, fingerprint, bool(headless), proxy_id]
-    encoded = json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()
+def config_key_for_row(row: Any, *, headless: bool | None = None) -> str:
+    data = dict(row)
+    effective_headless = (
+        headless
+        if headless is not None
+        else (config.FORCE_HEADLESS or bool(data.get("headless")) or bool(db.get_setting("headless", False)))
+    )
+    settings = [
+        data.get("chromium_version") or "",
+        data.get("chromium_user_agent") or "",
+        data.get("chromium_platform") or "",
+        data.get("chromium_screen") or "",
+        data.get("chromium_webgl") or "",
+        int(data.get("chromium_hardware_concurrency") or 0),
+        int(data.get("chromium_device_memory") or 0),
+        data.get("webgl_debug_info") or "standard",
+        data.get("hardware_reporting") or "standard",
+        bool(effective_headless),
+        data.get("proxy_id") or None,
+    ]
+    encoded = json.dumps(settings, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _values(raw) -> dict:
-    result = {}
+def _values(raw: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {}
     if not isinstance(raw, dict):
         return result
     for field in ("user_agent", "platform", "screen", "webgl_vendor", "webgl_renderer"):
@@ -58,15 +75,28 @@ def _values(raw) -> dict:
     return result
 
 
-def save(plan: dict, values: dict | None) -> None:
-    """Publish one sample atomically, without storing the raw launch options."""
-    values = _values(values)
-    if not values:
-        return
-    path = Path(plan["status_file"]).with_suffix(".observation.json")
-    key = _config_key(plan["os"], plan["fingerprint"], plan["headless"], (plan.get("proxy") or {}).get("id"))
-    report = {"profile_id": plan["profile_id"], "session_id": plan["session_id"],
-              "config_key": key, "measured_at": db.now(), "values": values}
+def save_chromium(
+    row: Any,
+    session_id: str,
+    values: dict[str, Any] | None,
+    *,
+    headless: bool | None = None,
+) -> dict[str, Any] | None:
+    """Publish one sample atomically inside config.RUN_DIR."""
+    cleaned = _values(values)
+    if not cleaned:
+        return None
+    config.RUN_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = config.RUN_DIR / f"{session_id}.observation.json"
+    key = config_key_for_row(row, headless=headless)
+    measured_at = db.now()
+    report = {
+        "profile_id": row["id"],
+        "session_id": session_id,
+        "config_key": key,
+        "measured_at": measured_at,
+        "values": cleaned,
+    }
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
     try:
         with tmp:
@@ -74,33 +104,41 @@ def save(plan: dict, values: dict | None) -> None:
         os.replace(tmp.name, path)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
+    return {"session_id": session_id, "measured_at": measured_at, "values": cleaned}
 
 
-def capture(context, plan: dict) -> None:
-    pages = context.pages
-    reuse = len(pages) == 1 and pages[0].url == "about:blank"
-    page = pages[0] if reuse else context.new_page()
+def capture_chromium(
+    profile_dir: str | Path,
+    row: Any,
+    session_id: str,
+    *,
+    headless: bool | None = None,
+    timeout: float = 4.0,
+) -> dict[str, Any] | None:
+    """Read live runtime properties in a stealth isolated world without opening tabs."""
     try:
-        # Recheck the document inside the read in case the initial tab navigated.
-        save(plan, page.locator("html").evaluate(_READ, timeout=2500))
-    finally:
-        if not reuse and len(context.pages) > 1:
-            page.close()
+        with cdp.CDPBrowserSession(profile_dir, timeout=timeout) as session:
+            sid, _ = session.attach_page()
+            raw = session.eval_isolated(sid, _READ_ISOLATED_JS, await_promise=False)
+        return save_chromium(row, session_id, raw, headless=headless)
+    except Exception:  # noqa: BLE001
+        return None
 
 
-def read_current(row) -> dict | None:
+def read_current(row: Any) -> dict[str, Any] | None:
     session_id = row["last_session_id"]
     if not isinstance(session_id, str) or not re.fullmatch(r"ss_[a-f0-9]{12}", session_id):
         return None
     path = config.RUN_DIR / f"{session_id}.observation.json"
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
-        if (not isinstance(report, dict) or report.get("session_id") != session_id
-                or report.get("profile_id") != row["id"]):
+        if (
+            not isinstance(report, dict)
+            or report.get("session_id") != session_id
+            or report.get("profile_id") != row["id"]
+        ):
             return None
-        headless = config.FORCE_HEADLESS or bool(row["headless"]) or bool(db.get_setting("headless", False))
-        key = _config_key(row["os"], json.loads(row["fingerprint"] or "{}"), headless, row["proxy_id"])
-        if key != report.get("config_key"):
+        if config_key_for_row(row) != report.get("config_key"):
             return None
         measured_at = report["measured_at"]
         if datetime.fromisoformat(measured_at).tzinfo is None:

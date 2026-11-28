@@ -37,17 +37,26 @@ def test_init_db_encrypts_legacy_plaintext_password(data_dir):
 def test_checker_receives_decrypted_password(data_dir, monkeypatch):
     db.init_db()
     captured = {}
+    real_proxy_url = proxy_checker._proxy_url
 
-    class FakeProxy:
+    def spy_proxy_url(protocol, host, port, username=None, password=None):
+        captured["username"] = username
+        captured["password"] = password
+        return real_proxy_url(protocol, host, port, username, password)
+
+    class OfflineClient:
         def __init__(self, **kwargs):
-            captured.update(kwargs)
-        def as_string(self):
-            return "http://proxy.test:8080"
+            captured["proxy_url"] = kwargs.get("proxy")
+        def __enter__(self):
+            raise RuntimeError("offline")
+        def __exit__(self, *args):
+            return False
 
-    monkeypatch.setattr(proxy_checker, "Proxy", FakeProxy)
-    monkeypatch.setattr(proxy_checker, "proxy_exit_geo", lambda value: (_ for _ in ()).throw(ValueError("offline")))
+    monkeypatch.setattr(proxy_checker, "_proxy_url", spy_proxy_url)
+    monkeypatch.setattr(proxy_checker.httpx, "Client", OfflineClient)
     proxy_checker.check_proxy("http", "proxy.test", 8080, "user", encrypt("secret"))
     assert captured["password"] == "secret"
+    assert "user:secret@proxy.test:8080" in captured["proxy_url"]
 
 
 def test_api_does_not_return_password(data_dir):

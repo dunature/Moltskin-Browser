@@ -1,0 +1,242 @@
+"""Tests for smart proxy parsing (including Decodo/Smartproxy curl commands),
+direct host IP probing, nested JSON probe responses, and quick-proxy UI workflow.
+"""
+
+from __future__ import annotations
+
+import os
+from urllib.parse import urlsplit
+
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from moltskin.services.core import db, main, proxy_checker, proxy_parser
+from moltskin.services.core.security import get_token
+
+
+def test_parse_decodo_curl_snippet_with_region_label():
+    raw = (
+        "美国\n"
+        'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+        '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
+    )
+    parsed = proxy_parser.parse_proxy_text(raw)
+    assert parsed == {
+        "name": "美国 · 48.45.79.140",
+        "protocol": "http",
+        "host": "isp.decodo.com",
+        "port": 10001,
+        "username": "user-sp6od04qae-ip-48.45.79.140",
+        "password": "Ph=K8Uba16mi8fSrgk",
+        "channel": "decodo",
+        "sticky_ip_hint": "48.45.79.140",
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "curl --socks5-hostname pr.oxylabs.io:7777 --proxy-user 'customer-us:p@ss:w=rd' https://ipinfo.io/json",
+            ("socks5", "pr.oxylabs.io", 7777, "customer-us", "p@ss:w=rd", "ipinfo"),
+        ),
+        (
+            "socks5h://acct_1:s3cr@t=key@gate.example.com:1080",
+            ("socks5", "gate.example.com", 1080, "acct_1", "s3cr@t=key", "ipinfo"),
+        ),
+        (
+            "socks5://isp.decodo.com:10002:user_a:pw:with:colons",
+            ("socks5", "isp.decodo.com", 10002, "user_a", "pw:with:colons", "decodo"),
+        ),
+        (
+            "日本住宅\n198.51.100.8:9000:jp_user:jp=pass",
+            ("http", "198.51.100.8", 9000, "jp_user", "jp=pass", "ipinfo"),
+        ),
+        (
+            "主机: gate.example.net\n端口: 8123\n协议: HTTPS\n账号: alice\n密码: tok=99\n备注: 英国店",
+            ("https", "gate.example.net", 8123, "alice", "tok=99", "ipinfo"),
+        ),
+    ],
+)
+def test_parse_common_vendor_formats(raw, expected):
+    parsed = proxy_parser.parse_proxy_text(raw)
+    proto, host, port, user, pw, channel = expected
+    assert (parsed["protocol"], parsed["host"], parsed["port"], parsed["username"], parsed["password"], parsed["channel"]) == (
+        proto,
+        host,
+        port,
+        user,
+        pw,
+        channel,
+    )
+
+
+def test_parse_nested_decodo_probe_response():
+    resp = httpx.Response(
+        200,
+        json={
+            "ip": {"ip": "48.45.79.140"},
+            "country": {"code": "US", "name": "United States"},
+            "region": {"name": "Illinois"},
+            "city": {"name": "Chicago"},
+            "location": {"latitude": 41.8781, "longitude": -87.6298, "time_zone": "America/Chicago"},
+        },
+    )
+    parsed = proxy_checker._parse_probe_response(resp)
+    assert parsed["exit_ip"] == "48.45.79.140"
+    assert parsed["country"] == "US"
+    assert parsed["region"] == "Illinois"
+    assert parsed["city"] == "Chicago"
+    assert parsed["timezone"] == "America/Chicago"
+    assert parsed["coords"] == (41.8781, -87.6298)
+
+
+def test_parse_test_direct_and_assign_proxy_api(data_dir, monkeypatch):
+    db.init_db()
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_direct_ip",
+        lambda **_: {
+            "status": "ok",
+            "exit_ip": "223.166.199.238",
+            "country": "CN",
+            "region": "Shanghai",
+            "city": "Shanghai",
+            "timezone": "Asia/Shanghai",
+            "locale": "zh-CN",
+            "latitude": 31.2304,
+            "longitude": 121.4737,
+            "latency_ms": 28,
+            "error": None,
+        },
+    )
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda protocol, host, port, username=None, password=None, channel=None: {
+            "status": "ok",
+            "exit_ip": "48.45.79.140",
+            "country": "US",
+            "region": "Illinois",
+            "city": "Chicago",
+            "timezone": "America/Chicago",
+            "locale": "en-US",
+            "latitude": 41.8781,
+            "longitude": -87.6298,
+            "latency_ms": 142,
+            "error": None,
+        },
+    )
+
+    headers = {"Authorization": f"Bearer {get_token()}"}
+    with TestClient(main.app, headers=headers) as client:
+        direct = client.get("/api/v1/network/direct-ip").raise_for_status().json()["data"]
+        assert direct["exit_ip"] == "223.166.199.238"
+        assert direct["country"] == "CN"
+
+        snippet = (
+            "美国\n"
+            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
+        )
+        parsed = client.post("/api/v1/proxies/parse", json={"text": snippet}).raise_for_status().json()["data"]
+        assert parsed["host"] == "isp.decodo.com"
+        assert parsed["password"] == "Ph=K8Uba16mi8fSrgk"
+
+        tested = client.post("/api/v1/proxies/test", json={"text": snippet, "channel": "decodo"}).raise_for_status().json()["data"]
+        assert tested["exit_ip"] == "48.45.79.140"
+
+        prof = client.post("/api/v1/profiles", json={"name": "Shop 1"}).raise_for_status().json()["data"]
+        assigned = client.put(
+            f"/api/v1/profiles/{prof['id']}/proxy",
+            json={"mode": "custom", "text": snippet, "channel": "decodo"},
+        ).raise_for_status().json()["data"]
+        assert assigned["profile"]["proxy"]["exit_ip"] == "48.45.79.140"
+        assert assigned["profile"]["browser_timezone"] == "America/Chicago"
+        assert assigned["profile"]["browser_language"] == "en-US"
+
+        # Re-assigning the identical custom proxy reuses the existing proxy row instead of duplicating
+        prof2 = client.post("/api/v1/profiles", json={"name": "Shop 2"}).raise_for_status().json()["data"]
+        assigned2 = client.put(
+            f"/api/v1/profiles/{prof2['id']}/proxy",
+            json={"mode": "custom", "text": snippet, "channel": "decodo"},
+        ).raise_for_status().json()["data"]
+        assert assigned2["profile"]["proxy"]["id"] == assigned["profile"]["proxy"]["id"]
+
+        # Switch back to direct mode
+        cleared = client.put(
+            f"/api/v1/profiles/{prof['id']}/proxy",
+            json={"mode": "direct"},
+        ).raise_for_status().json()["data"]
+        assert cleared["profile"]["proxy"] is None
+
+
+@pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs installed Chromium")
+def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from chromium.native import default_binary, probe
+
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *a, **kw: {
+            "status": "ok",
+            "exit_ip": "48.45.79.140",
+            "country": "US",
+            "region": "California",
+            "city": "Los Angeles",
+            "timezone": "America/Los_Angeles",
+            "locale": "en-US",
+            "latitude": 34.0522,
+            "longitude": -118.2437,
+            "latency_ms": 135,
+            "error": None,
+        },
+    )
+
+    with TestClient(main.app) as server, sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=str(probe(default_binary())[0]))
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+
+        def serve(route):
+            req = route.request
+            url = urlsplit(req.url)
+            target = url.path + ("?" + url.query if url.query else "")
+            res = server.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
+            route.fulfill(status=res.status_code, headers=dict(res.headers), body=res.content)
+
+        page.route("http://panel.test/**", serve)
+        page.goto("http://panel.test/#/windows")
+
+        page.locator("#windowEmptyCreate").click()
+        page.locator("#fName").fill("美区测试店")
+        page.locator("#confirmProfile").click()
+
+        row = page.locator("#rows tr").filter(has_text="美区测试店")
+        expect(row.locator(".badge-direct")).to_have_text("直")
+        row.locator(".ip-edit-btn").click()
+
+        expect(page.locator("#quickProxyMask")).to_be_visible()
+        expect(page.locator("#quickProxyTitle")).to_contain_text("修改代理（序号：1")
+        snippet = (
+            "美国\n"
+            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
+        )
+        page.locator("#qpPasteText").fill(snippet)
+        page.locator("#qpParseBtn").click()
+
+        expect(page.locator("#qpType")).to_have_value("http")
+        expect(page.locator("#qpChannel")).to_have_value("decodo")
+        expect(page.locator("#qpHost")).to_have_value("isp.decodo.com")
+        expect(page.locator("#qpPort")).to_have_value("10001")
+        expect(page.locator("#qpUser")).to_have_value("user-sp6od04qae-ip-48.45.79.140")
+        expect(page.locator("#qpPass")).to_have_value("Ph=K8Uba16mi8fSrgk")
+        expect(page.locator("#qpName")).to_have_value("美国 · 48.45.79.140")
+
+        page.locator("#qpConfirmBtn").click()
+        expect(page.locator("#quickProxyMask")).not_to_be_visible()
+        expect(row.locator(".addr")).to_have_text("48.45.79.140")
+        expect(row.locator(".geo")).to_contain_text("美国(US)")
+        browser.close()

@@ -160,7 +160,6 @@ def test_proxy_selection_create_edit_and_batch(panel):
     proxy = panel.locator("#fProxy")
     proxy.select_option(authenticated)
     panel.locator('button[aria-controls="profileBrowser"]').click()
-    panel.locator("#fEngine").select_option("chromium")
     panel.locator("#confirmProfile").click()
     row = panel.locator("#rows tr").filter(has_text="Office window")
     expect(row.locator(".addr")).to_have_text("Accounts")
@@ -183,7 +182,6 @@ def test_proxy_selection_create_edit_and_batch(panel):
     panel.locator('[data-create="batch"]').click()
     panel.locator("#bPrefix").fill("Team")
     panel.locator("#bCount").fill("2")
-    panel.locator("#bEngine").select_option("chromium")
     bulk = panel.locator("#bProxy")
     expect(bulk.locator(f'option[value="{authenticated}"]')).not_to_be_disabled()
     bulk.select_option(fixed)
@@ -213,12 +211,7 @@ def test_chromium_permission_controls_create_edit_and_batch(panel, monkeypatch):
     location = panel.locator("#fGeolocation")
     canvas = panel.locator("#fCanvasReadback")
     webgl = panel.locator("#fWebglDebugInfo")
-    expect(canvas).to_be_hidden()
-    expect(location).to_be_hidden()
-    expect(field).to_be_hidden()
     hardware = panel.locator("#fHardwareReporting")
-    expect(hardware).to_be_hidden()
-    panel.locator("#fEngine").select_option("chromium")
     panel.locator('button[aria-controls="profileHardware"]').click()
     expect(hardware).to_have_value("standard")
     hardware.select_option("limited")
@@ -268,7 +261,6 @@ def test_chromium_permission_controls_create_edit_and_batch(panel, monkeypatch):
     panel.locator('[data-create="batch"]').click()
     panel.locator("#bPrefix").fill("Media batch")
     panel.locator("#bCount").fill("2")
-    panel.locator("#bEngine").select_option("chromium")
     panel.locator("#bPreviewPlatform").select_option("Linux")
     panel.locator("#bPreviewArchitecture").select_option("arm64")
     panel.locator("#bPreviewPlatformVersion").fill("6.1")
@@ -311,8 +303,7 @@ def test_chromium_fingerprint_choices_saved_by_window_and_locked_while_running(p
     panel.locator("#fName").fill("东京窗口")
     panel.locator('button[aria-controls="profileBrowser"]').click()
     settings_tab = panel.locator('button[aria-controls="profileFingerprint"]')
-    expect(settings_tab).to_be_hidden()
-    panel.locator("#fEngine").select_option("chromium")
+    expect(settings_tab).to_be_visible()
     settings_tab.click()
     language = panel.get_by_label("网站首选语言", exact=True).filter(visible=True)
     timezone = panel.locator("#fBrowserTimezone")
@@ -363,7 +354,6 @@ def test_chromium_build_pin_and_resource_controls(panel):
     page.locator("#fName").fill("Pinned window")
     page.locator('button[aria-controls="profileBrowser"]').click()
     pin = page.get_by_label("启动内核版本", exact=True).filter(visible=True)
-    page.locator("#fEngine").select_option("chromium")
     version = probe(default_binary())[1]
     expect(pin).to_have_value("")
     pin.select_option(version)
@@ -479,8 +469,6 @@ def test_local_platform_preview_measures_draft_and_restores_saved_choices(panel)
     browser_tab = panel.locator('button[aria-controls="profileBrowser"]')
     browser_tab.click()
     fields = panel.locator("#fPlatformPreview")
-    expect(fields).to_be_hidden()
-    panel.locator("#fEngine").select_option("chromium")
     expect(fields).to_contain_text("常规网页仍使用实际运行环境")
     assert fields.evaluate("el => el.scrollWidth <= el.clientWidth")
     platform = fields.get_by_label("测试系统", exact=True)
@@ -574,7 +562,6 @@ def test_chromium_startup_page_distinguishes_workbench_and_manager(panel):
     panel.keyboard.press("Escape")
     panel.locator("#createMenuBtn").click()
     panel.locator('[data-create="batch"]').click()
-    panel.locator("#bEngine").select_option("chromium")
     expect(panel.locator("#bDashboardHint")).to_contain_text("当前环境的工作台")
     panel.locator("#bHeadless").select_option("1")
     expect(panel.locator("#bDashboardHint")).to_contain_text("空白页")
@@ -591,8 +578,6 @@ def test_chromium_manual_ua_validation_save_and_reset(panel):
     panel.locator("#fName").fill("UA test window")
     browser_tab = panel.locator('button[aria-controls="profileBrowser"]')
     browser_tab.click()
-    expect(ua).to_be_hidden()
-    panel.locator("#fEngine").select_option("chromium")
     expect(ua).to_have_value("")
     expect(reset).to_be_disabled()
     for value, feedback in [("test\nheader", "单行"), ("UA 尾", "ASCII"), (" UA/1", "首尾空格"), ("A" * 513, "512")]:
@@ -625,7 +610,29 @@ def test_chromium_manual_ua_validation_save_and_reset(panel):
     expect(preview.locator(".kv").filter(has_text="User-Agent")).to_contain_text("跟随内核默认")
 
 
-def test_hubstudio_file_import_targets_selected_camoufox_window(panel):
+def test_one_click_random_chromium_fingerprint_button_populates_modal_and_saves(panel):
+    panel.locator("#windowEmptyCreate").click()
+    panel.locator("#fName").fill("一键随机画像窗口")
+    btn = panel.locator("#previewPreset")
+    expect(btn).to_be_visible()
+    expect(btn).to_contain_text("一键随机生成指纹配置")
+    btn.click()
+    expect(btn).to_contain_text("换一套指纹配置")
+    expect(panel.locator("#fPresetInfo")).to_be_visible()
+    expect(panel.locator("#fPresetInfo")).to_contain_text("显卡渲染")
+    expect(panel.locator("#fPresetInfo")).to_contain_text("运行平台")
+    with panel.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/profiles")) as created:
+        panel.locator("#confirmProfile").click()
+    profile = created.value.json()["data"]
+    assert profile["engine"] == "chromium"
+    assert profile["chromium_user_agent"]
+    assert profile["chromium_platform"]
+    assert profile["chromium_screen"]
+    assert profile["chromium_webgl"]
+    assert profile["fingerprint_preview"]["user_agent"] == profile["chromium_user_agent"]
+
+
+def test_hubstudio_file_import_targets_selected_chromium_window(panel):
     panel.locator("#windowEmptyCreate").click()
     panel.locator("#fName").fill("运营环境甲")
     panel.locator("#confirmProfile").click()
@@ -669,12 +676,17 @@ def test_netscape_export_explains_scope_error_without_downloading(panel):
     with panel.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/profiles")) as created:
         panel.locator("#confirmProfile").click()
     profile_id = created.value.json()["data"]["id"]
-    database = cookies.cookies_path(config.profile_directory(profile_id))
+    database = cookies.chromium_cookies_path(config.profile_directory(profile_id))
+    database.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database)) as conn, conn:
-        conn.executescript(cookies.SCHEMA)
+        conn.executescript(cookies.CHROMIUM_SCHEMA)
         conn.execute(
-            "INSERT INTO moz_cookies(name,host,path,value,originAttributes) "
-            "VALUES ('scoped','example.test','/','fixture','^userContextId=1')"
+            "INSERT INTO cookies ("
+            "creation_utc, host_key, top_frame_site_key, name, value, encrypted_value, "
+            "path, expires_utc, is_secure, is_httponly, last_access_utc, has_expires, "
+            "is_persistent, priority, samesite, source_scheme, source_port, "
+            "last_update_utc, source_type, has_cross_site_ancestor"
+            ") VALUES (1, 'example.test', 'https://example.test', 'scoped', 'fixture', X'', '/', 0, 1, 0, 1, 0, 0, 1, 0, 2, 443, 1, 1, 0)"
         )
     panel.get_by_role("button", name="Scoped cookie export", exact=True).click()
     downloads = []

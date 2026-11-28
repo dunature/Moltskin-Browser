@@ -406,29 +406,64 @@ curl -H "Authorization: Bearer $TOKEN" .../stats
 }
 ```
 
-## MCP
+## Smart Proxy & Direct IP Endpoints
 
-Start the service, then configure your MCP client:
+| Method | Path | Description |
+|---|---|---|
+| POST | `/proxies/parse` | Parse raw `curl -U ... -x ...`, `socks5h://`, `host:port:user:pass`, or KV proxy snippets |
+| POST | `/proxies/test` | Test raw `text` or explicit proxy fields via `channel` (`ipinfo` \| `decodo` \| `ipapi` \| `ipify`) |
+| GET | `/network/direct-ip` | Probe host direct public exit IP, country, and timezone (`refresh`, `channel`) |
+| PUT | `/profiles/{id}/proxy` | Switch profile proxy mode (`direct` \| `pool` \| `custom` with inline `text` or fields) |
+| POST | `/profiles/{id}/align-proxy` | Align profile `browser_timezone` and `browser_language` with bound proxy exit IP |
+
+## Stealth Page-Level Control (Running Moltskin Chromium Windows)
+
+All page endpoints reject `Runtime.enable`, `Debugger.enable`, and `Console.enable`. DOM snapshots and wait conditions execute in `Page.createIsolatedWorld`, while mouse/wheel/key actions dispatch trusted `Input.*` events.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/profiles/{id}/pages` | List open page tabs (`target_id`, `title`, `url`) |
+| POST | `/profiles/{id}/pages` | Open a new tab (`{"url": "..."}`) |
+| DELETE | `/profiles/{id}/pages/{target_id}` | Close a tab |
+| POST | `/profiles/{id}/pages/navigate` | Navigate (`url`, `target_id`, `wait_until`: `none` \| `domcontentloaded` \| `load`) |
+| POST | `/profiles/{id}/pages/history` | Browser history / reload (`action`: `back` \| `forward` \| `reload`) |
+| POST | `/profiles/{id}/pages/wait` | Wait in isolated world (`selector`, `text`, `url_contains`, `state`: `visible` \| `attached` \| `hidden`, `timeout`) |
+| POST | `/profiles/{id}/pages/snapshot` | Isolated-world text + interactive selector list (redacts password inputs as `***`) |
+| POST | `/profiles/{id}/pages/move` | Humanized Fitts/Bézier cursor trajectory to `(x, y)` (`humanize`, `speed`) |
+| POST | `/profiles/{id}/pages/click` | Humanized mouse click with 2D Gaussian hitbox & press-hold dwell (`humanize`, `speed`) |
+| POST | `/profiles/{id}/pages/hover` | Humanized cursor glide by `selector` (`CSS` or `text=...`) or `(x, y)` (`humanize`, `speed`) |
+| POST | `/profiles/{id}/pages/drag` | Humanized drag-and-drop from `source_selector`/`(source_x, source_y)` to `target_selector`/`(target_x, target_y)` |
+| POST | `/profiles/{id}/pages/scroll` | Inertial multi-frame momentum `mouseWheel` scroll (`delta_x`, `delta_y`, `humanize`, `speed`) |
+| POST | `/profiles/{id}/pages/fill` | Trusted `selectAll`+`Backspace` clear + biometric digraph keystroke cadence (`humanize`, `speed`) |
+| POST | `/profiles/{id}/pages/press` | Trusted keyboard press with realistic hold dwell (`Enter`, `Tab`, `Escape`, `Backspace`, etc.) |
+| POST | `/profiles/{id}/pages/evaluate` | Evaluate JS without `Runtime.enable` (`expression`, `isolated`, `await_promise`) |
+| POST | `/profiles/{id}/pages/screenshot` | Capture viewport or `full_page` PNG/JPEG screenshot |
+
+## MCP Server (Claude Code / Codex / Claude Desktop / Cursor)
+
+Start `Moltskin.app` or `python run.py`, then point your MCP client at `moltskin/services/core/mcp_server.py` (auto-discovers `./data` and `~/Library/Application Support/Moltskin` on macOS):
+
+```bash
+# Claude Code
+claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/moltskin/services/core/mcp_server.py
+```
 
 ```json
 {
   "mcpServers": {
     "moltskin": {
       "command": "/path/to/Moltskin/.venv/bin/python",
-      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"],
-      "env": {"MOLTSKIN_API": "http://127.0.0.1:8765"}
+      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
     }
   }
 }
 ```
 
-Tools: `list_profiles`, `get_profile`, `create_profile`, `launch_profile`,
-`stop_profile`, `profile_status`, `verify_profile`, `run_self_test`,
-`reset_fingerprint`, `get_cookies`, `set_cookies`, `copy_cookies`,
-`list_extensions`, `set_profile_extensions`, `list_schedules`,
-`create_schedule`, `run_schedule`, `list_proxies`, `create_proxy`,
-`check_proxy`, `list_groups`, `create_group`, `batch_profiles`, `list_tags`,
-`stats`, `engine_info`.
+50 tools exposed:
+- **Profiles & Fingerprints**: `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info`
+- **Smart Proxy & Network**: `parse_proxy_text`, `test_proxy`, `get_direct_ip`, `assign_profile_proxy`, `align_profile_proxy`, `list_proxies`, `create_proxy`, `check_proxy`
+- **Stealth & Humanized Page Control**: `list_pages`, `new_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `evaluate_page`, `screenshot_page` (returns native MCP `Image` content)
+- **Cookies, Sync, Extensions & Schedules**: `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats`
 
 ## Python SDK
 
@@ -436,8 +471,10 @@ Tools: `list_profiles`, `get_profile`, `create_profile`, `launch_profile`,
 from moltskin.client import MoltskinClient
 
 with MoltskinClient() as c:
-    profile = c.create_profile("shop-ph-01", proxy_id="px_...")
+    profile = c.create_profile("shop-us-01", os_family="windows", proxy_id="px_...")
     c.launch(profile["id"])
-    print(c.status(profile["id"]))
+    c.navigate_page(profile["id"], "https://example.com")
+    c.wait_for_page(profile["id"], text="Example Domain")
+    print(c.snapshot_page(profile["id"])["text"])
     c.stop(profile["id"])
 ```

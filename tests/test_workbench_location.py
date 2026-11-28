@@ -29,7 +29,7 @@ def test_session_location_reads_only_matching_installed_database(signed_session,
     import maxminddb
 
     api, endpoint = signed_session
-    directory = data_dir / "camoufox" / "geoip" / "mmdb"
+    directory = data_dir / "moltskin" / "geoip" / "mmdb"
     directory.mkdir(parents=True)
     path = directory / "geoip aio by daijro-combined.mmdb"
     assert api.post(endpoint, json={"ip": "8.8.8.8"}).json() == {"data": {}}
@@ -78,7 +78,7 @@ def test_flat_ipv4_record_with_no_ipv6_database(signed_session, data_dir, monkey
     import maxminddb
 
     api, endpoint = signed_session
-    directory = data_dir / "camoufox" / "geoip" / "mmdb"
+    directory = data_dir / "moltskin" / "geoip" / "mmdb"
     directory.mkdir(parents=True)
     path = directory / "maxmind geolite2-ipv4.mmdb"
     path.touch()

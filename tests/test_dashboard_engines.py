@@ -72,7 +72,14 @@ def create_chromium(client, name, **options):
     profile = response.json()["data"]
     assert profile["engine"] == "chromium"
     assert profile["browser_version"] is None
-    assert profile["fingerprint_preview"] is None
+    fp_keys = (
+        "chromium_user_agent", "chromium_platform", "chromium_screen",
+        "chromium_webgl", "chromium_hardware_concurrency", "chromium_device_memory",
+    )
+    if any(options.get(k) for k in fp_keys):
+        assert isinstance(profile["fingerprint_preview"], dict)
+    else:
+        assert profile["fingerprint_preview"] is None
     return profile
 
 
@@ -209,20 +216,7 @@ def test_owned_directory_in_use_refuses_data_deletion(client, monkeypatch):
     assert path.is_dir() and client.get(url).is_success
 
 
-def test_legacy_camoufox_custom_directory_remains_supported(client, data_dir):
-    from moltskin.services.core import db
-
-    profile = client.post(PROFILES, json={"name": "old-profile", "engine": "camoufox"}).raise_for_status().json()["data"]
-    custom = data_dir / "legacy-storage" / "not-the-profile-id"
-    custom.parent.mkdir()
-    Path(profile["user_data_dir"]).rename(custom)
-    with db.session() as conn:
-        conn.execute("UPDATE profiles SET user_data_dir=? WHERE id=?", (str(custom), profile["id"]))
-    client.delete(f"{PROFILES}/{profile['id']}", params={"delete_data": True}).raise_for_status()
-    assert not custom.exists()
-
-
-def test_migrate_existing_camoufox_profile(data_dir):
+def test_migrate_existing_legacy_profile_to_chromium(data_dir):
     from moltskin.services.core import db
 
     db.init_db()
@@ -256,7 +250,8 @@ def test_migrate_existing_camoufox_profile(data_dir):
     db.init_db()
     with db.session() as conn:
         row = conn.execute("SELECT * FROM profiles WHERE id='old-id'").fetchone()
-    assert row["engine"] == "camoufox"
+    assert row["engine"] == "chromium"
+    assert row["os"] == "native"
     assert row["chromium_version"] == ""
     assert row["chromium_user_agent"] == ""
     assert row["preview_platform"] == row["preview_platform_version"] == row["preview_architecture"] == ""
@@ -278,7 +273,7 @@ def test_engine_contract_and_portable_settings(client):
     assert original["media_capture"] == original["geolocation"] == "standard"
     url = f"{PROFILES}/{original['id']}"
     immutable = client.patch(url, json={"engine": "camoufox"})
-    assert immutable.status_code == 409 and immutable.json()["error"]["code"] == "ENGINE_IMMUTABLE"
+    assert immutable.status_code == 422
     assert client.patch(url, json={"local_fonts": "typo"}).is_client_error
     assert client.patch(url, json={"media_capture": "typo"}).status_code == 422
     assert client.patch(url, json={"media_capture": None}).status_code == 422
@@ -463,13 +458,10 @@ def test_platform_preview_validation_and_legacy_import(client):
         assert client.patch(url, json=invalid).status_code == 422
     for version in (None, 15, "１", "123456", "1.", ".2", "1.2.3.4", "1\n"):
         assert client.patch(url, json={"preview_platform_version": version}).status_code == 422
-    fox = client.post(PROFILES, json={"name": "fox"}).raise_for_status().json()["data"]
-    fox_url = f"{PROFILES}/{fox['id']}"
-    incompatible = [{"name": key, key: value} for key, value in (
+    incompatible = [{"name": key, "engine": "camoufox", key: value} for key, value in (
         ("preview_platform", "Linux"), ("preview_architecture", "x86_64"), ("preview_platform_version", "1"))]
     for row in incompatible:
         assert client.post(PROFILES, json=row).status_code == 422
-        assert client.patch(fox_url, json=row).status_code == 422
     imported = client.post("/api/v1/import/profiles", json={"profiles": incompatible}).raise_for_status().json()["data"]
     assert imported["created"] == 0 and len(imported["skipped"]) == len(incompatible)
     legacy = {"version": 6, "profiles": [{"name": "legacy", "engine": "chromium", "chromium_user_agent": "Legacy/1"}]}
@@ -581,7 +573,7 @@ def test_chromium_startup_controls_roundtrip(client):
                     {"chromium_renderer_limit": "4"}, {"chromium_js_heap_mb": -1},
                     {"chromium_js_heap_mb": None}, {"chromium_mute_audio": "on"}):
         assert client.patch(url, json=invalid).status_code == 422
-    assert client.post(PROFILES, json={"name": "wrong engine", **custom}).status_code == 422
+    assert client.post(PROFILES, json={"name": "wrong engine", "engine": "camoufox", **custom}).status_code == 422
     defaults = {"chromium_mute_audio": False, "chromium_renderer_limit": 0, "chromium_js_heap_mb": 0}
     assert defaults.items() <= client.patch(url, json=defaults).raise_for_status().json()["data"].items()
     assert client.post("/api/v1/export/profiles", json={"ids": [original["id"]]}).json()["version"] == 1
@@ -593,7 +585,7 @@ def test_window_settings_reject_unsupported_inputs_and_other_engine(client):
                    {"browser_timezone": "../../etc/passwd"}, {"browser_window_size": "0x0"}):
         assert client.patch(url, json=fields).status_code == 422
         assert client.post(PROFILES, json={"name": "invalid", "engine": "chromium", **fields}).status_code == 422
-    rows = [{"name": key, key: value} for key, value in (
+    rows = [{"name": key, "engine": "camoufox", key: value} for key, value in (
         ("browser_language", "en-GB"), ("browser_timezone", "UTC"), ("browser_window_size", "1024x768"))]
     for row in rows:
         assert client.post(PROFILES, json=row).status_code == 422
@@ -604,7 +596,8 @@ def test_window_settings_reject_unsupported_inputs_and_other_engine(client):
 @pytest.mark.skipif(sys.platform not in ("darwin", "linux"), reason="Chromium preview targets macOS and Linux")
 def test_missing_binary_never_leaves_a_running_session(client, data_dir, monkeypatch):
     engines = client.get("/api/v1/engine").json()["data"]
-    assert {"camoufox", "playwright", "browsers"} <= engines.keys()
+    assert {"dashboard_startup_available", "chromium"} <= engines.keys()
+    assert "camoufox" not in engines
     assert engines["chromium"]["available"] is True
     assert engines["chromium"]["supports_media_capture_policy"] is True
     assert engines["chromium"]["supports_geolocation_policy"] is True
@@ -818,44 +811,6 @@ def test_chromium_respects_startup_preferences(client, monkeypatch, startup, hos
         client.post(url + "/stop")
 
 
-@pytest.mark.parametrize(("startup", "host_allows", "global_manager", "target"), [
-    ("default", True, True, "http://configured.invalid"),
-    ("default", True, False, None),
-    ("blank", True, True, "about:blank"),
-    ("dashboard", True, False, "http://127.0.0.1:18765/#/home"),
-    ("dashboard", False, True, "about:blank"),
-])
-def test_camoufox_startup_tab(client, monkeypatch, data_dir, startup, host_allows, global_manager, target):
-    from unittest.mock import MagicMock
-
-    from moltskin.services.core import config, db, launcher, runner
-
-    monkeypatch.setattr(config, "PORT", 18765)
-    monkeypatch.setattr(config, "MANAGER_URL", "http://configured.invalid")
-    monkeypatch.setattr(config, "OPEN_MANAGER", host_allows)
-    db.set_setting("open_manager_on_launch", global_manager)
-    assert client.get("/api/v1/engine").json()["data"]["dashboard_startup_available"] is host_allows
-    saved = client.post(PROFILES, json={"name": "portable", "startup_page": startup, "block_images": True})
-    assert saved.status_code == 201, saved.text
-    with db.session() as conn:
-        profile = conn.execute("SELECT * FROM profiles WHERE id=?", (saved.json()["data"]["id"],)).fetchone()
-    cmd = launcher._camoufox_command(profile, None, "ss_test", True, data_dir / "status.json")
-    context = MagicMock()
-    page = context.pages[0]
-    browser = MagicMock()
-    browser.return_value.__enter__.return_value = context
-    monkeypatch.setattr(runner, "Camoufox", browser)
-    monkeypatch.setattr(runner.signal, "signal", lambda *_: None)
-    monkeypatch.setattr(runner.observation, "capture", lambda *_: None)
-    monkeypatch.setattr(sys, "argv", ["runner", *cmd[-2:]])
-    assert runner.main() == 0
-    assert browser.call_args.kwargs["block_images"] is True
-    if target:
-        page.goto.assert_called_once_with(target, wait_until="domcontentloaded", timeout=15000)
-    else:
-        page.goto.assert_not_called()
-
-
 def test_choose_installed_build_and_protect_profile_data(client, data_dir, monkeypatch):
     builds = data_dir / "registered"
     monkeypatch.setenv("MOLTSKIN_CHROMIUM_BUILDS_DIR", str(builds))
@@ -898,7 +853,7 @@ def test_choose_installed_build_and_protect_profile_data(client, data_dir, monke
     assert client.patch(url, json={"media_capture": "blocked"}).status_code == 422
     assert client.patch(url, json={"webgl_debug_info": "blocked"}).status_code == 422
     assert client.patch(url, json={"canvas_readback": "blocked"}).status_code == 422
-    assert client.post(PROFILES, json={"name": "other-engine", "chromium_version": "147.0.0.1"}).status_code == 422
+    assert client.post(PROFILES, json={"name": "other-engine", "engine": "camoufox", "chromium_version": "147.0.0.1"}).status_code == 422
     assert client.post(url + "/duplicate").json()["data"]["chromium_version"] == "147.0.0.1"
     export = client.post("/api/v1/export/profiles", json={"ids": [original["id"]]}).json()
     assert export["version"] == 5 and export["profiles"][0]["chromium_version"] == "147.0.0.1"

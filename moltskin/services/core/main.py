@@ -1,4 +1,4 @@
-"""Moltskin 本地服务（M0）。
+"""Moltskin 本地服务（纯自研 Moltskin Chromium 单内核）。
 
 启动：
     .venv/bin/uvicorn moltskin.services.core.main:app --host 127.0.0.1 --port 8765
@@ -6,51 +6,63 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, asynccontextmanager, contextmanager
+from datetime import datetime, timedelta, timezone
+from html import escape
 import hmac
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shutil
 import sqlite3
 import subprocess
-from datetime import datetime, timedelta, timezone
-from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Thread
-from contextlib import ExitStack, asynccontextmanager, contextmanager
-from html import escape
-from importlib.metadata import version as pkg_version
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from platforms import current as host_platform
-from moltskin import __version__
-from camoufox.fingerprints import get_random_preset
-from camoufox.multiversion import list_installed
-from camoufox.pkgman import installed_verstr
 from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from playwright.sync_api import Error as PlaywrightError
-from starlette.background import BackgroundTask
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
+from starlette.background import BackgroundTask
 
 from chromium import native as chromium_native
+from moltskin import __version__
+from platforms import current as host_platform
 
 from . import backup as backup_store
-from . import cdp, chromium_presets, config, db, extensions, geoip, jobs, launcher, observation, proxy_checker, scheduler, selftest, state_sync
-from . import platform_preview, recycle, workbench_location
-from . import cookies as cookie_store
+from . import (
+    cdp,
+    chromium_presets,
+    config,
+    cookies as cookie_store,
+    db,
+    extensions,
+    geoip,
+    jobs,
+    launcher,
+    observation,
+    platform_preview,
+    proxy_checker,
+    proxy_parser,
+    recycle,
+    scheduler,
+    selftest,
+    state_sync,
+    workbench_location,
+)
 from .proxy_settings import chromium_proxy_server, normalize_host
-from .secret_store import encrypt
+from .secret_store import decrypt, encrypt
 from .security import get_token, workbench_signature
 
 # ---------------------------------------------------------------------------
 # 模型
 # ---------------------------------------------------------------------------
 
-
-Engine = Literal["camoufox", "chromium"]
+Engine = Literal["chromium"]
 FontPolicy = Literal["standard", "restricted"]
 AccessPolicy = Literal["standard", "blocked"]
 GeolocationPolicy = Literal["standard", "blocked", "auto", "custom"]
@@ -93,7 +105,7 @@ class ChromiumWindowSettings(PlatformPreviewSettings):
 
 
 class ProfileCreate(ChromiumWindowSettings):
-    engine: Engine = "camoufox"
+    engine: Engine = "chromium"
     local_fonts: FontPolicy = "standard"
     startup_page: StartupPage = "default"
     startup_urls: Annotated[list[str], AfterValidator(config.validate_startup_urls)] = Field(default_factory=list)
@@ -103,7 +115,7 @@ class ProfileCreate(ChromiumWindowSettings):
     proxy_id: str | None = None
     tags: list[str] = Field(default_factory=list)
     remark: str = ""
-    os: str = "windows"
+    os: str = "native"
     headless: bool = False
     fingerprint: dict[str, Any] = Field(default_factory=dict)
 
@@ -129,8 +141,9 @@ class NewProfile(ProfileCreate):
 
 
 class PresetPreviewRequest(BaseModel):
-    os: Literal["windows", "macos", "linux"]
+    os: Literal["auto", "windows", "macos", "linux"] = "auto"
     draft_id: UUID
+    chromium_version: str = Field(default="", pattern=rf"^(?:{chromium_native.VERSION_PATTERN})?$")
 
 
 class ChromiumPresetRequest(BaseModel):
@@ -177,7 +190,6 @@ class BatchRequest(BaseModel):
 
 class ImportRequest(BaseModel):
     version: int = PROFILE_FORMAT_VERSION
-    # Each row is validated separately so one invalid entry can be reported by row number.
     profiles: list[Any] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -255,6 +267,37 @@ class ScheduleUpdate(BaseModel):
     enabled: bool | None = None
 
 
+class ProxyParseRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str = Field(min_length=1, max_length=4096)
+
+
+class ProxyTestRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str | None = Field(default=None, max_length=4096)
+    protocol: str = "http"
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    username: str | None = None
+    password: str | None = None
+    channel: Literal["ipinfo", "decodo", "ipapi", "ipify"] = "ipinfo"
+
+
+class ProfileProxyAssignRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    mode: Literal["direct", "pool", "custom"]
+    proxy_id: str | None = None
+    text: str | None = Field(default=None, max_length=4096)
+    name: str | None = Field(default=None, max_length=80)
+    protocol: str = "http"
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    username: str | None = None
+    password: str | None = None
+    channel: Literal["ipinfo", "decodo", "ipapi", "ipify"] = "ipinfo"
+    auto_check: bool = True
+
+
 # ---------------------------------------------------------------------------
 # 工具
 # ---------------------------------------------------------------------------
@@ -282,51 +325,73 @@ def profile_query() -> str:
     """
 
 
-def fingerprint_preview(fingerprint: dict[str, Any], os_name: str) -> dict[str, Any] | None:
-    preset = (fingerprint or {}).get("preset")
-    if not preset:
+def _js_platform_for_preset(chromium_platform: str) -> tuple[str | None, str | None]:
+    if not chromium_platform:
+        return None, None
+    parts = chromium_platform.split(":")
+    family = parts[0] if parts else ""
+    arch = parts[2] if len(parts) > 2 else "x86_64"
+    if family == "windows":
+        return "windows", "Win32"
+    if family == "macos":
+        return "macos", "MacIntel"
+    if family == "linux":
+        return "linux", ("Linux aarch64" if arch == "arm64" else "Linux x86_64")
+    return None, None
+
+
+def _parse_chromium_screen(spec: str) -> tuple[str | None, int | None]:
+    if not spec:
+        return None, None
+    main_part = spec.split("|", 1)[0].split("@", 1)[0]
+    pieces = main_part.split("x")
+    if len(pieces) >= 2 and pieces[0].isdigit() and pieces[1].isdigit():
+        depth = int(pieces[2]) if len(pieces) >= 3 and pieces[2].isdigit() else 24
+        return f"{pieces[0]}x{pieces[1]}", depth
+    return None, None
+
+
+def _parse_chromium_webgl(spec: str) -> tuple[str | None, str | None]:
+    if not spec or "|" not in spec:
+        return None, None
+    parts = spec.split("|", 2)
+    if len(parts) == 3:
+        return parts[1] or None, parts[2] or None
+    return None, None
+
+
+def _preview_from_fields(data: dict[str, Any]) -> dict[str, Any] | None:
+    ua = data.get("chromium_user_agent") or ""
+    plat_spec = data.get("chromium_platform") or ""
+    screen_spec = data.get("chromium_screen") or ""
+    webgl_spec = data.get("chromium_webgl") or ""
+    cores = int(data.get("chromium_hardware_concurrency") or 0)
+    memory = int(data.get("chromium_device_memory") or 0)
+
+    if not (ua or plat_spec or screen_spec or webgl_spec or cores or memory):
         return None
-    nav = preset.get("navigator") or {}
-    screen = preset.get("screen") or {}
-    webgl = preset.get("webgl") or {}
-    user_agent = nav.get("userAgent") or ""
-    try:
-        major = installed_verstr().split(".", 1)[0]
-        user_agent = re.sub(r"rv:\d+\.\d+", f"rv:{major}.0", user_agent)
-        user_agent = re.sub(r"Firefox/\d+\.\d+", f"Firefox/{major}.0", user_agent)
-    except Exception:  # noqa: BLE001 - 预览不应因版本读取失败而报错
-        pass
+
+    os_family, js_platform = _js_platform_for_preset(plat_spec)
+    if not os_family:
+        os_family = _ua_os(ua) or host_platform.family
+    screen_wh, color_depth = _parse_chromium_screen(screen_spec)
+    webgl_vendor, webgl_renderer = _parse_chromium_webgl(webgl_spec)
+
     return {
-        "os": os_name,
-        "user_agent": user_agent,
-        "platform": nav.get("platform"),
-        "hardware_concurrency": nav.get("hardwareConcurrency"),
-        "screen": f"{screen['width']}x{screen['height']}" if screen.get("width") and screen.get("height") else None,
-        "color_depth": screen.get("colorDepth"),
-        "webgl_vendor": webgl.get("unmaskedVendor"),
-        "webgl_renderer": webgl.get("unmaskedRenderer"),
+        "os": os_family,
+        "user_agent": ua or None,
+        "platform": js_platform,
+        "hardware_concurrency": cores or None,
+        "device_memory": memory or None,
+        "screen": screen_wh,
+        "color_depth": color_depth,
+        "webgl_vendor": webgl_vendor,
+        "webgl_renderer": webgl_renderer,
     }
 
 
-def ensure_presets() -> int:
-    """给历史环境补上指纹预设，保证每次启动身份稳定。"""
-    changed = 0
-    with db.session() as conn:
-        rows = conn.execute("SELECT id, os, fingerprint FROM profiles WHERE engine='camoufox'").fetchall()
-        for row in rows:
-            fingerprint = json.loads(row["fingerprint"] or "{}")
-            if fingerprint.get("preset"):
-                continue
-            preset = get_random_preset(os=row["os"])
-            if not preset:
-                continue
-            fingerprint["preset"] = preset
-            conn.execute(
-                "UPDATE profiles SET fingerprint=?, updated_at=? WHERE id=?",
-                (json.dumps(fingerprint, ensure_ascii=False), db.now(), row["id"]),
-            )
-            changed += 1
-    return changed
+def chromium_fingerprint_preview(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any] | None:
+    return _preview_from_fields(dict(row))
 
 
 def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
@@ -372,9 +437,7 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "os": row["os"],
         "headless": bool(row["headless"]),
         "status": row["status"],
-        "fingerprint_preview": fingerprint_preview(
-            json.loads(row["fingerprint"] or "{}"), row["os"]
-        ),
+        "fingerprint_preview": chromium_fingerprint_preview(row),
         "user_data_dir": row["user_data_dir"],
         "proxy": (
             {
@@ -426,27 +489,11 @@ def serialize_proxy(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
-def _fingerprint_with_preset(fingerprint: dict[str, Any], os_name: str) -> dict[str, Any]:
-    data = dict(fingerprint or {})
-    if not data.get("preset"):
-        preset = get_random_preset(os=os_name)
-        if preset:
-            data["preset"] = preset
-    return data
-
-
 def get_profile_row(profile_id: str) -> sqlite3.Row:
     with db.session() as conn:
         row = conn.execute(profile_query() + " WHERE p.id=?", (profile_id,)).fetchone()
     if row is None:
         raise HTTPException(404, detail={"code": "PROFILE_NOT_FOUND", "message": "环境不存在"})
-    return row
-
-
-def camoufox_profile(profile_id: str) -> sqlite3.Row:
-    row = get_profile_row(profile_id)
-    if row["engine"] != "camoufox":
-        raise HTTPException(422, detail={"code": "ENGINE_UNSUPPORTED", "message": "此操作仅支持 Camoufox 环境"})
     return row
 
 
@@ -461,27 +508,8 @@ def _check_chromium_proxy(conn: sqlite3.Connection, proxy_id: str) -> None:
 
 
 def _check_engine_options(engine: str, local_fonts: str, fingerprint: Any, window: ChromiumWindowSettings) -> None:
-    if engine not in ("camoufox", "chromium") or local_fonts not in ("standard", "restricted"):
+    if engine != "chromium" or local_fonts not in ("standard", "restricted"):
         message = "不支持的浏览器内核或字体访问设置"
-    elif engine == "camoufox" and window.chromium_version:
-        message = "指定 Chromium 版本仅支持 Chromium 环境"
-    elif engine == "camoufox" and window.chromium_user_agent:
-        message = "自定义 User-Agent 仅支持 Chromium 环境"
-    elif engine == "camoufox" and (window.preview_platform or window.preview_platform_version or window.preview_architecture):
-        message = "本地平台兼容性预览仅支持 Chromium 环境"
-    elif engine == "camoufox" and local_fonts != "standard":
-        message = "本机字体访问设置仅支持 Chromium 环境"
-    elif engine == "camoufox" and window.media_capture != "standard":
-        message = "阻止摄像头与麦克风访问仅支持 Chromium 环境"
-    elif engine == "camoufox" and (
-        window.geolocation != "standard"
-        or window.geolocation_latitude is not None
-        or window.geolocation_longitude is not None
-        or window.geolocation_accuracy
-    ):
-        message = "地理位置拟真与阻止访问仅支持 Chromium 环境"
-    elif engine == "camoufox" and window.webrtc_policy != "standard":
-        message = "WebRTC 策略覆盖仅支持 Chromium 环境"
     elif window.geolocation_latitude is not None and (
         not math.isfinite(window.geolocation_latitude) or not -90.0 <= window.geolocation_latitude <= 90.0
     ):
@@ -498,13 +526,6 @@ def _check_engine_options(engine: str, local_fonts: str, fingerprint: Any, windo
         window.geolocation_latitude is None or window.geolocation_longitude is None
     ):
         message = "自定义定位模式必须同时填写纬度和经度"
-    elif engine == "camoufox" and window.hardware_reporting != "standard":
-        message = "硬件信息限制仅支持 Chromium 环境"
-    elif engine == "camoufox" and (window.canvas_readback != "standard" or window.webgl_debug_info != "standard"):
-        message = "Canvas 读取和 WebGL 调试信息设置仅支持 Chromium 环境"
-    elif engine == "camoufox" and (window.chromium_mute_audio or window.chromium_renderer_limit or window.chromium_js_heap_mb
-                                   or window.chromium_hardware_concurrency or window.chromium_device_memory):
-        message = "窗口静音、渲染进程数量、JavaScript 堆内存和硬件参数设置仅支持 Chromium 环境"
     elif window.chromium_js_heap_mb and window.chromium_js_heap_mb not in config.CHROMIUM_JS_HEAP_LIMITS:
         message = "不支持的 JavaScript 堆内存设置"
     elif window.chromium_renderer_limit and window.chromium_renderer_limit not in config.CHROMIUM_RENDERER_LIMITS:
@@ -513,10 +534,6 @@ def _check_engine_options(engine: str, local_fonts: str, fingerprint: Any, windo
         message = "不支持的逻辑处理器数量"
     elif window.chromium_device_memory and window.chromium_device_memory not in config.CHROMIUM_DEVICE_MEMORY_VALUES:
         message = "不支持的设备内存容量"
-    elif engine == "camoufox" and (window.browser_language or window.browser_timezone or window.browser_window_size
-                                   or window.chromium_screen or window.chromium_platform or window.chromium_webgl
-                                   or window.chromium_canvas_noise or window.chromium_audio_noise):
-        message = "这些语言、时区、启动窗口大小、屏幕、平台、显卡和噪声选项仅支持 Chromium 环境"
     elif window.browser_language and window.browser_language not in config.CHROMIUM_BROWSER_LANGUAGES:
         message = "不支持的 Chromium 语言"
     elif window.browser_timezone and not config.valid_browser_timezone(window.browser_timezone):
@@ -529,8 +546,8 @@ def _check_engine_options(engine: str, local_fonts: str, fingerprint: Any, windo
         message = "不支持的 Chromium 平台预设"
     elif window.chromium_webgl and window.chromium_webgl not in config.CHROMIUM_WEBGL_PRESETS:
         message = "不支持的 Chromium 显卡预设"
-    elif engine == "chromium" and fingerprint:
-        message = "Chromium 环境不支持 Camoufox 指纹预设"
+    elif fingerprint:
+        message = "Moltskin Chromium 请使用原生指纹字段而非旧版 fingerprint 对象"
     elif window.chromium_version:
         try:
             build = chromium_native.resolve_build(window.chromium_version)
@@ -604,7 +621,6 @@ def proxy_health_loop(stop_event: Event) -> None:
 async def lifespan(app: FastAPI):
     config.ensure_dirs()
     db.init_db()
-    ensure_presets()
     get_token()
     launcher.cleanup_orphans()
     launcher.cleanup_browser_orphans()
@@ -677,14 +693,13 @@ def _active_workbench_session(session_id: str, signature: str) -> sqlite3.Row | 
             or not hmac.compare_digest(signature, workbench_signature(session_id))):
         return None
     with db.session() as conn:
-        # The child can open its first tab before the launcher commits its session and PID.
         conn.execute("BEGIN IMMEDIATE")
         return conn.execute(
             "SELECT p.id, p.name, COALESCE(g.name, '') AS group_name, p.remark, p.engine, "
             "s.id AS session_id, s.started_at, s.browser_version, COALESCE(px.name, '系统网络') AS proxy_label "
             "FROM sessions s JOIN profiles p ON p.id=s.profile_id "
             "LEFT JOIN groups g ON g.id=p.group_id LEFT JOIN proxies px ON px.id=p.proxy_id "
-            "WHERE s.id=? AND s.id=p.last_session_id AND s.state IN ('starting','running') AND p.engine='chromium'",
+            "WHERE s.id=? AND s.id=p.last_session_id AND s.state IN ('starting','running')",
             (session_id,),
         ).fetchone()
 
@@ -701,7 +716,6 @@ def session_workbench(session_id: str, signature: str):
     row = _active_workbench_session(session_id, signature)
     if row is None:
         return HTMLResponse(WORKBENCH_UNAVAILABLE, status_code=404, headers=headers)
-    # This JSON lives inside an inert script element. A profile label may contain </script>.
     context = json.dumps(dict(row), ensure_ascii=True).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
     template = (config.WEB_DIR / "workbench.html").read_text(encoding="utf-8")
     return HTMLResponse(template.replace("__WORKBENCH_CONTEXT__", context), headers=headers)
@@ -736,7 +750,7 @@ def preview_chromium_platform(payload: PlatformPreviewRequest):
         raise HTTPException(429, detail={"code": "PLATFORM_PREVIEW_BUSY", "message": "本地预览正在运行，请稍后重试。"}) from exc
     except ValueError as exc:
         raise HTTPException(503, detail={"code": "CHROMIUM_UNAVAILABLE", "message": str(exc)}) from exc
-    except (PlaywrightError, OSError, subprocess.SubprocessError) as exc:
+    except (cdp.CDPError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, detail={"code": "PLATFORM_PREVIEW_FAILED", "message": "无法在本机内核读取预览，请检查所选 Chromium 是否可用。"}) from exc
     return {"data": readings}
 
@@ -751,9 +765,21 @@ def logo():
     return FileResponse(config.WEB_DIR / "logo.svg", media_type="image/svg+xml")
 
 
+@app.get("/browser-favicon.svg")
+@app.get("/browser-icon.svg")
+def browser_svg(request: Request):
+    name = request.url.path.rsplit("/", 1)[-1]
+    return FileResponse(config.WEB_DIR / name, media_type="image/svg+xml")
+
+
 @app.get("/logo.png")
 def logo_png():
     return FileResponse(config.WEB_DIR / "logo.png", media_type="image/png")
+
+
+@app.get("/logo-browser.png")
+def logo_browser_png():
+    return FileResponse(config.WEB_DIR / "logo-browser.png", media_type="image/png")
 
 
 @app.get("/chameleon-canopy.webp")
@@ -783,7 +809,7 @@ def font(name: str):
 
 
 # ---------------------------------------------------------------------------
-# 健康 / 统计 / 设置
+# 健康 / 统计 / 设置 / 导入导出
 # ---------------------------------------------------------------------------
 
 
@@ -791,7 +817,6 @@ def font(name: str):
 def health(panel_challenge: str | None = None):
     result = {"status": "ok", "version": __version__}
     if panel_challenge and re.fullmatch(r"[0-9a-f]{32}", panel_challenge):
-        # The local panel launcher can verify this service without sending its API token.
         message = b"moltskin-panel-v1\x00" + panel_challenge.encode("ascii")
         result["panel_proof"] = hmac.digest(get_token().strip().encode(), message, "sha256").hex()
     return result
@@ -876,7 +901,6 @@ def _profile_export(ids: list[str] | None = None):
                 "port": row["port"], "username": row["username"],
             } if row["proxy_name"] is not None else None,
         })
-    # Older importers ignore unknown fields; require a reader that preserves the selected settings.
     version = 1
     if any(
         item["geolocation"] in ("auto", "custom")
@@ -905,7 +929,7 @@ def _profile_export(ids: list[str] | None = None):
         version = 10
     elif any(item["canvas_readback"] == "blocked" or item["webgl_debug_info"] == "blocked" for item in items):
         version = 9
-    elif any(item["engine"] == "chromium" and item["proxy"] for item in items):
+    elif any(item["proxy"] for item in items):
         version = 8
     elif any(item["preview_platform"] or item["preview_platform_version"] or item["preview_architecture"] for item in items):
         version = 7
@@ -937,24 +961,13 @@ def _read_import_profile(raw: Any) -> ImportedProfile:
     if item.startup_page == "custom" and not item.startup_urls:
         raise ValueError("自定义启动页模式请至少填写一个网址")
     _check_engine_options(item.engine, item.local_fonts, item.fingerprint, item)
-    if item.engine == "chromium":
-        if item.proxy:
-            chromium_proxy_server({**item.proxy.model_dump(), "password": item.proxy.password})
-        elif item.proxy_id:
-            raise ValueError("导入 Chromium 代理需要包含代理的协议、主机和端口")
-        if "os" in item.model_fields_set and item.os != "native":
-            raise ValueError("Chromium 使用本机操作系统")
-        item.os = "native"
-    else:
-        if item.os not in ("windows", "macos", "linux"):
-            raise ValueError("不支持的环境操作系统")
-        preset = item.fingerprint.get("preset")
-        if preset is not None:
-            if not isinstance(preset, dict) or any(
-                key in preset and not isinstance(preset[key], dict) for key in ("navigator", "screen", "webgl")
-            ):
-                raise ValueError("指纹预设格式不正确")
-        item.fingerprint = _fingerprint_with_preset(item.fingerprint, item.os)
+    if item.proxy:
+        chromium_proxy_server({**item.proxy.model_dump(), "password": item.proxy.password})
+    elif item.proxy_id:
+        raise ValueError("导入 Chromium 代理需要包含代理的协议、主机和端口")
+    if "os" in item.model_fields_set and item.os != "native":
+        raise ValueError("Chromium 使用本机操作系统")
+    item.os = "native"
     return item
 
 
@@ -964,7 +977,6 @@ def _store_import_profile(item: ImportedProfile) -> str:
     user_data_dir = config.PROFILES_DIR / profile_id
     with ExitStack() as cleanup:
         with db.session() as conn:
-            # Name allocation, shared references and the profile commit together for each row.
             conn.execute("BEGIN IMMEDIATE")
             name = db.available_profile_name(conn, item.name)
 
@@ -999,7 +1011,7 @@ def _store_import_profile(item: ImportedProfile) -> str:
                         (proxy_id, proxy.name or proxy.host, proxy.protocol, proxy.host, proxy.port, proxy.username, ts, ts),
                     )
 
-            if item.engine == "chromium" and proxy_id:
+            if proxy_id:
                 _check_chromium_proxy(conn, proxy_id)
             conn.execute(
                 "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, fingerprint, "
@@ -1011,8 +1023,8 @@ def _store_import_profile(item: ImportedProfile) -> str:
                 "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (profile_id, name, group_id, proxy_id, json.dumps(item.tags, ensure_ascii=False), item.remark,
-                 item.os, json.dumps(item.fingerprint, ensure_ascii=False), str(user_data_dir),
-                 int(item.headless), ts, ts, item.engine, item.chromium_version, item.local_fonts, item.media_capture, item.geolocation,
+                 "native", json.dumps(item.fingerprint, ensure_ascii=False), str(user_data_dir),
+                 int(item.headless), ts, ts, "chromium", item.chromium_version, item.local_fonts, item.media_capture, item.geolocation,
                  item.geolocation_latitude, item.geolocation_longitude, float(item.geolocation_accuracy or 0), item.webrtc_policy,
                  item.startup_page, json.dumps(item.startup_urls, ensure_ascii=False), int(item.block_images), item.chromium_js_heap_mb, int(item.chromium_mute_audio),
                  item.chromium_renderer_limit, item.chromium_hardware_concurrency, item.chromium_device_memory,
@@ -1125,46 +1137,39 @@ def _chromium_policy_support(capabilities: frozenset[str]) -> dict[str, bool]:
 
 @app.get("/api/v1/engine")
 def engine():
-    """Report installed builds and whether this host can launch the Chromium preview."""
-    browsers = []
-    for installed in list_installed():
-        browsers.append(
-            {
-                "version": installed.version.full_string,
-                "build": installed.version.build,
-                "path": str(installed.path),
-                "active": installed.is_active,
-                "prerelease": installed.is_prerelease,
-            }
-        )
+    """Report installed Moltskin Chromium builds and supported capabilities."""
     builds, chromium_version, problem = chromium_native.build_catalog()
-    installed_versions = [{"version": build.version, **_chromium_policy_support(build.capabilities)}
-                          for build in builds.values()]
+    installed_versions = [
+        {"version": build.version, **_chromium_policy_support(build.capabilities)}
+        for build in builds.values()
+    ]
     default_capabilities = builds[chromium_version].capabilities if chromium_version else frozenset()
     return {
         "data": {
-            "camoufox": pkg_version("camoufox"),
-            "playwright": pkg_version("playwright"),
-            "browsers": browsers,
             "dashboard_startup_available": config.OPEN_MANAGER,
-            "chromium": {"available": bool(builds), "version": chromium_version, "message": problem,
-                         "installed_versions": installed_versions,
-                         "supports_custom_user_agent": True,
-                         "supports_session_workbench": True,
-                         "preview_platforms": config.PREVIEW_PLATFORMS,
-                         "preview_architectures": config.PREVIEW_ARCHITECTURES,
-                         "chromium_js_heap_limits": config.CHROMIUM_JS_HEAP_LIMITS,
-                         "chromium_renderer_limits": config.CHROMIUM_RENDERER_LIMITS,
-                         "chromium_hardware_concurrency_values": config.CHROMIUM_HARDWARE_CONCURRENCY_VALUES,
-                         "chromium_device_memory_values": config.CHROMIUM_DEVICE_MEMORY_VALUES,
-                         "browser_languages": config.CHROMIUM_BROWSER_LANGUAGES,
-                         "host_os": _host_os_label(), "host_arch": host_platform.host_arch(),
-                         "browser_timezones": config.CHROMIUM_BROWSER_TIMEZONES,
-                         "browser_window_sizes": config.CHROMIUM_BROWSER_WINDOW_SIZES,
-                         "chromium_screen_presets": config.CHROMIUM_SCREEN_PRESETS,
-                         "chromium_platform_presets": config.CHROMIUM_PLATFORM_PRESETS,
-                         "chromium_webgl_presets": config.CHROMIUM_WEBGL_PRESETS,
-                         **_chromium_policy_support(default_capabilities)},
+            "chromium": {
+                "available": bool(builds),
+                "version": chromium_version,
+                "message": problem,
+                "installed_versions": installed_versions,
+                "supports_custom_user_agent": True,
+                "supports_session_workbench": True,
+                "preview_platforms": config.PREVIEW_PLATFORMS,
+                "preview_architectures": config.PREVIEW_ARCHITECTURES,
+                "chromium_js_heap_limits": config.CHROMIUM_JS_HEAP_LIMITS,
+                "chromium_renderer_limits": config.CHROMIUM_RENDERER_LIMITS,
+                "chromium_hardware_concurrency_values": config.CHROMIUM_HARDWARE_CONCURRENCY_VALUES,
+                "chromium_device_memory_values": config.CHROMIUM_DEVICE_MEMORY_VALUES,
+                "browser_languages": config.CHROMIUM_BROWSER_LANGUAGES,
+                "host_os": _host_os_label(),
+                "host_arch": host_platform.host_arch(),
+                "browser_timezones": config.CHROMIUM_BROWSER_TIMEZONES,
+                "browser_window_sizes": config.CHROMIUM_BROWSER_WINDOW_SIZES,
+                "chromium_screen_presets": config.CHROMIUM_SCREEN_PRESETS,
+                "chromium_platform_presets": config.CHROMIUM_PLATFORM_PRESETS,
+                "chromium_webgl_presets": config.CHROMIUM_WEBGL_PRESETS,
+                **_chromium_policy_support(default_capabilities),
+            },
         }
     }
 
@@ -1267,7 +1272,6 @@ def list_profiles(q: str = "", status: str = "", group_id: str = "",
     order_sql = "DESC" if str(order).lower() != "asc" else "ASC"
     sort_sql = sort_map.get(sort, sort_map["last_opened"])
     if sort == "status":
-        # 运行中的排前面，其余按时间
         sort_sql = "(p.status = 'running')"
 
     with db.session() as conn:
@@ -1299,21 +1303,28 @@ def _draft_cutoff() -> str:
 
 @app.post("/api/v1/profile-preset-preview")
 def preview_profile_preset(payload: PresetPreviewRequest):
-    key = (str(payload.draft_id), payload.os)
+    resolved_os = chromium_presets.resolve_os_family(payload.os)
+    key = (str(payload.draft_id), resolved_os)
     with db.session() as conn:
         conn.execute("DELETE FROM profile_preset_drafts WHERE created_at < ?", (_draft_cutoff(),))
         row = conn.execute("SELECT preset FROM profile_preset_drafts WHERE id=? AND os=?", key).fetchone()
         if row:
             preset = json.loads(row["preset"])
         else:
-            preset = get_random_preset(os=payload.os)
-            if not preset:
-                raise HTTPException(503, detail={"code": "PRESET_UNAVAILABLE", "message": "当前系统的内置预设暂不可用"})
+            preset = chromium_presets.generate_chromium_preset(
+                resolved_os, chromium_version=payload.chromium_version
+            )
             conn.execute(
                 "INSERT INTO profile_preset_drafts(id, os, preset, created_at) VALUES (?, ?, ?, ?)",
                 (*key, json.dumps(preset, ensure_ascii=False), db.now()),
             )
-    return {"data": {"draft_id": key[0], "preview": fingerprint_preview({"preset": preset}, payload.os)}}
+    return {
+        "data": {
+            "draft_id": key[0],
+            "preset": preset,
+            "preview": _preview_from_fields(preset),
+        }
+    }
 
 
 @app.post("/api/v1/chromium/fingerprint-preset")
@@ -1333,13 +1344,14 @@ def create_chromium_fingerprint_preset(payload: ChromiumPresetRequest = Body(def
 def create_profile(payload: NewProfile):
     if payload.startup_page == "custom" and not payload.startup_urls:
         raise HTTPException(422, detail={"code": "INVALID_STARTUP_URLS", "message": "自定义启动页模式请至少填写一个网址"})
-    _check_engine_options(payload.engine, payload.local_fonts, payload.fingerprint, payload)
-    if payload.engine == "chromium" and "os" in payload.model_fields_set and payload.os != "native":
+    if "os" in payload.model_fields_set and payload.os != "native":
         raise HTTPException(422, detail={"code": "ENGINE_OPTIONS", "message": "Chromium 使用本机操作系统"})
-    if payload.preset_draft_id and (payload.engine != "camoufox" or payload.fingerprint):
+    if payload.preset_draft_id and payload.fingerprint:
         raise HTTPException(422, detail={
-            "code": "ENGINE_OPTIONS", "message": "预览配置只能单独用于新建 Camoufox 环境",
+            "code": "ENGINE_OPTIONS", "message": "预览配置不能与旧版 fingerprint 对象同时传入",
         })
+
+    effective = payload
     limit = int(db.get_setting("profile_limit", 200) or 0)
     profile_id = new_id("pf")
     user_data_dir = config.PROFILES_DIR / profile_id
@@ -1347,27 +1359,44 @@ def create_profile(payload: NewProfile):
     with ExitStack() as cleanup:
         with db.session() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if payload.engine == "chromium" and payload.proxy_id:
-                _check_chromium_proxy(conn, payload.proxy_id)
+            if payload.preset_draft_id:
+                draft_id = str(payload.preset_draft_id)
+                draft_row = conn.execute(
+                    "SELECT preset FROM profile_preset_drafts WHERE id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",
+                    (draft_id, _draft_cutoff()),
+                ).fetchone()
+                if draft_row is None:
+                    raise HTTPException(409, detail={
+                        "code": "PRESET_DRAFT_EXPIRED", "message": "这份预览已失效，请重新生成配置。",
+                    })
+                draft_bundle = json.loads(draft_row["preset"])
+                preset_updates = {
+                    k: draft_bundle[k]
+                    for k in (
+                        "chromium_platform",
+                        "chromium_user_agent",
+                        "chromium_webgl",
+                        "chromium_screen",
+                        "browser_window_size",
+                        "chromium_hardware_concurrency",
+                        "chromium_device_memory",
+                        "chromium_canvas_noise",
+                        "chromium_audio_noise",
+                        "geolocation",
+                        "webrtc_policy",
+                    )
+                    if k in draft_bundle and k not in payload.model_fields_set
+                }
+                effective = payload.model_copy(update=preset_updates)
+                conn.execute("DELETE FROM profile_preset_drafts WHERE id=?", (draft_id,))
+
+            _check_engine_options(effective.engine, effective.local_fonts, effective.fingerprint, effective)
+            if effective.proxy_id:
+                _check_chromium_proxy(conn, effective.proxy_id)
             if limit > 0 and conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] >= limit:
                 raise HTTPException(409, detail={
                     "code": "PROFILE_LIMIT", "message": f"环境数量已达上限（{limit}），可在设置中调整",
                 })
-            fingerprint = {}
-            if payload.preset_draft_id:
-                draft_id = str(payload.preset_draft_id)
-                row = conn.execute(
-                    "SELECT preset FROM profile_preset_drafts WHERE id=? AND os=? AND created_at>=?",
-                    (draft_id, payload.os, _draft_cutoff()),
-                ).fetchone()
-                if row is None:
-                    raise HTTPException(409, detail={
-                        "code": "PRESET_DRAFT_EXPIRED", "message": "这份预览已失效，请重新生成配置。",
-                    })
-                fingerprint = {"preset": json.loads(row["preset"])}
-                conn.execute("DELETE FROM profile_preset_drafts WHERE id=?", (draft_id,))
-            elif payload.engine == "camoufox":
-                fingerprint = _fingerprint_with_preset(payload.fingerprint, payload.os)
             try:
                 conn.execute(
                     "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
@@ -1380,26 +1409,26 @@ def create_profile(payload: NewProfile):
                     "browser_language, browser_timezone, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
                     "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (profile_id, payload.name.strip(), payload.group_id or None, payload.proxy_id or None,
-                     json.dumps(payload.tags, ensure_ascii=False), payload.remark,
-                     "native" if payload.engine == "chromium" else payload.os,
-                     json.dumps(fingerprint, ensure_ascii=False), str(user_data_dir), int(payload.headless),
-                     ts, ts, payload.engine, payload.chromium_version, payload.local_fonts, payload.media_capture, payload.geolocation,
-                     payload.geolocation_latitude, payload.geolocation_longitude, float(payload.geolocation_accuracy or 0), payload.webrtc_policy,
-                     payload.startup_page, json.dumps(payload.startup_urls, ensure_ascii=False), int(payload.block_images), payload.chromium_js_heap_mb,
-                     int(payload.chromium_mute_audio), payload.chromium_renderer_limit,
-                     payload.chromium_hardware_concurrency, payload.chromium_device_memory,
-                     payload.browser_language,
-                     payload.browser_timezone, payload.browser_window_size, payload.chromium_screen, payload.chromium_platform, payload.chromium_webgl, int(payload.chromium_canvas_noise), int(payload.chromium_audio_noise), payload.chromium_user_agent,
-                     payload.preview_platform, payload.preview_platform_version, payload.preview_architecture,
-                     payload.canvas_readback, payload.webgl_debug_info, payload.hardware_reporting),
+                    (profile_id, effective.name.strip(), effective.group_id or None, effective.proxy_id or None,
+                     json.dumps(effective.tags, ensure_ascii=False), effective.remark,
+                     "native",
+                     "{}", str(user_data_dir), int(effective.headless),
+                     ts, ts, "chromium", effective.chromium_version, effective.local_fonts, effective.media_capture, effective.geolocation,
+                     effective.geolocation_latitude, effective.geolocation_longitude, float(effective.geolocation_accuracy or 0), effective.webrtc_policy,
+                     effective.startup_page, json.dumps(effective.startup_urls, ensure_ascii=False), int(effective.block_images), effective.chromium_js_heap_mb,
+                     int(effective.chromium_mute_audio), effective.chromium_renderer_limit,
+                     effective.chromium_hardware_concurrency, effective.chromium_device_memory,
+                     effective.browser_language,
+                     effective.browser_timezone, effective.browser_window_size, effective.chromium_screen, effective.chromium_platform, effective.chromium_webgl, int(effective.chromium_canvas_noise), int(effective.chromium_audio_noise), effective.chromium_user_agent,
+                     effective.preview_platform, effective.preview_platform_version, effective.preview_architecture,
+                     effective.canvas_readback, effective.webgl_debug_info, effective.hardware_reporting),
                 )
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, detail={"code": "PROFILE_NAME_EXISTS", "message": "环境名称已存在"}) from exc
             user_data_dir.mkdir(mode=0o700)
             cleanup.callback(user_data_dir.rmdir)
         cleanup.pop_all()
-    db.log("profile.create", profile_id, {"name": payload.name})
+    db.log("profile.create", profile_id, {"name": effective.name})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
 
@@ -1411,7 +1440,6 @@ def get_profile(profile_id: str):
 @app.patch("/api/v1/profiles/{profile_id}")
 def update_profile(profile_id: str, payload: ProfileUpdate):
     row = get_profile_row(profile_id)
-    # exclude_unset 才能区分“字段没传”和“显式传 null（解绑代理 / 移出分组）”
     provided = payload.model_dump(exclude_unset=True)
     if "engine" in provided and provided["engine"] != row["engine"]:
         raise HTTPException(409, detail={"code": "ENGINE_IMMUTABLE", "message": "环境创建后不能更换内核"})
@@ -1433,7 +1461,7 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
         raise HTTPException(422, detail={"code": "INVALID_STARTUP_URLS", "message": "自定义启动页模式请至少填写一个网址"})
     _check_engine_options(row["engine"], provided.get("local_fonts", row["local_fonts"]),
                           provided.get("fingerprint"), window)
-    if row["engine"] == "chromium" and "os" in provided and provided["os"] != "native":
+    if "os" in provided and provided["os"] != "native":
         raise HTTPException(422, detail={"code": "ENGINE_OPTIONS", "message": "Chromium 使用本机操作系统"})
     fields: dict[str, Any] = {}
     runtime_fields = ("chromium_version", "chromium_user_agent", "chromium_js_heap_mb", "chromium_mute_audio", "chromium_renderer_limit",
@@ -1462,13 +1490,6 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
                 409, detail={"code": "PROFILE_RUNNING", "message": "运行中的环境不能修改指纹"}
             )
         fields["fingerprint"] = json.dumps(payload.fingerprint, ensure_ascii=False)
-    elif "os" in fields and fields["os"] != row["os"]:
-        # 换了系统就必须换预设，否则 UA / 平台与系统对不上
-        fingerprint = json.loads(row["fingerprint"] or "{}")
-        preset = get_random_preset(os=fields["os"])
-        if preset:
-            fingerprint["preset"] = preset
-            fields["fingerprint"] = json.dumps(fingerprint, ensure_ascii=False)
     if not fields:
         return {"data": serialize_profile(row)}
 
@@ -1477,8 +1498,8 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
     try:
         with db.session() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            needs_stopped_profile = bool(fields.keys() & runtime_fields)
-            if row["engine"] == "chromium" and "proxy_id" in fields:
+            needs_stopped_profile = bool(fields.keys() & set(runtime_fields))
+            if "proxy_id" in fields:
                 if fields["proxy_id"]:
                     _check_chromium_proxy(conn, fields["proxy_id"])
                 current = conn.execute("SELECT proxy_id FROM profiles WHERE id=?", (profile_id,)).fetchone()
@@ -1489,7 +1510,6 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             where = "id=?"
             expected = [profile_id]
             if fields.keys() & set(policy_fields):
-                # These policies were validated against the same build.
                 for key in policy_fields:
                     if row[key] is None:
                         where += f" AND {key} IS NULL"
@@ -1511,8 +1531,6 @@ def randomize_chromium_profile(
     payload: ChromiumPresetRequest = Body(default_factory=ChromiumPresetRequest),
 ):
     row = get_profile_row(profile_id)
-    if row["engine"] != "chromium":
-        raise HTTPException(422, detail={"code": "ENGINE_UNSUPPORTED", "message": "此操作仅支持 Chromium 环境"})
     try:
         preset = chromium_presets.generate_chromium_preset(
             payload.os_family,
@@ -1551,23 +1569,12 @@ def randomize_chromium_profile(
 
 
 @app.post("/api/v1/profiles/{profile_id}/reset-fingerprint")
-def reset_fingerprint(profile_id: str):
-    """重新生成指纹预设（身份变化，Cookie 保留）。"""
-    row = camoufox_profile(profile_id)
-    if row["status"] == "running":
-        raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭环境"})
-    fingerprint = json.loads(row["fingerprint"] or "{}")
-    preset = get_random_preset(os=row["os"])
-    if not preset:
-        raise HTTPException(500, detail={"code": "PRESET_FAILED", "message": "无法生成指纹预设"})
-    fingerprint["preset"] = preset
-    with db.session() as conn:
-        conn.execute(
-            "UPDATE profiles SET fingerprint=?, updated_at=? WHERE id=?",
-            (json.dumps(fingerprint, ensure_ascii=False), db.now(), profile_id),
-        )
-    db.log("profile.reset_fingerprint", profile_id, {"os": row["os"]})
-    return {"data": serialize_profile(camoufox_profile(profile_id))}
+def reset_fingerprint(
+    profile_id: str,
+    payload: ChromiumPresetRequest = Body(default_factory=ChromiumPresetRequest),
+):
+    """重新生成 Moltskin Chromium 自洽指纹画像（Cookie 与登录态保留）。"""
+    return randomize_chromium_profile(profile_id, payload)
 
 
 @app.get("/api/v1/trash/profiles")
@@ -1615,9 +1622,6 @@ def duplicate_profile(profile_id: str):
             if row is None:
                 raise HTTPException(404, detail={"code": "PROFILE_NOT_FOUND", "message": "环境不存在"})
             name = db.available_profile_name(conn, row["name"], " 副本")
-            source_fp = json.loads(row["fingerprint"] or "{}")
-            source_fp.pop("preset", None)  # 复制必须得到新身份，不能共用指纹
-            duplicated_fp = _fingerprint_with_preset(source_fp, row["os"]) if row["engine"] == "camoufox" else {}
             conn.execute(
                 "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
                 "fingerprint, user_data_dir, headless, status, created_at, updated_at, engine, chromium_version, local_fonts, media_capture, "
@@ -1627,9 +1631,9 @@ def duplicate_profile(profile_id: str):
                 "browser_language, browser_timezone, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
                 "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (new_profile_id, name, row["group_id"], row["proxy_id"], row["tags"], row["remark"], row["os"],
-                 json.dumps(duplicated_fp, ensure_ascii=False), str(user_data_dir), row["headless"], ts, ts,
-                 row["engine"], row["chromium_version"], row["local_fonts"], row["media_capture"], row["geolocation"],
+                (new_profile_id, name, row["group_id"], row["proxy_id"], row["tags"], row["remark"], "native",
+                 "{}", str(user_data_dir), row["headless"], ts, ts,
+                 "chromium", row["chromium_version"], row["local_fonts"], row["media_capture"], row["geolocation"],
                  row["geolocation_latitude"], row["geolocation_longitude"], row["geolocation_accuracy"], row["webrtc_policy"],
                  row["startup_page"], row["startup_urls"], row["block_images"], row["chromium_js_heap_mb"], row["chromium_mute_audio"],
                  row["chromium_renderer_limit"], row["chromium_hardware_concurrency"], row["chromium_device_memory"],
@@ -1804,23 +1808,40 @@ def _runtime_checks(preview: dict, values: dict) -> list[dict]:
 
 @app.post("/api/v1/profiles/{profile_id}/verify")
 def verify_profile(profile_id: str):
-    row = camoufox_profile(profile_id)
-    fingerprint = json.loads(row["fingerprint"] or "{}")
-    preview = fingerprint_preview(fingerprint, row["os"])
+    row = get_profile_row(profile_id)
+    preview = chromium_fingerprint_preview(row)
     sample = observation.read_current(row)
+    if sample is None and row["status"] == "running" and row["last_session_id"]:
+        try:
+            profile_dir = config.stored_profile_directory(row["id"], row["user_data_dir"])
+            sample = observation.capture_chromium(profile_dir, row, row["last_session_id"], timeout=3.0)
+        except Exception:  # noqa: BLE001
+            sample = None
     checks = _runtime_checks(preview or {}, sample["values"] if sample else {})
     warnings: list[str] = []
 
     if preview:
-        ua_os = _ua_os(preview.get("user_agent") or "")
-        ok = ua_os == row["os"]
-        checks.append({"name": "系统 / UA", "source": "configuration", "ok": ok,
-                       "detail": f"环境配置 {row['os']}，预设 UA 的系统为 {ua_os or '未知'}"})
-        if not ok:
-            warnings.append("预设 UA 与配置的操作系统不一致")
+        if preview.get("user_agent"):
+            ua_os = _ua_os(preview["user_agent"])
+            ok = ua_os == preview["os"]
+            checks.append({
+                "name": "系统 / UA",
+                "source": "configuration",
+                "ok": ok,
+                "detail": f"画像系统 {preview['os']}，UA 系统为 {ua_os or '未知'}",
+            })
+            if not ok:
+                warnings.append("自定义 UA 与平台画像系统不一致")
+        else:
+            checks.append({
+                "name": "系统 / UA",
+                "source": "configuration",
+                "ok": True,
+                "detail": f"画像系统 {preview['os']}（使用内核默认 UA）",
+            })
     else:
-        checks.append({"name": "指纹", "source": "configuration", "ok": False, "detail": "尚未生成指纹预设"})
-        warnings.append("尚未生成指纹预设")
+        checks.append({"name": "指纹", "source": "configuration", "ok": False, "detail": "尚未配置自洽指纹画像"})
+        warnings.append("尚未配置自洽指纹画像")
 
     proxy_result = None
     if not row["proxy_id"]:
@@ -1844,7 +1865,7 @@ def verify_profile(profile_id: str):
             if not ok:
                 warnings.append(f"代理不可用：{proxy_result.get('error') or proxy_result['status']}")
 
-            explicit_tz = (fingerprint.get("overrides") or {}).get("timezone") or fingerprint.get("timezone")
+            explicit_tz = row["browser_timezone"] or ""
             proxy_tz = proxy_result.get("timezone")
             if explicit_tz and proxy_tz and explicit_tz != proxy_tz:
                 checks.append({"name": "时区", "source": "proxy", "ok": False,
@@ -1857,7 +1878,7 @@ def verify_profile(profile_id: str):
                 checks.append({"name": "国家 / 语言", "source": "proxy", "ok": True,
                                "detail": f"{proxy_result.get('country') or '?'} · {proxy_result['locale']}"})
 
-    ok = all(check["ok"] for check in checks)
+    ok = all(bool(check["ok"]) for check in checks)
     return {
         "data": {
             "profile_id": profile_id,
@@ -1874,7 +1895,7 @@ def verify_profile(profile_id: str):
 @app.post("/api/v1/profiles/{profile_id}/self-test")
 def self_test(profile_id: str):
     with recycle.reserve_profile(profile_id):
-        row = camoufox_profile(profile_id)
+        row = get_profile_row(profile_id)
         if row["status"] == "running":
             raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭环境再运行自检"})
         proxy = None
@@ -2040,7 +2061,6 @@ def bulk_create_proxies(payload: Any = Body(default=None)):
             try:
                 host = normalize_host(row["host"])
             except ValueError:
-                # Earlier versions allowed unvalidated hosts. They cannot match a valid import.
                 continue
             existing.add((row["protocol"], host, row["port"]))
         for index, item in enumerate(items, start=1):
@@ -2093,18 +2113,18 @@ def update_proxy(proxy_id: str, payload: ProxyUpdate):
                 except ValueError as exc:
                     raise HTTPException(422, detail={"code": "INVALID_CHROMIUM_PROXY", "message": str(exc)}) from exc
                 if conn.execute(
-                    "SELECT 1 FROM profiles WHERE engine='chromium' AND proxy_id=? AND status='running'",
+                    "SELECT 1 FROM profiles WHERE proxy_id=? AND status='running'",
                     (proxy_id,),
                 ).fetchone():
-                    raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭使用此代理的 Chromium 窗口"})
+                    raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭使用此代理的浏览器窗口"})
             conn.execute(f"UPDATE proxies SET {assignments} WHERE id=?", (*fields.values(), proxy_id))
     return {"data": {"id": proxy_id}}
 
 
 def _chromium_proxy_in_use(conn: sqlite3.Connection, proxy_id: str) -> bool:
     return conn.execute(
-        "SELECT 1 FROM profiles WHERE engine='chromium' AND proxy_id=? UNION ALL "
-        "SELECT 1 FROM trashed_profiles WHERE engine='chromium' AND purge_started=0 "
+        "SELECT 1 FROM profiles WHERE proxy_id=? UNION ALL "
+        "SELECT 1 FROM trashed_profiles WHERE purge_started=0 "
         "AND json_extract(profile_json, '$.proxy_id')=? LIMIT 1", (proxy_id, proxy_id),
     ).fetchone() is not None
 
@@ -2115,7 +2135,7 @@ def delete_proxy(proxy_id: str):
         conn.execute("BEGIN IMMEDIATE")
         if _chromium_proxy_in_use(conn, proxy_id):
             raise HTTPException(409, detail={
-                "code": "PROXY_IN_USE", "message": "请先解绑使用此代理的 Chromium 环境。回收站内的环境可先恢复后解绑。",
+                "code": "PROXY_IN_USE", "message": "请先解绑使用此代理的环境。回收站内的环境可先恢复后解绑。",
             })
         conn.execute("UPDATE profiles SET proxy_id=NULL WHERE proxy_id=?", (proxy_id,))
         conn.execute("DELETE FROM proxies WHERE id=?", (proxy_id,))
@@ -2123,14 +2143,189 @@ def delete_proxy(proxy_id: str):
 
 
 @app.post("/api/v1/proxies/{proxy_id}/check")
-def check_proxy(proxy_id: str):
+def check_proxy(proxy_id: str, channel: str | None = None):
     with db.session() as conn:
         row = conn.execute("SELECT * FROM proxies WHERE id=?", (proxy_id,)).fetchone()
     if row is None:
         raise HTTPException(404, detail={"code": "PROXY_NOT_FOUND", "message": "代理不存在"})
-    result = proxy_checker.check_and_save(dict(row))
+    result = proxy_checker.check_and_save(dict(row), channel=channel)
     db.log("proxy.check", proxy_id, {"status": result["status"]})
     return {"data": result}
+
+
+@app.post("/api/v1/proxies/parse")
+def parse_proxy_input(payload: ProxyParseRequest):
+    try:
+        parsed = proxy_parser.parse_proxy_text(payload.text)
+    except proxy_parser.ProxyParseError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_PROXY_TEXT", "message": str(exc)}) from exc
+    return {"data": parsed}
+
+
+@app.post("/api/v1/proxies/test")
+def test_proxy_endpoint(payload: ProxyTestRequest):
+    if payload.text and payload.text.strip() and not payload.host:
+        try:
+            parsed = proxy_parser.parse_proxy_text(payload.text)
+        except proxy_parser.ProxyParseError as exc:
+            raise HTTPException(422, detail={"code": "INVALID_PROXY_TEXT", "message": str(exc)}) from exc
+        protocol = parsed["protocol"]
+        host = parsed["host"]
+        port = parsed["port"]
+        username = parsed["username"]
+        password = parsed["password"]
+    else:
+        if not payload.host or not payload.port:
+            raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "请填写代理主机和端口"})
+        protocol = (payload.protocol or "http").strip().lower()
+        if protocol == "socks5h":
+            protocol = "socks5"
+        if protocol not in ("http", "https", "socks5"):
+            raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5"})
+        try:
+            host = normalize_host(payload.host)
+        except ValueError as exc:
+            raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": str(exc)}) from exc
+        port = int(payload.port)
+        username = (payload.username or "").strip() or None
+        password = payload.password if payload.password else None
+
+    result = proxy_checker.check_proxy(
+        protocol,
+        host,
+        port,
+        username,
+        encrypt(password) if password else None,
+        channel=payload.channel,
+    )
+    return {"data": result}
+
+
+@app.get("/api/v1/network/direct-ip")
+def get_direct_ip(refresh: bool = False, channel: str = "ipinfo"):
+    return {"data": proxy_checker.check_direct_ip(channel=channel, force_refresh=refresh)}
+
+
+def _upsert_custom_proxy(
+    conn: sqlite3.Connection,
+    *,
+    name: str | None,
+    protocol: str,
+    host: str,
+    port: int,
+    username: str | None,
+    password: str | None,
+) -> str:
+    clean_proto = (protocol or "http").strip().lower()
+    if clean_proto == "socks5h":
+        clean_proto = "socks5"
+    try:
+        clean_host = normalize_host(host)
+        chromium_proxy_server({"protocol": clean_proto, "host": clean_host, "port": int(port)})
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_CHROMIUM_PROXY", "message": str(exc)}) from exc
+
+    clean_user = (username or "").strip() or None
+    clean_pass = password if password else None
+    if clean_pass and not clean_user:
+        raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "提供代理密码时必须填写用户名"})
+    if clean_user and ":" in clean_user and clean_proto != "socks5":
+        raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "HTTP/HTTPS 代理用户名不能包含冒号"})
+
+    # Reuse an existing proxy record if protocol + host + port + username + password match
+    candidates = conn.execute(
+        "SELECT * FROM proxies WHERE protocol=? AND LOWER(host)=? AND port=?",
+        (clean_proto, clean_host.lower(), int(port)),
+    ).fetchall()
+    for row in candidates:
+        row_user = row["username"] or None
+        try:
+            row_pass = decrypt(row["password"]) if row["password"] else None
+        except ValueError:
+            row_pass = None
+        if row_user == clean_user and row_pass == clean_pass:
+            if name and name.strip() and row["name"] == f"{clean_host}:{port}":
+                conn.execute("UPDATE proxies SET name=?, updated_at=? WHERE id=?", (name.strip()[:80], db.now(), row["id"]))
+            return row["id"]
+
+    proxy_id = new_id("px")
+    ts = db.now()
+    final_name = (name or "").strip()[:80] or proxy_parser._build_smart_name("", clean_host, int(port), clean_user)
+    conn.execute(
+        "INSERT INTO proxies(id, name, protocol, host, port, username, password, status, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 'unchecked', ?, ?)",
+        (proxy_id, final_name, clean_proto, clean_host, int(port), clean_user, encrypt(clean_pass), ts, ts),
+    )
+    return proxy_id
+
+
+@app.put("/api/v1/profiles/{profile_id}/proxy")
+def assign_profile_proxy(profile_id: str, payload: ProfileProxyAssignRequest):
+    check_res: dict[str, Any] | None = None
+    with db.session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        profile = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if profile is None:
+            raise HTTPException(404, detail={"code": "PROFILE_NOT_FOUND", "message": "环境不存在"})
+        if profile["status"] == "running" or launcher._active_session(conn, profile_id):
+            raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭该浏览器窗口再修改代理"})
+
+        if payload.mode == "direct":
+            target_proxy_id = None
+        elif payload.mode == "pool":
+            if not payload.proxy_id:
+                target_proxy_id = None
+            else:
+                px = conn.execute("SELECT * FROM proxies WHERE id=?", (payload.proxy_id,)).fetchone()
+                if px is None:
+                    raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "所选代理不存在"})
+                try:
+                    chromium_proxy_server(px)
+                except ValueError as exc:
+                    raise HTTPException(422, detail={"code": "INVALID_CHROMIUM_PROXY", "message": str(exc)}) from exc
+                target_proxy_id = payload.proxy_id
+        else:
+            if payload.text and payload.text.strip() and not payload.host:
+                try:
+                    parsed = proxy_parser.parse_proxy_text(payload.text)
+                except proxy_parser.ProxyParseError as exc:
+                    raise HTTPException(422, detail={"code": "INVALID_PROXY_TEXT", "message": str(exc)}) from exc
+                target_proxy_id = _upsert_custom_proxy(
+                    conn,
+                    name=payload.name or parsed["name"],
+                    protocol=parsed["protocol"],
+                    host=parsed["host"],
+                    port=parsed["port"],
+                    username=parsed["username"],
+                    password=parsed["password"],
+                )
+            else:
+                if not payload.host or not payload.port:
+                    raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "请填写代理主机和端口"})
+                target_proxy_id = _upsert_custom_proxy(
+                    conn,
+                    name=payload.name,
+                    protocol=payload.protocol,
+                    host=payload.host,
+                    port=int(payload.port),
+                    username=payload.username,
+                    password=payload.password,
+                )
+
+        conn.execute(
+            "UPDATE profiles SET proxy_id=?, updated_at=? WHERE id=?",
+            (target_proxy_id, db.now(), profile_id),
+        )
+
+    if target_proxy_id and payload.auto_check:
+        with db.session() as conn:
+            px_row = conn.execute("SELECT * FROM proxies WHERE id=?", (target_proxy_id,)).fetchone()
+        if px_row is not None and (payload.mode == "custom" or px_row["status"] == "unchecked"):
+            check_res = proxy_checker.check_and_save(dict(px_row), channel=payload.channel)
+
+    db.log("profile.proxy_assign", profile_id, {"mode": payload.mode, "proxy_id": target_proxy_id})
+    updated = get_profile_row(profile_id)
+    return {"data": {"profile": serialize_profile(updated), "check": check_res}}
 
 
 @app.post("/api/v1/profiles/{profile_id}/align-proxy")
@@ -2150,9 +2345,9 @@ def align_profile_proxy(profile_id: str):
             "code": "PROXY_UNAVAILABLE",
             "message": result.get("error") or "代理不可用",
         })
-    timezone = result.get("timezone") or ""
+    timezone_val = result.get("timezone") or ""
     language = geoip.locale_for_country(result.get("country"), result.get("locale"))
-    if not timezone or not language:
+    if not timezone_val or not language:
         raise HTTPException(422, detail={
             "code": "GEOIP_UNAVAILABLE",
             "message": "代理出口地区缺少可用的时区或语言",
@@ -2160,17 +2355,17 @@ def align_profile_proxy(profile_id: str):
     with db.session() as conn:
         conn.execute(
             "UPDATE profiles SET browser_timezone=?, browser_language=?, updated_at=? WHERE id=?",
-            (timezone, language, db.now(), profile_id),
+            (timezone_val, language, db.now(), profile_id),
         )
     db.log("profile.align_proxy", profile_id,
-           {"country": result.get("country"), "timezone": timezone, "language": language})
+           {"country": result.get("country"), "timezone": timezone_val, "language": language})
     return {"data": {
         "profile_id": profile_id,
         "country": result.get("country"),
         "exit_ip": result.get("exit_ip"),
         "latitude": result.get("latitude"),
         "longitude": result.get("longitude"),
-        "browser_timezone": timezone,
+        "browser_timezone": timezone_val,
         "browser_language": language,
     }}
 
@@ -2256,7 +2451,6 @@ def list_logs(response: Response, page: int = 1, page_size: int = 50, action: st
 
 @contextmanager
 def _cookie_write_target(profile_id: str, action: str):
-    # Launch reserves the profile in the same database before starting the browser.
     with db.session() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = get_profile_row(profile_id)
@@ -2264,16 +2458,12 @@ def _cookie_write_target(profile_id: str, action: str):
             raise HTTPException(
                 409, detail={"code": "PROFILE_RUNNING", "message": f"请先关闭环境再{action} Cookie"}
             )
-        directory = (
-            str(config.stored_profile_directory(row["id"], row["user_data_dir"]))
-            if row["engine"] == "chromium"
-            else row["user_data_dir"]
-        )
+        directory = str(config.stored_profile_directory(row["id"], row["user_data_dir"]))
         yield directory, row["engine"]
 
 
 def _read_profile_cookies(row: sqlite3.Row, domain: str = "") -> list[dict[str, Any]]:
-    if row["engine"] == "chromium" and row["status"] == "running":
+    if row["status"] == "running":
         try:
             live = cdp.export_live_cookies(
                 config.stored_profile_directory(row["id"], row["user_data_dir"])
@@ -2286,7 +2476,7 @@ def _read_profile_cookies(row: sqlite3.Row, domain: str = "") -> list[dict[str, 
         except Exception:  # noqa: BLE001
             pass
     try:
-        return cookie_store.read_cookies(row["user_data_dir"], domain, engine=row["engine"])
+        return cookie_store.read_cookies(row["user_data_dir"], domain, engine="chromium")
     except FileNotFoundError:
         return []
 
@@ -2342,7 +2532,7 @@ def import_cookies(profile_id: str, payload: CookiePayload):
 def copy_cookies(profile_id: str, source_id: str, mode: str = "merge"):
     with _cookie_write_target(profile_id, "导入") as (directory, target_engine):
         source = get_profile_row(source_id)
-        items = cookie_store.read_cookies(source["user_data_dir"], engine=source["engine"])
+        items = cookie_store.read_cookies(source["user_data_dir"], engine="chromium")
         if not items:
             raise HTTPException(422, detail={"code": "NO_COOKIES", "message": "源环境没有 Cookie"})
         result = cookie_store.write_cookies(directory, items, mode, engine=target_engine)
@@ -2416,7 +2606,6 @@ def upload_extension(payload: dict[str, Any]):
              extensions.size_of(ext_id), ts),
         )
     db.log("extension.upload", ext_id, {"name": info["name"]})
-    row = None
     with db.session() as conn:
         row = conn.execute("SELECT * FROM extensions WHERE id=?", (ext_id,)).fetchone()
     return {"data": _serialize_extension(row)}
@@ -2658,18 +2847,16 @@ def run_schedule_now(schedule_id: str):
 @app.get("/api/v1/profiles/{profile_id}/state-size")
 def profile_state_size(profile_id: str):
     row = get_profile_row(profile_id)
-    return {"data": state_sync.size_of(row["user_data_dir"], engine=row["engine"])}
+    return {"data": state_sync.size_of(row["user_data_dir"], engine="chromium")}
 
 
 @app.post("/api/v1/profiles/{profile_id}/sync-from/{source_id}")
 def sync_profile_state(profile_id: str, source_id: str, parts: str = "cookies,storage"):
-    """把源环境的 Cookie / localStorage 覆盖到目标环境（两个都要先关闭）。"""
+    """把源环境的 Cookie / LocalStorage / IndexedDB 覆盖到目标环境（两个都要先关闭）。"""
     target = get_profile_row(profile_id)
     source = get_profile_row(source_id)
     if profile_id == source_id:
         raise HTTPException(422, detail={"code": "SAME_PROFILE", "message": "不能从自己同步"})
-    if target["engine"] != source["engine"]:
-        raise HTTPException(422, detail={"code": "ENGINE_MISMATCH", "message": "只能在同一浏览器内核的环境之间同步存储状态"})
     for row, label in ((target, "目标"), (source, "源")):
         if row["status"] == "running":
             raise HTTPException(
@@ -2679,17 +2866,9 @@ def sync_profile_state(profile_id: str, source_id: str, parts: str = "cookies,st
     wanted = [part.strip() for part in (parts or "").split(",") if part.strip()]
     if not wanted:
         wanted = ["cookies"]
-    target_dir = (
-        str(config.stored_profile_directory(target["id"], target["user_data_dir"]))
-        if target["engine"] == "chromium"
-        else target["user_data_dir"]
-    )
-    source_dir = (
-        str(config.stored_profile_directory(source["id"], source["user_data_dir"]))
-        if source["engine"] == "chromium"
-        else source["user_data_dir"]
-    )
-    result = state_sync.sync(target_dir, source_dir, wanted, engine=target["engine"])
+    target_dir = str(config.stored_profile_directory(target["id"], target["user_data_dir"]))
+    source_dir = str(config.stored_profile_directory(source["id"], source["user_data_dir"]))
+    result = state_sync.sync(target_dir, source_dir, wanted, engine="chromium")
     db.log("profile.sync", profile_id, {"from": source_id, **result})
     return {"data": result}
 
@@ -2701,8 +2880,6 @@ def sync_profile_state(profile_id: str, source_id: str, parts: str = "cookies,st
 
 @app.get("/api/v1/backup")
 def download_backup(include_profiles: bool = False):
-    # 只备份数据库时可以用 SQLite 在线快照，不必关闭环境；
-    # 带上 Cookie / localStorage 时才要求全部关闭。
     if include_profiles:
         with db.session() as conn:
             running = conn.execute(
@@ -2746,7 +2923,6 @@ def restore_backup(file: UploadFile = File(...)):
     except ValueError as exc:
         raise HTTPException(422, detail={"code": "BAD_BACKUP", "message": str(exc)})
     db.init_db()
-    ensure_presets()
     db.log("backup.restore", None, {"profiles": result["profiles"]})
     return {"data": result}
 
@@ -2759,10 +2935,6 @@ def restore_backup(file: UploadFile = File(...)):
 def _running_chromium_dir(profile_id: str) -> Path:
     launcher.reap_stale()
     row = get_profile_row(profile_id)
-    if row["engine"] != "chromium":
-        raise HTTPException(
-            422, detail={"code": "ENGINE_UNSUPPORTED", "message": "页面级控制目前仅支持 Chromium 环境"}
-        )
     with db.session() as conn:
         session = launcher._active_session(conn, profile_id)
     if session is None or session["state"] != "running":
@@ -2859,6 +3031,8 @@ def click_profile_page(profile_id: str, payload: dict[str, Any]):
                 target_id=str(payload.get("target_id") or ""),
                 button=str(payload.get("button") or "left"),
                 click_count=int(payload.get("click_count") or 1),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
             )
         }
     except cdp.CDPError as exc:
@@ -2877,6 +3051,8 @@ def fill_profile_page(profile_id: str, payload: dict[str, Any]):
                 target_id=str(payload.get("target_id") or ""),
                 clear=bool(payload.get("clear", True)),
                 submit=bool(payload.get("submit", False)),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
             )
         }
     except cdp.CDPError as exc:
@@ -2892,6 +3068,8 @@ def press_profile_page(profile_id: str, payload: dict[str, Any]):
                 directory,
                 str(payload.get("key") or ""),
                 target_id=str(payload.get("target_id") or ""),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
             )
         }
     except cdp.CDPError as exc:
@@ -2926,6 +3104,134 @@ def screenshot_profile_page(profile_id: str, payload: dict[str, Any] | None = No
                 target_id=str(body.get("target_id") or ""),
                 full_page=bool(body.get("full_page", False)),
                 image_format=str(body.get("format") or "png"),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/move")
+def move_profile_mouse(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    if payload.get("x") is None or payload.get("y") is None:
+        raise HTTPException(422, detail={"code": "MISSING_COORDS", "message": "move 需要提供 x 和 y 坐标"})
+    try:
+        return {
+            "data": cdp.move_mouse(
+                directory,
+                float(payload["x"]),
+                float(payload["y"]),
+                target_id=str(payload.get("target_id") or ""),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/hover")
+def hover_profile_page(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    selector = payload.get("selector")
+    x = payload.get("x")
+    y = payload.get("y")
+    try:
+        return {
+            "data": cdp.hover(
+                directory,
+                str(selector) if selector is not None else None,
+                x=float(x) if x is not None else None,
+                y=float(y) if y is not None else None,
+                target_id=str(payload.get("target_id") or ""),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/drag")
+def drag_profile_page(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    src_sel = payload.get("source_selector")
+    tgt_sel = payload.get("target_selector")
+    sx, sy = payload.get("source_x"), payload.get("source_y")
+    tx, ty = payload.get("target_x"), payload.get("target_y")
+    try:
+        return {
+            "data": cdp.drag(
+                directory,
+                source_selector=str(src_sel) if src_sel else None,
+                target_selector=str(tgt_sel) if tgt_sel else None,
+                source_x=float(sx) if sx is not None else None,
+                source_y=float(sy) if sy is not None else None,
+                target_x=float(tx) if tx is not None else None,
+                target_y=float(ty) if ty is not None else None,
+                target_id=str(payload.get("target_id") or ""),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/scroll")
+def scroll_profile_page(profile_id: str, payload: dict[str, Any] | None = None):
+    directory = _running_chromium_dir(profile_id)
+    body = payload or {}
+    selector = body.get("selector")
+    x = body.get("x")
+    y = body.get("y")
+    try:
+        return {
+            "data": cdp.scroll(
+                directory,
+                delta_x=float(body.get("delta_x", 0.0)),
+                delta_y=float(body.get("delta_y", 600.0)),
+                selector=str(selector) if selector else None,
+                x=float(x) if x is not None else None,
+                y=float(y) if y is not None else None,
+                target_id=str(body.get("target_id") or ""),
+                humanize_input=bool(body.get("humanize", True)),
+                speed=float(body.get("speed") or 1.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/wait")
+def wait_profile_page(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    try:
+        return {
+            "data": cdp.wait_for(
+                directory,
+                selector=str(payload.get("selector") or ""),
+                text=str(payload.get("text") or ""),
+                url_contains=str(payload.get("url_contains") or ""),
+                state=str(payload.get("state") or "visible"),
+                timeout=float(payload.get("timeout") or 15.0),
+                target_id=str(payload.get("target_id") or ""),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/pages/history")
+def history_profile_page(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    try:
+        return {
+            "data": cdp.navigate_history(
+                directory,
+                str(payload.get("action") or "back"),
+                target_id=str(payload.get("target_id") or ""),
+                timeout=float(payload.get("timeout") or 15.0),
             )
         }
     except cdp.CDPError as exc:

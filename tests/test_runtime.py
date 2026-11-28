@@ -54,49 +54,31 @@ def wait_status(pid: str, wanted: set[str], timeout: float = 45) -> str:
     return status
 
 
-def latest_plan() -> dict:
-    plans = sorted((DATA / "run").glob("*.plan.json"), key=lambda p: p.stat().st_mtime)
-    return json.loads(plans[-1].read_text()) if plans else {}
-
-
-def probe_identity(preset: dict, os_name: str) -> dict:
-    """用同一份预设起两次浏览器，读出真实运行时指纹。"""
-    from camoufox.sync_api import Camoufox
-    import tempfile
-
-    def once() -> dict:
-        with tempfile.TemporaryDirectory() as tmp:
-            with Camoufox(
-                headless=True,
-                persistent_context=True,
-                user_data_dir=tmp,
-                os=os_name,
-                fingerprint_preset=preset,
-                i_know_what_im_doing=True,
-            ) as ctx:
-                page = ctx.pages[0] if ctx.pages else ctx.new_page()
-                page.goto("about:blank")
-                return page.evaluate(
-                    """() => {
-                      const gl = document.createElement('canvas').getContext('webgl');
-                      const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
-                      return {
-                        ua: navigator.userAgent,
-                        platform: navigator.platform,
-                        cores: navigator.hardwareConcurrency,
-                        lang: navigator.languages.join(','),
-                        screen: [screen.width, screen.height, screen.colorDepth].join('x'),
-                        dpr: window.devicePixelRatio,
-                        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                        glVendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : null,
-                        glRenderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
-                      };
-                    }"""
-                )
-
-    first = once()
-    second = once()
-    return {"first": first, "second": second, "same": first == second}
+def read_live_identity(pid: str) -> dict:
+    """通过隐身隔离域 CDP 读出当前运行中 Chromium 窗口的真实运行时指纹。"""
+    data("POST", f"/profiles/{pid}/pages/navigate", json={"url": "about:blank", "wait_until": "load"})
+    res = data(
+        "POST",
+        f"/profiles/{pid}/pages/evaluate",
+        json={
+            "expression": """(() => {
+              const gl = document.createElement('canvas').getContext('webgl');
+              const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+              return {
+                ua: navigator.userAgent,
+                platform: navigator.platform,
+                cores: navigator.hardwareConcurrency,
+                lang: navigator.languages.join(','),
+                screen: [screen.width, screen.height, screen.colorDepth].join('x'),
+                dpr: window.devicePixelRatio,
+                tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                glVendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : null,
+                glRenderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
+              };
+            })()""",
+        },
+    )
+    return res["result"]
 
 
 def main() -> int:
@@ -105,39 +87,28 @@ def main() -> int:
     schedules: list[str] = []
 
     # ------------------------------------------------ 运行时指纹身份
-    prof = data("POST", "/profiles", json={"name": f"e2e-id-{stamp}", "headless": True})
+    preset_fields = data("POST", "/profile-preset-preview", json={})["fields"]
+    prof = data("POST", "/profiles", json={"name": f"e2e-id-{stamp}", "headless": True, "startup_page": "blank", **preset_fields})
     created.append(prof["id"])
     data("POST", f"/profiles/{prof['id']}/launch")
     state = wait_status(prof["id"], {"running", "crashed"})
     check("启动环境", state == "running", state)
-    plan1 = latest_plan()
-    preset1 = (plan1.get("fingerprint_preset") or {})
+    first_id = read_live_identity(prof["id"]) if state == "running" else {}
     data("POST", f"/profiles/{prof['id']}/stop")
     wait_status(prof["id"], {"ready", "crashed"}, timeout=45)
 
     data("POST", f"/profiles/{prof['id']}/launch")
     state = wait_status(prof["id"], {"running", "crashed"})
-    plan2 = latest_plan()
-    preset2 = (plan2.get("fingerprint_preset") or {})
+    second_id = read_live_identity(prof["id"]) if state == "running" else {}
     data("POST", f"/profiles/{prof['id']}/stop")
     wait_status(prof["id"], {"ready", "crashed"}, timeout=45)
-    check("两次启动使用同一预设", bool(preset1) and preset1 == preset2)
-
-    if preset1:
-        result = probe_identity(preset1, plan1.get("os", "windows"))
-        same = result["same"]
-        detail = ""
-        if not same:
-            diffs = {k: (result["first"][k], result["second"][k])
-                     for k in result["first"] if result["first"][k] != result["second"][k]}
-            detail = json.dumps(diffs, ensure_ascii=False)[:300]
-        check("同一预设的真实指纹一致", same, detail)
-        check(
-            "指纹字段齐全",
-            all(result["first"].get(k) not in (None, "", "0x0x0") for k in
-                ("ua", "platform", "cores", "screen", "tz", "glRenderer")),
-            json.dumps(result["first"], ensure_ascii=False)[:200],
-        )
+    same = bool(first_id) and first_id == second_id
+    check("同一预设的真实指纹一致", same, json.dumps({"first": first_id, "second": second_id}, ensure_ascii=False)[:300])
+    check(
+        "指纹字段齐全",
+        all(first_id.get(k) not in (None, "", "0x0x0") for k in ("ua", "platform", "cores", "screen", "tz", "glRenderer")),
+        json.dumps(first_id, ensure_ascii=False)[:200],
+    )
 
     # ------------------------------------------------ 进程僵死回收
     data("POST", f"/profiles/{prof['id']}/launch")

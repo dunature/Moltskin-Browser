@@ -11,9 +11,8 @@ from moltskin.services.core.security import get_token
 
 
 @pytest.fixture
-def api(data_dir, monkeypatch):
+def api(data_dir):
     db.init_db()
-    monkeypatch.setattr(main, "get_random_preset", lambda os: {"navigator": {"platform": os}})
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}, raise_server_exceptions=True) as client:
         yield client
 
@@ -158,7 +157,7 @@ def test_portable_import_skips_invalid_rows_without_losing_siblings(api):
     with db.session() as conn:
         rows = conn.execute("SELECT name, engine, local_fonts, os, headless, user_data_dir FROM profiles ORDER BY name").fetchall()
         assert [tuple(row)[:5] for row in rows] == [
-            ("work", "camoufox", "standard", "windows", 0),
+            ("work", "chromium", "standard", "native", 0),
             ("work (2)", "chromium", "restricted", "native", 1),
         ]
         assert [row["name"] for row in conn.execute("SELECT name FROM groups")] == ["valid"]
@@ -168,20 +167,21 @@ def test_portable_import_skips_invalid_rows_without_losing_siblings(api):
 
 def test_round_trip_keeps_settings_and_distinguishes_proxy_protocols(api):
     proxy = {"host": "proxy.invalid", "port": 9000, "username": "example"}
-    preset = {"preset": {"navigator": {"platform": "Linux"}, "screen": {"width": 1000, "height": 800}}}
     source = [
-        {"name": "Firefox", "group": "group", "os": "linux", "remark": "工作", "tags": ["demo"],
-         "headless": False, "fingerprint": preset, "proxy": {**proxy, "protocol": "http", "password": "ignored"}},
-        {"name": "Firefox SOCKS", "proxy": {**proxy, "protocol": "socks5"}},
+        {"name": "Linux Window", "group": "group", "remark": "工作", "tags": ["demo"],
+         "headless": False, "chromium_platform": "linux:6.8.0:x86_64", "chromium_screen": "1920x1080x24@1",
+         "proxy": {**proxy, "protocol": "http", "password": "ignored"}},
+        {"name": "SOCKS Window", "proxy": {**proxy, "protocol": "socks5"}},
         {"name": "Chromium", "os": "native", "engine": "chromium", "local_fonts": "restricted", "headless": True},
     ]
     assert import_rows(api, source)["created"] == 3
     exported = api.get("/api/v1/export/profiles").json()["profiles"]
     entries = {entry["name"]: entry for entry in exported}
-    assert entries["Firefox"]["fingerprint"] == preset
-    assert entries["Firefox"]["proxy"]["protocol"] == "http"
-    assert entries["Firefox SOCKS"]["proxy"]["protocol"] == "socks5"
-    assert "password" not in entries["Firefox"]["proxy"]
+    assert entries["Linux Window"]["chromium_platform"] == "linux:6.8.0:x86_64"
+    assert entries["Linux Window"]["chromium_screen"] == "1920x1080x24@1"
+    assert entries["Linux Window"]["proxy"]["protocol"] == "http"
+    assert entries["SOCKS Window"]["proxy"]["protocol"] == "socks5"
+    assert "password" not in entries["Linux Window"]["proxy"]
     assert import_rows(api, [{**row, "name": row["name"] + " restored"} for row in exported])["created"] == 3
     second = {entry["name"]: entry for entry in api.get("/api/v1/export/profiles").json()["profiles"]}
     for name, entry in entries.items():

@@ -58,9 +58,12 @@ def install(applications: Path, python: str) -> Path:
             }))
             icons = Path(tmp) / "Moltskin.iconset"
             icons.mkdir()
+            panel_logo = ROOT / "web/logo-panel.png"
+            if not panel_logo.is_file():
+                panel_logo = ROOT / "web/logo.png"
             for size in (16, 32, 64, 128, 256, 512):
                 target = icons / f"icon_{size}x{size}.png"
-                subprocess.run(["/usr/bin/sips", "-z", str(size), str(size), str(ROOT / "web/logo.png"),
+                subprocess.run(["/usr/bin/sips", "-z", str(size), str(size), str(panel_logo),
                                 "--out", str(target)], check=True, stdout=subprocess.DEVNULL)
                 if size in (32, 64, 256, 512):
                     half = size // 2
@@ -84,7 +87,7 @@ def main() -> int:
     if sys.platform != "darwin":
         print("The Finder launcher requires macOS.", file=sys.stderr)
         return 1
-    if any(importlib.util.find_spec(mod) is None for mod in ("uvicorn", "camoufox", "fastapi")):
+    if any(importlib.util.find_spec(mod) is None for mod in ("uvicorn", "httpx", "fastapi")):
         print("Run this installer with the Python environment used for run.py.", file=sys.stderr)
         return 1
     try:

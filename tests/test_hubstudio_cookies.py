@@ -1,6 +1,6 @@
 """Import one Hubstudio export per profile through the local API.
 
-Include the real Camoufox restart test with an installed browser binary:
+Include the real Moltskin Chromium restart test with an installed browser binary:
     MOLTSKIN_TEST_NATIVE_BROWSERS=1 python -m pytest -q tests/test_hubstudio_cookies.py
 """
 
@@ -14,7 +14,6 @@ from contextlib import ExitStack, closing
 from datetime import datetime
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -62,7 +61,7 @@ def test_two_hubstudio_exports_stay_in_their_selected_profiles(api):
         data = api.get(path).raise_for_status().json()["data"]
         assert data["cookies"] == [{
             "name": "sid", "domain": ".example.test", "path": "/dashboard", "value": expected,
-            "secure": True, "httpOnly": True, "sameSite": "strict", "expires": expiry,
+            "secure": True, "httpOnly": True, "sameSite": "strict", "expires": pytest.approx(expiry, abs=1e-3),
         }]
 
 
@@ -144,10 +143,12 @@ def test_storage_state_and_netscape_round_trip(api):
     ]
 
 
-@pytest.mark.parametrize("scope, partitioned", [
-    ("^userContextId=7", False), ("", True), ("^partitionKey=%28https%2Cexample.test%29", True),
+@pytest.mark.parametrize("top_site, cross_site", [
+    ("https://example.test", 0),
+    ("", 1),
+    ("https://site.example", 1),
 ])
-def test_scoped_native_cookie_is_preserved_in_json_and_blocks_lossy_transfers(api, scope, partitioned):
+def test_scoped_native_cookie_is_preserved_in_json_and_blocks_lossy_transfers(api, top_site, cross_site):
     source = cookie_endpoint(api, "scope source")
     target = cookie_endpoint(api, "scope destination")
     target_profile = target.removesuffix("/cookies")
@@ -155,18 +156,23 @@ def test_scoped_native_cookie_is_preserved_in_json_and_blocks_lossy_transfers(ap
     api.put(source, json={"cookies": [hub_cookie("ordinary")]}).raise_for_status()
     api.put(target, json={"cookies": [hub_cookie("existing")]}).raise_for_status()
     original = api.get(target).raise_for_status().json()["data"]
-    source_db = cookies.cookies_path(config.profile_directory(source_id))
+    source_db = cookies.chromium_cookies_path(config.profile_directory(source_id))
     with closing(sqlite3.connect(source_db)) as conn, conn:
+        conn.executescript(cookies.CHROMIUM_SCHEMA)
         conn.execute(
-            "INSERT INTO moz_cookies(name,host,path,value,originAttributes,isPartitionedAttributeSet) "
-            "VALUES ('scoped','.example.test','/','scoped-fixture',?,?)",
-            (scope, int(partitioned)),
+            "INSERT INTO cookies ("
+            "creation_utc, host_key, top_frame_site_key, name, value, encrypted_value, "
+            "path, expires_utc, is_secure, is_httponly, last_access_utc, has_expires, "
+            "is_persistent, priority, samesite, source_scheme, source_port, "
+            "last_update_utc, source_type, has_cross_site_ancestor"
+            ") VALUES (1, '.example.test', ?, 'scoped', 'scoped-fixture', X'', '/', 0, 1, 0, 1, 0, 0, 1, 0, 2, 443, 1, 1, ?)",
+            (top_site, cross_site),
         )
     rows = api.get(source).raise_for_status().json()["data"]["cookies"]
     ordinary, scoped = sorted(rows, key=lambda row: row["value"])
-    assert "originAttributes" not in ordinary and "isPartitionedAttributeSet" not in ordinary
-    assert scoped.get("originAttributes", "") == scope
-    assert scoped.get("isPartitionedAttributeSet", False) is partitioned
+    assert "partitionKey" not in ordinary and "isPartitionedAttributeSet" not in ordinary
+    assert scoped.get("partitionKey", "") == top_site
+    assert scoped.get("isPartitionedAttributeSet") is True
     exported = api.get(source + "/export?format=json").raise_for_status().json()
     assert exported["cookies"] == rows
 
@@ -186,8 +192,8 @@ def test_scoped_native_cookie_is_preserved_in_json_and_blocks_lossy_transfers(ap
     assert api.get(target).raise_for_status().json()["data"] == original
 
 
-def test_profile_backup_includes_pending_session_import(api):
-    path = cookie_endpoint(api, "pending session backup")
+def test_profile_backup_includes_session_cookie_import(api):
+    path = cookie_endpoint(api, "session cookie backup")
     row = {"name": "session", "value": "backup-fixture", "domain": "example.test"}
     api.put(path, json={"cookies": [row]}).raise_for_status()
     original = api.get(path).raise_for_status().json()["data"]
@@ -197,77 +203,65 @@ def test_profile_backup_includes_pending_session_import(api):
     assert api.get(path).raise_for_status().json()["data"] == original
 
 
-def test_import_upgrades_old_moltskin_database_and_rolls_back_sql_errors(tmp_path):
-    with closing(sqlite3.connect(cookies.cookies_path(tmp_path))) as db:
-        db.executescript(cookies.SCHEMA)
-        db.executemany(
-            "INSERT INTO moz_cookies(name,value,host,path,expiry,sameSite) VALUES (?,?,'example.test','/',?,?)",
-            [("old", "persistent", 1893456000, 3), ("visit", "session", 0, 0)],
-        )
-        db.commit()
-        cookies.write_cookies(tmp_path, [hub_cookie("new")])
-        original = cookies.read_cookies(tmp_path)
-        rows = {row["name"]: row for row in original}
-        assert rows["visit"]["expires"] == -1
-        assert (rows["old"]["expires"], rows["old"]["sameSite"]) == (1893456000, "no_restriction")
-        assert db.execute("SELECT expiry FROM moz_cookies WHERE name='old'").fetchone() == (1893456000000,)
+def test_chromium_sqlite_trigger_error_rolls_back_without_corrupting_cookies(tmp_path):
+    items_initial, _ = cookies.parse_payload([hub_cookie("initial")])
+    cookies.write_cookies(tmp_path, items_initial)
+    original = cookies.read_cookies(tmp_path)
+    db_path = cookies.chromium_cookies_path(tmp_path)
+    with closing(sqlite3.connect(db_path)) as db, db:
         db.execute(
-            "CREATE TRIGGER fail_insert BEFORE INSERT ON moz_cookies BEGIN "
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON cookies BEGIN "
             "SELECT RAISE(ABORT, 'simulated partial write failure'); END"
         )
-        with pytest.raises(sqlite3.IntegrityError):
-            cookies.write_cookies(tmp_path, [hub_cookie("replacement")], mode="replace")
-        assert cookies.read_cookies(tmp_path) == original
+    replacement, _ = cookies.parse_payload([hub_cookie("replacement")])
+    with pytest.raises(sqlite3.IntegrityError):
+        cookies.write_cookies(tmp_path, replacement, mode="replace")
+    assert cookies.read_cookies(tmp_path) == original
 
 
-def test_import_matches_camoufox_v17_cookie_storage(tmp_path):
-    # An API round trip alone can hide a unit mismatch if the reader and writer
-    # both assume seconds. Schema 17 stores expiry in milliseconds.
-    with closing(sqlite3.connect(cookies.cookies_path(tmp_path))) as db:
-        db.executescript(cookies.SCHEMA)
-        db.execute("PRAGMA user_version=17")
-        record = {**hub_cookie("test-only"), "Samesite": "0"}
+def test_import_matches_chromium_v24_cookie_storage(tmp_path):
+    db_path = cookies.chromium_cookies_path(tmp_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    record = {**hub_cookie("test-only"), "Samesite": "0"}
+    with closing(sqlite3.connect(db_path)) as db, db:
+        db.executescript(cookies.CHROMIUM_SCHEMA)
         db.execute(
-            "INSERT INTO moz_cookies (name,host,path,originAttributes,value) VALUES (?,?,?,?,?)",
-            (record["Name"], record["Domain"], record["Path"], "^partitionKey=example.test", "partition fixture"),
+            "INSERT INTO cookies ("
+            "creation_utc, host_key, top_frame_site_key, name, value, encrypted_value, "
+            "path, expires_utc, is_secure, is_httponly, last_access_utc, has_expires, "
+            "is_persistent, priority, samesite, source_scheme, source_port, "
+            "last_update_utc, source_type, has_cross_site_ancestor"
+            ") VALUES (1, ?, 'https://example.test', ?, 'partition fixture', X'', ?, 0, 1, 1, 1, 0, 0, 1, 0, 2, 443, 1, 1, 0)",
+            (record["Domain"], record["Name"], record["Path"]),
         )
-        db.commit()
-        items, _ = cookies.parse_payload([record])
-        cookies.write_cookies(tmp_path, items)
-        expiry, same_site = db.execute("SELECT expiry, sameSite FROM moz_cookies WHERE originAttributes=''").fetchone()
+    items, _ = cookies.parse_payload([record])
+    cookies.write_cookies(tmp_path, items)
+    with closing(sqlite3.connect(db_path)) as db:
+        version = db.execute("SELECT value FROM meta WHERE key='version'").fetchone()
+        assert version == ("24",)
+        expires_utc, same_site = db.execute(
+            "SELECT expires_utc, samesite FROM cookies WHERE top_frame_site_key=''"
+        ).fetchone()
         expected_seconds = datetime.fromisoformat(record["Expires"]).timestamp()
-        assert expiry == round(expected_seconds * 1000)
-        assert same_site == 0  # Native HTTP Set-Cookie with explicit SameSite=None.
-        assert db.execute("SELECT value FROM moz_cookies WHERE originAttributes!=''").fetchall() == [("partition fixture",)]
+        assert expires_utc == round((expected_seconds + cookies.CHROMIUM_EPOCH_DELTA) * 1_000_000)
+        assert same_site == 0
+        assert db.execute(
+            "SELECT value FROM cookies WHERE top_frame_site_key!=''"
+        ).fetchall() == [("partition fixture",)]
 
 
-def test_session_only_import_delivered_once_to_selected_profile(tmp_path):
+def test_session_cookie_persists_with_minus_one_expiry_in_selected_profile(tmp_path):
     a, b = tmp_path / "profile-a", tmp_path / "profile-b"
     record = {**hub_cookie("session-only"), "HasExpires": "0", "Persistent": "0"}
     items, _ = cookies.parse_payload([record])
     cookies.write_cookies(a, items)
     assert cookies.read_cookies(a)[0]["expires"] == -1
-
-    browser = Mock()
-    cookies.apply_pending_session_cookies(b, browser)
-    browser.add_cookies.assert_not_called()
-    browser.add_cookies.side_effect = RuntimeError("mock launch failure")
-    with pytest.raises(RuntimeError):
-        cookies.apply_pending_session_cookies(a, browser)
     assert cookies.read_cookies(a)[0]["value"] == "session-only"
-    browser.reset_mock(side_effect=True)
-
-    cookies.apply_pending_session_cookies(a, browser)
-    browser.add_cookies.assert_called_once_with([{
-        "name": "sid", "value": "session-only", "domain": ".example.test", "path": "/dashboard",
-        "secure": True, "httpOnly": True, "sameSite": "Strict",
-    }])
-    cookies.apply_pending_session_cookies(a, browser)
-    assert browser.add_cookies.call_count == 1
+    assert cookies.read_cookies(b) == []
 
 
-@pytest.mark.skipif(os.environ.get("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="requires installed Camoufox")
-def test_two_real_browsers_send_only_their_account_cookies_after_restart(api, monkeypatch):
+@pytest.mark.skipif(os.environ.get("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="requires installed Moltskin Chromium")
+def test_two_real_browsers_send_only_their_account_cookies_after_restart(api):
     requests = queue.Queue()
 
     class AccountSite(BaseHTTPRequestHandler):
@@ -297,21 +291,24 @@ def test_two_real_browsers_send_only_their_account_cookies_after_restart(api, mo
         thread.start()
         cleanup.callback(thread.join)
         cleanup.callback(site.shutdown)
-        monkeypatch.setattr(config, "OPEN_MANAGER", True)
-        api.put("/api/v1/settings", json={"manager_button": False}).raise_for_status()
         profiles = {}
         for account in ("A", "B"):
             url = f"http://127.0.0.1:{site.server_port}/account/{account}"
+            bootstrap_url = f"http://127.0.0.1:{site.server_port}/bootstrap"
             response = api.post("/api/v1/profiles", json={
-                "name": f"Browser account {account}", "headless": True,
+                "name": f"Browser account {account}",
+                "headless": True,
+                "startup_page": "custom",
+                "startup_urls": [bootstrap_url if account == "B" else url],
             }).raise_for_status()
             path = "/api/v1/profiles/" + response.json()["data"]["id"]
             cleanup.callback(api.delete, path, params={"delete_data": "true"})
             if account == "B":
                 # Exercise both a fresh directory and a database created by the native browser.
-                monkeypatch.setattr(config, "MANAGER_URL", f"http://127.0.0.1:{site.server_port}/bootstrap")
                 api.post(path + "/launch").raise_for_status()
+                time.sleep(0.8)
                 stop_profile(path)
+                api.patch(path, json={"startup_page": "custom", "startup_urls": [url]}).raise_for_status()
             persistent = {**hub_cookie(account), "Domain": "127.0.0.1", "Path": "/", "Secure": False}
             session = {**persistent, "Name": "visit", "Persistent": "0", "HasExpires": "0"}
             api.put(path + "/cookies", json={"text": json.dumps([persistent, session])}).raise_for_status()
@@ -319,8 +316,7 @@ def test_two_real_browsers_send_only_their_account_cookies_after_restart(api, mo
 
         for first_launch in (True, False):
             with ExitStack() as running:
-                for path, url in profiles.items():
-                    monkeypatch.setattr(config, "MANAGER_URL", url)
+                for path in profiles:
                     api.post(path + "/launch").raise_for_status()
                     running.callback(stop_profile, path)
                 observed = dict(requests.get(timeout=30) for _ in profiles)
@@ -329,5 +325,5 @@ def test_two_real_browsers_send_only_their_account_cookies_after_restart(api, mo
                     assert received["sid"] == account
                     if first_launch:
                         assert received["visit"] == account
-                    elif "visit" in received:  # Firefox can restore a previous browser session.
+                    elif "visit" in received:
                         assert received["visit"] == account

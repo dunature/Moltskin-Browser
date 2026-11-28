@@ -1,63 +1,152 @@
-"""Fingerprint self-test: open CreepJS in the profile and save a screenshot."""
+"""Fingerprint self-test: open CreepJS in Moltskin Chromium and capture screenshot + text."""
 
 from __future__ import annotations
 
+import base64
 import json
+from pathlib import Path
+import subprocess
 import time
-from camoufox.sync_api import Camoufox
 
-from . import config, db
+from platforms import current as host_platform
+
+from . import cdp, chromium, config, db, extensions, geoip
+from .proxy_bridge import ProxyBridge
+from .proxy_settings import chromium_proxy_server
+from .secret_store import decrypt
 
 TEST_URL = "https://abrahamjuliot.github.io/creepjs/"
 
 
 def run(profile: dict, proxy: dict | None = None) -> dict:
     config.ensure_dirs()
-    config.SELFTEST_DIR.mkdir(parents=True, exist_ok=True)
+    config.SELFTEST_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    profile_id = profile["id"]
+    profile_dir = config.stored_profile_directory(profile_id, profile["user_data_dir"])
+    profile_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    name = f"{profile['id']}-{stamp}.png"
+    name = f"{profile_id}-{stamp}.png"
     image_path = config.SELFTEST_DIR / name
 
-    fingerprint = json.loads(profile["fingerprint"] or "{}")
-    kwargs = {
-        "headless": True,
-        "persistent_context": True,
-        "user_data_dir": profile["user_data_dir"],
-        "i_know_what_im_doing": True,
-    }
-    if fingerprint.get("preset"):
-        kwargs["fingerprint_preset"] = fingerprint["preset"]
-    if profile.get("os"):
-        kwargs["os"] = profile["os"]
-    if proxy:
-        kwargs["proxy"] = {
-            "server": f"{proxy['protocol']}://{proxy['host']}:{proxy['port']}",
-            "username": proxy.get("username") or "",
-            "password": proxy.get("password") or "",
-        }
-        kwargs["geoip"] = True
+    bridge: ProxyBridge | None = None
+    proxy_server: str | None = None
+    effective_timezone = profile.get("browser_timezone") or ""
+    effective_language = profile.get("browser_language") or ""
+    geolocation_coords: tuple[float, float, float] | None = None
+    webrtc_policy = profile.get("webrtc_policy") or "standard"
+    webrtc_public_ip = ""
 
-    with Camoufox(**kwargs) as context:
-        page = context.pages[0] if context.pages else context.new_page()
-        page.set_viewport_size({"width": 1280, "height": 900})
-        page.goto(TEST_URL, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(12000)
-        # 只截可视区域，整页截图太长，放到弹窗里看不清
-        page.screenshot(path=str(image_path), full_page=False)
+    if proxy:
+        resolved_proxy = dict(proxy)
+        resolved_proxy["password"] = decrypt(resolved_proxy.get("password"))
+        if resolved_proxy.get("username") or resolved_proxy.get("password"):
+            bridge = ProxyBridge(resolved_proxy).start()
+            proxy_server = bridge.url
+        else:
+            proxy_server = chromium_proxy_server(resolved_proxy)
+        effective_timezone = effective_timezone or resolved_proxy.get("timezone") or ""
+        effective_language = effective_language or geoip.locale_for_country(resolved_proxy.get("country"))
+        if webrtc_policy == "proxy" and resolved_proxy.get("exit_ip"):
+            webrtc_public_ip = str(resolved_proxy["exit_ip"]).strip()
+
+    if profile.get("geolocation") == "custom":
+        lat = profile.get("geolocation_latitude")
+        lon = profile.get("geolocation_longitude")
+        if lat is not None and lon is not None:
+            geolocation_coords = (float(lat), float(lon), float(profile.get("geolocation_accuracy") or 25.0))
+    elif profile.get("geolocation") == "auto" and proxy:
+        plat, plon = proxy.get("latitude"), proxy.get("longitude")
+        base_coords = (
+            (float(plat), float(plon))
+            if plat is not None and plon is not None
+            else (geoip.coordinates_for_ip(proxy.get("exit_ip")) or geoip.coordinates_for_ip(proxy.get("host")))
+        )
+        if base_coords is not None:
+            geolocation_coords = geoip.jitter_coordinates(base_coords[0], base_coords[1], profile_id)
+
+    with db.session() as conn:
+        ext_ids = [
+            row["ext_id"]
+            for row in conn.execute(
+                "SELECT pe.ext_id FROM profile_extensions pe JOIN extensions e ON e.id=pe.ext_id "
+                "WHERE pe.profile_id=? AND e.enabled=1 ORDER BY e.created_at ASC",
+                (profile_id,),
+            ).fetchall()
+        ]
+
+    try:
+        process_env = chromium.launch_environment(effective_timezone)
+        command, _ = chromium.prepare_launch(
+            profile_dir,
+            profile.get("local_fonts") or "standard",
+            True,
+            chromium_version=profile.get("chromium_version") or "",
+            chromium_user_agent=profile.get("chromium_user_agent") or "",
+            proxy_server=proxy_server,
+            block_images=bool(profile.get("block_images")),
+            chromium_js_heap_mb=int(profile.get("chromium_js_heap_mb") or 0),
+            chromium_mute_audio=True,
+            chromium_renderer_limit=int(profile.get("chromium_renderer_limit") or 0),
+            media_capture=profile.get("media_capture") or "standard",
+            geolocation=profile.get("geolocation") or "standard",
+            hardware_reporting=profile.get("hardware_reporting") or "standard",
+            canvas_readback=profile.get("canvas_readback") or "standard",
+            webgl_debug_info=profile.get("webgl_debug_info") or "standard",
+            browser_language=effective_language,
+            browser_window_size=profile.get("browser_window_size") or "1280x800",
+            chromium_screen=profile.get("chromium_screen") or "",
+            chromium_platform=profile.get("chromium_platform") or "",
+            chromium_webgl=profile.get("chromium_webgl") or "",
+            canvas_noise_seed=chromium.canvas_noise_seed(profile_id) if profile.get("chromium_canvas_noise") else 0,
+            audio_noise_seed=chromium.audio_noise_seed(profile_id) if profile.get("chromium_audio_noise") else 0,
+            hardware_concurrency=int(profile.get("chromium_hardware_concurrency") or 0),
+            device_memory=int(profile.get("chromium_device_memory") or 0),
+            hardware_seed=chromium.hardware_seed(profile_id),
+            geolocation_coords=geolocation_coords,
+            webrtc_policy=webrtc_policy,
+            webrtc_public_ip=webrtc_public_ip,
+            extension_dirs=extensions.paths_for(ext_ids, engine="chromium"),
+        )
+        proc = subprocess.Popen(
+            command,
+            cwd=config.ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=process_env,
+            **host_platform.process_start_kwargs(),
+        )
         try:
-            text = page.inner_text("body")[:4000]
-        except Exception:  # noqa: BLE001
-            text = ""
+            cdp.navigate(profile_dir, TEST_URL, wait_until="domcontentloaded", timeout=45.0)
+            time.sleep(10.0)
+            shot = cdp.screenshot(profile_dir, full_page=False, image_format="png")
+            image_path.write_bytes(base64.b64decode(shot["data_base64"]))
+            try:
+                snap = cdp.snapshot(profile_dir, max_elements=10, include_text=True)
+                text = str(snap.get("text") or "")[:4000]
+            except Exception:  # noqa: BLE001
+                text = ""
+        finally:
+            host_platform.send_stop(proc.pid, "chromium")
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                host_platform.send_kill(proc.pid)
+                proc.wait()
+    finally:
+        if bridge is not None:
+            bridge.close()
 
     meta = {
-        "profile_id": profile["id"],
+        "profile_id": profile_id,
         "image": name,
         "url": TEST_URL,
         "created_at": db.now(),
         "text": text,
     }
-    (config.SELFTEST_DIR / f"{name}.json").write_text(
+    Path(str(image_path) + ".json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return meta

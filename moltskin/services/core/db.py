@@ -1,4 +1,4 @@
-"""SQLite 数据层（M0 使用标准库 sqlite3，够用且零依赖）。"""
+"""SQLite 数据层（标准库 sqlite3，单内核 Moltskin Chromium）。"""
 
 from __future__ import annotations
 
@@ -50,8 +50,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   proxy_id         TEXT REFERENCES proxies(id) ON DELETE SET NULL,
   tags             TEXT NOT NULL DEFAULT '[]',
   remark           TEXT NOT NULL DEFAULT '',
-  os               TEXT NOT NULL DEFAULT 'windows',
-  engine           TEXT NOT NULL DEFAULT 'camoufox' CHECK (engine IN ('camoufox','chromium')),
+  os               TEXT NOT NULL DEFAULT 'native',
+  engine           TEXT NOT NULL DEFAULT 'chromium' CHECK (engine IN ('chromium')),
   chromium_version TEXT NOT NULL DEFAULT '',
   chromium_user_agent TEXT NOT NULL DEFAULT '',
   preview_platform TEXT NOT NULL DEFAULT '',
@@ -190,11 +190,7 @@ def now() -> str:
 
 
 def today_start_utc() -> str:
-    """本地“今天 0 点”对应的 UTC 时间。
-
-    数据库里存的是 UTC ISO 字符串，直接用本地 0 点去比会错开时区，
-    导致“今日打开”少算或调度任务重复触发。
-    """
+    """本地“今天 0 点”对应的 UTC 时间。"""
     local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
     return local_midnight.astimezone(timezone.utc).isoformat()
 
@@ -266,8 +262,32 @@ def init_db() -> None:
             )
 
 
+def _migrate_trashed_profiles_to_chromium(conn: sqlite3.Connection) -> None:
+    if not conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trashed_profiles'"
+    ).fetchone():
+        return
+    rows = conn.execute(
+        "SELECT id, engine, profile_json FROM trashed_profiles WHERE engine != 'chromium'"
+    ).fetchall()
+    for row in rows:
+        try:
+            payload = json.loads(row["profile_json"])
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        payload["engine"] = "chromium"
+        payload["os"] = "native"
+        payload["fingerprint"] = "{}"
+        conn.execute(
+            "UPDATE trashed_profiles SET engine='chromium', profile_json=? WHERE id=?",
+            (json.dumps(payload, ensure_ascii=False), row["id"]),
+        )
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    """给旧库补齐后加的列，保持升级不丢数据。"""
+    """给旧库补齐后加的列并平滑迁移到纯 Chromium 单内核，保持升级不丢数据。"""
     proxy_columns = {row["name"] for row in conn.execute("PRAGMA table_info(proxies)")}
     for name, ddl in (("latitude", "REAL"), ("longitude", "REAL")):
         if proxy_columns and name not in proxy_columns:
@@ -277,7 +297,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     additions = {
         "browser_version": "TEXT",
         "open_count": "INTEGER NOT NULL DEFAULT 0",
-        "engine": "TEXT NOT NULL DEFAULT 'camoufox' CHECK (engine IN ('camoufox','chromium'))",
+        "engine": "TEXT NOT NULL DEFAULT 'chromium' CHECK (engine IN ('chromium'))",
         "chromium_version": "TEXT NOT NULL DEFAULT ''",
         "chromium_user_agent": "TEXT NOT NULL DEFAULT ''",
         "preview_platform": "TEXT NOT NULL DEFAULT ''",
@@ -318,7 +338,18 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='profiles'"
     ).fetchone()
     profile_ddl = (profile_ddl_row["sql"] if profile_ddl_row else "") or ""
-    if profile_ddl and ("'auto'" not in profile_ddl or "'restore'" not in profile_ddl):
+    has_legacy_rows = bool(
+        conn.execute(
+            "SELECT 1 FROM profiles WHERE engine != 'chromium' OR os != 'native' LIMIT 1"
+        ).fetchone()
+    )
+    if profile_ddl and (
+        "camoufox" in profile_ddl
+        or "'auto'" not in profile_ddl
+        or "'restore'" not in profile_ddl
+        or "DEFAULT 'windows'" in profile_ddl
+        or has_legacy_rows
+    ):
         conn.commit()
         conn.execute("PRAGMA foreign_keys=OFF")
         try:
@@ -332,8 +363,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   proxy_id         TEXT REFERENCES proxies(id) ON DELETE SET NULL,
                   tags             TEXT NOT NULL DEFAULT '[]',
                   remark           TEXT NOT NULL DEFAULT '',
-                  os               TEXT NOT NULL DEFAULT 'windows',
-                  engine           TEXT NOT NULL DEFAULT 'camoufox' CHECK (engine IN ('camoufox','chromium')),
+                  os               TEXT NOT NULL DEFAULT 'native',
+                  engine           TEXT NOT NULL DEFAULT 'chromium' CHECK (engine IN ('chromium')),
                   chromium_version TEXT NOT NULL DEFAULT '',
                   chromium_user_agent TEXT NOT NULL DEFAULT '',
                   preview_platform TEXT NOT NULL DEFAULT '',
@@ -382,18 +413,33 @@ def _migrate(conn: sqlite3.Connection) -> None:
             new_cols = {r["name"] for r in conn.execute("PRAGMA table_info(profiles__new)")}
             shared = [c for c in existing_cols if c in new_cols]
             quoted = ", ".join(f'"{c}"' for c in shared)
-            conn.execute(f"INSERT INTO profiles__new ({quoted}) SELECT {quoted} FROM profiles")
+            select_exprs = []
+            for col in shared:
+                if col == "engine":
+                    select_exprs.append("'chromium' AS \"engine\"")
+                elif col == "os":
+                    select_exprs.append("'native' AS \"os\"")
+                elif col == "fingerprint":
+                    select_exprs.append("CASE WHEN engine = 'chromium' THEN \"fingerprint\" ELSE '{}' END AS \"fingerprint\"")
+                else:
+                    select_exprs.append(f'"{col}"')
+            conn.execute(
+                f"INSERT INTO profiles__new ({quoted}) SELECT {', '.join(select_exprs)} FROM profiles"
+            )
             conn.execute("DROP TABLE profiles")
             conn.execute("ALTER TABLE profiles__new RENAME TO profiles")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_profiles_status ON profiles(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_profiles_group  ON profiles(group_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_profiles_proxy  ON profiles(proxy_id)")
+            _migrate_trashed_profiles_to_chromium(conn)
             conn.commit()
         except Exception:
             conn.rollback()
             raise
         finally:
             conn.execute("PRAGMA foreign_keys=ON")
+    else:
+        _migrate_trashed_profiles_to_chromium(conn)
 
     session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
     if "browser_version" not in session_columns:

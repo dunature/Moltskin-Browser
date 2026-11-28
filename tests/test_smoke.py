@@ -1,4 +1,4 @@
-"""Smoke tests that do not need the Camoufox browser binary."""
+"""Smoke tests for Moltskin Chromium API and fingerprint preview."""
 
 from __future__ import annotations
 
@@ -8,15 +8,13 @@ from pathlib import Path
 
 import pytest
 
-# Make `import moltskin` work when running from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from moltskin.services.core import main  # noqa: E402
-from moltskin.services.core.main import _ua_os, fingerprint_preview  # noqa: E402
+from moltskin.services.core.main import _ua_os, chromium_fingerprint_preview  # noqa: E402
 from moltskin.services.core.security import get_token  # noqa: E402
-
 
 pytestmark = pytest.mark.usefixtures("data_dir")
 
@@ -62,25 +60,43 @@ def test_ua_os_detection():
 
 
 def test_fingerprint_preview():
-    preset = {
-        "navigator": {"userAgent": "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0",
-                      "platform": "Win32", "hardwareConcurrency": 8},
-        "screen": {"width": 1920, "height": 1080, "colorDepth": 24},
-        "webgl": {"unmaskedVendor": "Google Inc. (Intel)", "unmaskedRenderer": "ANGLE (Intel)"},
-    }
-    preview = fingerprint_preview({"preset": preset}, "windows")
+    preview = chromium_fingerprint_preview({
+        "chromium_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36",
+        "chromium_platform": "windows:10.0.0:x86_64",
+        "chromium_screen": "1920x1080x24@1",
+        "chromium_webgl": "Intel UHD 630|Google Inc. (Intel)|ANGLE (Intel)",
+        "chromium_hardware_concurrency": 8,
+    })
     assert preview is not None
     assert preview["platform"] == "Win32"
     assert preview["screen"] == "1920x1080"
     assert preview["webgl_renderer"] == "ANGLE (Intel)"
 
 
-def test_create_profile_generates_preview():
+def test_create_profile_with_chromium_preset_generates_preview():
     with _client() as client:
-        response = client.post("/api/v1/profiles", headers=_auth_headers(), json={"name": "smoke-test", "os": "windows"})
+        preset = client.post(
+            "/api/v1/chromium/fingerprint-preset",
+            headers=_auth_headers(),
+            json={"os_family": "windows", "seed": 42},
+        ).raise_for_status().json()["data"]
+        response = client.post(
+            "/api/v1/profiles",
+            headers=_auth_headers(),
+            json={
+                "name": "smoke-test",
+                "chromium_platform": preset["chromium_platform"],
+                "chromium_user_agent": preset["chromium_user_agent"],
+                "chromium_webgl": preset["chromium_webgl"],
+                "chromium_screen": preset["chromium_screen"],
+                "browser_window_size": preset["browser_window_size"],
+                "chromium_hardware_concurrency": preset["chromium_hardware_concurrency"],
+                "chromium_device_memory": preset["chromium_device_memory"],
+            },
+        )
         assert response.status_code == 201
         profile = response.json()["data"]
-        assert profile["engine"] == "camoufox"
+        assert profile["engine"] == "chromium"
         assert profile["fingerprint_preview"] is not None
         assert profile["fingerprint_preview"]["platform"] == "Win32"
 

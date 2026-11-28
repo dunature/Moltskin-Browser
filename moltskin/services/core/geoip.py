@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 
-from . import config
+from . import config, workbench_location
 
 _COUNTRY_LANGUAGES = {
     "US": "en-US", "GB": "en-GB", "AU": "en-GB", "CA": "en-US", "NZ": "en-GB",
@@ -39,21 +39,29 @@ def locale_for_country(country: str | None, locale: str | None = None) -> str:
     return ""
 
 
+def parse_loc_pair(loc: str | None) -> tuple[float, float] | None:
+    if not loc or not isinstance(loc, str) or "," not in loc:
+        return None
+    raw_lat, _, raw_lon = loc.partition(",")
+    try:
+        lat = float(raw_lat.strip())
+        lon = float(raw_lon.strip())
+    except ValueError:
+        return None
+    if math.isfinite(lat) and -90.0 <= lat <= 90.0 and math.isfinite(lon) and -180.0 <= lon <= 180.0:
+        return lat, lon
+    return None
+
+
 def coordinates_for_ip(ip: str | None) -> tuple[float, float] | None:
     """Resolve approximate (latitude, longitude) for an exit IP using offline MaxMind DB."""
     if not ip or not isinstance(ip, str):
         return None
     try:
-        from camoufox.geolocation import get_geolocation
-
-        geo = get_geolocation(ip.strip())
-        lat = float(geo.latitude)
-        lon = float(geo.longitude)
-        if math.isfinite(lat) and -90.0 <= lat <= 90.0 and math.isfinite(lon) and -180.0 <= lon <= 180.0:
-            return lat, lon
+        record = workbench_location.lookup(ip.strip())
     except Exception:  # noqa: BLE001
         return None
-    return None
+    return parse_loc_pair(record.get("loc"))
 
 
 def jitter_coordinates(

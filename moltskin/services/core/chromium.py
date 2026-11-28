@@ -14,7 +14,7 @@ from pathlib import Path
 from platforms import current as host_platform
 
 from chromium.native import (
-    CANVAS_READBACK_SWITCH, CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
+    CANVAS_READBACK_SWITCH, CAPABILITY, DOCK_BADGE_CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
     MEDIA_CAPTURE_CAPABILITY, VERSION_PATTERN,
     AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
@@ -23,6 +23,7 @@ from chromium.native import (
     BRAND_CAPABILITY, HARDWARE_PROFILE_CAPABILITY, WEBGPU_CAPABILITY, WEBRTC_IP_CAPABILITY,
     check_access_policies, chromium_owns_directory, resolve_build,
 )
+from chromium import macos_bundle
 
 from . import config
 from .security import workbench_signature
@@ -57,7 +58,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
                    webrtc_policy: str = "standard", webrtc_public_ip: str = "",
                    restore_last_session: bool = False,
                    startup_urls: Iterable[str] = (),
-                   extension_dirs: Iterable[str | Path] = ()) -> tuple[list[str], str]:
+                   extension_dirs: Iterable[str | Path] = (),
+                   dock_badge: str = "") -> tuple[list[str], str]:
     if not host_platform.supports_chromium:
         raise ValueError(host_platform.unsupported_chromium_message)
     if local_fonts not in ("standard", "restricted"):
@@ -129,7 +131,13 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         raise ValueError("当前内核缺少 moltskin-hardware-profile 补丁，请更新内核以配置硬件参数")
     if chromium_owns_directory(profile_dir):
         raise BlockingIOError("此 Chromium 环境已被其他进程打开")
+    if not headless and _host_platform_family() == "macos":
+        macos_bundle.ensure_browser_app_branded(binary)
     args = [str(binary), f"--user-data-dir={profile_dir.absolute()}", "--no-first-run", "--no-default-browser-check"]
+    if dock_badge and not headless and DOCK_BADGE_CAPABILITY in capabilities:
+        clean_badge = str(dock_badge).strip()[:16]
+        if clean_badge and clean_badge.isascii():
+            args.append(f"--{DOCK_BADGE_CAPABILITY}={clean_badge}")
     brand_versions = _brand_versions(chromium_user_agent, version)
     if brand_versions and BRAND_CAPABILITY in capabilities:
         args.append("--moltskin-brand=chrome")

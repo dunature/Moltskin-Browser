@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/playwright/python:v1.62.0-noble
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -9,15 +9,17 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# CJK fonts for the UI and pages rendered inside the browser
+# CJK fonts and runtime libraries for Moltskin Chromium on Linux
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-noto-cjk \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates fonts-noto-cjk libasound2 libatk-bridge2.0-0 libatk1.0-0 \
+       libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libgtk-3-0 \
+       libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 \
+       libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies and the Camoufox browser binary
 COPY requirements.txt /app/requirements.txt
-RUN pip install -r /app/requirements.txt \
-    && camoufox fetch
+RUN pip install -r /app/requirements.txt
 
 COPY . /app
 

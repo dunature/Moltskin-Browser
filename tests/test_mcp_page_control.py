@@ -1,29 +1,64 @@
-"""Stealth CDP page-level control and MCP tool integration tests."""
+"""Stealth CDP page-level control, behavioral biometrics, and MCP integration tests."""
 
 from __future__ import annotations
 
 import base64
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
+import math
 import os
+import random
 import threading
+from typing import Any
 
 from fastapi.testclient import TestClient
+from mcp.server.mcpserver import Image
 import pytest
 
 from chromium.native import CDP_STEALTH_CAPABILITY, default_binary, probe_capabilities
-from moltskin.services.core import cdp, mcp_server
+from moltskin.client import MoltskinClient
+from moltskin.services.core import cdp, humanize, mcp_server
 
 
-def test_mcp_exposes_page_level_tools():
-    tool_names = {tool.name for tool in mcp_server.mcp._tool_manager.list_tools()}
+def test_mcp_exposes_complete_agent_toolset():
+    tools = mcp_server.mcp._tool_manager.list_tools()
+    tool_names = {tool.name for tool in tools}
+    assert len(tool_names) == 50
     expected = {
+        # Profile lifecycle & state
+        "list_profiles",
+        "get_profile",
+        "create_profile",
+        "update_profile",
+        "trash_profile",
+        "launch_profile",
+        "stop_profile",
+        "profile_status",
+        "verify_profile",
+        "run_self_test",
+        "reset_fingerprint",
+        "sync_profile_state",
+        # Smart proxy & host network
+        "parse_proxy_text",
+        "test_proxy",
+        "get_direct_ip",
+        "assign_profile_proxy",
+        "align_profile_proxy",
+        "list_proxies",
+        "create_proxy",
+        "check_proxy",
+        # Stealth & behavioral-biometrics page automation
         "list_pages",
         "new_page",
         "close_page",
         "navigate_page",
+        "navigate_history",
+        "wait_for_page",
         "snapshot_page",
+        "move_mouse",
         "click_page",
+        "hover_page",
+        "drag_page",
+        "scroll_page",
         "fill_page",
         "press_key",
         "evaluate_page",
@@ -32,17 +67,129 @@ def test_mcp_exposes_page_level_tools():
     assert expected <= tool_names
 
 
-def test_page_endpoints_reject_stopped_or_camoufox_profiles(data_dir):
+def test_humanize_trajectory_curvature_velocity_and_hitbox_biometrics():
+    rng = random.Random(42)
+
+    # 1. Trajectory curvature (non-collinear wrist arc) + exact target landing + Fitts's Law scaling
+    short_path = humanize.generate_mouse_trajectory((100, 100), (160, 130), rng=rng)
+    long_path = humanize.generate_mouse_trajectory((80, 90), (880, 540), allow_overshoot=False, rng=rng)
+    assert len(long_path) >= 12
+    assert (long_path[-1].x, long_path[-1].y) == (880.0, 540.0)
+    short_dur = sum(s.dt for s in short_path)
+    long_dur = sum(s.dt for s in long_path)
+    assert long_dur > short_dur * 1.4
+
+    # Verify path is genuinely curved (max perpendicular deviation from straight chord > 8px)
+    x0, y0 = 80.0, 90.0
+    dx, dy = 800.0, 450.0
+    chord_len = math.hypot(dx, dy)
+    max_perp = max(abs((s.x - x0) * dy - (s.y - y0) * dx) / chord_len for s in long_path[:-1])
+    assert max_perp > 8.0
+
+    # Verify minimum-jerk bell velocity (mid-trajectory step speeds exceed final homing step speed)
+    step_speeds = []
+    prev = (x0, y0)
+    for s in long_path:
+        step_speeds.append(math.hypot(s.x - prev[0], s.y - prev[1]) / max(s.dt, 1e-4))
+        prev = (s.x, s.y)
+    mid_peak = max(step_speeds[len(step_speeds) // 5 : 3 * len(step_speeds) // 5])
+    assert mid_peak > step_speeds[-1] * 1.5
+
+    # 2. Target hitbox avoids robotic dead-center and left-biases wide text inputs
+    btn_pts = [humanize.sample_hitbox_point(200, 300, 160, 48, tag="button", rng=rng) for _ in range(30)]
+    assert any((px, py) != (280.0, 324.0) for px, py in btn_pts)
+    assert all(202.0 <= px <= 358.0 and 302.0 <= py <= 346.0 for px, py in btn_pts)
+
+    inp_pts = [humanize.sample_hitbox_point(100, 200, 300, 40, tag="input", input_type="text", rng=rng) for _ in range(40)]
+    avg_inp_x = sum(p[0] for p in inp_pts) / len(inp_pts)
+    assert avg_inp_x < 240.0  # Biased left of dead-center (250.0)
+
+    # 3. Inertial wheel momentum preserves exact total delta across multiple decaying frames
+    wheel = humanize.generate_wheel_steps(0.0, 540.0, rng=rng)
+    assert len(wheel) >= 6
+    assert math.isclose(sum(w[1] for w in wheel), 540.0, abs_tol=0.2)
+
+    # 4. Keystroke dynamics handles shifted punctuation + CJK IME bursts
+    plan = humanize.generate_typing_plan("Hi_世界!", rng=rng)
+    assert plan[0].kind == "key" and plan[0].shift is True and plan[0].code == "KeyH"
+    assert any(step.kind == "ime" and "世" in step.text for step in plan)
+    assert plan[-1].kind == "key" and plan[-1].shift is True and plan[-1].code == "Digit1"
+
+
+def test_mcp_connection_autodiscovery_and_smart_proxy_tools(tmp_path, monkeypatch, data_dir):
+    desktop_dir = tmp_path / "Moltskin-Desktop"
+    desktop_dir.mkdir()
+    (desktop_dir / "api.token").write_text("tok_desktop_secret_99\n", encoding="utf-8")
+    (desktop_dir / "manager-port").write_text("18991\n", encoding="utf-8")
+
+    monkeypatch.delenv("MOLTSKIN_API", raising=False)
+    monkeypatch.delenv("MOLTSKIN_TOKEN", raising=False)
+    monkeypatch.setenv("MOLTSKIN_DATA_DIR", str(desktop_dir))
+    assert mcp_server._resolve_connection() == ("http://127.0.0.1:18991", "tok_desktop_secret_99")
+
+    monkeypatch.setenv("MOLTSKIN_DATA_DIR", str(data_dir))
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token
 
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
-        fox = client.post(
-            "/api/v1/profiles", json={"name": "Fox", "engine": "camoufox"}
-        ).raise_for_status().json()["data"]
-        res_fox = client.get(f"/api/v1/profiles/{fox['id']}/pages")
-        assert res_fox.status_code == 422
-        assert res_fox.json()["error"]["code"] == "ENGINE_UNSUPPORTED"
+        def _fake_request(method: str, path: str, **kwargs: Any) -> Any:
+            res = client.request(method, f"/api/v1{path}", **kwargs)
+            assert res.status_code < 400, res.text
+            body = res.json()
+            return body.get("data", body)
+
+        monkeypatch.setattr(mcp_server, "_request", _fake_request)
+
+        raw_curl = (
+            '美国\n'
+            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
+        )
+        parsed = mcp_server.parse_proxy_text(raw_curl)
+        assert parsed["host"] == "isp.decodo.com"
+        assert parsed["port"] == 10001
+        assert parsed["password"] == "Ph=K8Uba16mi8fSrgk"
+        assert parsed["channel"] == "decodo"
+
+        prof = mcp_server.create_profile(
+            "MCP US Store",
+            os_family="windows",
+            startup_urls=["https://ipinfo.io/json"],
+        )
+        pid = prof["id"]
+        assert prof["startup_page"] == "custom"
+        assert prof["startup_urls"] == ["https://ipinfo.io/json"]
+
+        assigned = mcp_server.assign_profile_proxy(
+            pid,
+            mode="custom",
+            proxy_text=raw_curl,
+            auto_check=False,
+        )
+        bound_proxy_id = assigned["profile"]["proxy"]["id"]
+        assert bound_proxy_id.startswith("px_")
+        proxies = mcp_server.list_proxies()
+        assert any(px["id"] == bound_proxy_id and px["host"] == "isp.decodo.com" for px in proxies)
+
+        updated = mcp_server.update_profile(pid, remark="Managed via Claude/Codex MCP")
+        assert updated["remark"] == "Managed via Claude/Codex MCP"
+
+        direct = mcp_server.assign_profile_proxy(pid, mode="direct", auto_check=False)
+        assert direct["profile"]["proxy"] is None
+
+        trashed = mcp_server.trash_profile(pid)
+        assert trashed["id"] == pid
+
+
+def test_page_endpoints_reject_stopped_or_unsupported_engine_profiles(data_dir):
+    from moltskin.services.core import main
+    from moltskin.services.core.security import get_token
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        res_unsupported = client.post(
+            "/api/v1/profiles", json={"name": "Unsupported", "engine": "camoufox"}
+        )
+        assert res_unsupported.status_code == 422
 
         chrome = client.post(
             "/api/v1/profiles", json={"name": "Chrome Stopped", "engine": "chromium"}
@@ -100,17 +247,34 @@ def test_native_build_reports_cdp_stealth_and_windows_debug_shaders_hlsl():
     os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
     reason="needs the installed Chromium build",
 )
-def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
+def test_stealth_page_control_defeats_cdp_traps_and_drives_biometric_ui(data_dir, monkeypatch):
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token
 
     probe_capabilities(default_binary())
 
-    html = """<!doctype html>
+    html_index = """<!doctype html>
 <html>
-<head><meta charset="utf-8"><title>Stealth Trap & Form</title></head>
+<head>
+  <meta charset="utf-8">
+  <title>Stealth Trap & Biometrics</title>
+  <style>
+    body { min-height: 2600px; margin: 0; padding: 24px; font-family: sans-serif; }
+    #hoverMenu { padding: 14px 24px; border: 1px solid #ccc; display: inline-block; margin-bottom: 16px; }
+    #dragChip { width: 90px; height: 38px; background: #dbeafe; display: inline-flex; align-items: center; justify-content: center; margin-right: 40px; }
+    #dropZone { width: 120px; height: 48px; border: 2px dashed #64748b; display: inline-flex; align-items: center; justify-content: center; }
+    #userInput { width: 220px; height: 34px; }
+    #actionBtn { width: 150px; height: 44px; }
+  </style>
+</head>
 <body>
   <h1>Stealth Verification</h1>
+  <div id="hoverMenu">Hover Menu Trigger</div>
+  <div id="asyncMount"></div>
+  <div style="margin: 12px 0;">
+    <div id="dragChip">Drag Me</div>
+    <div id="dropZone">Drop Here</div>
+  </div>
   <form id="loginForm" onsubmit="event.preventDefault(); window.__submitted = true;">
     <input id="userInput" name="username" placeholder="Enter handle" value="old_value">
     <input id="secretPwd" type="password" value="top_secret_123">
@@ -119,9 +283,63 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
   </form>
   <div id="resultBox">idle</div>
   <script>
-    window.__cdpTrapsTriggered = [];
+    window.__moves = [];
+    window.__dragMoves = 0;
+    window.__wheelEvents = [];
+    window.__inputEvents = [];
+    window.__keyDwells = [];
+    window.__downMap = {};
     window.__clickTrusted = null;
+    window.__hoverTrusted = null;
+    window.__pressHoldMs = 0;
+    window.__btnDownAt = 0;
+    window.__dragCompleted = false;
 
+    document.addEventListener('mousemove', (ev) => {
+      window.__moves.push({ x: ev.clientX, y: ev.clientY, mx: ev.movementX, my: ev.movementY, trusted: ev.isTrusted, buttons: ev.buttons });
+      if (ev.buttons === 1) window.__dragMoves += 1;
+    });
+
+    document.addEventListener('wheel', (ev) => {
+      window.__wheelEvents.push({ dy: ev.deltaY, trusted: ev.isTrusted });
+    }, { passive: true });
+
+    document.getElementById('userInput').addEventListener('input', (ev) => {
+      window.__inputEvents.push({ trusted: ev.isTrusted, inputType: ev.inputType });
+    });
+    document.getElementById('userInput').addEventListener('keydown', (ev) => {
+      window.__downMap[ev.code] = performance.now();
+    });
+    document.getElementById('userInput').addEventListener('keyup', (ev) => {
+      if (window.__downMap[ev.code]) {
+        window.__keyDwells.push(performance.now() - window.__downMap[ev.code]);
+      }
+    });
+
+    document.getElementById('hoverMenu').addEventListener('mousemove', (ev) => {
+      if (window.__hoverTrusted === null) {
+        window.__hoverTrusted = ev.isTrusted;
+        setTimeout(() => {
+          const badge = document.createElement('div');
+          badge.id = 'asyncBadge';
+          badge.textContent = 'Async Menu Ready';
+          document.getElementById('asyncMount').appendChild(badge);
+        }, 70);
+      }
+    });
+
+    document.getElementById('dropZone').addEventListener('mouseup', (ev) => {
+      if (ev.isTrusted && window.__dragMoves >= 4) {
+        window.__dragCompleted = true;
+      }
+    });
+
+    document.getElementById('actionBtn').addEventListener('mousedown', () => {
+      window.__btnDownAt = performance.now();
+    });
+    document.getElementById('actionBtn').addEventListener('mouseup', () => {
+      if (window.__btnDownAt) window.__pressHoldMs = performance.now() - window.__btnDownAt;
+    });
     document.getElementById('actionBtn').addEventListener('click', (ev) => {
       window.__clickTrusted = ev.isTrusted;
       document.getElementById('resultBox').textContent =
@@ -130,30 +348,19 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
 
     window.runAntiBotProbes = async () => {
       let trapped = [];
-
-      // 1. Error.stack getter trap
       const err = new Error('probe');
-      Object.defineProperty(err, 'stack', {
-        get() { trapped.push('error_stack'); return ''; }
-      });
+      Object.defineProperty(err, 'stack', { get() { trapped.push('error_stack'); return ''; } });
       console.debug(err);
       console.log(err);
 
-      // 2. HTMLElement.id getter trap (Cloudflare / Brotector Runtime.enable probe)
       const div = document.createElement('div');
-      Object.defineProperty(div, 'id', {
-        get() { trapped.push('element_id'); return 'x'; }
-      });
+      Object.defineProperty(div, 'id', { get() { trapped.push('element_id'); return 'x'; } });
       console.debug(div);
 
-      // 3. console.table getter trap
       const row = {};
-      Object.defineProperty(row, 'probeCol', {
-        get() { trapped.push('console_table'); return 1; }
-      });
+      Object.defineProperty(row, 'probeCol', { get() { trapped.push('console_table'); return 1; } });
       console.table([row]);
 
-      // 4. Proxy trap in console.dir
       const p = new Proxy({}, {
         get(t, k) {
           if (k !== Symbol.toPrimitive && k !== 'toString' && k !== 'valueOf' && k !== Symbol.toStringTag) {
@@ -165,7 +372,6 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
       });
       console.dir(p);
 
-      // 5. Worker navigator.webdriver check (W3C WebDriver exposes webdriver on Window Navigator only)
       const workerBlob = new Blob(
         ['postMessage({ truthy: Boolean(self.navigator.webdriver) });'],
         { type: 'application/javascript' }
@@ -175,28 +381,27 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
         w.onmessage = (e) => resolve(e.data);
       });
 
-      return {
-        webdriver: navigator.webdriver,
-        workerWebdriver: workerRes.truthy,
-        trapped,
-      };
+      return { webdriver: navigator.webdriver, workerWebdriver: workerRes.truthy, trapped };
     };
   </script>
 </body>
 </html>
 """.encode("utf-8")
 
+    html_second = b"<!doctype html><html><head><title>Second Page</title></head><body><h2>Page Two</h2></body></html>"
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            body = html_second if self.path.startswith("/page2") else html_index
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header(
                 "Set-Cookie",
                 "live_login=captured_on_stop_888; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax",
             )
-            self.send_header("Content-Length", str(len(html)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(html)
+            self.wfile.write(body)
 
         def log_message(self, *_args):
             pass
@@ -207,10 +412,18 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
 
     try:
         with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+            def _fake_request(method: str, path: str, **kwargs: Any) -> Any:
+                res = client.request(method, f"/api/v1{path}", **kwargs)
+                assert res.status_code < 400, res.text
+                payload = res.json()
+                return payload.get("data", payload)
+
+            monkeypatch.setattr(mcp_server, "_request", _fake_request)
+
             profile = client.post(
                 "/api/v1/profiles",
                 json={
-                    "name": "MCP Stealth Runner",
+                    "name": "MCP Biometric Runner",
                     "engine": "chromium",
                     "headless": True,
                     "startup_page": "blank",
@@ -221,81 +434,98 @@ def test_stealth_page_control_defeats_cdp_traps_and_drives_trusted_ui(data_dir):
 
             client.post(f"{base}/launch").raise_for_status()
             try:
-                # 1. Navigate
-                nav = client.post(
-                    f"{base}/pages/navigate",
-                    json={"url": f"http://127.0.0.1:{port}/", "wait_until": "load"},
-                ).raise_for_status().json()["data"]
-                assert nav["title"] == "Stealth Trap & Form"
-                assert nav["ready_state"] == "complete"
+                nav = mcp_server.navigate_page(pid, f"http://127.0.0.1:{port}/", wait_until="load")
+                assert nav["title"] == "Stealth Trap & Biometrics"
 
-                # 2. List pages
-                pages = client.get(f"{base}/pages").raise_for_status().json()["data"]["pages"]
-                assert any(p["target_id"] == nav["target_id"] for p in pages)
+                # 1. Humanized hover + isolated-world wait
+                hov = mcp_server.hover_page(pid, selector="#hoverMenu", speed=1.8)
+                assert hov["hovered"] is True
+                assert hov["trajectory_steps"] >= 5
+                waited = mcp_server.wait_for_page(pid, selector="#asyncBadge", text="Async Menu Ready", timeout=5.0)
+                assert waited["matched"] is True
 
-                # 3. Snapshot (verifies isolated world DOM inspection + password redaction)
-                snap = client.post(f"{base}/pages/snapshot").raise_for_status().json()["data"]
-                assert "Stealth Verification" in snap["text"]
+                # 2. Humanized drag-and-drop (buttons=1 trajectory)
+                dragged = mcp_server.drag_page(
+                    pid, source_selector="#dragChip", target_selector="#dropZone", speed=1.8
+                )
+                assert dragged["dragged"] is True
+                assert dragged["trajectory_steps"] >= 8
+
+                # 3. Inertial multi-frame momentum scroll
+                scrolled = mcp_server.scroll_page(pid, delta_y=480, speed=1.8)
+                assert scrolled["scrolled"] is True
+                assert scrolled["wheel_ticks"] >= 5
+                assert scrolled["scroll_y"] > 0
+                mcp_server.scroll_page(pid, delta_y=-480, speed=2.0)
+
+                # 4. Snapshot redacts password input
+                snap = mcp_server.snapshot_page(pid)
                 selectors = {el["selector"]: el for el in snap["elements"]}
-                assert "#userInput" in selectors
-                assert "#secretPwd" in selectors
                 assert selectors["#secretPwd"]["value"] == "***"
 
-                # 4. Fill input & select + trusted Click
-                client.post(
-                    f"{base}/pages/fill",
-                    json={"selector": "#userInput", "value": "moltskin_agent", "clear": True},
-                ).raise_for_status()
-                client.post(
-                    f"{base}/pages/fill",
-                    json={"selector": "#roleSelect", "value": "admin"},
-                ).raise_for_status()
-                client.post(
-                    f"{base}/pages/click",
-                    json={"selector": "#actionBtn"},
-                ).raise_for_status()
+                # 5. Humanized fill (trusted selectAll+Backspace clear + biometric keystrokes) & click
+                filled = mcp_server.fill_page(
+                    pid, selector="#userInput", value="Agent_01", clear=True, speed=2.0
+                )
+                assert filled["keystrokes"] == len("Agent_01")
+                mcp_server.fill_page(pid, selector="#roleSelect", value="admin", speed=2.0)
+                clicked = mcp_server.click_page(pid, selector="#actionBtn", speed=1.8)
+                assert clicked["clicked"] is True
+                assert clicked["trajectory_steps"] >= 5
 
-                # 5. Evaluate anti-bot probes AND verify event.isTrusted === true!
+                # 6. Verify all anti-bot probes AND full behavioral biometrics telemetry!
                 probe = client.post(
                     f"{base}/pages/evaluate",
                     json={
                         "expression": """(async () => ({
                           probes: await window.runAntiBotProbes(),
                           clickTrusted: window.__clickTrusted,
+                          hoverTrusted: window.__hoverTrusted,
+                          dragCompleted: window.__dragCompleted,
+                          moveCount: window.__moves.length,
+                          nonZeroMovement: window.__moves.some(m => m.mx !== 0 || m.my !== 0),
+                          allMovesTrusted: window.__moves.every(m => m.trusted),
+                          wheelCount: window.__wheelEvents.length,
+                          allInputsTrusted: window.__inputEvents.length > 0 && window.__inputEvents.every(e => e.trusted),
+                          keyDwellsCount: window.__keyDwells.length,
+                          pressHoldMs: window.__pressHoldMs,
                           box: document.getElementById('resultBox').textContent
                         }))()""",
                         "await_promise": True,
                     },
                 ).raise_for_status().json()["data"]["result"]
 
-                assert probe["probes"] == {
-                    "webdriver": False,
-                    "workerWebdriver": False,
-                    "trapped": [],
-                }
+                assert probe["probes"] == {"webdriver": False, "workerWebdriver": False, "trapped": []}
                 assert probe["clickTrusted"] is True
-                assert probe["box"] == "clicked:moltskin_agent:admin"
+                assert probe["hoverTrusted"] is True
+                assert probe["dragCompleted"] is True
+                assert probe["moveCount"] >= 20
+                assert probe["nonZeroMovement"] is True
+                assert probe["allMovesTrusted"] is True
+                assert probe["wheelCount"] >= 6
+                assert probe["allInputsTrusted"] is True
+                assert probe["keyDwellsCount"] >= 6
+                assert probe["pressHoldMs"] >= 15
+                assert probe["box"] == "clicked:Agent_01:admin"
 
-                # 6. Screenshot returns valid PNG bytes
-                shot = client.post(f"{base}/pages/screenshot").raise_for_status().json()["data"]
-                raw_png = base64.b64decode(shot["data_base64"])
-                assert raw_png.startswith(b"\x89PNG\r\n\x1a\n")
+                # 7. History navigation + native MCP Image screenshot
+                mcp_server.navigate_page(pid, f"http://127.0.0.1:{port}/page2")
+                assert mcp_server.navigate_history(pid, action="back")["navigated"] is True
+                mcp_img = mcp_server.screenshot_page(pid)
+                assert isinstance(mcp_img, Image)
+                assert base64.b64decode(mcp_img.to_image_content().data).startswith(b"\x89PNG\r\n\x1a\n")
 
-                # 7. Hard guard: Runtime.enable is strictly forbidden on CDPBrowserSession
+                # 8. Runtime.enable stays strictly forbidden
                 with cdp.CDPBrowserSession(profile["user_data_dir"]) as raw_session:
                     with pytest.raises(cdp.CDPError) as exc_info:
                         raw_session.call("Runtime.enable")
                     assert exc_info.value.code == "CDP_FORBIDDEN_METHOD"
             finally:
-                # Stopping the profile snapshots live cookies via Storage.getCookies!
                 client.post(f"{base}/stop").raise_for_status()
 
-            # 8. Even AFTER browser stop, live Set-Cookie was snapshotted into portable store!
             saved_cookies = client.get(f"{base}/cookies").raise_for_status().json()["data"]["cookies"]
-            assert any(
-                c["name"] == "live_login" and c["value"] == "captured_on_stop_888"
-                for c in saved_cookies
-            )
+            assert any(c["name"] == "live_login" and c["value"] == "captured_on_stop_888" for c in saved_cookies)
+            assert MoltskinClient.drag_page is MoltskinClient.drag
     finally:
         srv.shutdown()
         srv.server_close()

@@ -1,0 +1,246 @@
+"""macOS application bundle branding and dual-app separation (Panel vs Browser).
+
+Separates the desktop Control Panel (`Moltskin.app`, emerald chameleon icon) from
+isolated fingerprint browser windows (`Moltskin Browser.app`, cobalt orbital globe
+icon) so macOS Dock, Cmd+Tab, and Menu Bar never show duplicate chameleon icons
+or the upstream `Chromium` name.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+PANEL_APP_NAME = "Moltskin"
+PANEL_BUNDLE_ID = "org.moltskin.panel"
+PANEL_ICON_PNG = ROOT / "web" / "logo-panel.png"
+
+BROWSER_APP_NAME = "Moltskin Browser"
+BROWSER_BUNDLE_ID = "org.moltskin.browser"
+BROWSER_ICON_PNG = ROOT / "web" / "logo-browser.png"
+
+_LSREGISTER = Path(
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
+    "LaunchServices.framework/Support/lsregister"
+)
+
+
+def enclosing_app_bundle(binary: Path) -> Path | None:
+    """Return `/path/to/Foo.app` when `binary` is `/path/to/Foo.app/Contents/MacOS/...`."""
+    resolved = binary.expanduser()
+    if resolved.suffix == ".app":
+        return resolved
+    if len(resolved.parts) >= 4 and resolved.parent.name == "MacOS" and resolved.parent.parent.name == "Contents":
+        app = resolved.parent.parent.parent
+        if app.suffix == ".app":
+            return app
+    return None
+
+
+def _build_icns(icon_png: Path, destination_icns: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="moltskin-icns-") as tmp:
+        iconset = Path(tmp) / "App.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            subprocess.run(
+                ["/usr/bin/sips", "-z", str(size), str(size), str(icon_png), "--out", str(iconset / f"icon_{size}x{size}.png")],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            double = size * 2
+            subprocess.run(
+                ["/usr/bin/sips", "-z", str(double), str(double), str(icon_png), "--out", str(iconset / f"icon_{size}x{size}@2x.png")],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        subprocess.run(
+            ["/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(destination_icns)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def _update_localized_strings(resources_dir: Path, app_name: str) -> None:
+    for strings_file in resources_dir.glob("*.lproj/InfoPlist.strings"):
+        try:
+            raw = strings_file.read_bytes()
+            data = plistlib.loads(raw)
+            if not isinstance(data, dict):
+                continue
+            changed = False
+            for key in ("CFBundleName", "CFBundleDisplayName"):
+                if data.get(key) != app_name:
+                    data[key] = app_name
+                    changed = True
+            info_str = data.get("CFBundleGetInfoString")
+            if isinstance(info_str, str) and "Chromium" in info_str:
+                data["CFBundleGetInfoString"] = info_str.replace("Chromium", app_name)
+                changed = True
+            if changed:
+                strings_file.write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
+        except Exception:  # noqa: BLE001
+            continue
+
+
+def brand_app_bundle(
+    app_bundle: Path,
+    *,
+    app_name: str,
+    bundle_id: str,
+    icon_png: Path,
+) -> None:
+    """Apply product name, bundle identifier, and `.icns` icon to a macOS `.app` bundle."""
+    if sys.platform != "darwin" or not app_bundle.is_dir():
+        return
+    contents = app_bundle / "Contents"
+    resources = contents / "Resources"
+    info_path = contents / "Info.plist"
+    if not resources.is_dir() or not info_path.is_file():
+        return
+
+    stamp_path = resources / ".moltskin-brand.json"
+    icon_stat = icon_png.stat() if icon_png.is_file() else None
+    desired_stamp = {
+        "app_name": app_name,
+        "bundle_id": bundle_id,
+        "icon_mtime_ns": icon_stat.st_mtime_ns if icon_stat else 0,
+        "icon_size": icon_stat.st_size if icon_stat else 0,
+    }
+    try:
+        if stamp_path.is_file() and json.loads(stamp_path.read_text(encoding="utf-8")) == desired_stamp:
+            current_plist = plistlib.loads(info_path.read_bytes())
+            if (
+                current_plist.get("CFBundleDisplayName") == app_name
+                and current_plist.get("CFBundleName") == app_name
+                and current_plist.get("CFBundleIdentifier") == bundle_id
+                and "CFBundleIconName" not in current_plist
+            ):
+                return
+    except Exception:  # noqa: BLE001
+        pass
+
+    if icon_png.is_file():
+        _build_icns(icon_png, resources / "app.icns")
+
+    info = plistlib.loads(info_path.read_bytes())
+    info["CFBundleName"] = app_name
+    info["CFBundleDisplayName"] = app_name
+    info["CFBundleIdentifier"] = bundle_id
+    info["CFBundleIconFile"] = "app.icns"
+    info.pop("CFBundleIconName", None)
+    info_path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML))
+
+    _update_localized_strings(resources, app_name)
+    stamp_path.write_text(json.dumps(desired_stamp), encoding="utf-8")
+
+    try:
+        os.utime(app_bundle, None)
+        if _LSREGISTER.is_file():
+            subprocess.run(
+                [str(_LSREGISTER), "-f", str(app_bundle)],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            )
+    except OSError:
+        pass
+
+
+def ensure_browser_app_branded(browser_binary: Path) -> None:
+    """Ensure the browser engine `.app` displays `Moltskin Browser` and the browser icon."""
+    if sys.platform != "darwin":
+        return
+    app = enclosing_app_bundle(browser_binary)
+    if app is None:
+        return
+    icon = BROWSER_ICON_PNG if BROWSER_ICON_PNG.is_file() else PANEL_ICON_PNG
+    try:
+        brand_app_bundle(
+            app,
+            app_name=BROWSER_APP_NAME,
+            bundle_id=BROWSER_BUNDLE_ID,
+            icon_png=icon,
+        )
+    except OSError:
+        pass
+
+
+def _clone_bundle(source_app: Path, target_app: Path) -> None:
+    if target_app.exists() or target_app.is_symlink():
+        shutil.rmtree(target_app)
+    res = subprocess.run(
+        ["/bin/cp", "-cR", str(source_app), str(target_app)],
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        shutil.copytree(source_app, target_app, symlinks=True)
+
+
+def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
+    """Return a dedicated `Moltskin.app` executable for the Control Panel window."""
+    if sys.platform != "darwin":
+        return browser_binary
+    source_app = enclosing_app_bundle(browser_binary)
+    if source_app is None:
+        return browser_binary
+
+    ensure_browser_app_branded(browser_binary)
+
+    panel_app = data_dir / "Moltskin.app"
+    panel_exec = panel_app / "Contents" / "MacOS" / browser_binary.name
+    source_stat = browser_binary.stat()
+    needs_clone = not panel_exec.is_file()
+    if not needs_clone:
+        try:
+            pstat = panel_exec.stat()
+            if pstat.st_size != source_stat.st_size:
+                needs_clone = True
+        except OSError:
+            needs_clone = True
+
+    if needs_clone:
+        data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        panel_icon = PANEL_ICON_PNG if PANEL_ICON_PNG.is_file() else (ROOT / "web" / "logo.png")
+        with tempfile.TemporaryDirectory(dir=data_dir, prefix=".panel-app-") as tmp:
+            staged = Path(tmp) / "Moltskin.app"
+            _clone_bundle(source_app, staged)
+            brand_app_bundle(
+                staged,
+                app_name=PANEL_APP_NAME,
+                bundle_id=PANEL_BUNDLE_ID,
+                icon_png=panel_icon,
+            )
+            if panel_app.exists() or panel_app.is_symlink():
+                shutil.rmtree(panel_app)
+            staged.rename(panel_app)
+    else:
+        panel_icon = PANEL_ICON_PNG if PANEL_ICON_PNG.is_file() else (ROOT / "web" / "logo.png")
+        brand_app_bundle(
+            panel_app,
+            app_name=PANEL_APP_NAME,
+            bundle_id=PANEL_BUNDLE_ID,
+            icon_png=panel_icon,
+        )
+
+    if _LSREGISTER.is_file():
+        subprocess.run(
+            [str(_LSREGISTER), "-f", str(panel_app)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+    return panel_exec

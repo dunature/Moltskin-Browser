@@ -39,14 +39,14 @@ rsync -a --exclude '__pycache__' --exclude '*.pyc' "$ROOT/web" "$STAGE/"
 cp "$ROOT/run.py" "$ROOT/requirements.txt" "$ROOT/LICENSE" "$ROOT/NOTICE" "$STAGE/"
 cp "$ROOT/README.md" "$ROOT/README.zh-CN.md" "$ROOT/CHANGELOG.md" "$STAGE/"
 cp "$ROOT/docs/release-macos-alpha.md" "$STAGE/README-alpha.md"
-ditto "$CHROMIUM" "$STAGE/Chromium.app"
-"$ROOT/release/macos/make_icon.sh" "$STAGE/Chromium.app" "$ROOT/web/logo.png"
+ditto "$CHROMIUM" "$STAGE/Moltskin Browser.app"
+"$ROOT/release/macos/make_icon.sh" "$STAGE/Moltskin Browser.app" "$ROOT/web/logo-browser.png" "Moltskin Browser" "org.moltskin.browser"
 
 cat > "$STAGE/runtime.env" <<'ENV'
 # Sourced by the launcher commands. The folder is relocatable; $HERE is set by
 # each command before sourcing this file.
 export MOLTSKIN_DATA_DIR="${MOLTSKIN_DATA_DIR:-$HOME/Library/Application Support/Moltskin}"
-export MOLTSKIN_CHROMIUM_BINARY="${MOLTSKIN_CHROMIUM_BINARY:-$HERE/Chromium.app}"
+export MOLTSKIN_CHROMIUM_BINARY="${MOLTSKIN_CHROMIUM_BINARY:-$HERE/Moltskin Browser.app}"
 export MOLTSKIN_OPEN_MANAGER="${MOLTSKIN_OPEN_MANAGER:-1}"
 export MOLTSKIN_PORT="${MOLTSKIN_PORT:-8765}"
 ENV
