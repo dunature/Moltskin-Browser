@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f6f7fa">
+<meta name="theme-color" content="#f5f7fb">
+<link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
 <title>Moltskin · 指纹浏览器</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
@@ -316,7 +318,6 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
   position: sticky; top: 0; z-index: 3; background: var(--panel-2); color: var(--muted);
   font-weight: 500; font-size: 11px; text-align: left; padding: 9px 12px;
   border-bottom: 1px solid var(--border); white-space: nowrap;
-  text-transform: uppercase; letter-spacing: .04em;
 }
 .grid thead th.sortable { cursor: pointer; user-select: none; }
 .grid thead th.sortable:hover { color: var(--muted); }
@@ -573,8 +574,7 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 .pop button .i { width: 14px; height: 14px; color: var(--dim); }
 .pop button.danger .i { color: var(--err); }
 .pop .sep { height: 1px; background: var(--border-soft); margin: 4px 2px; }
-.pop .pop-title { padding: 6px 9px 6px; color: var(--dim); font-size: 11px;
-  text-transform: uppercase; letter-spacing: .04em; }
+.pop .pop-title { padding: 6px 9px 6px; color: var(--dim); font-size: 11.5px; font-weight: 500; }
 .pop label.opt { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px;
   border-radius: var(--r-sm); cursor: pointer; font-size: 12.5px; }
 .pop label.opt:hover { background: #f3f3f5; }
@@ -623,23 +623,27 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .home-hero {
   position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
   min-height: 188px; margin-bottom: 16px; padding: 26px 18px 26px 30px; border: 1px solid var(--border); border-radius: var(--r-lg);
-  background: radial-gradient(120% 140% at 100% 0%, #e8f0ff 0%, #f4f8ff 42%, #ffffff 72%);
+  background: var(--panel); isolation: isolate;
 }
-.home-hero::after {
-  content: ""; position: absolute; inset: auto -40px -60px auto; width: 320px; height: 220px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(23 98 81 / 10%), transparent); pointer-events: none;
+.home-hero::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 0 38%; pointer-events: none;
+  background: url("/chameleon-scales.webp") center / cover no-repeat; opacity: .07; filter: saturate(.4);
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
 }
 .home-hero-copy { position: relative; z-index: 1; max-width: 520px; }
-.home-hero-eyebrow { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
-  background: #fff; border: 1px solid var(--accent-border); color: var(--accent-strong); font-size: 11.5px; font-weight: 600; }
-.home-hero-eyebrow img { width: 16px; height: 12px; }
-.home-hero h2 { margin: 12px 0 6px; font-size: clamp(19px, 1.7vw, 23px); font-weight: 680; letter-spacing: -.025em; color: var(--text); }
+.home-hero h2 { margin: 0 0 8px; font-size: clamp(19px, 1.7vw, 23px); font-weight: 680; letter-spacing: -.025em; color: var(--text); }
 .home-hero p { margin: 0; max-width: 460px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .home-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .home-hero-actions .btn { height: 34px; }
 .home-hero-art { position: relative; z-index: 1; height: 172px; width: auto; margin: -6px 0; mix-blend-mode: multiply;
   user-select: none; pointer-events: none; }
 @media (max-width: 860px) { .home-hero-art { display: none; } .home-hero { grid-template-columns: 1fr; } }
+.help-card-head { display: flex; align-items: center; gap: 9px; }
+.help-card-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); flex: none; }
+.help-card-ico .i { width: 15px; height: 15px; }
+.help-card-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.help-cmd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); font-size: 12px; }
+.help-cmd code { overflow-x: auto; white-space: nowrap; color: var(--text); }
 .agent-hero-art { width: 100%; max-width: 220px; height: auto; margin: 0 0 2px -6px; mix-blend-mode: multiply; user-select: none; pointer-events: none; }
 
 /* card view */
@@ -997,7 +1001,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   background: var(--panel); box-shadow: var(--shadow-sm); }
 .proxy-form .actions { grid-column: 1/-1; display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding-top: 4px; }
 .st { font-size: 10.5px; padding: 2px 7px; border-radius: var(--r-pill); background: #f0f0f0;
-  color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  color: var(--muted); font-weight: 500; }
 .st.ok { background: #e9f7ef; color: var(--ok); }
 .st.slow { background: #fff9e8; color: var(--warn); }
 .st.failed { background: #fdf0ef; color: var(--err); }
@@ -1196,6 +1200,14 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   .proxy-summary > div + div::after { top: 12px; bottom: 12px; }
   .proxy-toolbar :is(.btn,.select,.input) { height: 37px; }
 }
+/* Web Interface Guidelines: interaction & typography floor */
+html { -webkit-tap-highlight-color: rgb(37 99 235 / 12%); }
+@media (pointer: fine) { html { overscroll-behavior: none; } }
+button, a, label, summary, select, input[type="checkbox"], input[type="radio"], [role="button"] { touch-action: manipulation; }
+dialog, .modal, .pop, .agent-scroll, .agent-panel, .agent-monitor-grid, #mobileNavDrawer, .scroll-list { overscroll-behavior: contain; }
+h1, h2, h3, .empty-title, .agent-card-title strong, .agent-welcome h3 { text-wrap: balance; }
+p, .empty p, .agent-bot-text, .panel-empty span { text-wrap: pretty; }
+.select { color: var(--text); background-color: var(--panel); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
     transition-duration: .01ms !important; }
@@ -1395,7 +1407,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 .agent-live-pill {
   display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 5px; flex: none;
-  background: #fef2f2; color: #b91c1c; font-size: 10px; font-weight: 700; letter-spacing: .06em;
+  background: #fef2f2; color: #b91c1c; font-size: 11px; font-weight: 600;
 }
 .agent-live-pill::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; animation: agentPulse 1.6s ease-in-out infinite;
@@ -1420,7 +1432,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .agent-monitor-actions .agent-seg-btn:hover { background: var(--ag-muted-bg); }
 .agent-monitor-single { background: #f1f5f9; }
 .agent-monitor-single img {
-  display: block; width: 100%; max-height: 196px; object-fit: cover; object-position: top; cursor: zoom-in;
+  display: block; width: 100%; height: auto; max-height: 196px; object-fit: cover; object-position: top; cursor: zoom-in;
 }
 .agent-monitor-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px;
@@ -1461,7 +1473,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 .agent-capabilities .i { width: 13px; height: 13px; color: var(--ag-text-3); }
 .agent-section-label {
-  font-size: 11px; font-weight: 600; color: var(--ag-text-4); letter-spacing: .06em; text-transform: uppercase;
+  font-size: 12px; font-weight: 600; color: var(--ag-text-3); 
   padding: 0 2px 8px;
 }
 .agent-prompts {
@@ -1498,7 +1510,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 .agent-msg-bot { align-self: stretch; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .agent-msg-bot::before {
-  content: "Moltskin Agent"; display: flex; align-items: center; height: 20px; padding-left: 26px;
+  content: "AI 中控"; display: flex; align-items: center; height: 20px; padding-left: 26px;
   font-size: 12px; font-weight: 620; color: var(--ag-text);
   background: no-repeat left center / 20px 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='6' fill='%230f172a'/%3E%3Cpath d='M10 4.6l1.25 3.15L14.4 9l-3.15 1.25L10 13.4l-1.25-3.15L5.6 9l3.15-1.25z' fill='%23c7d2fe'/%3E%3C/svg%3E");
 }
@@ -1607,7 +1619,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   background: var(--ag-violet-bg); color: #6d28d9; font-size: 10.5px; font-weight: 600; flex: none;
 }
 .agent-mem-chip .i { width: 11px; height: 11px; }
-.agent-sub-label { font-size: 11px; font-weight: 600; color: var(--ag-text-4); letter-spacing: .05em; text-transform: uppercase; }
+.agent-sub-label { font-size: 12px; font-weight: 600; color: var(--ag-text-3); }
 .agent-confirm-actions-list {
   list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ag-text-2);
   counter-reset: agact;
@@ -1811,7 +1823,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <div class="brand camo-header">
       <span class="camo-print" aria-hidden="true"></span>
       <img src="/logo.svg" width="30" height="30" alt="">
-      <div class="brand-name">Moltskin</div>
+      <div class="brand-name" translate="no">Moltskin</div>
       <span class="brand-ver">v0.9.0</span>
       <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-controls="mobileNavDrawer"
         aria-expanded="false" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>导航</button>
@@ -1863,7 +1875,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <dialog class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="主导航">
     <div class="mobile-nav-head camo-header">
       <span class="camo-print" aria-hidden="true"></span>
-      <div class="brand"><img src="/logo.svg" width="29" height="27" alt=""><span class="brand-name">Moltskin</span></div>
+      <div class="brand"><img src="/logo.svg" width="29" height="27" alt=""><span class="brand-name" translate="no">Moltskin</span></div>
       <button class="icon-btn" id="mobileNavClose" type="button" aria-label="关闭导航" autofocus><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
   </dialog>
@@ -1888,15 +1900,14 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div class="scroll">
         <section class="home-hero" aria-labelledby="homeHeroTitle">
           <div class="home-hero-copy">
-            <span class="home-hero-eyebrow"><img src="/logo.svg" alt="">Moltskin Chromium 158 · 本地优先</span>
-            <h2 id="homeHeroTitle">每个账号，一层独立的皮肤</h2>
-            <p>为每个浏览器窗口生成自洽的硬件指纹、独立代理与登录态；配合 AI 中控，用一句话同时调度多个窗口。</p>
+            <h2 id="homeHeroTitle">从第一个浏览器窗口开始</h2>
+            <p id="homeHeroText">每个窗口都有自己的硬件指纹、代理和登录状态，互不关联。创建后可以在这里直接打开，或交给 AI 中控批量操作。</p>
             <div class="home-hero-actions">
               <button class="btn primary" data-action="create"><svg class="i"><use href="#i-plus"/></svg>创建浏览器窗口</button>
               <button class="btn" type="button" id="homeHeroAgentBtn"><svg class="i"><use href="#i-sparkle"/></svg>打开 AI 中控</button>
             </div>
           </div>
-          <img class="home-hero-art" src="/illustrations/home-hero.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+          <img class="home-hero-art" src="/illustrations/home-hero.webp" width="649" height="579" alt="" aria-hidden="true" decoding="async" loading="lazy">
         </section>
         <div class="kpis" id="kpis"></div>
         <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
@@ -2023,7 +2034,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           </table>
           <div class="cards-grid" id="cards" style="display:none"></div>
           <div class="empty" id="empty" hidden>
-            <img class="empty-illus" src="/illustrations/empty-windows.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+            <img class="empty-illus" src="/illustrations/empty-windows.webp" width="560" height="542" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <div class="empty-title" id="windowEmptyTitle">还没有浏览器环境</div>
             <p id="windowEmptyHint">为第一个 Moltskin Chromium 环境命名，或一键生成自洽指纹画像。</p>
             <div class="empty-actions">
@@ -2073,7 +2084,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <section class="page" id="page-proxies" data-page="proxies">
       <div class="scroll proxy-workspace">
         <header class="page-head proxy-hero">
-          <img class="proxy-hero-image" src="/chameleon-canopy.webp" alt="" loading="lazy" decoding="async">
+          <img class="proxy-hero-image" src="/chameleon-canopy.webp" width="1600" height="900" alt="" loading="lazy" decoding="async">
           <div class="page-title">
             <h1>代理 IP</h1>
             <p>管理住宅与机房代理池，支持直接粘贴代理商 curl 命令自动识别与出口归属地检测</p>
@@ -2158,7 +2169,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <tbody id="proxyRows"></tbody>
           </table>
           <div class="empty proxy-empty" id="proxyEmpty" hidden>
-            <img class="empty-illus" src="/illustrations/empty-proxies.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+            <img class="empty-illus" src="/illustrations/empty-proxies.webp" width="560" height="484" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <h3>代理池还没有记录</h3><p>支持直接粘贴购买的 curl 命令一键识别，或批量导入 TXT / CSV 代理列表。</p>
             <div class="empty-actions">
               <button class="btn primary" id="emptyProxyAdd"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>粘贴 / 添加代理</button>
@@ -2189,7 +2200,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div class="scroll">
         <div class="ext-grid" id="extGrid"></div>
         <div class="empty" id="extEmpty" style="display:none">
-          <img class="empty-illus" src="/illustrations/empty-extensions.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+          <img class="empty-illus" src="/illustrations/empty-extensions.webp" width="560" height="494" alt="" aria-hidden="true" decoding="async" loading="lazy">
           <div class="empty-title">还没有扩展</div>
           <p>支持 Chromium 扩展（.crx / MV2·MV3 .zip），上传后在环境详情里勾选启用。</p>
           <button class="btn primary" id="emptyExtAdd"><svg class="i"><use href="#i-plus"/></svg>上传扩展</button>
@@ -2235,7 +2246,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <tbody id="scheduleRows"></tbody>
           </table>
           <div class="empty" id="scheduleEmpty" style="display:none">
-            <img class="empty-illus" src="/illustrations/empty-schedules.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+            <img class="empty-illus" src="/illustrations/empty-schedules.webp" width="560" height="490" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <div class="empty-title">还没有定时任务</div>
             <p>例如每天早上 9:00 自动打开某组环境。</p>
             <button class="btn primary" id="emptyScheduleAdd"><svg class="i"><use href="#i-plus"/></svg>新建任务</button>
@@ -2277,7 +2288,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
               <tbody id="logRows"></tbody>
             </table>
             <div class="empty" id="logEmpty" style="display:none">
-              <img class="empty-illus" src="/illustrations/empty-logs.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+              <img class="empty-illus" src="/illustrations/empty-logs.webp" width="560" height="822" alt="" aria-hidden="true" decoding="async" loading="lazy">
               <div class="empty-title">暂无日志</div>
               <p>创建、打开或修改环境后，这里会记录操作。</p>
             </div>
@@ -2371,7 +2382,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <div class="panel-body" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end">
               <div class="field">
                 <label for="sDeepseekKey">DeepSeek 官方 API Key（Fernet 加密保存）</label>
-                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-...（留空保持已存密钥）">
+                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-…（留空保持已存密钥）">
               </div>
               <div class="field">
                 <label for="sDeepseekModel">默认模型</label>
@@ -2406,33 +2417,47 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <header class="page-head">
         <div class="page-title">
           <h1>使用帮助</h1>
-          <p>快速上手指南、社媒运营实践与 AI MCP 接入说明</p>
+          <p>代理配置、指纹隔离、多窗口运营与外部 AI 接入指南</p>
         </div>
       </header>
       <div class="scroll">
         <div class="settings-grid" style="max-width:980px">
           <div class="panel">
-            <div class="panel-head">1. 智能粘贴代理与直连模式</div>
+            <div class="panel-head"><span class="help-card-head"><span class="help-card-ico" aria-hidden="true"><svg class="i"><use href="#i-globe"/></svg></span>智能粘贴代理与直连模式</span></div>
             <div class="panel-body" style="color:var(--muted);line-height:1.7">
-              <p style="margin:0">直接将代理商（Decodo / Oxylabs / Bright Data 等）后台复制的 <code class="mono">curl -U ... -x ...</code> 命令或 <code class="mono">socks5://</code> 链接粘贴进「代理 IP」或窗口列表行内的 <code class="mono">✎</code> 按钮，即可一键解析并自动对齐出口时区与语言；未绑定代理的窗口默认显示橙色「直」标跟随本机公网 IP。</p>
+              <p style="margin:0">直接把代理商（Decodo、Oxylabs、Bright Data 等）后台复制的 <code class="mono" translate="no">curl -U … -x …</code> 命令或 <code class="mono" translate="no">socks5://</code> 链接粘贴进「代理 IP」或窗口行内的编辑按钮，系统会自动解析协议、检测出口地区并对齐时区与语言。未绑定代理的窗口默认走本机直连 IP。</p>
+              <div class="help-card-foot">
+                <button class="btn small" type="button" data-goto="proxies">前往代理 IP</button>
+              </div>
             </div>
           </div>
           <div class="panel">
-            <div class="panel-head">2. 一键自洽指纹与社媒 2FA 托管</div>
+            <div class="panel-head"><span class="help-card-head"><span class="help-card-ico" aria-hidden="true"><svg class="i"><use href="#i-finger"/></svg></span>自洽硬件指纹与 2FA 托管</span></div>
             <div class="panel-body" style="color:var(--muted);line-height:1.7">
-              <p style="margin:0">新建窗口时点击左下角「一键随机生成指纹配置」即可生成自洽的平台、高熵 Client Hints、ANGLE 显卡、Canvas/Audio 边缘微噪声与 WebRTC 保护；在「社媒与账号」分区保存账密与 2FA 密钥后，窗口起始页将实时显示 6 位动态码并支持拟人节奏一键填表。</p>
+              <p style="margin:0">新建窗口时点击左下角「一键随机生成指纹配置」，可生成彼此匹配的系统、高熵 Client Hints、ANGLE 显卡、Canvas/Audio 微噪声与 WebRTC 保护。在「社媒与账号」里保存账密与 2FA 密钥后，窗口起始页会实时显示 6 位动态码并支持一键拟人填表。</p>
+              <div class="help-card-foot">
+                <button class="btn small primary" type="button" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
+              </div>
             </div>
           </div>
           <div class="panel">
-            <div class="panel-head">3. 多窗口同步器、书签与自动养号</div>
+            <div class="panel-head"><span class="help-card-head"><span class="help-card-ico" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span>AI 多窗口中控与群控同步</span></div>
             <div class="panel-body" style="color:var(--muted);line-height:1.7">
-              <p style="margin:0">打开多个窗口后可使用顶栏「窗口排列」一键宫格平铺，开启「同步器」将主控窗口操作无痕镜像至被控窗口，或使用「逐窗口分发不同文案」防止多号内容雷同；勾选环境点击「自动养号」可运行 Cookie Robot 积累自然浏览轨迹。</p>
+              <p style="margin:0">按 <kbd class="mono">⌘J</kbd> 拉出右侧 AI 中控，可为每个窗口单独保存账号人设，并用一句话同时指挥多个窗口写不重样草稿。也可以在顶栏打开「同步器」将主控窗口操作镜像至被控窗口，或运行自动养号积累浏览记录。</p>
+              <div class="help-card-foot">
+                <button class="btn small" type="button" id="helpOpenAgentBtn"><svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg>打开 AI 中控</button>
+                <button class="btn small" type="button" data-goto="windows">前往浏览器窗口</button>
+              </div>
             </div>
           </div>
           <div class="panel">
-            <div class="panel-head">4. 实测核验与 Claude / Codex MCP</div>
+            <div class="panel-head"><span class="help-card-head"><span class="help-card-ico" aria-hidden="true"><svg class="i"><use href="#i-shield"/></svg></span>指纹实测与 Claude / Codex MCP</span></div>
             <div class="panel-body" style="color:var(--muted);line-height:1.7">
-              <p style="margin:0">在指纹窗口内打开 <a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener">当前浏览器实测页</a> 可核对请求头与硬件参数；通过 <code class="mono">moltskin/services/core/mcp_server.py</code> 可将 57 个无痕拟人工具直接接入 Claude Code、Codex 或 Cursor。</p>
+              <p style="margin:0">在任意指纹窗口中打开 <a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener">当前浏览器实测页</a> 可核对请求头与硬件读数。外部编程智能体（Claude Code、Codex、Cursor）可通过内置 MCP Server 调用全部 57 个无痕操控工具：</p>
+              <div class="help-cmd">
+                <code class="mono" id="helpMcpCmd" translate="no">claude mcp add moltskin -- .venv/bin/python moltskin/services/core/mcp_server.py</code>
+                <button class="btn small" type="button" id="helpCopyMcpBtn"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+              </div>
             </div>
           </div>
         </div>
@@ -2442,7 +2467,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 
   <!-- ============ 右侧可拉出 DeepSeek 多窗口 AI 中控栏（Side Agent） ============ -->
   <aside class="agent-dock" id="agentDock" aria-label="AI 中控智能体侧栏">
-    <div class="agent-resize-grip" id="agentResizeGrip" title="拖动调节宽度"></div>
+    <div class="agent-resize-grip" id="agentResizeGrip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调节 AI 中控宽度（左右方向键调节，双击恢复默认）" title="拖动调节宽度，双击恢复默认"></div>
     <div class="agent-head">
       <div class="agent-logo" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></div>
       <div class="agent-head-title">
@@ -2500,8 +2525,8 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
         <label>运营规则</label>
         <div class="agent-mem-facts" id="agentMemFactsBox"></div>
         <div class="agent-row">
-          <input class="input" id="agentMemFactKey" style="width:116px;flex:none" placeholder="规则名，如 标签">
-          <input class="input" id="agentMemFactVal" style="flex:1;min-width:0" placeholder="内容，如 #AI #SaaS">
+          <input class="input" id="agentMemFactKey" aria-label="规则名" style="width:116px;flex:none" placeholder="规则名，如 标签">
+          <input class="input" id="agentMemFactVal" aria-label="规则内容" style="flex:1;min-width:0" placeholder="内容，如 #AI #SaaS">
           <button type="button" class="btn small" id="agentMemAddFactBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加</button>
         </div>
       </div>
@@ -2518,7 +2543,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <!-- 多窗口可切换 / 同屏宫格实时监视器 -->
     <div class="agent-monitor" id="agentLiveMonitor" hidden>
       <div class="agent-monitor-bar">
-        <span class="agent-live-pill">LIVE</span>
+        <span class="agent-live-pill">实时</span>
         <div class="agent-monitor-tabs" id="agentMonitorTabs">
           <span id="agentMonitorLabel">实时画面</span>
         </div>
@@ -2529,7 +2554,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
         </div>
       </div>
       <div class="agent-monitor-single" id="agentMonitorSingle">
-        <img id="agentMonitorImg" alt="当前操控窗口实时画面">
+        <img id="agentMonitorImg" width="1280" height="800" alt="当前操控窗口实时画面">
       </div>
       <div class="agent-monitor-grid" id="agentMonitorGrid" hidden></div>
     </div>
@@ -2537,14 +2562,9 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <div class="agent-scroll" id="agentChatScroll">
       <div class="agent-welcome" id="agentWelcome">
         <div class="agent-hero">
-          <img class="agent-hero-art" src="/illustrations/agent-hero.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+          <img class="agent-hero-art" src="/illustrations/agent-hero.webp" width="640" height="543" alt="" aria-hidden="true" decoding="async" loading="lazy">
           <h3>今天要处理哪些账号？</h3>
           <p>用一句话同时调度多个浏览器窗口。每个窗口拥有独立记忆，涉及账号与发布的操作都会先请你确认。</p>
-          <div class="agent-capabilities">
-            <span><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>多窗口并发</span>
-            <span><svg class="i" aria-hidden="true"><use href="#i-brain"/></svg>独立记忆</span>
-            <span><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>人工确认</span>
-          </div>
         </div>
         <div class="agent-section-label">快速开始</div>
         <div class="agent-prompts">
@@ -2570,7 +2590,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           </button>
         </div>
       </div>
-      <div id="agentTimeline"></div>
+      <div id="agentTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
     </div>
 
     <div class="agent-foot">
@@ -2814,7 +2834,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:flex-start">
-                <textarea class="input" id="fProxyPaste" style="flex:1;min-width:0" rows="2" dir="ltr" spellcheck="false" placeholder='直接粘贴购买的代理，例如：&#10;美国&#10;curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'></textarea>
+                <textarea class="input" id="fProxyPaste" aria-label="粘贴代理内容" style="flex:1;min-width:0" rows="2" dir="ltr" spellcheck="false" placeholder='直接粘贴购买的代理，例如：&#10;美国&#10;curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'></textarea>
                 <button class="btn small" type="button" id="fParseProxyBtn" style="white-space:nowrap;height:34px">解析填入</button>
               </div>
               <div style="display:grid;grid-template-columns:110px 1fr 100px;gap:8px">
@@ -2823,13 +2843,13 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
                   <option value="https">HTTPS</option>
                   <option value="socks5">SOCKS5</option>
                 </select>
-                <input class="input" id="fCustomHost" dir="ltr" spellcheck="false" placeholder="代理主机（如 isp.decodo.com）">
-                <input class="input" id="fCustomPort" type="number" min="1" max="65535" placeholder="端口">
+                <input class="input" id="fCustomHost" aria-label="代理主机" dir="ltr" spellcheck="false" placeholder="代理主机（如 isp.decodo.com）">
+                <input class="input" id="fCustomPort" aria-label="代理端口" type="number" min="1" max="65535" placeholder="端口">
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-                <input class="input" id="fCustomUser" dir="ltr" spellcheck="false" placeholder="代理账号（可选）">
-                <input class="input" id="fCustomPass" type="password" dir="ltr" spellcheck="false" placeholder="代理密码（可选）">
-                <input class="input" id="fCustomProxyName" placeholder="备注名称（如 美国）">
+                <input class="input" id="fCustomUser" aria-label="代理账号" dir="ltr" spellcheck="false" placeholder="代理账号（可选）">
+                <input class="input" id="fCustomPass" aria-label="代理密码" type="password" dir="ltr" spellcheck="false" placeholder="代理密码（可选）">
+                <input class="input" id="fCustomProxyName" aria-label="代理备注名称" placeholder="备注名称（如 美国）">
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
                 <div style="display:flex;gap:8px;align-items:center">
@@ -3395,7 +3415,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div style="border-top:1px solid var(--border-soft);padding-top:12px;display:flex;flex-direction:column;gap:10px">
         <strong style="font-size:13px">群控广播动作（支持独立剪贴板逐窗口差异化仿真输入）</strong>
         <div class="field-row">
-          <input class="input" id="syncBroadcastUrl" style="flex:1" dir="ltr" spellcheck="false" placeholder="输入网址（如 https://x.com/home）一键在全部勾选窗口同步打开">
+          <input class="input" id="syncBroadcastUrl" aria-label="同步打开的网址" style="flex:1" dir="ltr" spellcheck="false" placeholder="输入网址（如 https://x.com/home）一键在全部勾选窗口同步打开">
           <button class="btn small" type="button" id="syncGoUrlBtn">同步打开网址</button>
         </div>
         <div class="field">
@@ -3403,7 +3423,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <textarea class="input" id="syncBroadcastText" rows="3" placeholder="第 1 个窗口输入的文案&#10;第 2 个窗口输入的文案"></textarea>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between">
-          <input class="input" id="syncTargetSelector" style="flex:1;min-width:210px" dir="ltr" spellcheck="false" placeholder="CSS 选择器（留空输至当前焦点）">
+          <input class="input" id="syncTargetSelector" aria-label="输入目标 CSS 选择器" style="flex:1;min-width:210px" dir="ltr" spellcheck="false" placeholder="CSS 选择器（留空输至当前焦点）">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn small" type="button" id="syncTypeSameBtn">全窗口仿真输入相同文案</button>
             <button class="btn small primary" type="button" id="syncTypeUniqueBtn">逐窗口分发不同文案</button>
@@ -3436,7 +3456,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <details style="border:1px solid var(--border-soft);border-radius:8px;padding:8px 10px">
         <summary style="cursor:pointer;font-size:12.5px;color:var(--muted)">批量导入书签（支持浏览器导出的 bookmarks.html 或「名称 | 网址」每行一条）</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-          <textarea class="input" id="bmBulkText" rows="3" spellcheck="false" placeholder="X 创作者后台 | https://x.com/home&#10;Meta Business | https://business.facebook.com/"></textarea>
+          <textarea class="input" id="bmBulkText" aria-label="批量导入书签内容" rows="3" spellcheck="false" placeholder="X 创作者后台 | https://x.com/home&#10;Meta Business | https://business.facebook.com/"></textarea>
           <div style="display:flex;justify-content:flex-end"><button class="btn small primary" type="button" id="bmBulkImportBtn">批量导入</button></div>
         </div>
       </details>
@@ -3921,6 +3941,8 @@ function go(page) {
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
   state.page = page;
+  const pageTitles = { home: "首页", windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
+  document.title = `${pageTitles[page] || "控制台"} · Moltskin`;
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
     const active = n.dataset.page === page;
@@ -5485,7 +5507,7 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   $("fAccountPass").value = "";
   $("fAccountPass").placeholder = p?.has_account_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
   $("fTotpSecret").value = "";
-  $("fTotpSecret").placeholder = p?.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://...";
+  $("fTotpSecret").placeholder = p?.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://…";
   $("fTotpHint").textContent = p?.has_totp ? "已配置 2FA 动态验证，可在列表或窗口起始页一键获取验证码。" : "支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。";
   updateSocialSummary();
   $("fStartupPage").value = p?.startup_page || "default";
@@ -6030,7 +6052,7 @@ function renderGroups() {
         <td class="muted">—</td>
         <td><div class="action-cell"><button class="btn small" data-group-open="__none__">查看</button></div></td>
       </tr>`
-    : `<tr><td colspan="5"><div class="panel-empty with-illus"><img class="empty-illus" src="/illustrations/empty-groups.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有分组</strong><span>按业务线、平台或团队把窗口归类，支持批量移动。</span></div></td></tr>`;
+    : `<tr><td colspan="5"><div class="panel-empty with-illus"><img class="empty-illus" src="/illustrations/empty-groups.webp" width="560" height="457" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有分组</strong><span>按业务线、平台或团队把窗口归类，支持批量移动。</span></div></td></tr>`;
 }
 
 $("newGroupBtn").onclick = async () => {
@@ -7153,6 +7175,16 @@ function renderHome() {
     { k: "今日打开", v: s.today_opened, s: `上限 ${s.daily_open_limit || 20000}`, ico: "clock" },
     { k: "代理可用", v: s.proxies_ok, s: `共 ${s.proxies_total} 个代理`, ico: "globe" },
   ];
+  const total = s.profiles_total || 0;
+  const runningCount = s.profiles_running || 0;
+  if ($("homeHeroTitle")) {
+    $("homeHeroTitle").textContent = total
+      ? (runningCount ? `${runningCount} 个窗口正在运行` : `${total} 个浏览器窗口已就绪`)
+      : "从第一个浏览器窗口开始";
+    $("homeHeroText").textContent = total
+      ? `共 ${total} 个窗口，每个都有独立的指纹、代理和登录状态。可以直接打开，或交给 AI 中控同时操作多个窗口。`
+      : "每个窗口都有自己的硬件指纹、代理和登录状态，互不关联。创建后可以在这里直接打开，或交给 AI 中控批量操作。";
+  }
   $("kpis").innerHTML = cards.map((c) => `
     <div class="kpi">
       <div class="k">${icon(c.ico)}${c.k}</div>
@@ -7169,7 +7201,7 @@ function renderHome() {
         </div>
         <button class="btn small" data-action="stop" data-id="${p.id}">关闭</button>
       </div>`).join("")
-    : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-windows.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>当前没有运行中的环境</strong><span>打开任意窗口后会在这里实时显示。</span></div>';
+    : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-windows.webp" width="560" height="542" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>当前没有运行中的环境</strong><span>打开任意窗口后会在这里实时显示。</span></div>';
 
   loadHomeLogs();
 }
@@ -7190,7 +7222,7 @@ async function loadHomeLogs() {
           </div>
           <span class="dim" style="font-size:11px;white-space:nowrap">${esc(relTime(l.created_at))}</span>
         </div>`).join("")
-      : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-logs.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有操作记录</strong><span>创建、打开或修改环境后会记录在这里。</span></div>';
+      : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-logs.webp" width="560" height="822" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有操作记录</strong><span>创建、打开或修改环境后会记录在这里。</span></div>';
   } catch (_) {
     $("homeLogs").innerHTML = '<div class="panel-empty">日志加载失败</div>';
   } finally {
@@ -8576,6 +8608,9 @@ $("agentMemSaveBtn").onclick = async () => {
 $("agentMemClearBtn").onclick = async () => {
   const pid = $("agentMemProfileSelect").value;
   if (!pid) return;
+  const label = $("agentMemProfileSelect").selectedOptions[0]?.textContent || "该窗口";
+  const ok = await askConfirm({ title: "清空窗口记忆", text: `将删除「${esc(label)}」的人设、运营规则和操作记录，AI 之后不会再参考这些内容。此操作无法撤销。`, okText: "清空记忆", danger: true });
+  if (!ok) return;
   try {
     await api(`/agent/memories/${encodeURIComponent(pid)}`, { method: "DELETE" });
     toast("已清空该窗口记忆");
@@ -8612,6 +8647,9 @@ $("agentThreadsBtn").onclick = async (e) => {
     pop.querySelectorAll("[data-del-thread]").forEach((btn) => {
       btn.onclick = async (ev) => {
         ev.stopPropagation();
+        closePop();
+        const ok = await askConfirm({ title: "删除对话", text: "删除后这段对话记录无法恢复。", okText: "删除对话", danger: true });
+        if (!ok) return;
         await api(`/agent/threads/${encodeURIComponent(btn.dataset.delThread)}`, { method: "DELETE" });
         if (btn.dataset.delThread === agentState.sessionId) $("agentResetBtn").click();
         closePop();
@@ -8698,12 +8736,19 @@ function toggleSideAgent(forceOpen) {
   if (next) {
     renderPinnedWindowChips();
     if (!agentState.hasApiKey) $("agentQuickCfg").hidden = false;
-    setTimeout(() => (agentState.hasApiKey ? $("agentInput") : $("agentQuickKey"))?.focus(), 120);
+    if (!phoneLayout.matches) setTimeout(() => (agentState.hasApiKey ? $("agentInput") : $("agentQuickKey"))?.focus(), 120);
   }
 }
 
 $("openSideAgentBtn").onclick = () => toggleSideAgent();
 if ($("homeHeroAgentBtn")) $("homeHeroAgentBtn").onclick = () => toggleSideAgent(true);
+if ($("helpOpenAgentBtn")) $("helpOpenAgentBtn").onclick = () => toggleSideAgent(true);
+if ($("helpCopyMcpBtn")) $("helpCopyMcpBtn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("helpMcpCmd").textContent.trim());
+    toast("已复制 MCP 接入命令");
+  } catch (_) { toast("请手动选中命令复制", true); }
+};
 $("agentEdgeHandle").onclick = () => toggleSideAgent(true);
 $("agentCollapseBtn").onclick = () => toggleSideAgent(false);
 $("agentWideBtn").onclick = () => {
@@ -8725,22 +8770,40 @@ $("agentMonitorImg").onclick = () => {
   if (src) window.open(src, "_blank");
 };
 
-// Drag-to-resize Side Agent width
+// Drag / double-click / keyboard resize for Side Agent width
 $("agentResizeGrip").addEventListener("mousedown", (e) => {
   e.preventDefault();
   agentState.wide = false;
   $("agentDock").classList.remove("wide");
   $("agentWideBtn").classList.remove("active");
+  document.body.style.userSelect = "none";
   const onMove = (ev) => {
     const w = Math.max(360, Math.min(720, window.innerWidth - ev.clientX));
     document.documentElement.style.setProperty("--agent-w", w + "px");
   };
   const onUp = () => {
+    document.body.style.userSelect = "";
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
   };
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
+});
+$("agentResizeGrip").addEventListener("dblclick", () => {
+  agentState.wide = false;
+  $("agentDock").classList.remove("wide");
+  $("agentWideBtn").classList.remove("active");
+  document.documentElement.style.setProperty("--agent-w", "440px");
+});
+$("agentResizeGrip").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  agentState.wide = false;
+  $("agentDock").classList.remove("wide");
+  $("agentWideBtn").classList.remove("active");
+  const cur = $("agentDock").getBoundingClientRect().width || 440;
+  const next = Math.max(360, Math.min(720, cur + (e.key === "ArrowLeft" ? 24 : -24)));
+  document.documentElement.style.setProperty("--agent-w", Math.round(next) + "px");
 });
 
 document.addEventListener("keydown", (e) => {

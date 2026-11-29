@@ -32,7 +32,10 @@
     [hidden] { display: none !important; }
     button, a, input { font: inherit; }
     button { cursor: pointer; }
+    button, a { touch-action: manipulation; }
+    h1, h2 { text-wrap: balance; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
     /* Top browser environment strip (distinct cobalt browser identity, no control-panel sidebar/chameleon) */
     .topbar {
@@ -353,8 +356,8 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="browser-brand">
-        <img src="/browser-favicon.svg" alt="">
-        <span>Moltskin Browser</span>
+        <img src="/browser-favicon.svg" width="28" height="28" alt="">
+        <span translate="no">Moltskin Browser</span>
         <span class="env-badge"><span class="env-dot"></span>独立隔离环境</span>
       </div>
       <div class="topbar-links">
@@ -378,7 +381,7 @@
       </div>
 
       <div class="omnibox" role="search">
-        <input id="quickUrl" type="text" autocomplete="off" spellcheck="false" placeholder="输入网址（如 pixelscan.net）或搜索关键词，按回车直达…">
+        <input id="quickUrl" type="text" aria-label="网址或搜索关键词" autocomplete="off" spellcheck="false" placeholder="输入网址（如 pixelscan.net）或搜索关键词，按回车直达…">
         <button class="omnibox-btn" type="button" id="quickGo">前往</button>
       </div>
     </section>
