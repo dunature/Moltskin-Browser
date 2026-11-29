@@ -1,8 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="188" height="132" viewBox="2 2 188 132" role="img" aria-labelledby="title">
-  <title id="title">Moltskin · 变色龙</title>
-  <g fill="#176251">
-  <path d="M24 85c-12 2-17 15-12 26 6 15 24 21 40 14 17-7 25-20 29-42l4-14-16-9-6 28c-3 19-14 29-25 29-11 0-19-7-18-16 0-6 4-10 9-10 5 0 7 4 6 7-.6 2-2 3-4 4 7 2 13-2 13-9 0-9-9-12-20-8Z"/>
-  <path fill-rule="evenodd" d="M61 96c4-14-1-32 10-48 12-18 33-27 54-25l10 1 13-13q3-3 6 0l28 30q4 4 0 8l-2 2q-7 3.8-17 4.2 6 2.9 12 2.1c-9 11.7-21.9 16.7-40 17.7-11 10-24 16-38 17-15 1-22-3-27-6Zm93-64a6 6 0 1 0 0 12 6 6 0 1 0 0-12Z"/>
-  <path d="m130 71 5 18 13-1-4 6-15 2q-4 0-6-4l-7-12ZM92 82l12 5-12 13 12-1-5 7-16 1q-5 0-3-5Z"/>
- </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Moltskin</title>
+  <defs>
+    <linearGradient id="msBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1e40af"/>
+    </linearGradient>
+    <linearGradient id="msGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#dbeafe" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#msBg)"/>
+  <path d="M64 24L96 36V62C96 83.5 82.4 98.8 64 105C45.6 98.8 32 83.5 32 62V36L64 24Z" fill="none" stroke="url(#msGlow)" stroke-width="6.5" stroke-linejoin="round"/>
+  <rect x="46" y="48" width="14" height="14" rx="3.5" fill="#ffffff"/>
+  <rect x="68" y="48" width="14" height="14" rx="3.5" fill="#93c5fd"/>
+  <rect x="46" y="68" width="36" height="9" rx="4.5" fill="#ffffff" fill-opacity="0.92"/>
 </svg>

@@ -10,13 +10,13 @@ Moltskin 是开源、本地优先（Local-first）的多环境指纹浏览器，
 
 ![Moltskin 浏览器窗口控制台](docs/screenshots/overview.png)
 
-| 智能 `curl` 代理解析与本机直连 | 多窗口同步器与差异化群控 |
+| 代理池与 `curl` 智能解析 | 行内快捷代理与直连模式 |
 |---|---|
-| ![智能代理解析](docs/screenshots/smart-proxy.png) | ![多窗口同步器](docs/screenshots/synchronizer.png) |
+| ![代理池管理](docs/screenshots/proxies.png) | ![智能代理解析](docs/screenshots/smart-proxy.png) |
 
-| 创建窗口与指纹画像 | 工作台首页 |
+| 多窗口同步器与差异化群控 | 创建窗口与指纹画像 |
 |---|---|
-| ![创建窗口](docs/screenshots/create-profile.png) | ![首页](docs/screenshots/home.png) |
+| ![多窗口同步器](docs/screenshots/synchronizer.png) | ![创建窗口](docs/screenshots/create-profile.png) |
 
 ---
 

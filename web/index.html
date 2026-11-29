@@ -37,33 +37,33 @@
 
 :root {
   color-scheme: light;
-  --bg: #f6f7fa;
-  --panel: #fff;
-  --panel-2: #f3f5f8;
-  --raised: #e9edf3;
-  --border: #d7dce4;
-  --border-soft: #e8ebf0;
-  --text: #1d2636;
-  --muted: #4e5a6d;
-  --dim: #5f697b;
-  --accent: #3859c7;
-  --accent-border: #ccd7f4;
-  --accent-hover: #dfe7ff;
-  --accent-strong: #2846a7;
-  --accent-soft: #eaf0ff;
-  --ok: #16704b;
-  --err: #b73c42;
-  --warn: #825610;
-  --r-xs: 4px;
+  --bg: #f5f7fb;
+  --panel: #ffffff;
+  --panel-2: #f8fafc;
+  --raised: #eef2f7;
+  --border: #dfe5ef;
+  --border-soft: #edf1f7;
+  --text: #0f172a;
+  --muted: #475569;
+  --dim: #64748b;
+  --accent: #2563eb;
+  --accent-border: #bfdbfe;
+  --accent-hover: #dbeafe;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --ok: #15803d;
+  --err: #dc2626;
+  --warn: #b45309;
+  --r-xs: 5px;
   --r-sm: 7px;
   --r-md: 9px;
-  --r-lg: 15px;
+  --r-lg: 14px;
   --r-pill: 999px;
-  --shadow-sm: 0 1px 2px rgb(27 41 67 / 5%), 0 3px 8px rgb(27 41 67 / 2%);
-  --shadow-md: 0 4px 8px rgb(27 41 67 / 5%), 0 12px 30px rgb(27 41 67 / 9%);
-  --shadow-lg: 0 24px 70px rgb(27 41 67 / 20%);
-  --side: 216px;
-  --page-gutter: clamp(22px, 2.4vw, 40px);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 6px rgb(15 23 42 / 3%);
+  --shadow-md: 0 6px 16px rgb(15 23 42 / 7%), 0 14px 32px rgb(15 23 42 / 8%);
+  --shadow-lg: 0 24px 64px rgb(15 23 42 / 18%);
+  --side: 224px;
+  --page-gutter: clamp(20px, 2.2vw, 34px);
 }
 
 * { box-sizing: border-box; }
@@ -95,74 +95,66 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   background: var(--panel); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; min-height: 0; padding: 0 13px 15px;
 }
-.brand { display: flex; align-items: center; gap: 6px; padding: 28px 3px 24px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 22px 6px 20px; }
 .camo-header { position: relative; isolation: isolate; }
 .camo-print {
-  position: absolute; pointer-events: none; overflow: hidden; background: #ecf0f4;
-}
-/* Two stepped silhouettes give the print its irregular patches at the native pixel size. */
-.camo-print::before, .camo-print::after { content: ""; position: absolute; inset: 0; }
-.camo-print::before {
-  background: #d0dbe4;
-  clip-path: path("M0 12H18V6H42V0H62V12H52V20H34V28H14V34H0Z M68 0H120V8H140V18H126V24H102V34H74V26H58V16H68Z M142 0H216V16H198V24H180V36H160V28H142V18H150V8H142Z M0 52H16V44H36V38H48V46H66V58H58V70H36V80H0Z M80 50H96V42H118V34H136V42H152V50H166V64H150V74H118V84H92V72H72V60H80Z M170 52H188V42H202V36H216V84H182V72H166V62H170Z");
-}
-.camo-print::after {
-  background: #b4c4d2;
-  clip-path: path("M0 22H16V16H32V10H44V20H36V28H20V34H0Z M74 0H104V8H98V14H82V20H66V12H74Z M134 14H146V8H166V2H180V12H170V20H158V30H138V24H126V18H134Z M26 56H44V48H56V54H70V62H60V68H42V76H30V70H18V64H26Z M94 46H108V38H128V44H138V52H126V60H110V66H96V58H86V52H94Z M176 42H186V32H202V28H216V42H208V50H194V56H178V52H168V46H176Z M142 70H158V62H170V72H182V84H134V78H142Z");
+  position: absolute; pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 85% 20%, rgb(37 99 235 / 8%), transparent 65%);
 }
 .camo-header > .camo-print {
-  z-index: -1; inset: 0 -12px 4px auto; width: min(100%, 216px);
-  mask-image: linear-gradient(105deg, transparent 18%, #000 94%), linear-gradient(#000 56%, transparent);
-  mask-composite: intersect;
+  z-index: -1; inset: 0 -12px 4px auto; width: min(100%, 224px);
 }
 .window-emblem {
   position: relative; isolation: isolate; display: grid; place-items: center; flex: none;
-  width: 5em; height: 3.5em; overflow: hidden; padding-top: .55em;
-  border: 1px solid #a9bdb8; border-radius: .55em; background: #f4f8f6;
+  width: 4.6em; height: 3.3em; overflow: hidden; padding-top: .5em;
+  border: 1px solid var(--accent-border); border-radius: .6em; background: var(--accent-soft);
 }
 .window-emblem::before, .window-emblem::after { content: ""; position: absolute; }
 .window-emblem::before {
-  inset: 0 0 auto; height: .55em; background: #e4ede9; border-bottom: 1px solid #baccc6;
+  inset: 0 0 auto; height: .5em; background: #dbeafe; border-bottom: 1px solid var(--accent-border);
 }
 .window-emblem::after {
-  top: .19em; left: .42em; width: .19em; height: .19em; border-radius: 50%;
-  background: #788f87; box-shadow: .36em 0 #788f87, .72em 0 #788f87;
+  top: .17em; left: .4em; width: .18em; height: .18em; border-radius: 50%;
+  background: #60a5fa; box-shadow: .34em 0 #93c5fd, .68em 0 #bfdbfe;
 }
-.window-emblem .camo-print {
-  z-index: -1; right: 0; bottom: 0; width: 216px; height: 84px;
-  transform: scale(var(--print-scale)); transform-origin: bottom right;
-  mask-image: linear-gradient(110deg, transparent 16%, #000 100%);
-}
-.window-emblem img { display: block; width: 3em; height: auto; }
-.brand img { flex: none; width: 32px; height: 32px; object-fit: contain; display: block; }
-.brand-name { font: bold italic 24px/1 Georgia, "Times New Roman", serif; color: var(--text);
-  letter-spacing: -1.4px; }
-.brand-ver { margin-left: auto; color: #414e61; font-size: 10px; white-space: nowrap;
-  font-variant-numeric: tabular-nums; }
+.window-emblem .camo-print { display: none; }
+.window-emblem img { display: block; width: 2.6em; height: auto; }
+.brand img { flex: none; width: 28px; height: 28px; object-fit: contain; display: block; }
+.brand-name { font: 700 19px/1 "Inter", "Moltskin Sans", system-ui, sans-serif; color: var(--text);
+  letter-spacing: -.035em; }
+.brand-ver { margin-left: auto; color: var(--accent-strong); background: var(--accent-soft);
+  border: 1px solid var(--accent-border); padding: 2px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mobile-nav-btn, button.mobile-filter-btn, .mobile-select-page { display: none; }
-.nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
 .nav-item {
-  display: flex; align-items: center; gap: 11px; min-height: 39px; padding: 0 13px;
-  border-radius: var(--r-md); color: var(--muted); cursor: pointer;
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px;
+  border-radius: var(--r-md); color: var(--muted); cursor: pointer; font-weight: 500;
   text-decoration: none; border: 0; background: transparent; width: 100%; text-align: left;
-  transition: background .15s, color .15s;
+  transition: background .14s, color .14s;
 }
-.nav-item:hover { background: var(--panel-2); color: var(--accent-strong); }
+.nav-item:hover { background: var(--panel-2); color: var(--text); }
 .nav-item.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
-.nav-item .i { width: 17px; height: 17px; }
-.nav-item .count { margin-left: auto; min-width: 20px; text-align: center; font-size: 11px;
-  color: var(--dim); font-variant-numeric: tabular-nums; }
-.nav-item.active .count { color: var(--accent-strong); background: #dce5fc; border-radius: 5px; line-height: 19px; }
-.nav-rule { height: 1px; flex: none; background: var(--border); margin: 10px 9px; }
-.side-foot { margin-top: auto; padding-top: 12px; }
-.engine-card {
-  margin: 8px 2px 0; padding: 10px 12px; border: 1px solid var(--border-soft);
-  border-radius: var(--r-md); background: var(--bg); color: var(--muted);
-  font-size: 11px; line-height: 1.8; font-variant-numeric: tabular-nums;
+.nav-item.active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--accent);
 }
-.engine-card .engine-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap; }
-.engine-row strong { font-weight: 500; color: var(--text); flex: none; }
-.engine-row small { margin-left: auto; color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+.nav-item .i { width: 16.5px; height: 16.5px; }
+.nav-item .count { margin-left: auto; min-width: 20px; padding: 0 5px; text-align: center; font-size: 11px;
+  color: var(--dim); font-variant-numeric: tabular-nums; border-radius: 999px; line-height: 18px; }
+.nav-item.active .count { color: var(--accent-strong); background: #dbeafe; font-weight: 600; }
+.nav-rule { height: 1px; flex: none; background: var(--border-soft); margin: 8px 8px; }
+.side-foot { margin-top: auto; padding-top: 10px; }
+.engine-card {
+  margin: 8px 2px 0; padding: 9px 11px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--panel-2); color: var(--muted);
+  font-size: 11px; line-height: 1.65; font-variant-numeric: tabular-nums;
+}
+.engine-card .engine-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.engine-row strong { font-weight: 600; color: var(--text); flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.engine-row strong::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #22c55e; }
+.engine-row + .engine-row strong::before { display: none; }
+.engine-row small { margin-left: auto; color: var(--muted); font-size: 10.5px; font-family: "SF Mono", ui-monospace, Menlo, monospace; }
 
 @media (min-width: 651px) {
   .side .brand { gap: 8px; }
@@ -175,20 +167,20 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 
 .page-head {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 28px var(--page-gutter) 20px; flex: none;
+  padding: 22px var(--page-gutter) 16px; flex: none;
 }
-.page-title h1 { margin: 0 0 6px; font-size: clamp(23px, 2.3vw, 32px); line-height: 1.22; font-weight: 650; letter-spacing: -.035em; text-wrap: balance; }
-.page-title p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
-#page-windows .page-head { position: relative; isolation: isolate; background: #f6f8f6; }
+.page-title h1 { margin: 0 0 4px; font-size: clamp(21px, 2vw, 26px); line-height: 1.24; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
+.page-title p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+#page-windows .page-head { position: relative; isolation: isolate; background: transparent; }
 #page-windows .page-head::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
   background: url("/chameleon-scales.webp") center 52% / cover no-repeat;
-  opacity: .19; filter: saturate(.45);
+  opacity: .025; filter: saturate(0);
   mask-image: linear-gradient(90deg, transparent, #000 43%, #000 79%, transparent),linear-gradient(#000 75%, transparent);
   mask-composite: intersect; }
 .head-actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 
 .page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.scroll { flex: 1; overflow: auto; padding: 0 24px 24px; }
+.scroll { flex: 1; overflow: auto; padding: 0 var(--page-gutter) 24px; }
 
 /* ---------------- buttons ---------------- */
 .btn {
@@ -690,56 +682,55 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .field[hidden] { display: none; }
 
 .proxy-import.modal {
-  --accent: #216853; --accent-strong: #174f40; --border: #d4dfd9; --border-soft: #e3eae6;
-  width: 830px; max-height: min(90dvh, 720px); color: #243832;
+  width: 830px; max-height: min(90dvh, 720px); color: var(--text);
 }
-.proxy-import .head { gap: 12px; padding: 19px 24px; }
-.proxy-import .head h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; }
-.proxy-import .import-symbol { display: grid; place-items: center; width: 40px; height: 40px;
-  border-radius: 12px; color: var(--accent-strong); background: #e5f0e9; }
-.proxy-import .import-symbol .i { width: 21px; height: 21px; }
-.proxy-import .head .x { width: 36px; height: 36px; }
+.proxy-import .head { gap: 12px; padding: 16px 22px; }
+.proxy-import .head h2 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+.proxy-import .import-symbol { display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 10px; color: var(--accent-strong); background: var(--accent-soft); border: 1px solid var(--accent-border); }
+.proxy-import .import-symbol .i { width: 20px; height: 20px; }
+.proxy-import .head .x { width: 34px; height: 34px; }
 .proxy-import .body { padding: 0; gap: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
-.proxy-import .import-source, .proxy-import .import-inspection { min-width: 0; padding: 22px 24px; }
-.proxy-import .import-inspection { background: #f5f8f6; border-inline-start: 1px solid var(--border-soft); }
-.proxy-import .import-label { display: block; margin: 0 0 11px; font-size: 14px; font-weight: 600; color: #253a32; }
+.proxy-import .import-source, .proxy-import .import-inspection { min-width: 0; padding: 20px 22px; }
+.proxy-import .import-inspection { background: var(--panel-2); border-inline-start: 1px solid var(--border-soft); }
+.proxy-import .import-label { display: block; margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .proxy-import .source-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px;
-  margin-bottom: 14px; color: #52655c; font-size: 11px; }
+  margin-bottom: 12px; color: var(--muted); font-size: 11.5px; }
 .proxy-import .source-tools .btn { box-shadow: none; font-weight: 500; }
 .proxy-import textarea.input { display: block; width: 100%; min-height: 150px; padding: 11px 12px;
-  font: 13px/1.65 ui-monospace, monospace; resize: vertical; }
-.proxy-import textarea.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(33 104 83 / 12%); }
-.proxy-import .import-hint, .proxy-import .import-formats { margin: 9px 0 0; color: #52655c; font-size: 12px; line-height: 1.6; }
-.proxy-import .import-formats summary { width: fit-content; color: var(--accent-strong); cursor: pointer; }
+  font: 12.5px/1.65 ui-monospace, monospace; resize: vertical; }
+.proxy-import textarea.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(37 99 235 / 14%); }
+.proxy-import .import-hint, .proxy-import .import-formats { margin: 9px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.proxy-import .import-formats summary { width: fit-content; color: var(--accent-strong); cursor: pointer; font-weight: 500; }
 .proxy-import .import-formats code { display: block; margin-top: 4px; font-size: 11px; overflow-wrap: anywhere; }
-.proxy-import .preview-totals { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; font-size: 11px; font-weight: 600; }
+.proxy-import .preview-totals { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; font-size: 11px; font-weight: 600; }
 .proxy-import .preview-totals span { border-radius: 6px; padding: 3px 8px; font-variant-numeric: tabular-nums; }
-.proxy-import .valid { color: #205f46; background: #e2eee6; }
-.proxy-import .duplicate { color: #765118; background: #f6eddb; }
-.proxy-import .invalid { color: #963a3e; background: #f9e8e6; }
+.proxy-import .valid { color: #15803d; background: #dcfce7; }
+.proxy-import .duplicate { color: #b45309; background: #fef3c7; }
+.proxy-import .invalid { color: #dc2626; background: #fee2e2; }
 .proxy-import .preview-list { max-height: 248px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border);
   background: white; border-radius: var(--r-md); }
 .proxy-import .preview-row { display: grid; align-items: baseline; grid-template-columns: max-content minmax(0,1fr) auto;
   gap: 3px 7px; padding: 9px 11px; font-size: 12px; }
 .proxy-import .preview-row + .preview-row { border-top: 1px solid var(--border-soft); }
-.proxy-import .row-line { font-size: 11px; color: #59695f; font-variant-numeric: tabular-nums; }
+.proxy-import .row-line { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .proxy-import .row-status { justify-self: start; padding: 1px 6px; border-radius: 4px; font-weight: 500; font-size: 11px; }
 .proxy-import .row-detail { grid-column: 1 / -1; line-height: 1.5; overflow-wrap: anywhere; }
 .proxy-import .row-detail code { font: 12px/1.5 ui-monospace, monospace; }
-.proxy-import .row-detail small { display: block; font-size: 11px; color: #52655c; }
+.proxy-import .row-detail small { display: block; font-size: 11px; color: var(--muted); }
 .proxy-import .preview-row button { grid-column: 3; grid-row: 1; border: 0; background: transparent;
   color: var(--accent-strong); padding: 1px 3px; font: inherit; text-decoration: underline; cursor: pointer; }
 .proxy-import .preview-more { margin-top: 8px; }
 .proxy-import .preview-empty { display: none; }
 .proxy-import #bulkProxyPreview[hidden] + .preview-empty { display: grid; justify-items: center; align-content: center;
-  gap: 10px; min-height: 190px; padding: 14px; border: 1px dashed #cddbd2; border-radius: var(--r-md);
-  color: #596d60; font-size: 12px; text-align: center; }
-.proxy-import .preview-empty .i { width: 25px; height: 25px; color: #718d7c; }
-.proxy-import .foot { align-items: center; padding: 13px 24px; }
-.proxy-import .foot .btn { height: 37px; padding-inline: 15px; }
-.proxy-import .foot .btn.primary:disabled { background: #dce5df; border-color: #dce5df; color: #526256; opacity: 1; }
+  gap: 10px; min-height: 190px; padding: 14px; border: 1px dashed var(--border); border-radius: var(--r-md);
+  color: var(--muted); font-size: 12px; text-align: center; background: #fff; }
+.proxy-import .preview-empty .i { width: 25px; height: 25px; color: var(--dim); }
+.proxy-import .foot { align-items: center; padding: 13px 22px; }
+.proxy-import .foot .btn { height: 36px; padding-inline: 15px; }
+.proxy-import .foot .btn.primary:disabled { background: var(--raised); border-color: var(--border); color: var(--dim); opacity: 1; }
 .proxy-import .import-note { margin-inline-end: auto; min-width: 0; }
-.proxy-import .import-note p { margin: 0; color: #52655c; font-size: 12px; overflow-wrap: anywhere; }
+.proxy-import .import-note p { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .proxy-import .import-feedback:not(:empty) + p { display: none; }
 .proxy-import [hidden] { display: none; }
 .proxy-import .import-feedback:empty { display: none; }
@@ -899,75 +890,83 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* proxy page */
+/* proxy page — unified modern SaaS palette & layout */
 #page-proxies {
-  --accent: #246653; --accent-strong: #154c3e; --accent-soft: #e9f3ef;
-  --proxy-line: #dce4e0; --proxy-muted: #52655d;
-  background: #f5f7f6;
+  --proxy-line: var(--border); --proxy-muted: var(--muted);
+  background: var(--bg);
 }
-.shell:has(#page-proxies.active) .nav-item.active { background: #e7f1ec; color: #15533f; }
-.shell:has(#page-proxies.active) .nav-item.active .count { background: #d7e9df; color: #15533f; }
-#page-proxies .proxy-workspace { padding: clamp(16px,2.3vw,32px) var(--page-gutter) 24px; }
-.proxy-hero.page-head { position: relative; isolation: isolate; overflow: hidden; margin-bottom: 16px;
-  padding: 18px clamp(18px,2.2vw,30px); flex-direction: column; align-items: flex-start; justify-content: center;
-  gap: 12px; border: 1px solid var(--proxy-line); border-radius: var(--r-lg); background: #f2f6f3; }
-.proxy-hero-image { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 55%; height: 100%; pointer-events: none;
-  object-fit: cover; object-position: 78% 48%; opacity: .22; filter: saturate(.38);
-  mask-image: linear-gradient(90deg, transparent, #000 65%); }
-.proxy-summary { display: grid; grid-template-columns: 1.12fr repeat(3, 1fr); margin: 0 0 20px; overflow: hidden;
-  border: 1px solid var(--proxy-line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-sm); }
-.proxy-summary > div { position: relative; padding: 18px clamp(14px, 2vw, 29px); }
-.proxy-summary > div + div::after { content: ""; position: absolute; top: 20px; bottom: 20px; left: 0; border-inline-start: 1px solid var(--proxy-line); }
-.proxy-summary dt { display: flex; align-items: center; gap: 7px; color: var(--proxy-muted); font-size: 12px; font-weight: 500; }
-.proxy-summary dd { margin: 7px 0 0; color: #213830; font-size: clamp(23px, 2.3vw, 33px); font-weight: 600;
-  line-height: 1.05; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
-.proxy-indicator { width: 7px; height: 7px; border-radius: 50%; background: #86968e; }
-.proxy-indicator.available { background: #28825f; }
-.proxy-indicator.failed { background: #b9544d; }
-.proxy-total { background: #edf4ef; }
-.proxy-total dd { color: #1f523d; }
-.proxy-inventory { overflow: hidden; border-color: var(--proxy-line); }
-.proxy-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 16px 18px; }
-.proxy-list-title { display: flex; align-items: baseline; gap: 7px; margin-right: auto; }
-.proxy-list-title h2 { margin: 0; font-size: 16px; letter-spacing: -.03em; }
-#proxyResultCount { color: var(--proxy-muted); font-size: 11px; white-space: nowrap; }
-.proxy-toolbar .window-search { flex: 0 1 225px; }
-.proxy-toolbar :is(.input,.select,.btn) { height: 34px; }
-.proxy-list-actions { display: flex; gap: 6px; padding-left: 10px; border-left: 1px solid var(--proxy-line); }
+#page-proxies .proxy-workspace { padding: 0 var(--page-gutter) 24px; }
+.proxy-hero.page-head { position: relative; isolation: isolate; overflow: hidden;
+  padding: 22px 0 16px; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 16px; border: 0; border-radius: 0; background: transparent; margin-bottom: 0; }
+.proxy-hero-image { position: absolute; z-index: -1; right: 0; top: 0; width: 1px; height: 1px; pointer-events: none; opacity: 0; }
+.proxy-direct-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
+  padding: 11px 16px; margin-bottom: 14px; border-radius: 11px;
+  background: linear-gradient(90deg, #fff7ed, #ffffff 68%); border: 1px solid #fed7aa; box-shadow: var(--shadow-sm);
+}
+.proxy-direct-bar .direct-main { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); min-width: 0; }
+.proxy-direct-bar .direct-pill {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
+  background: #f97316; color: #fff; font-size: 11.5px; font-weight: 700; flex: none;
+}
+.proxy-direct-bar .direct-sub { color: var(--muted); font-size: 12px; }
+.proxy-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 16px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--panel); box-shadow: var(--shadow-sm); }
+.proxy-summary > div { position: relative; padding: 14px clamp(14px, 1.8vw, 24px); }
+.proxy-summary > div + div::after { content: ""; position: absolute; top: 14px; bottom: 14px; left: 0; border-inline-start: 1px solid var(--border-soft); }
+.proxy-summary dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.proxy-summary dd { margin: 6px 0 0; color: var(--text); font-size: clamp(21px, 2vw, 26px); font-weight: 600;
+  line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.proxy-indicator { width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; }
+.proxy-indicator.available { background: #16a34a; }
+.proxy-indicator.failed { background: #dc2626; }
+.proxy-total { background: var(--accent-soft); }
+.proxy-total dd { color: var(--accent-strong); }
+.proxy-inventory { overflow: hidden; border-color: var(--border); }
+.proxy-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--border-soft); }
+.proxy-list-title { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
+.proxy-list-title h2 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; }
+#proxyResultCount { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.proxy-toolbar .window-search { flex: 0 1 220px; min-width: 140px; }
+.proxy-toolbar :is(.input,.select,.btn) { height: 33px; }
+.proxy-list-actions { display: flex; gap: 6px; padding-left: 8px; border-left: 1px solid var(--border-soft); }
 .proxy-table.grid { min-width: 0; table-layout: fixed; }
-.proxy-table.grid th { position: static; background: #f3f6f4; border-color: var(--proxy-line); color: var(--proxy-muted);
+.proxy-table.grid th { position: static; background: var(--panel-2); border-color: var(--border); color: var(--muted);
   font-size: 11px; text-transform: none; letter-spacing: 0; }
-.proxy-table th:first-child { width: 29%; }
-.proxy-table th:nth-child(2) { width: 19%; }
+.proxy-table th:first-child { width: 30%; }
+.proxy-table th:nth-child(2) { width: 20%; }
 .proxy-table th:nth-child(3) { width: 13%; }
 .proxy-table th:nth-child(4) { width: 10%; }
-.proxy-table th:last-child { width: 97px; text-align: right; }
-.proxy-table.grid :is(th,td):first-child { padding-left: 18px; }
-.proxy-table.grid :is(th,td):last-child { padding-right: 18px; }
-.proxy-table.grid td { padding-block: 14px; font-variant-numeric: tabular-nums; }
+.proxy-table th:last-child { width: 108px; text-align: right; }
+.proxy-table.grid :is(th,td):first-child { padding-left: 16px; }
+.proxy-table.grid :is(th,td):last-child { padding-right: 16px; }
+.proxy-table.grid td { padding-block: 12px; font-variant-numeric: tabular-nums; }
 .proxy-table .action-cell { justify-content: flex-end; }
 .proxy-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.proxy-identity > .i { box-sizing: content-box; width: 17px; height: 17px; padding: 8px; border-radius: 9px;
-  border: 1px solid #dce7e1; color: #37634f; background: #f0f5f2; }
-.proxy-lines { display: grid; justify-items: start; min-width: 0; gap: 4px; }
+.proxy-identity > .i { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px;
+  border: 1px solid var(--accent-border); color: var(--accent-strong); background: var(--accent-soft); }
+.proxy-lines { display: grid; justify-items: start; min-width: 0; gap: 3px; }
 .proxy-lines > * { max-width: 100%; overflow-wrap: anywhere; }
 .proxy-lines strong { font-size: 13px; font-weight: 600; }
-.proxy-detail { color: var(--proxy-muted); font-size: 11px; }
-.proxy-status { display: inline-flex; gap: 5px; align-items: center; padding: 3px 7px; border-radius: 5px;
-  background: #eff2f0; color: #53615a; font-size: 11px; font-weight: 500; }
+.proxy-detail { color: var(--muted); font-size: 11px; }
+.proxy-status { display: inline-flex; gap: 5px; align-items: center; padding: 2px 7px; border-radius: 999px;
+  background: var(--panel-2); color: var(--muted); font-size: 11px; font-weight: 500; }
 .proxy-status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.proxy-status.ok { background: #e5f3e9; color: #226342; }
-.proxy-status.slow { background: #fbf0d8; color: #805811; }
-.proxy-status.failed { background: #faeae7; color: #9a3d36; }
-.proxy-empty { padding: clamp(36px,6vw,76px) 16px; }
-.proxy-empty h3 { margin: 15px 0 6px; font-size: 17px; font-weight: 600; }
-.proxy-empty-mark { width: 58px; height: 58px; margin-inline: auto; display: grid; place-items: center; border: 1px solid #bfcfc5;
-  border-radius: 17px; color: #356754; background: #edf4ef; box-shadow: 0 0 0 6px #f6f8f6; }
-.proxy-empty-mark .i { width: 26px; height: 26px; stroke-width: 1.4; }
+.proxy-status.ok { background: #dcfce7; color: #15803d; }
+.proxy-status.slow { background: #fef3c7; color: #b45309; }
+.proxy-status.failed { background: #fee2e2; color: #dc2626; }
+.proxy-empty { padding: clamp(40px, 6vw, 68px) 20px; }
+.proxy-empty h3 { margin: 14px 0 6px; font-size: 16px; font-weight: 600; }
+.proxy-empty-mark { width: 52px; height: 52px; margin-inline: auto; display: grid; place-items: center; border: 1px solid var(--accent-border);
+  border-radius: 15px; color: var(--accent-strong); background: var(--accent-soft); box-shadow: 0 0 0 6px #f8fafc; }
+.proxy-empty-mark .i { width: 24px; height: 24px; stroke-width: 1.5; }
 #page-proxies [hidden] { display: none; }
-.proxy-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;
-  padding: 16px; margin-bottom: 16px; border: 1px solid var(--proxy-line); border-radius: var(--r-lg); background: var(--panel); }
-.proxy-form .actions { grid-column: 1/-1; display: flex; gap: 6px; justify-content: flex-end; }
+:is(#page-proxies, #page-schedules, #page-logs) table.grid:has(tbody:empty) { display: none; }
+.proxy-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;
+  padding: 16px; margin-bottom: 16px; border: 1px solid var(--accent-border); border-radius: var(--r-lg);
+  background: var(--panel); box-shadow: var(--shadow-sm); }
+.proxy-form .actions { grid-column: 1/-1; display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding-top: 4px; }
 .st { font-size: 10.5px; padding: 2px 7px; border-radius: var(--r-pill); background: #f0f0f0;
   color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .st.ok { background: #e9f7ef; color: var(--ok); }
@@ -1249,7 +1248,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <span class="camo-print" aria-hidden="true"></span>
       <img src="/logo.svg" width="30" height="30" alt="">
       <div class="brand-name">Moltskin</div>
-      <span class="brand-ver">v0.8.0</span>
+      <span class="brand-ver">v0.9.0</span>
       <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-controls="mobileNavDrawer"
         aria-expanded="false" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>导航</button>
     </div>
@@ -1503,13 +1502,23 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <img class="proxy-hero-image" src="/chameleon-canopy.webp" alt="" loading="lazy" decoding="async">
           <div class="page-title">
             <h1>代理 IP</h1>
-            <p>管理代理地址，查看出口地区与连接状态。</p>
+            <p>管理住宅与机房代理池，支持直接粘贴代理商 curl 命令自动识别与出口归属地检测</p>
           </div>
           <div class="head-actions">
-            <button class="btn primary" id="bulkProxyBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量导入</button>
-            <button class="btn" id="toggleProxyForm" aria-controls="proxyForm" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加代理</button>
+            <button class="btn" id="bulkProxyBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量导入</button>
+            <button class="btn primary" id="toggleProxyForm" aria-controls="proxyForm" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加 / 粘贴代理</button>
           </div>
         </header>
+        <div class="proxy-direct-bar" id="proxyPageDirectBar">
+          <div class="direct-main">
+            <span class="direct-pill">直</span>
+            <div>
+              <strong id="proxyPageDirectIp">本机直连出口：正在检测…</strong>
+              <span class="direct-sub">（未绑定代理的浏览器窗口将默认跟随此出口 IP）</span>
+            </div>
+          </div>
+          <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新本机 IP</button>
+        </div>
         <dl class="proxy-summary" aria-label="代理池概况">
           <div class="proxy-total"><dt>代理总数</dt><dd id="proxyTotal">—</dd></div>
           <div><dt><i class="proxy-indicator available" aria-hidden="true"></i>可连接</dt><dd id="proxyAvailable">—</dd></div>
@@ -1518,23 +1527,36 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
         </dl>
         <form class="proxy-form" id="proxyForm" aria-label="添加代理" hidden>
           <div class="field" style="grid-column:1/-1">
-            <label for="pSmartPaste">智能粘贴识别（可选，支持地区备注 + curl -U ... -x ... 命令 / host:port:user:pass）</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+              <label for="pSmartPaste" style="font-weight:600;color:var(--text)">智能粘贴识别（支持直接粘贴 Decodo/Oxylabs 等代理商 curl -U ... -x ... 命令或 host:port:user:pass）</label>
+              <div style="display:flex;align-items:center;gap:6px">
+                <label for="pCheckChannel" class="muted" style="font-size:12px">查询渠道</label>
+                <select class="select" id="pCheckChannel" style="height:28px;font-size:12px;width:auto;padding-inline:8px 26px">
+                  <option value="ipinfo">IPinfo（推荐）</option>
+                  <option value="decodo">Decodo / Smartproxy</option>
+                  <option value="ipapi">IP-API</option>
+                  <option value="ipify">ipify + 本地库</option>
+                </select>
+              </div>
+            </div>
             <div style="display:flex;gap:8px;align-items:flex-start">
-              <textarea class="input" id="pSmartPaste" style="flex:1;min-width:0" rows="2" dir="ltr" spellcheck="false" placeholder='例如：美国&#10;curl -U "user-xxx:pass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'></textarea>
-              <button class="btn small" type="button" id="pSmartParseBtn" style="white-space:nowrap;height:34px">识别填入</button>
+              <textarea class="input" id="pSmartPaste" style="flex:1;min-width:0" rows="2" dir="ltr" spellcheck="false" placeholder='粘贴购买的 IP 内容自动填表，例如：&#10;美国  curl -U "user-xxx:pass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'></textarea>
+              <button class="btn small primary" type="button" id="pSmartParseBtn" style="white-space:nowrap;height:34px">识别填入</button>
             </div>
           </div>
-          <div class="field"><label for="pName">名称</label><input class="input" id="pName" placeholder="例如 美国 · 48.45.79.140" required></div>
+          <div class="field"><label for="pName">备注名称</label><input class="input" id="pName" placeholder="例如 美国 · 48.45.79.140" required></div>
           <div class="field"><label for="pProtocol">协议</label>
             <select class="select" id="pProtocol">
               <option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option>
             </select>
           </div>
           <div class="field"><label for="pHost">主机</label><input class="input" id="pHost" placeholder="IP 或域名" required></div>
-          <div class="field"><label for="pPort">端口</label><input class="input" id="pPort" type="number" min="1" max="65535" placeholder="8080" required></div>
+          <div class="field"><label for="pPort">端口</label><input class="input" id="pPort" type="number" min="1" max="65535" placeholder="10001" required></div>
           <div class="field"><label for="pUser">用户名</label><input class="input" id="pUser" placeholder="可选"></div>
           <div class="field"><label for="pPass">密码</label><input class="input" id="pPass" type="password" placeholder="可选"></div>
+          <div class="proxy-check-pill" id="pTestResult" style="grid-column:1/-1" hidden></div>
           <div class="actions">
+            <button class="btn small" type="button" id="pTestInlineBtn" style="margin-right:auto"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>先测连通</button>
             <button class="btn small" type="button" id="cancelProxy">取消</button>
             <button class="btn small primary" type="submit">保存并检测</button>
           </div>
@@ -1543,7 +1565,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <div class="proxy-toolbar">
             <div class="proxy-list-title"><h2>代理列表</h2><span id="proxyResultCount" role="status"></span></div>
             <label class="window-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" class="input" id="proxySearch" aria-label="搜索代理名称、地址或出口 IP" placeholder="搜索名称或 IP"></label>
-            <select class="select" id="proxyStatusFilter" aria-label="筛选检测状态">
+            <select class="select" id="proxyStatusFilter" aria-label="筛选检测状态" style="min-width:104px">
               <option value="all">全部状态</option><option value="ok">可用</option><option value="slow">较慢</option><option value="failed">不可用</option><option value="unchecked">未检测</option>
             </select>
             <div class="proxy-list-actions">
@@ -1563,8 +1585,11 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           </table>
           <div class="empty proxy-empty" id="proxyEmpty" hidden>
             <div class="proxy-empty-mark" aria-hidden="true"><svg class="i"><use href="#i-globe"/></svg></div>
-            <h3>还没有代理</h3><p>可以导入 TXT、CSV，或手动添加一个代理地址。</p>
-            <button class="btn" id="emptyProxyAdd"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>手动添加</button>
+            <h3>代理池还没有记录</h3><p>支持直接粘贴购买的 curl 命令一键识别，或批量导入 TXT / CSV 代理列表。</p>
+            <div class="empty-actions">
+              <button class="btn primary" id="emptyProxyAdd"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>粘贴 / 添加代理</button>
+              <button class="btn" type="button" id="emptyProxyBulk"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量导入</button>
+            </div>
           </div>
           <div class="empty proxy-empty" id="proxyNoMatches" hidden>
             <div class="proxy-empty-mark" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></div>
@@ -1663,7 +1688,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <button class="btn icon" id="refreshLogs" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
         </div>
       </header>
-      <div class="page-body" style="padding:0 24px 20px">
+      <div class="page-body" style="padding:0 var(--page-gutter) 20px">
         <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden">
           <div class="list-scroll" role="region" aria-label="操作日志列表" tabindex="0">
             <table class="grid" style="min-width:820px">
@@ -1772,24 +1797,34 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <header class="page-head">
         <div class="page-title">
           <h1>使用帮助</h1>
-          <p>三步开始，以及常见问题的处理方式</p>
+          <p>快速上手指南、社媒运营实践与 AI MCP 接入说明</p>
         </div>
       </header>
       <div class="scroll">
-        <div class="panel" style="max-width:760px">
-          <div class="panel-body" style="padding:18px 20px;line-height:1.75">
-            <h3 style="margin:0 0 8px;font-size:14px">1. 准备窗口代理（可选）</h3>
-            <p class="muted" style="margin:0 0 16px">在「代理 IP」添加代理并检测连通性。Moltskin Chromium 原生支持 HTTP、HTTPS 和 SOCKS5 代理，账号密码由本地异步代理桥转发；未指定时使用系统网络。</p>
-            <h3 style="margin:0 0 8px;font-size:14px">2. 创建环境与一键随机指纹</h3>
-            <p class="muted" style="margin:0 0 16px">点击「创建窗口」后，可直接点击左下角「一键随机生成指纹配置」自动配齐自洽的平台、UA、显卡 ANGLE 后端、屏幕尺寸、CPU/内存、Canvas/Audio 微噪声、代理定位与 WebRTC 公网 IP，也可在「指纹设置」按需微调。</p>
-            <h3 style="margin:0 0 8px;font-size:14px">3. 打开窗口</h3>
-            <p class="muted" style="margin:0 0 16px">点击「打开」启动所选内核。登录状态保存在该环境自己的数据目录里。</p>
-            <h3 style="margin:0 0 8px;font-size:14px">查看窗口参数</h3>
-            <p class="muted" style="margin:0 0 16px">在要检查的窗口内打开本页，即可读取该窗口的 User-Agent、硬件并发数和设备内存。<a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener">查看当前浏览器实测值</a></p>
-            <h3 style="margin:0 0 8px;font-size:14px">常见问题</h3>
-            <p class="muted" style="margin:0">· 环境显示「异常」：上次进程被强制结束，重新打开即可恢复。<br>
-              · 打开失败并提示并发上限：到「设置 → 最大同时运行」调高上限。<br>
-              · 指纹自检需要环境处于关闭状态，会在 CreepJS 中截图。</p>
+        <div class="settings-grid" style="max-width:980px">
+          <div class="panel">
+            <div class="panel-head">1. 智能粘贴代理与直连模式</div>
+            <div class="panel-body" style="color:var(--muted);line-height:1.7">
+              <p style="margin:0">直接将代理商（Decodo / Oxylabs / Bright Data 等）后台复制的 <code class="mono">curl -U ... -x ...</code> 命令或 <code class="mono">socks5://</code> 链接粘贴进「代理 IP」或窗口列表行内的 <code class="mono">✎</code> 按钮，即可一键解析并自动对齐出口时区与语言；未绑定代理的窗口默认显示橙色「直」标跟随本机公网 IP。</p>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">2. 一键自洽指纹与社媒 2FA 托管</div>
+            <div class="panel-body" style="color:var(--muted);line-height:1.7">
+              <p style="margin:0">新建窗口时点击左下角「一键随机生成指纹配置」即可生成自洽的平台、高熵 Client Hints、ANGLE 显卡、Canvas/Audio 边缘微噪声与 WebRTC 保护；在「社媒与账号」分区保存账密与 2FA 密钥后，窗口起始页将实时显示 6 位动态码并支持拟人节奏一键填表。</p>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">3. 多窗口同步器、书签与自动养号</div>
+            <div class="panel-body" style="color:var(--muted);line-height:1.7">
+              <p style="margin:0">打开多个窗口后可使用顶栏「窗口排列」一键宫格平铺，开启「同步器」将主控窗口操作无痕镜像至被控窗口，或使用「逐窗口分发不同文案」防止多号内容雷同；勾选环境点击「自动养号」可运行 Cookie Robot 积累自然浏览轨迹。</p>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">4. 实测核验与 Claude / Codex MCP</div>
+            <div class="panel-body" style="color:var(--muted);line-height:1.7">
+              <p style="margin:0">在指纹窗口内打开 <a class="runtime-link" href="/runtime.html" target="_blank" rel="noopener">当前浏览器实测页</a> 可核对请求头与硬件参数；通过 <code class="mono">moltskin/services/core/mcp_server.py</code> 可将 57 个无痕拟人工具直接接入 Claude Code、Codex 或 Cursor。</p>
+            </div>
           </div>
         </div>
       </div>
@@ -5419,6 +5454,11 @@ function renderDirectIpHints() {
     : "直连模式（跟随本机公网 IP）";
   if ($("fDirectIpText")) $("fDirectIpText").textContent = text;
   if ($("qpDirectInfo")) $("qpDirectInfo").textContent = text;
+  if ($("proxyPageDirectIp")) {
+    $("proxyPageDirectIp").textContent = d?.exit_ip
+      ? `本机直连出口：${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}`
+      : "本机直连出口：跟随系统网络";
+  }
   if ($("fDirectIpCard")) {
     $("fDirectIpCard").hidden = Boolean($("fProxy")?.value) || Boolean($("fCustomHost")?.value.trim());
   }
@@ -5559,12 +5599,12 @@ $("fTestCustomProxyBtn").onclick = async (e) => {
   }
 };
 
-/* 代理页手动表单中的智能粘贴 */
+/* 代理页手动表单中的智能粘贴与连通测试 */
 async function parseIntoProxyPageForm(rawText, { quiet = false } = {}) {
   const text = (rawText ?? $("pSmartPaste").value).trim();
   if (!text) {
     if (!quiet) toast("请先粘贴代理内容", true);
-    return;
+    return null;
   }
   try {
     const parsed = await api("/proxies/parse", { method: "POST", body: JSON.stringify({ text }) });
@@ -5574,15 +5614,76 @@ async function parseIntoProxyPageForm(rawText, { quiet = false } = {}) {
     $("pUser").value = parsed.username || "";
     $("pPass").value = parsed.password || "";
     if (parsed.name) $("pName").value = parsed.name;
+    if (parsed.channel && $("pCheckChannel")) $("pCheckChannel").value = parsed.channel;
+    const pill = $("pTestResult");
+    if (pill) {
+      pill.hidden = false;
+      pill.className = "proxy-check-pill ok";
+      pill.textContent = `已识别：${(parsed.protocol || "http").toUpperCase()}://${parsed.host}:${parsed.port}` +
+        (parsed.username ? ` · 账号 ${parsed.username}` : "") +
+        (parsed.name ? ` · 备注「${parsed.name}」` : "");
+    }
     if (!quiet) toast("已识别并填入代理表单");
+    return parsed;
   } catch (err) {
     if (!quiet) toast(err.message, true);
+    return null;
   }
 }
 $("pSmartParseBtn").onclick = () => parseIntoProxyPageForm();
 $("pSmartPaste").addEventListener("paste", () => {
   setTimeout(() => parseIntoProxyPageForm($("pSmartPaste").value, { quiet: true }), 20);
 });
+if ($("emptyProxyBulk")) $("emptyProxyBulk").onclick = () => $("bulkProxyBtn").click();
+if ($("proxyPageRefreshDirect")) {
+  $("proxyPageRefreshDirect").onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    await loadDirectIp({ refresh: true, channel: $("pCheckChannel")?.value || "ipinfo", silent: false });
+    btn.disabled = false;
+  };
+}
+if ($("pTestInlineBtn")) {
+  $("pTestInlineBtn").onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (!$("pHost").value.trim() && $("pSmartPaste").value.trim()) {
+      const ok = await parseIntoProxyPageForm($("pSmartPaste").value);
+      if (!ok) return;
+    }
+    const host = $("pHost").value.trim();
+    const port = Number($("pPort").value);
+    if (!host || !port) return toast("请先粘贴代理或填写主机与端口", true);
+    const pill = $("pTestResult");
+    pill.hidden = false;
+    pill.className = "proxy-check-pill";
+    pill.textContent = "正在检测代理连通性与出口归属地…";
+    btn.disabled = true;
+    try {
+      const res = await api("/proxies/test", {
+        method: "POST",
+        body: JSON.stringify({
+          protocol: $("pProtocol").value,
+          host,
+          port,
+          username: $("pUser").value.trim() || null,
+          password: $("pPass").value || null,
+          channel: $("pCheckChannel")?.value || "ipinfo",
+        }),
+      });
+      const ok = res.status === "ok" || res.status === "slow";
+      pill.className = "proxy-check-pill " + (ok ? "ok" : "err");
+      pill.textContent = formatProbeSummary(res, false);
+      if (ok && res.country && !$("pName").value.trim()) {
+        $("pName").value = `${countryNameZh(res.country)} · ${res.exit_ip}`;
+      }
+    } catch (err) {
+      pill.className = "proxy-check-pill err";
+      pill.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
 
 /* 行内快捷「修改代理」弹窗逻辑 */
 let quickProxyProfileId = null;
@@ -6151,8 +6252,9 @@ function renderEngine(engine) {
   const chromium = engine.chromium;
   const version = chromium?.version || (chromium?.available ? "需选择版本" : "未就绪");
   const hostText = [chromium?.host_os, chromium?.host_arch].filter(Boolean).join(" · ") || "本机";
-  card.innerHTML = `<div class="engine-row"><strong>Chromium 内核</strong><small>${esc(version)}</small></div>
-    <div class="engine-row"><strong>宿主平台</strong><small>${esc(hostText)}</small></div>`;
+  const shortHost = [String(chromium?.host_os || "").split(" ")[0], chromium?.host_arch].filter(Boolean).join(" · ") || "本机";
+  card.innerHTML = `<div class="engine-row"><strong>内核</strong><small>${esc(version)}</small></div>
+    <div class="engine-row"><strong>宿主</strong><small>${esc(shortHost)}</small></div>`;
   const installedHtml = (chromium?.installed_versions || []).map((b) => esc(b.version)).join("<br>") || "—";
   $("enginePanel").innerHTML = `
     <div class="field"><label>Moltskin Chromium 默认版本</label><div class="mono">${esc(version)}</div>
