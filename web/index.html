@@ -178,7 +178,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   opacity: .025; filter: saturate(0);
   mask-image: linear-gradient(90deg, transparent, #000 43%, #000 79%, transparent),linear-gradient(#000 75%, transparent);
   mask-composite: intersect; }
-.head-actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.head-actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
 .page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; overflow: auto; padding: 0 var(--page-gutter) 24px; }
@@ -277,7 +277,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .quota-card { display: grid; grid-template-columns: 1fr auto; align-items: center;
   min-width: 0; padding: 0 clamp(12px, 1.7vw, 25px); gap: 7px 6px; }
 .quota-card + .quota-card { border-left: 1px solid var(--border-soft); }
-.quota-head { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; }
+.quota-head { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 0; overflow: hidden; }
 .quota-glyph { display: inline-flex; color: var(--dim); }
 .quota-glyph .i { width: 15px; height: 15px; }
 .quota-head a { display: inline-grid; place-items: center; color: var(--dim);
@@ -1199,252 +1199,516 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   display: none !important;
 }
 
-/* ---------------- DeepSeek Multi-Window Central Control Side Agent ---------------- */
-:root { --agent-w: 428px; }
-.btn.agent-trigger {
-  background: linear-gradient(135deg, #eff6ff, #eef2ff); border-color: #bfdbfe; color: #1d4ed8; font-weight: 600;
+/* ---------------- DeepSeek Multi-Window Central Control Side Agent (Enterprise UI v3) ---------------- */
+:root {
+  --agent-w: 440px;
+  --ag-bg: #ffffff;
+  --ag-subtle: #f8fafc;
+  --ag-muted-bg: #f1f5f9;
+  --ag-line: #e2e8f0;
+  --ag-line-soft: #eef2f6;
+  --ag-text: #0f172a;
+  --ag-text-2: #334155;
+  --ag-text-3: #64748b;
+  --ag-text-4: #94a3b8;
+  --ag-ring: 0 0 0 3px rgb(37 99 235 / 14%);
+  --ag-card-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 1px 1px rgb(15 23 42 / 2%);
+  --ag-ok: #16a34a;
+  --ag-ok-bg: #f0fdf4;
+  --ag-warn: #d97706;
+  --ag-warn-bg: #fffbeb;
+  --ag-err: #dc2626;
+  --ag-violet: #7c3aed;
+  --ag-violet-bg: #f5f3ff;
 }
-.btn.agent-trigger:hover { background: #dbeafe; border-color: #93c5fd; }
+
+/* Toolbar trigger & edge handle */
+.btn.agent-trigger {
+  background: var(--ag-text); border-color: var(--ag-text); color: #fff; font-weight: 550;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 18%);
+}
+.btn.agent-trigger .i { color: #a5b4fc; }
+.btn.agent-trigger:hover { background: #1e293b; border-color: #1e293b; }
 .agent-edge-handle {
   position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 55;
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 12px 7px; border: 1px solid #bfdbfe; border-right: 0;
-  border-radius: 12px 0 0 12px; background: linear-gradient(180deg, #2563eb, #1d4ed8);
-  color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer;
-  box-shadow: -4px 6px 18px rgb(37 99 235 / 22%); letter-spacing: .06em;
-  writing-mode: vertical-rl; text-orientation: mixed; transition: padding-right .15s, background .15s;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: 12px; padding: 14px 0; border: 1px solid #1e293b; border-right: 0; overflow: hidden;
+  border-radius: 9px 0 0 9px; background: var(--ag-text); color: #fff;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .08em; cursor: pointer; white-space: nowrap;
+  box-shadow: -4px 6px 18px rgb(15 23 42 / 16%);
+  writing-mode: vertical-rl; transition: width .16s ease, padding .16s ease;
 }
-.agent-edge-handle:hover { padding-right: 11px; background: #1e40af; }
+.agent-edge-handle > * , .agent-edge-handle { color: #fff; }
+.agent-edge-handle .i { width: 14px; height: 14px; color: #c7d2fe; writing-mode: horizontal-tb; flex: none; }
+.agent-edge-handle:hover, .agent-edge-handle:focus-visible { width: 32px; padding: 14px 8px; }
 .agent-edge-handle[hidden] { display: none !important; }
+
+/* Dock shell */
 .agent-dock {
   position: relative; display: none; width: var(--agent-w); min-width: 0; height: 100%; overflow: hidden;
-  background: var(--panel); border-left: 1px solid var(--border); flex-direction: column;
-  box-shadow: -8px 0 28px rgb(15 23 42 / 5%);
+  background: var(--ag-bg); border-left: 1px solid var(--ag-line); flex-direction: column;
+  color: var(--ag-text);
 }
-.agent-dock.open { display: flex; }
-.agent-dock.wide { --agent-w: min(680px, 56vw); }
+.agent-dock.open { display: flex; animation: agentDockIn .18s ease-out; }
+@keyframes agentDockIn { from { opacity: .4; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+.agent-dock.wide { --agent-w: min(640px, 50vw); }
 @media (min-width: 981px) {
+  .shell:has(#agentDock.open) .quota-card { grid-template-columns: minmax(0, 1fr); }
   .shell:has(#agentDock.open) { grid-template-columns: var(--side) minmax(0, 1fr) var(--agent-w); }
-  .shell:has(#agentDock.open.wide) { grid-template-columns: var(--side) minmax(0, 1fr) min(680px, 56vw); }
+  .shell:has(#agentDock.open.wide) { grid-template-columns: var(--side) minmax(0, 1fr) min(640px, 50vw); }
 }
-.agent-resize-grip {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 5px; cursor: col-resize; z-index: 12;
+.agent-resize-grip { position: absolute; left: -2px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 12; }
+.agent-resize-grip::after {
+  content: ""; position: absolute; left: 2px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .15s;
 }
-.agent-resize-grip:hover { background: rgb(37 99 235 / 24%); }
+.agent-resize-grip:hover::after { background: var(--accent); }
 .agent-dock [hidden] { display: none !important; }
+.agent-dock .i { width: 15px; height: 15px; }
+.agent-dock .btn.small { height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12px; gap: 5px; }
+.agent-dock .btn.small .i { width: 14px; height: 14px; }
+
+/* Header */
 .agent-head {
-  display: flex; align-items: center; gap: 6px; padding: 11px 12px;
-  border-bottom: 1px solid var(--border); background: linear-gradient(180deg, #f8faff, #ffffff); flex: none;
+  display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--ag-line); background: var(--ag-bg); flex: none;
 }
-.agent-badge-icon {
-  width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; flex: none;
-  background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-size: 13.5px; font-weight: 700;
-  box-shadow: 0 2px 8px rgb(37 99 235 / 26%);
+.agent-logo {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(140deg, #1e293b, #0f172a); color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 1px 2px rgb(15 23 42 / 20%);
 }
-.agent-head-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
-.agent-head-title strong { font-size: 13px; font-weight: 650; color: var(--text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent-head-title small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent-quick-cfg, .agent-memory-drawer {
-  padding: 11px 13px; background: #f8fafc; border-bottom: 1px solid var(--border);
-  display: flex; flex-direction: column; gap: 8px; flex: none; max-height: 52vh; overflow-y: auto;
-}
-.agent-mem-facts { display: flex; flex-wrap: wrap; gap: 5px; }
-.agent-mem-fact {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
-  background: #ede9fe; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 11px;
-}
-.agent-mem-fact button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 1px; font-weight: 700; }
-.agent-mem-trail {
-  margin: 0; padding-left: 15px; font-size: 11px; color: var(--muted); line-height: 1.5; max-height: 76px; overflow-y: auto;
-}
-.agent-monitor {
-  margin: 9px 12px 0; border: 1px solid #1e293b; border-radius: 10px;
-  background: #0f172a; color: #f8fafc; overflow: hidden; flex: none;
-}
-.agent-monitor-bar {
-  display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 11px;
-  background: #1e293b; border-bottom: 1px solid #334155;
-}
-.agent-monitor-tabs {
-  display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none;
-}
-.agent-monitor-tab {
-  border: 1px solid #334155; background: #0f172a; color: #cbd5e1; border-radius: 6px;
-  height: 22px; padding: 0 7px; font-size: 10.5px; cursor: pointer; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 4px;
-}
-.agent-monitor-tab.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
-.agent-monitor-dot {
-  width: 6px; height: 6px; border-radius: 50%; background: #22c55e; flex: none;
-}
-.agent-monitor-single img {
-  display: block; width: 100%; max-height: 176px; object-fit: cover; object-position: top; cursor: zoom-in;
-}
-.agent-monitor-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; background: #090d16;
-  max-height: 220px; overflow-y: auto;
-}
-.agent-monitor-cell {
-  border: 1px solid #334155; border-radius: 7px; overflow: hidden; background: #0f172a; cursor: pointer;
-}
-.agent-monitor-cell:hover { border-color: #60a5fa; }
-.agent-monitor-cell-head {
-  padding: 3px 6px; font-size: 10px; background: #1e293b; color: #e2e8f0;
+.agent-logo .i { width: 16px; height: 16px; color: #c7d2fe; }
+.agent-head-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.agent-head-title strong {
+  font-size: 13.5px; font-weight: 620; letter-spacing: -.005em; line-height: 1.2;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.agent-monitor-cell img { display: block; width: 100%; height: 92px; object-fit: cover; object-position: top; }
+.agent-head-title small {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ag-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ag-warn); flex: none; box-shadow: 0 0 0 3px rgb(217 119 6 / 14%); }
+.agent-status-dot.ok { background: var(--ag-ok); box-shadow: 0 0 0 3px rgb(22 163 74 / 14%); }
+.agent-head-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.agent-icon-btn {
+  width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ag-text-3); cursor: pointer; transition: background .12s, color .12s;
+}
+.agent-icon-btn:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-icon-btn.active { background: var(--accent-soft); color: var(--accent-strong); }
+.agent-icon-btn .i { width: 16px; height: 16px; }
+.agent-head-sep { width: 1px; height: 18px; background: var(--ag-line); margin: 0 4px; }
+
+/* Panels (API config & memory) */
+.agent-panel {
+  padding: 14px 16px; background: var(--ag-subtle); border-bottom: 1px solid var(--ag-line);
+  display: flex; flex-direction: column; gap: 12px; flex: none; max-height: 56vh; overflow-y: auto;
+}
+.agent-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.agent-panel-head strong { display: block; font-size: 13px; font-weight: 620; }
+.agent-panel-head small { display: block; font-size: 11.5px; color: var(--ag-text-3); margin-top: 2px; line-height: 1.45; }
+.agent-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 550; white-space: nowrap; flex: none;
+  background: var(--ag-muted-bg); color: var(--ag-text-3); border: 1px solid var(--ag-line);
+}
+.agent-pill.ok { background: var(--ag-ok-bg); color: #15803d; border-color: #bbf7d0; }
+.agent-pill.warn { background: var(--ag-warn-bg); color: #b45309; border-color: #fde68a; }
+.agent-pill.violet { background: var(--ag-violet-bg); color: #6d28d9; border-color: #ddd6fe; }
+.agent-pill.blue { background: var(--accent-soft); color: var(--accent-strong); border-color: var(--accent-border); }
+.agent-pill .i { width: 12px; height: 12px; }
+.agent-field { display: flex; flex-direction: column; gap: 6px; }
+.agent-field > label { font-size: 11.5px; font-weight: 560; color: var(--ag-text-2); }
+.agent-row { display: flex; gap: 8px; align-items: center; }
+.agent-input-wrap {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px;
+  border: 1px solid var(--ag-line); border-radius: 8px; background: #fff; transition: border-color .12s, box-shadow .12s;
+}
+.agent-input-wrap:focus-within { border-color: var(--accent); box-shadow: var(--ag-ring); }
+.agent-input-wrap .i { color: var(--ag-text-4); width: 14px; height: 14px; }
+.agent-input-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12.5px; height: 100%; }
+.agent-dock .agent-panel .input, .agent-dock .agent-panel .select, .agent-dock .agent-panel textarea.input {
+  border-radius: 8px; border-color: var(--ag-line); font-size: 12.5px; background: #fff;
+}
+.agent-dock .agent-panel .input, .agent-dock .agent-panel .select { height: 32px; }
+.agent-dock .agent-panel textarea.input { padding: 8px 10px; line-height: 1.55; resize: vertical; min-height: 64px; }
+.agent-note { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ag-text-3); line-height: 1.45; }
+.agent-note .i { width: 13px; height: 13px; color: var(--ag-text-4); flex: none; }
+.agent-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.agent-mem-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-mem-fact {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 9px; border-radius: 6px;
+  background: #fff; border: 1px solid var(--ag-line); color: var(--ag-text-2); font-size: 11.5px; max-width: 100%;
+}
+.agent-mem-fact b { font-weight: 600; color: var(--ag-text); }
+.agent-mem-fact span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-mem-fact button {
+  width: 18px; height: 18px; display: grid; place-items: center; border: 0; border-radius: 4px;
+  background: transparent; color: var(--ag-text-4); cursor: pointer; padding: 0; font-size: 13px; line-height: 1;
+}
+.agent-mem-fact button:hover { background: var(--ag-muted-bg); color: var(--ag-err); }
+.agent-mem-empty { font-size: 11.5px; color: var(--ag-text-4); }
+.agent-mem-trail {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0;
+  font-size: 11.5px; color: var(--ag-text-3); max-height: 112px; overflow-y: auto;
+  border: 1px solid var(--ag-line); border-radius: 8px; background: #fff;
+}
+.agent-mem-trail li { padding: 6px 10px; border-bottom: 1px solid var(--ag-line-soft); line-height: 1.45; }
+.agent-mem-trail li:last-child { border-bottom: 0; }
+
+/* Live monitor */
+.agent-monitor {
+  margin: 12px 14px 0; border: 1px solid var(--ag-line); border-radius: 10px; background: #fff;
+  overflow: hidden; flex: none; box-shadow: var(--ag-card-shadow);
+}
+.agent-monitor-bar {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--ag-line); background: var(--ag-subtle);
+}
+.agent-live-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 5px; flex: none;
+  background: #fef2f2; color: #b91c1c; font-size: 10px; font-weight: 700; letter-spacing: .06em;
+}
+.agent-live-pill::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; animation: agentPulse 1.6s ease-in-out infinite;
+}
+@keyframes agentPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.agent-monitor-tabs { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.agent-monitor-tab {
+  border: 0; background: transparent; color: var(--ag-text-3); border-radius: 6px;
+  height: 26px; padding: 0 9px; font-size: 11.5px; font-weight: 520; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+}
+.agent-monitor-tab:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-monitor-tab.active { background: #fff; color: var(--ag-text); box-shadow: 0 0 0 1px var(--ag-line), 0 1px 2px rgb(15 23 42 / 6%); }
+.agent-monitor-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ag-ok); flex: none; }
+.agent-monitor-actions { display: flex; align-items: center; gap: 1px; flex: none; }
+.agent-monitor-actions .agent-icon-btn { width: 26px; height: 26px; border-radius: 6px; }
+.agent-monitor-actions .agent-icon-btn .i { width: 14px; height: 14px; }
+.agent-monitor-actions .agent-seg-btn {
+  height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ag-text-2);
+  font-size: 11.5px; font-weight: 550; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+}
+.agent-monitor-actions .agent-seg-btn:hover { background: var(--ag-muted-bg); }
+.agent-monitor-single { background: #f1f5f9; }
+.agent-monitor-single img {
+  display: block; width: 100%; max-height: 196px; object-fit: cover; object-position: top; cursor: zoom-in;
+}
+.agent-monitor-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px;
+  background: var(--ag-subtle); max-height: 248px; overflow-y: auto;
+}
+.agent-monitor-cell {
+  border: 1px solid var(--ag-line); border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer;
+  transition: border-color .12s, box-shadow .12s;
+}
+.agent-monitor-cell:hover { border-color: #93c5fd; box-shadow: 0 0 0 3px rgb(37 99 235 / 8%); }
+.agent-monitor-cell-head {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 11px; color: var(--ag-text-2);
+  border-bottom: 1px solid var(--ag-line-soft); min-width: 0;
+}
+.agent-monitor-cell-head strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-monitor-cell-head small { color: var(--ag-text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; }
+.agent-monitor-cell img { display: block; width: 100%; height: 100px; object-fit: cover; object-position: top; background: #f1f5f9; }
+
+/* Conversation area */
 .agent-scroll {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 13px 13px 10px;
-  display: flex; flex-direction: column; gap: 11px;
+  flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px 14px;
+  display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin;
 }
-.agent-welcome {
-  margin: auto 0; padding: 14px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 9px;
+#agentTimeline { display: flex; flex-direction: column; gap: 18px; }
+.agent-welcome { margin: auto 0; padding: 6px 2px 10px; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.agent-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 2px 18px; }
+.agent-hero-mark {
+  width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+  background: linear-gradient(140deg, #1e293b, #0f172a); box-shadow: 0 6px 16px rgb(15 23 42 / 18%);
 }
-.agent-welcome h3 { margin: 2px 0 0; font-size: 15px; font-weight: 650; color: var(--text); }
-.agent-welcome p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 325px; }
-.agent-prompts { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
+.agent-hero-mark .i { width: 20px; height: 20px; color: #c7d2fe; }
+.agent-welcome h3 { margin: 4px 0 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; color: var(--ag-text); }
+.agent-welcome p { margin: 0; font-size: 12.5px; color: var(--ag-text-3); line-height: 1.65; }
+.agent-capabilities { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.agent-capabilities span {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 6px;
+  background: var(--ag-subtle); border: 1px solid var(--ag-line); font-size: 11.5px; color: var(--ag-text-2); font-weight: 520;
+}
+.agent-capabilities .i { width: 13px; height: 13px; color: var(--ag-text-3); }
+.agent-section-label {
+  font-size: 11px; font-weight: 600; color: var(--ag-text-4); letter-spacing: .06em; text-transform: uppercase;
+  padding: 0 2px 8px;
+}
+.agent-prompts {
+  display: flex; flex-direction: column; border: 1px solid var(--ag-line); border-radius: 10px; overflow: hidden; background: #fff;
+}
 .agent-prompt-chip {
-  text-align: left; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border);
-  background: var(--panel-2); color: var(--text); font-size: 12px; cursor: pointer;
-  transition: border-color .14s, background .14s;
+  display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 12px; border: 0;
+  border-bottom: 1px solid var(--ag-line-soft); background: #fff; color: var(--ag-text); cursor: pointer;
+  transition: background .12s;
 }
-.agent-prompt-chip:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong); }
+.agent-prompt-chip:last-child { border-bottom: 0; }
+.agent-prompt-chip:hover { background: var(--ag-subtle); }
+.agent-prompt-ico {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: var(--ag-muted-bg); color: var(--ag-text-2);
+}
+.agent-prompt-ico .i { width: 15px; height: 15px; }
+.agent-prompt-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agent-prompt-txt strong { font-size: 12.5px; font-weight: 600; }
+.agent-prompt-txt small { font-size: 11.5px; color: var(--ag-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-prompt-chip > .i { width: 14px; height: 14px; color: var(--ag-text-4); transition: transform .12s, color .12s; }
+.agent-prompt-chip:hover > .i { transform: translateX(2px); color: var(--ag-text-2); }
+
+/* Messages */
 .agent-msg-user {
-  align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 3px 12px;
-  background: var(--accent); color: #fff; font-size: 12.8px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  align-self: flex-end; max-width: 86%; padding: 9px 13px; border-radius: 12px 12px 4px 12px;
+  background: var(--ag-muted-bg); color: var(--ag-text); font-size: 13px; line-height: 1.6;
+  white-space: pre-wrap; word-break: break-word; border: 1px solid var(--ag-line-soft);
 }
-.agent-user-pins { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.agent-user-pins { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .agent-user-pin {
-  font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgb(255 255 255 / 20%); color: #fff;
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px;
+  background: #fff; border: 1px solid var(--ag-line); color: var(--accent-strong); font-size: 11px; font-weight: 560;
 }
-.agent-msg-bot {
-  align-self: stretch; display: flex; flex-direction: column; gap: 7px; min-width: 0;
+.agent-msg-bot { align-self: stretch; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.agent-msg-bot::before {
+  content: "Moltskin Agent"; display: flex; align-items: center; height: 20px; padding-left: 26px;
+  font-size: 12px; font-weight: 620; color: var(--ag-text);
+  background: no-repeat left center / 20px 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='6' fill='%230f172a'/%3E%3Cpath d='M10 4.6l1.25 3.15L14.4 9l-3.15 1.25L10 13.4l-1.25-3.15L5.6 9l3.15-1.25z' fill='%23c7d2fe'/%3E%3C/svg%3E");
 }
+.agent-bot-text { font-size: 13px; line-height: 1.68; color: var(--ag-text-2); white-space: pre-wrap; word-break: break-word; }
 .agent-reasoning {
-  border: 1px solid var(--border-soft); border-radius: 8px; background: #f8fafc; padding: 6px 9px; font-size: 11.5px; color: var(--muted);
+  border: 1px solid var(--ag-line); border-radius: 8px; background: var(--ag-subtle); font-size: 12px; color: var(--ag-text-3);
 }
-.agent-reasoning summary { cursor: pointer; font-weight: 500; user-select: none; }
+.agent-reasoning summary {
+  display: flex; align-items: center; gap: 6px; padding: 7px 10px; cursor: pointer; font-weight: 560; user-select: none; list-style: none;
+}
+.agent-reasoning summary::-webkit-details-marker { display: none; }
+.agent-reasoning summary::before {
+  content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform .14s; margin-right: 2px;
+}
+.agent-reasoning[open] summary::before { transform: rotate(45deg); }
 .agent-reasoning pre {
-  margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; line-height: 1.55; color: var(--dim);
+  margin: 0; padding: 0 12px 10px 24px; white-space: pre-wrap; word-break: break-word; font-family: inherit;
+  line-height: 1.65; color: var(--ag-text-3); border-left: 2px solid var(--ag-line); margin-left: 12px; padding-left: 10px;
 }
+
+/* Execution steps (timeline) */
 .agent-step {
-  display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border-radius: 8px;
-  border: 1px solid var(--border-soft); background: var(--panel-2); font-size: 12px; line-height: 1.45;
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px;
+  border: 1px solid var(--ag-line); border-radius: 9px; background: #fff; font-size: 12.5px; line-height: 1.45;
+  box-shadow: var(--ag-card-shadow);
 }
-.agent-step.ok { border-color: #dcfce7; background: #f0fdf4; }
-.agent-step.err { border-color: #fee2e2; background: #fef2f2; }
+.agent-step + .agent-step { margin-top: -4px; }
 .agent-step-ico {
-  width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 10.5px; font-weight: 700; flex: none; margin-top: 1px;
-  background: #dbeafe; color: #1d4ed8;
+  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 1px;
+  font-size: 0; color: #fff; background: transparent; border: 2px solid #c7d2fe; border-top-color: var(--accent);
+  animation: agentSpin .8s linear infinite; box-sizing: border-box;
 }
-.agent-step.ok .agent-step-ico { background: #22c55e; color: #fff; }
-.agent-step.err .agent-step-ico { background: #ef4444; color: #fff; }
+.agent-step-ico .i { width: 11px; height: 11px; stroke-width: 2.6; }
+@keyframes agentSpin { to { transform: rotate(360deg); } }
+.agent-step.ok .agent-step-ico, .agent-step.err .agent-step-ico { animation: none; border: 0; }
+.agent-step.ok .agent-step-ico { background: var(--ag-ok); }
+.agent-step.err .agent-step-ico { background: var(--ag-err); }
+.agent-step.err { border-color: #fecaca; background: #fffafa; }
 .agent-step-body { flex: 1; min-width: 0; }
-.agent-step-body strong { display: block; font-weight: 600; color: var(--text); }
-.agent-step-body small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; margin-top: 1px; }
+.agent-step-body strong { display: block; font-weight: 580; color: var(--ag-text); }
+.agent-step-body small { display: block; color: var(--ag-text-3); font-size: 11.5px; overflow-wrap: anywhere; margin-top: 2px; }
 
-/* Interactive Cards: Confirm, Picker, Editable Draft, Memory Saved, Batch Report */
-.agent-confirm-card {
-  border: 1.5px solid #93c5fd; border-radius: 11px; background: linear-gradient(180deg, #eff6ff, #ffffff 54%);
-  padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm);
+/* Cards (shared shell) */
+.agent-card, .agent-confirm-card, .agent-memory-card, .agent-batch-card {
+  border: 1px solid var(--ag-line); border-radius: 11px; background: #fff; overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 4px 12px rgb(15 23 42 / 4%);
+  display: flex; flex-direction: column; font-size: 12.5px;
 }
-.agent-confirm-card.publish {
-  border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb, #ffffff 54%);
+.agent-card-head {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--ag-line-soft);
 }
-.agent-confirm-card.picker {
-  border-color: #818cf8; background: linear-gradient(180deg, #eef2ff, #ffffff 54%);
+.agent-card-ico {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: var(--accent-soft); color: var(--accent-strong);
 }
-.agent-confirm-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #1e3a8a; }
-.agent-confirm-card.publish .agent-confirm-head { color: #92400e; }
-.agent-confirm-card.picker .agent-confirm-head { color: #3730a3; }
-.agent-confirm-profs { display: flex; flex-direction: column; gap: 5px; }
-.agent-confirm-prof {
-  padding: 6px 9px; border-radius: 7px; background: #fff; border: 1px solid var(--border);
-  font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+.agent-card-ico .i { width: 15px; height: 15px; }
+.agent-card-ico.warn { background: var(--ag-warn-bg); color: var(--ag-warn); }
+.agent-card-ico.violet { background: var(--ag-violet-bg); color: var(--ag-violet); }
+.agent-card-ico.ok { background: var(--ag-ok-bg); color: var(--ag-ok); }
+.agent-card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.agent-card-title strong { font-size: 13px; font-weight: 620; color: var(--ag-text); line-height: 1.35; }
+.agent-card-title small { font-size: 11.5px; color: var(--ag-text-3); line-height: 1.4; }
+.agent-card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.agent-card-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px;
+  border-top: 1px solid var(--ag-line-soft); background: var(--ag-subtle);
 }
-.agent-picker-opt {
-  display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 8px;
-  border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 12px;
+.agent-card-foot .agent-resolved { margin-right: auto; }
+.agent-resolved { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ag-text-3); font-weight: 520; }
+.agent-resolved .i { width: 14px; height: 14px; }
+.agent-resolved.ok { color: #15803d; }
+.agent-resolved.no { color: var(--ag-text-3); }
+.agent-confirm-card.publish { border-color: #fcd34d; box-shadow: 0 0 0 3px rgb(245 158 11 / 8%), 0 4px 12px rgb(15 23 42 / 4%); }
+.agent-confirm-card.picker { border-color: #c4b5fd; }
+.agent-confirm-head { display: none; }
+.agent-confirm-profs { display: flex; flex-direction: column; border: 1px solid var(--ag-line); border-radius: 9px; overflow: hidden; }
+.agent-confirm-prof, .agent-picker-opt {
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px; background: #fff;
+  border-bottom: 1px solid var(--ag-line-soft); font-size: 12.5px; min-width: 0;
 }
-.agent-picker-opt:hover { border-color: #818cf8; background: #f8faff; }
-.agent-picker-opt input { margin-top: 2px; }
-.agent-draft-editor {
-  display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; border-radius: 8px;
-  background: #fff; border: 1px solid #cbd5e1;
+.agent-confirm-prof:last-child, .agent-picker-opt:last-child { border-bottom: 0; }
+.agent-picker-opt { cursor: pointer; transition: background .12s; }
+.agent-picker-opt:hover { background: var(--ag-subtle); }
+.agent-picker-opt:has(input:checked) { background: #faf7ff; }
+.agent-picker-opt input { width: 15px; height: 15px; margin: 0; accent-color: var(--ag-violet); flex: none; }
+.agent-avatar {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  font-size: 11px; font-weight: 700; color: #fff; background: #475569; letter-spacing: -.02em;
 }
-.agent-draft-editor label { font-size: 11px; font-weight: 600; color: var(--muted); }
-.agent-draft-editor textarea {
-  width: 100%; border: 1px solid var(--border-soft); border-radius: 6px; padding: 6px 8px;
-  font-size: 12px; line-height: 1.5; resize: vertical; min-height: 52px; background: #f8fafc; outline: none;
+.agent-avatar.sm { width: 18px; height: 18px; border-radius: 5px; font-size: 8.5px; }
+.agent-prof-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agent-prof-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-prof-line strong { font-weight: 600; color: var(--ag-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-prof-seq { font-size: 11px; color: var(--ag-text-4); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.agent-prof-sub { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ag-text-3); min-width: 0; }
+.agent-prof-sub .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: var(--ag-text-2); }
+.agent-prof-sub span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-prof-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--ag-text-4); flex: none; }
+.agent-prof-state { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ag-text-3); flex: none; }
+.agent-prof-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; }
+.agent-prof-state.on { color: #15803d; }
+.agent-prof-state.on::before { background: var(--ag-ok); }
+.agent-mem-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: 4px;
+  background: var(--ag-violet-bg); color: #6d28d9; font-size: 10.5px; font-weight: 600; flex: none;
 }
-.agent-draft-editor textarea:focus { border-color: var(--accent); background: #fff; }
+.agent-mem-chip .i { width: 11px; height: 11px; }
+.agent-sub-label { font-size: 11px; font-weight: 600; color: var(--ag-text-4); letter-spacing: .05em; text-transform: uppercase; }
 .agent-confirm-actions-list {
-  margin: 0; padding-left: 17px; font-size: 12px; color: var(--text); line-height: 1.55;
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ag-text-2);
+  counter-reset: agact;
 }
-.agent-confirm-btns { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.agent-confirm-actions-list li { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; counter-increment: agact; }
+.agent-confirm-actions-list li::before {
+  content: counter(agact); flex: none; width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center;
+  background: var(--ag-muted-bg); color: var(--ag-text-3); font-size: 10.5px; font-weight: 650; transform: translateY(-1px);
+}
+.agent-confirm-actions-list li strong { font-weight: 560; color: var(--ag-text); }
+.agent-confirm-actions-list li .muted { color: var(--ag-text-3); overflow-wrap: anywhere; }
+.agent-draft-editor { display: flex; flex-direction: column; gap: 6px; }
+.agent-draft-editor-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.agent-draft-editor-head strong { font-size: 12px; font-weight: 600; color: var(--ag-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-draft-editor-head small { margin-left: auto; font-size: 11px; color: var(--ag-text-4); font-variant-numeric: tabular-nums; flex: none; }
+.agent-draft-editor textarea {
+  width: 100%; border: 1px solid var(--ag-line); border-radius: 8px; padding: 9px 11px;
+  font-size: 12.5px; line-height: 1.6; resize: vertical; min-height: 64px; background: #fff; outline: none; color: var(--ag-text);
+  transition: border-color .12s, box-shadow .12s;
+}
+.agent-draft-editor textarea:focus { border-color: var(--accent); box-shadow: var(--ag-ring); }
+.agent-draft-editor textarea[readonly] { background: var(--ag-subtle); color: var(--ag-text-2); }
+.agent-confirm-btns { display: flex; gap: 8px; align-items: center; justify-content: flex-end; width: 100%; }
+.agent-confirm-card.publish .btn.primary { background: var(--ag-text); border-color: var(--ag-text); }
+.agent-confirm-card.publish .btn.primary:hover { background: #1e293b; border-color: #1e293b; }
+.agent-confirm-card.picker .btn.primary { background: var(--ag-violet); border-color: var(--ag-violet); }
+.agent-confirm-card.picker .btn.primary:hover { background: #6d28d9; border-color: #6d28d9; }
 
-.agent-memory-card {
-  border: 1px solid #ddd6fe; border-radius: 10px; background: linear-gradient(180deg, #f5f3ff, #ffffff 70%);
-  padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; font-size: 12px;
-}
-.agent-memory-card-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: #5b21b6; }
-.agent-batch-card {
-  border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 9px 11px;
-  display: flex; flex-direction: column; gap: 6px; font-size: 12px;
-}
+.agent-memory-card .agent-mem-persona { font-size: 12.5px; color: var(--ag-text-2); line-height: 1.6; }
+.agent-batch-stats { display: flex; gap: 6px; }
+.agent-batch-list { display: flex; flex-direction: column; border: 1px solid var(--ag-line); border-radius: 9px; overflow: hidden; }
 .agent-batch-row {
-  display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 7px; background: var(--panel-2);
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px; background: #fff; border-bottom: 1px solid var(--ag-line-soft); min-width: 0;
 }
-.agent-batch-row img { width: 46px; height: 30px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); cursor: pointer; flex: none; }
+.agent-batch-row:last-child { border-bottom: 0; }
+.agent-batch-row img {
+  width: 56px; height: 36px; object-fit: cover; object-position: top; border-radius: 6px;
+  border: 1px solid var(--ag-line); cursor: pointer; flex: none; background: #f1f5f9;
+}
+.agent-batch-row img:hover { border-color: #93c5fd; }
+.agent-row-status { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; background: var(--ag-ok); }
+.agent-row-status.err { background: var(--ag-err); }
+.agent-row-status .i { width: 11px; height: 11px; stroke-width: 2.6; }
 
-.agent-bot-text {
-  font-size: 13px; line-height: 1.62; color: var(--text); white-space: pre-wrap; word-break: break-word;
-}
 .agent-bot-err {
-  padding: 8px 10px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 12px;
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 9px;
+  border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 12.5px; line-height: 1.5;
 }
+.agent-bot-err::before {
+  content: "!"; width: 16px; height: 16px; border-radius: 50%; background: #dc2626; color: #fff;
+  display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; flex: none; margin-top: 1px;
+}
+
+/* Footer composer */
 .agent-foot {
-  padding: 9px 12px 11px; border-top: 1px solid var(--border); background: var(--panel);
-  display: flex; flex-direction: column; gap: 6px; flex: none;
+  padding: 10px 14px 12px; border-top: 1px solid var(--ag-line); background: var(--ag-bg);
+  display: flex; flex-direction: column; gap: 8px; flex: none;
 }
-.agent-pin-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.agent-pin-chip {
-  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px;
-  border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-border);
-  color: var(--accent-strong); font-size: 11px; font-weight: 600;
-}
-.agent-pin-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 1px; font-size: 12px; }
-.agent-pin-add {
-  height: 22px; padding: 0 8px; border-radius: 999px; border: 1px dashed var(--border);
-  background: var(--panel-2); color: var(--muted); font-size: 11px; cursor: pointer;
-}
-.agent-pin-add:hover { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); }
+.agent-policy { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.agent-policy-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 560; color: var(--ag-text-3); white-space: nowrap; }
+.agent-policy-label .i { width: 13px; height: 13px; }
 .agent-modes {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px;
-  padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+  display: inline-grid; grid-template-columns: repeat(3, auto); gap: 2px; padding: 2px;
+  border-radius: 8px; background: var(--ag-muted-bg);
 }
 .agent-modes button {
-  height: 25px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
-  font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap; padding: 0 4px;
+  height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--ag-text-3);
+  font-size: 11.5px; font-weight: 540; cursor: pointer; white-space: nowrap; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 5px; transition: color .12s, background .12s;
 }
-.agent-modes button.active {
-  background: var(--panel); color: var(--accent-strong); font-weight: 600; box-shadow: var(--shadow-sm);
+.agent-modes button .i { width: 12px; height: 12px; }
+.agent-modes button:hover { color: var(--ag-text); }
+.agent-modes button.active { background: #fff; color: var(--ag-text); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 10%), 0 0 0 1px rgb(15 23 42 / 4%); }
+.agent-composer {
+  display: flex; flex-direction: column; border: 1px solid var(--ag-line); border-radius: 12px; background: #fff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%); transition: border-color .14s, box-shadow .14s;
 }
-.agent-mode-hint { font-size: 11px; color: var(--dim); padding: 0 2px; }
-.agent-input-box {
-  display: flex; gap: 7px; align-items: flex-end; border: 1px solid var(--border);
-  border-radius: 10px; padding: 7px 8px 7px 10px; background: var(--panel);
-  transition: border-color .14s, box-shadow .14s;
+.agent-composer:focus-within { border-color: #93c5fd; box-shadow: var(--ag-ring); }
+.agent-pin-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px 0; }
+.agent-pin-bar:empty { display: none; }
+.agent-pin-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 3px 0 4px;
+  border-radius: 6px; background: var(--ag-subtle); border: 1px solid var(--ag-line);
+  color: var(--ag-text-2); font-size: 11.5px; font-weight: 560; max-width: 100%;
 }
-.agent-input-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(37 99 235 / 14%); }
-.agent-input-box textarea {
-  flex: 1; border: 0; outline: none; background: transparent; resize: none;
-  min-height: 36px; max-height: 110px; font-size: 12.8px; line-height: 1.5; padding: 0;
+.agent-pin-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-pin-chip button {
+  width: 18px; height: 18px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent;
+  color: var(--ag-text-4); cursor: pointer; padding: 0; font-size: 13px; line-height: 1;
 }
+.agent-pin-chip button:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-composer textarea {
+  border: 0; outline: none; background: transparent; resize: none; width: 100%;
+  min-height: 44px; max-height: 140px; font-size: 13px; line-height: 1.55; padding: 10px 12px 4px; color: var(--ag-text);
+}
+.agent-composer textarea::placeholder { color: var(--ag-text-4); }
+.agent-composer-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px; }
+.agent-tool-btn {
+  height: 28px; padding: 0 9px; border: 1px solid var(--ag-line); border-radius: 7px; background: #fff;
+  color: var(--ag-text-2); font-size: 12px; font-weight: 540; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  transition: background .12s, border-color .12s;
+}
+.agent-tool-btn:hover { background: var(--ag-subtle); border-color: #cbd5e1; }
+.agent-tool-btn .i { width: 13px; height: 13px; color: var(--ag-text-3); }
+.agent-model-select {
+  height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--ag-text-3);
+  font-size: 12px; font-weight: 540; padding: 0 22px 0 8px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 5px center; background-size: 13px;
+}
+.agent-model-select:hover { background-color: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-model-select:focus { outline: none; box-shadow: var(--ag-ring); }
+.agent-composer-spacer { flex: 1; }
+.agent-send-btn, .agent-stop-btn {
+  width: 30px; height: 30px; border: 0; border-radius: 8px; display: grid; place-items: center; cursor: pointer; flex: none;
+  background: var(--ag-text); color: #fff; transition: background .12s, opacity .12s;
+}
+.agent-send-btn:hover { background: #1e293b; }
+.agent-send-btn .i, .agent-stop-btn .i { width: 15px; height: 15px; }
+.agent-stop-btn { background: #fff; color: var(--ag-err); box-shadow: inset 0 0 0 1px #fecaca; }
+.agent-stop-btn:hover { background: #fef2f2; }
+.agent-mode-hint { font-size: 11px; color: var(--ag-text-4); padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-mode-hint kbd {
+  font-family: inherit; font-size: 10.5px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--ag-line); background: var(--ag-subtle); color: var(--ag-text-3);
+}
+
 @media (max-width: 980px) {
   .agent-dock.open {
-    position: fixed; inset: 0 0 0 auto; width: min(428px, 94vw) !important; z-index: 75;
+    position: fixed; inset: 0 0 0 auto; width: min(440px, 94vw) !important; z-index: 75;
     box-shadow: var(--shadow-lg);
   }
 }
@@ -1492,6 +1756,24 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v11M8 10.5 12 14.5l4-4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></symbol>
   <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 4.5a1.8 1.8 0 1 1 3.6 0V6h3a1 1 0 0 1 1 1v3h1.5a1.8 1.8 0 1 1 0 3.6H18v3a1 1 0 0 1-1 1h-3v1.1a1.8 1.8 0 1 1-3.6 0V17H7a1 1 0 0 1-1-1v-3H4.6a1.8 1.8 0 1 1 0-3.6H6V7a1 1 0 0 1 1-1h3z"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4.5a2.5 2.5 0 0 0-2.5 2.5v.2A3 3 0 0 0 5 10a3 3 0 0 0 .6 1.8A3 3 0 0 0 7 17a2.5 2.5 0 0 0 5 .5V7a2.5 2.5 0 0 0-2.5-2.5z"/><path d="M14.5 4.5A2.5 2.5 0 0 1 17 7v.2A3 3 0 0 1 19 10a3 3 0 0 1-.6 1.8A3 3 0 0 1 17 17a2.5 2.5 0 0 1-5 .5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4.5V9H8"/><path d="M12 8v4.2l2.8 1.6"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 4.5H6a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h11.5a2 2 0 0 0 2-2v-6"/><path d="M17.8 3.7a1.9 1.9 0 0 1 2.6 2.6L12.5 14.2 9 15l.8-3.5z"/></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15M9 10l2 2-2 2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.8"/><path d="m10.8 12.3 8.2-8.2M16 7l2.5 2.5M14 9l2 2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 12v1.4a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 21 19.5H3z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M14 4.5c3-1 5.5-1 5.5-1s0 2.5-1 5.5L12 15.5 8.5 12z"/><path d="M8.5 12 5 11.5l3-3h4M12 15.5l.5 3.5 3-3v-4"/><path d="M6.5 15.5c-1.5.5-2 3-2 4 1 0 3.5-.5 4-2"/></symbol>
+  <symbol id="i-grid2" viewBox="0 0 24 24"><rect x="3.5" y="5" width="7.5" height="14" rx="1.5"/><rect x="13" y="5" width="7.5" height="14" rx="1.5"/></symbol>
+  <symbol id="i-square" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></symbol>
   <symbol id="i-cookie" viewBox="0 0 24 24"><path d="M20.5 12.5A8.5 8.5 0 1 1 11.5 3.5a3.4 3.4 0 0 0 4 4 3.4 3.4 0 0 0 5 5z"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="13" cy="15" r=".9" fill="currentColor" stroke="none"/><circle cx="16" cy="10.5" r=".9" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
@@ -1616,7 +1898,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <p>管理独立浏览器环境、代理与登录状态</p>
         </div>
         <div class="head-actions">
-          <button class="btn agent-trigger" id="openSideAgentBtn" type="button" title="拉出右侧 DeepSeek AI 中控栏 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>AI 中控</button>
+          <button class="btn agent-trigger" id="openSideAgentBtn" type="button" title="打开 AI 中控 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg>AI 中控</button>
           <button class="btn" id="arrangeWinBtn" type="button" title="一键排列打开的浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>窗口排列</button>
           <button class="btn" id="syncCenterBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>同步器</button>
           <button class="btn" id="bookmarksBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>书签预设</button>
@@ -2125,78 +2407,89 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <aside class="agent-dock" id="agentDock" aria-label="AI 中控智能体侧栏">
     <div class="agent-resize-grip" id="agentResizeGrip" title="拖动调节宽度"></div>
     <div class="agent-head">
-      <div class="agent-badge-icon" aria-hidden="true">✦</div>
+      <div class="agent-logo" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></div>
       <div class="agent-head-title">
         <strong id="agentTitleText">AI 多窗口中控</strong>
-        <small id="agentModelStatus">DeepSeek · 未配置 API Key</small>
+        <small><i class="agent-status-dot" id="agentStatusDot"></i><span id="agentModelStatus">DeepSeek · 未配置 API Key</span></small>
       </div>
-      <select class="select" id="agentModelSelect" aria-label="选择 DeepSeek 模型" style="height:26px;width:108px;font-size:11px;padding-inline:6px 22px">
-        <option value="deepseek-chat">DeepSeek-V3</option>
-        <option value="deepseek-reasoner">DeepSeek-R1</option>
-      </select>
-      <button class="icon-btn" type="button" id="agentMemoryBtn" title="各窗口独立记忆库" aria-label="窗口独立记忆库">🧠</button>
-      <button class="icon-btn" type="button" id="agentThreadsBtn" title="历史对话记录" aria-label="历史对话记录"><svg class="i"><use href="#i-log"/></svg></button>
-      <button class="icon-btn" type="button" id="agentWideBtn" title="切换宽屏双栏工作台" aria-label="切换宽屏模式"><svg class="i"><use href="#i-columns"/></svg></button>
-      <button class="icon-btn" type="button" id="agentCfgToggleBtn" title="配置 DeepSeek API Key" aria-label="配置 DeepSeek API"><svg class="i"><use href="#i-gear"/></svg></button>
-      <button class="icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
-      <button class="icon-btn" type="button" id="agentCollapseBtn" title="收起右侧中控栏 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-right"/></svg></button>
+      <div class="agent-head-actions">
+        <button class="agent-icon-btn" type="button" id="agentMemoryBtn" title="窗口独立记忆" aria-label="窗口独立记忆库"><svg class="i"><use href="#i-brain"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录"><svg class="i"><use href="#i-history"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏工作台" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="连接设置" aria-label="配置 DeepSeek API"><svg class="i"><use href="#i-key"/></svg></button>
+        <span class="agent-head-sep" aria-hidden="true"></span>
+        <button class="agent-icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-compose"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentCollapseBtn" title="收起 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-panel-right"/></svg></button>
+      </div>
     </div>
 
-    <div class="agent-quick-cfg" id="agentQuickCfg" hidden>
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong style="font-size:12px">配置 DeepSeek 官方 API</strong>
-        <span class="hint" id="agentKeySavedTag">未配置</span>
+    <div class="agent-panel agent-quick-cfg" id="agentQuickCfg" hidden>
+      <div class="agent-panel-head">
+        <div>
+          <strong>连接 DeepSeek</strong>
+          <small>使用 DeepSeek 官方 API，密钥仅在本机加密保存。</small>
+        </div>
+        <span class="agent-pill" id="agentKeySavedTag">未配置</span>
       </div>
-      <div class="field-row">
-        <input class="input" id="agentQuickKey" type="password" dir="ltr" spellcheck="false" style="flex:1;height:30px;font-size:12px" placeholder="输入 DeepSeek API Key (sk-...)">
-        <button class="btn small" type="button" id="agentQuickTestBtn">测速</button>
+      <div class="agent-row">
+        <label class="agent-input-wrap" for="agentQuickKey">
+          <svg class="i" aria-hidden="true"><use href="#i-key"/></svg>
+          <input id="agentQuickKey" type="password" dir="ltr" spellcheck="false" autocomplete="off" placeholder="sk-••••••••••••••••">
+        </label>
+        <button class="btn small" type="button" id="agentQuickTestBtn">测试连接</button>
         <button class="btn small primary" type="button" id="agentQuickSaveBtn">保存</button>
       </div>
-      <div class="hint" id="agentQuickHint">官方 https://api.deepseek.com · 本地 Fernet 加密存储</div>
+      <div class="agent-note" id="agentQuickHint"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>api.deepseek.com · Fernet 本地加密存储</div>
     </div>
 
     <!-- 每窗口独立记忆与上下文管理抽屉 -->
-    <div class="agent-memory-drawer" id="agentMemoryDrawer" hidden>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <strong style="font-size:12px;color:#4c1d95">🧠 浏览器窗口独立记忆管理（按窗口严格隔离）</strong>
-        <button type="button" class="btn small ghost" id="agentMemCloseBtn" style="height:22px;padding:0 6px">收起</button>
+    <div class="agent-panel agent-memory-drawer" id="agentMemoryDrawer" hidden>
+      <div class="agent-panel-head">
+        <div>
+          <strong>窗口记忆</strong>
+          <small>每个窗口的人设与规则相互隔离，AI 仅在操作该窗口时读取。</small>
+        </div>
+        <button type="button" class="agent-icon-btn" id="agentMemCloseBtn" aria-label="收起窗口记忆" style="width:26px;height:26px"><svg class="i"><use href="#i-x"/></svg></button>
       </div>
-      <div class="field-row">
-        <select class="select" id="agentMemProfileSelect" aria-label="选择要管理记忆的窗口" style="flex:1;height:30px;font-size:12px"></select>
-        <button type="button" class="btn small" id="agentMemPinThisBtn" title="绑定该窗口到当前对话">@绑定对话</button>
+      <div class="agent-row">
+        <select class="select" id="agentMemProfileSelect" aria-label="选择要管理记忆的窗口" style="flex:1;min-width:0"></select>
+        <button type="button" class="btn small" id="agentMemPinThisBtn" title="绑定该窗口到当前对话"><svg class="i" aria-hidden="true"><use href="#i-at"/></svg>绑定到对话</button>
       </div>
-      <div class="field">
-        <label for="agentMemPersona" style="font-size:11.5px">账号人设 / 语言风格 / 运营禁忌（AI 发帖时自动按此窗口人设定制）</label>
-        <textarea class="input" id="agentMemPersona" rows="2" style="font-size:12px" placeholder="例如：美区科技测评博主，地道美式英语口语，结尾常带互动提问，禁止硬广链接"></textarea>
+      <div class="agent-field">
+        <label for="agentMemPersona">账号人设与语气</label>
+        <textarea class="input" id="agentMemPersona" rows="2" placeholder="例如：美区科技测评博主，地道美式口语，结尾常带互动提问"></textarea>
       </div>
-      <div class="field">
-        <label style="font-size:11.5px">结构化记忆规则</label>
+      <div class="agent-field">
+        <label>运营规则</label>
         <div class="agent-mem-facts" id="agentMemFactsBox"></div>
-        <div class="field-row" style="margin-top:4px">
-          <input class="input" id="agentMemFactKey" style="width:110px;height:28px;font-size:11.5px" placeholder="键（如常用标签）">
-          <input class="input" id="agentMemFactVal" style="flex:1;height:28px;font-size:11.5px" placeholder="值（如 #AI #SaaS）">
-          <button type="button" class="btn small" id="agentMemAddFactBtn" style="height:28px">添加</button>
+        <div class="agent-row">
+          <input class="input" id="agentMemFactKey" style="width:116px;flex:none" placeholder="规则名，如 标签">
+          <input class="input" id="agentMemFactVal" style="flex:1;min-width:0" placeholder="内容，如 #AI #SaaS">
+          <button type="button" class="btn small" id="agentMemAddFactBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加</button>
         </div>
       </div>
-      <div class="field" id="agentMemTrailWrap" hidden>
-        <label style="font-size:11px">该窗口最近 AI 操作轨迹</label>
+      <div class="agent-field" id="agentMemTrailWrap" hidden>
+        <label>最近操作</label>
         <ul class="agent-mem-trail" id="agentMemTrailList"></ul>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <button type="button" class="btn small danger" id="agentMemClearBtn">清空该窗记忆</button>
-        <button type="button" class="btn small primary" id="agentMemSaveBtn">保存窗口记忆</button>
+      <div class="agent-panel-foot">
+        <button type="button" class="btn small ghost" id="agentMemClearBtn" style="color:var(--ag-err)"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>清空记忆</button>
+        <button type="button" class="btn small primary" id="agentMemSaveBtn">保存</button>
       </div>
     </div>
 
     <!-- 多窗口可切换 / 同屏宫格实时监视器 -->
     <div class="agent-monitor" id="agentLiveMonitor" hidden>
       <div class="agent-monitor-bar">
+        <span class="agent-live-pill">LIVE</span>
         <div class="agent-monitor-tabs" id="agentMonitorTabs">
-          <span id="agentMonitorLabel" style="font-weight:500">实时画面</span>
+          <span id="agentMonitorLabel">实时画面</span>
         </div>
-        <button type="button" class="btn small ghost" id="agentMonitorGridBtn" style="color:#93c5fd;height:21px;padding:0 6px;font-size:10.5px" hidden>田 同屏</button>
-        <button type="button" class="btn small ghost" id="agentMonitorRefreshBtn" title="刷新当前窗口画面" style="color:#cbd5e1;height:21px;padding:0 5px;font-size:11px">↻</button>
-        <button type="button" class="btn small ghost" id="agentHideMonitorBtn" style="color:#cbd5e1;height:21px;padding:0 5px;font-size:11px">✕</button>
+        <div class="agent-monitor-actions">
+          <button type="button" class="agent-seg-btn" id="agentMonitorGridBtn" hidden>同屏</button>
+          <button type="button" class="agent-icon-btn" id="agentMonitorRefreshBtn" title="刷新画面" aria-label="刷新当前窗口画面"><svg class="i"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="agent-icon-btn" id="agentHideMonitorBtn" title="隐藏" aria-label="隐藏实时画面"><svg class="i"><use href="#i-x"/></svg></button>
+        </div>
       </div>
       <div class="agent-monitor-single" id="agentMonitorSingle">
         <img id="agentMonitorImg" alt="当前操控窗口实时画面">
@@ -2206,40 +2499,72 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 
     <div class="agent-scroll" id="agentChatScroll">
       <div class="agent-welcome" id="agentWelcome">
-        <div class="agent-badge-icon" style="width:40px;height:40px;border-radius:12px;font-size:18px">✦</div>
-        <h3>多窗口协同操控 · 每窗口独立记忆</h3>
-        <p>可同时指挥多个浏览器窗口并发跳转与差异化发帖；每个账号窗口拥有独立人设记忆库，支持在交互卡片上直接勾选账号、在线改稿并确认执行。</p>
+        <div class="agent-hero">
+          <div class="agent-hero-mark" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></div>
+          <h3>今天要处理哪些账号？</h3>
+          <p>用一句话同时调度多个浏览器窗口。每个窗口拥有独立记忆，涉及账号与发布的操作都会先请你确认。</p>
+          <div class="agent-capabilities">
+            <span><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>多窗口并发</span>
+            <span><svg class="i" aria-hidden="true"><use href="#i-brain"/></svg>独立记忆</span>
+            <span><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>人工确认</span>
+          </div>
+        </div>
+        <div class="agent-section-label">快速开始</div>
         <div class="agent-prompts">
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我盘点所有社媒窗口的账号、代理状态与已保存的窗口记忆">📋 盘点全部社媒窗口状态与各自独立记忆</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时打开我所有的社媒窗口并宫格平铺，按各自人设分别输入一条不重样的早安贴文草稿">🚀 多窗口并发开窗，按各自人设写不重样贴文草稿</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="记住我的 1 号窗口账号人设是：北美科技极客博主，发帖用简短地道英文">🧠 为指定窗口写入长期账号人设与发帖规则记忆</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时巡检当前所有正在运行窗口的页面内容并对比汇报">🔍 多窗口并发巡检当前打开的页面并回传同屏画面</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我盘点所有社媒窗口的账号、代理状态与已保存的窗口记忆">
+            <span class="agent-prompt-ico"><svg class="i"><use href="#i-list"/></svg></span>
+            <span class="agent-prompt-txt"><strong>盘点账号与记忆</strong><small>汇总全部社媒窗口的账号、代理与已保存记忆</small></span>
+            <svg class="i" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时打开我所有的社媒窗口并宫格平铺，按各自人设分别输入一条不重样的早安贴文草稿">
+            <span class="agent-prompt-ico"><svg class="i"><use href="#i-layers"/></svg></span>
+            <span class="agent-prompt-txt"><strong>多窗口并发写草稿</strong><small>同时开窗并平铺，按各自人设生成不重样的贴文</small></span>
+            <svg class="i" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="记住我的 1 号窗口账号人设是：北美科技极客博主，发帖用简短地道英文">
+            <span class="agent-prompt-ico"><svg class="i"><use href="#i-brain"/></svg></span>
+            <span class="agent-prompt-txt"><strong>设定窗口人设</strong><small>为指定窗口写入长期账号人设与发帖规则</small></span>
+            <svg class="i" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时巡检当前所有正在运行窗口的页面内容并对比汇报">
+            <span class="agent-prompt-ico"><svg class="i"><use href="#i-eye"/></svg></span>
+            <span class="agent-prompt-txt"><strong>巡检运行中窗口</strong><small>并发读取页面状态，回传同屏画面并汇报差异</small></span>
+            <svg class="i" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
         </div>
       </div>
-      <div id="agentTimeline" style="display:flex;flex-direction:column;gap:11px"></div>
+      <div id="agentTimeline"></div>
     </div>
 
     <div class="agent-foot">
-      <div class="agent-pin-bar" id="agentPinBar">
-        <button type="button" class="agent-pin-add" id="agentPinAddBtn" title="将指定浏览器窗口绑定到本轮对话上下文">@ 绑定目标窗口</button>
-        <div id="agentPinnedChips" style="display:contents"></div>
+      <div class="agent-policy">
+        <span class="agent-policy-label"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>执行策略</span>
+        <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全确认模式">
+          <button type="button" data-agent-mode="confirm_account" class="active">核对确认</button>
+          <button type="button" data-agent-mode="confirm_publish">仅发布确认</button>
+          <button type="button" data-agent-mode="auto">全自动</button>
+        </div>
       </div>
-      <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全确认模式">
-        <button type="button" data-agent-mode="confirm_account" class="active">🛡 核对确认</button>
-        <button type="button" data-agent-mode="confirm_publish">✍ 仅发布确认</button>
-        <button type="button" data-agent-mode="auto">⚡ 全自动</button>
+      <div class="agent-composer">
+        <div class="agent-pin-bar" id="agentPinnedChips"></div>
+        <textarea id="agentInput" rows="2" aria-label="输入指令" placeholder="描述你要完成的任务，输入 @ 指定窗口…"></textarea>
+        <div class="agent-composer-bar" id="agentPinBar">
+          <button type="button" class="agent-tool-btn" id="agentPinAddBtn" title="将指定浏览器窗口绑定到本轮对话上下文"><svg class="i" aria-hidden="true"><use href="#i-at"/></svg>窗口</button>
+          <select class="agent-model-select" id="agentModelSelect" aria-label="选择 DeepSeek 模型">
+            <option value="deepseek-chat">DeepSeek-V3</option>
+            <option value="deepseek-reasoner">DeepSeek-R1 推理</option>
+          </select>
+          <span class="agent-composer-spacer"></span>
+          <button type="button" class="agent-stop-btn" id="agentStopBtn" title="停止" aria-label="停止" hidden><svg class="i"><use href="#i-stop"/></svg></button>
+          <button type="button" class="agent-send-btn" id="agentSendBtn" title="发送 (Enter)" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
+        </div>
       </div>
-      <div class="agent-mode-hint" id="agentModeHint">核对确认模式：操作目标账号与点击最终发布前，均会弹出可改稿确认卡。</div>
-      <div class="agent-input-box">
-        <textarea id="agentInput" rows="2" placeholder="输入指令（输入 @ 可快速绑定单个或多个窗口，Enter 发送）"></textarea>
-        <button type="button" class="btn small danger" id="agentStopBtn" hidden>停止</button>
-        <button type="button" class="btn small primary" id="agentSendBtn">发送</button>
-      </div>
+      <div class="agent-mode-hint" id="agentModeHint">核对确认：操作账号与最终发布前都会请你确认。</div>
     </div>
   </aside>
 </div>
 
-<button type="button" class="agent-edge-handle" id="agentEdgeHandle" title="展开右侧 AI 中控智能体 (⌘J)">✦ AI 中控</button>
+<button type="button" class="agent-edge-handle" id="agentEdgeHandle" title="展开 AI 中控 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg>AI 中控</button>
 
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
@@ -7878,10 +8203,58 @@ $("wuStartBtn").onclick = async () => {
 
 /* ---------------- DeepSeek 多窗口 AI 中控 Side Agent（记忆库 · 多窗监视器 · 五类交互卡片） ---------------- */
 const AGENT_MODE_HINTS = {
-  confirm_account: "核对确认模式：操作目标账号与点击最终发布前，均弹出可在线改稿的确认卡。",
-  confirm_publish: "仅发布确认模式：开窗、跳转与拟人写草稿自动并发执行，仅点发布前确认。",
-  auto: "全自动托管模式：全程无需手动点确认，多窗口画面实时回传。",
+  confirm_account: "核对确认：操作账号与最终发布前都会请你确认，可在卡片中直接改稿。",
+  confirm_publish: "仅发布确认：开窗与写草稿自动执行，仅在最终发布前请你确认。",
+  auto: "全自动：全程无需确认，实时画面同步回传，可随时停止。",
 };
+
+const AGENT_PLATFORMS = {
+  x: ["X", "#0f172a"], twitter: ["X", "#0f172a"], tiktok: ["TT", "#111827"], instagram: ["IG", "#c13584"],
+  facebook: ["FB", "#1877f2"], reddit: ["R", "#ff4500"], youtube: ["YT", "#e11d48"], discord: ["DC", "#5865f2"],
+  linkedin: ["in", "#0a66c2"], telegram: ["TG", "#229ed9"], pinterest: ["P", "#e60023"], amazon: ["AZ", "#f59e0b"],
+};
+const AGENT_PLATFORM_NAMES = {
+  x: "X", twitter: "X", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", reddit: "Reddit",
+  youtube: "YouTube", discord: "Discord", linkedin: "LinkedIn", telegram: "Telegram", pinterest: "Pinterest", amazon: "Amazon",
+};
+
+function agentAvatar(p, small = false) {
+  const key = String(p?.social_platform || "").toLowerCase();
+  const [label, color] = AGENT_PLATFORMS[key] || [String(p?.name || "?").trim().slice(0, 1).toUpperCase() || "?", "#475569"];
+  return `<span class="agent-avatar${small ? " sm" : ""}" style="background:${color}" aria-hidden="true">${esc(label)}</span>`;
+}
+
+function agentProfileMain(p) {
+  const plat = AGENT_PLATFORM_NAMES[String(p?.social_platform || "").toLowerCase()] || "";
+  const subParts = [];
+  if (p?.account_username) subParts.push(`<span class="mono">${esc(p.account_username)}</span>`);
+  if (plat) subParts.push(`<span>${esc(plat)}</span>`);
+  if (p?.proxy) subParts.push(`<span>${esc(p.proxy)}</span>`);
+  const sub = subParts.join('<i class="agent-prof-dot"></i>');
+  return `<div class="agent-prof-main">
+    <div class="agent-prof-line">
+      <span class="agent-prof-seq">#${esc(p?.seq ?? "?")}</span>
+      <strong>${esc(p?.name || p?.id || "未知窗口")}</strong>
+      ${p?.has_memory || p?.persona_brief ? `<span class="agent-mem-chip" title="${esc(p?.persona_brief || "已保存窗口记忆")}">${icon("brain")}记忆</span>` : ""}
+    </div>
+    ${sub ? `<div class="agent-prof-sub">${sub}</div>` : ""}
+  </div>`;
+}
+
+function agentProfileState(p) {
+  const on = p?.status === "running";
+  return `<span class="agent-prof-state${on ? " on" : ""}">${on ? "运行中" : "未打开"}</span>`;
+}
+
+function agentStepIcon(stateName) {
+  if (stateName === "ok") return icon("check");
+  if (stateName === "err") return icon("x");
+  return "";
+}
+
+function agentResolvedHtml(ok, text) {
+  return `<span class="agent-resolved ${ok ? "ok" : "no"}">${icon(ok ? "check" : "x")}${esc(text)}</span>`;
+}
 
 const agentState = {
   open: false,
@@ -7913,11 +8286,13 @@ function syncAgentModeUI() {
   const modelLabel = agentState.model === "deepseek-reasoner" ? "DeepSeek-R1" : "DeepSeek-V3";
   if ($("agentModelStatus")) {
     $("agentModelStatus").textContent = agentState.hasApiKey
-      ? `${modelLabel} · 已就绪 (${agentState.maskedKey})`
-      : `${modelLabel} · 请先配置 API Key`;
+      ? `${modelLabel} · 已连接`
+      : `${modelLabel} · 未连接`;
   }
+  if ($("agentStatusDot")) $("agentStatusDot").classList.toggle("ok", agentState.hasApiKey);
   if ($("agentKeySavedTag")) {
-    $("agentKeySavedTag").textContent = agentState.hasApiKey ? `已保存 ${agentState.maskedKey}` : "未配置";
+    $("agentKeySavedTag").textContent = agentState.hasApiKey ? `已连接 · ${agentState.maskedKey}` : "未配置";
+    $("agentKeySavedTag").className = "agent-pill " + (agentState.hasApiKey ? "ok" : "warn");
   }
   if ($("sAgentKeyBadge")) {
     $("sAgentKeyBadge").textContent = agentState.hasApiKey ? `已保存密钥 (${agentState.maskedKey})` : "未配置密钥";
@@ -7931,7 +8306,7 @@ function renderPinnedWindowChips() {
     const idx = state.profiles.findIndex((x) => x.id === pid);
     const p = state.profiles[idx];
     const label = p ? `#${idx + 1} ${p.name}` : pid;
-    return `<span class="agent-pin-chip">📌 ${esc(label)}<button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定">×</button></span>`;
+    return `<span class="agent-pin-chip" title="${esc(label)}">${agentAvatar(p || { name: pid }, true)}<span>${esc(label)}</span><button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定">×</button></span>`;
   }).join("");
   box.querySelectorAll("[data-unpin]").forEach((btn) => {
     btn.onclick = () => {
@@ -7991,15 +8366,18 @@ function renderAgentMonitor() {
   const entries = [...agentState.windowFrames.entries()];
   const multi = entries.length > 1;
   $("agentMonitorGridBtn").hidden = !multi;
-  $("agentMonitorGridBtn").textContent = agentState.monitorGrid ? "▣ 单窗" : `田 同屏(${entries.length})`;
+  $("agentMonitorGridBtn").innerHTML = agentState.monitorGrid
+    ? `${icon("square")}单窗`
+    : `${icon("grid2")}同屏 ${entries.length}`;
 
   const tabsBox = $("agentMonitorTabs");
   tabsBox.innerHTML = entries.map(([pid, item]) => {
     const p = item.profile || {};
     const active = !agentState.monitorGrid && pid === agentState.activeMonitorPid;
-    const tag = `#${p.seq || "?"} ${p.name || pid}`;
-    return `<button type="button" class="agent-monitor-tab${active ? " active" : ""}" data-mon-pid="${esc(pid)}">
-      <i class="agent-monitor-dot"></i>${esc(tag.slice(0, 14))}
+    const name = String(p.name || pid);
+    const tag = `#${p.seq || "?"} ${name.length > 12 ? name.slice(0, 12) + "…" : name}`;
+    return `<button type="button" class="agent-monitor-tab${active ? " active" : ""}" data-mon-pid="${esc(pid)}" title="${esc(name)}">
+      <i class="agent-monitor-dot"></i>${esc(tag)}
     </button>`;
   }).join("");
   tabsBox.querySelectorAll("[data-mon-pid]").forEach((btn) => {
@@ -8017,7 +8395,7 @@ function renderAgentMonitor() {
     grid.innerHTML = entries.map(([pid, item]) => {
       const p = item.profile || {};
       return `<div class="agent-monitor-cell" data-mon-focus="${esc(pid)}">
-        <div class="agent-monitor-cell-head">#${p.seq || "?"} ${esc(p.name || pid)} ${p.account_username ? "· " + esc(p.account_username) : ""}</div>
+        <div class="agent-monitor-cell-head">${agentAvatar(p, true)}<strong>#${p.seq || "?"} ${esc(p.name || pid)}</strong>${p.account_username ? `<small>${esc(p.account_username)}</small>` : ""}</div>
         <img src="${item.preview_image}" alt="${esc(p.name || pid)}">
       </div>`;
     }).join("");
@@ -8068,7 +8446,7 @@ async function openWindowMemoryDrawer(preferProfileId = "") {
   }
   sel.innerHTML = agentState.memoriesCache.map((m) => {
     const p = m.profile || {};
-    const badge = m.has_memory ? " · 🧠已存记忆" : "";
+    const badge = m.has_memory ? " · 已存记忆" : "";
     return `<option value="${esc(m.profile_id)}">#${p.seq || "?"} ${esc(p.name || m.profile_id)}${p.account_username ? " (" + esc(p.account_username) + ")" : ""}${badge}</option>`;
   }).join("");
   const targetPid = preferProfileId || agentState.pinnedIds[0] || agentState.activeMonitorPid || agentState.memoriesCache[0].profile_id;
@@ -8090,9 +8468,9 @@ function renderSelectedWindowMemory() {
 function renderEditingMemFacts() {
   $("agentMemFactsBox").innerHTML = editingMemFacts.length
     ? editingMemFacts.map((f, idx) =>
-        `<span class="agent-mem-fact">${esc(f.key)}：${esc(f.value)}<button type="button" data-del-fact="${idx}">×</button></span>`
+        `<span class="agent-mem-fact" title="${esc(f.key)}：${esc(f.value)}"><span><b>${esc(f.key)}</b> · ${esc(f.value)}</span><button type="button" data-del-fact="${idx}" aria-label="删除规则">×</button></span>`
       ).join("")
-    : `<span class="hint">暂无结构化规则，可在下方添加</span>`;
+    : `<span class="agent-mem-empty">暂无规则，可在下方添加</span>`;
   $("agentMemFactsBox").querySelectorAll("[data-del-fact]").forEach((btn) => {
     btn.onclick = () => {
       editingMemFacts.splice(Number(btn.dataset.delFact), 1);
@@ -8229,7 +8607,7 @@ async function loadSavedAgentThread(threadId) {
         if (ev.type === "step") {
           const s = document.createElement("div");
           s.className = "agent-step " + (ev.ok ? "ok" : "err");
-          s.innerHTML = `<span class="agent-step-ico">${ev.ok ? "✓" : "!"}</span>
+          s.innerHTML = `<span class="agent-step-ico">${agentStepIcon(ev.ok ? "ok" : "err")}</span>
             <div class="agent-step-body"><strong>${esc(ev.title || ev.tool)}</strong><small>${esc(ev.summary || "")}</small></div>`;
           curBot.appendChild(s);
           if (ev.card) curBot.appendChild(renderStructuredCard(ev.card));
@@ -8246,6 +8624,12 @@ async function loadSavedAgentThread(threadId) {
     toast(err.message, true);
   }
 }
+
+/* Keep header toggle buttons in sync with their panels */
+new MutationObserver(() => {
+  $("agentMemoryBtn").classList.toggle("active", !$("agentMemoryDrawer").hidden);
+  $("agentCfgToggleBtn").classList.toggle("active", !$("agentQuickCfg").hidden);
+}).observe($("agentDock"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 
 /* ---------------- 侧栏开关、宽屏切换与拖拽调宽 ---------------- */
 async function loadAgentConfig() {
@@ -8280,6 +8664,7 @@ $("agentCollapseBtn").onclick = () => toggleSideAgent(false);
 $("agentWideBtn").onclick = () => {
   agentState.wide = !agentState.wide;
   $("agentDock").classList.toggle("wide", agentState.wide);
+  $("agentWideBtn").classList.toggle("active", agentState.wide);
   if (agentState.wide && agentState.windowFrames.size > 1) {
     agentState.monitorGrid = true;
     renderAgentMonitor();
@@ -8300,6 +8685,7 @@ $("agentResizeGrip").addEventListener("mousedown", (e) => {
   e.preventDefault();
   agentState.wide = false;
   $("agentDock").classList.remove("wide");
+  $("agentWideBtn").classList.remove("active");
   const onMove = (ev) => {
     const w = Math.max(360, Math.min(720, window.innerWidth - ev.clientX));
     document.documentElement.style.setProperty("--agent-w", w + "px");
@@ -8430,21 +8816,29 @@ async function stopAgentStream() {
 $("agentStopBtn").onclick = stopAgentStream;
 
 /* ---------------- 结构化卡片渲染（记忆更新卡 / 多窗战报卡 / 确认与选择卡） ---------------- */
+function agentCardHead(iconName, tone, title, sub, pillHtml = "") {
+  return `<div class="agent-card-head">
+    <span class="agent-card-ico ${tone}">${icon(iconName)}</span>
+    <div class="agent-card-title"><strong>${esc(title)}</strong>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
+    ${pillHtml}
+  </div>`;
+}
+
 function renderStructuredCard(card) {
   const el = document.createElement("div");
   if (card.card_type === "memory_saved") {
     el.className = "agent-memory-card";
     const p = card.profile || {};
     const factsHtml = (card.facts || []).slice(-6).map((f) =>
-      `<span class="agent-mem-fact">${esc(f.key)}：${esc(f.value)}</span>`
+      `<span class="agent-mem-fact" title="${esc(f.key)}：${esc(f.value)}"><span><b>${esc(f.key)}</b> · ${esc(f.value)}</span></span>`
     ).join("");
     el.innerHTML = `
-      <div class="agent-memory-card-head">
-        <span>🧠 已更新窗口记忆 · #${p.seq || "?"} ${esc(p.name || "")}</span>
-        <button type="button" class="btn small ghost" data-open-mem="${esc(p.id || "")}" style="height:22px;padding:0 6px;font-size:11px">编辑记忆</button>
-      </div>
-      ${card.persona ? `<div style="color:var(--text);line-height:1.5"><strong>人设：</strong>${esc(card.persona)}</div>` : ""}
-      ${factsHtml ? `<div class="agent-mem-facts">${factsHtml}</div>` : ""}`;
+      ${agentCardHead("brain", "violet", "已更新窗口记忆", `#${p.seq || "?"} ${p.name || ""}${p.account_username ? " · " + p.account_username : ""}`,
+        `<button type="button" class="btn small ghost" data-open-mem="${esc(p.id || "")}">查看</button>`)}
+      ${(card.persona || factsHtml) ? `<div class="agent-card-body">
+        ${card.persona ? `<div><div class="agent-sub-label" style="margin-bottom:4px">人设</div><div class="agent-mem-persona">${esc(card.persona)}</div></div>` : ""}
+        ${factsHtml ? `<div><div class="agent-sub-label" style="margin-bottom:6px">规则</div><div class="agent-mem-facts">${factsHtml}</div></div>` : ""}
+      </div>` : ""}`;
     const btn = el.querySelector("[data-open-mem]");
     if (btn) btn.onclick = () => openWindowMemoryDrawer(btn.dataset.openMem);
     return el;
@@ -8452,16 +8846,25 @@ function renderStructuredCard(card) {
 
   if (card.card_type === "batch_report") {
     el.className = "agent-batch-card";
-    const rowsHtml = (card.items || []).map((it) => `
+    const items = card.items || [];
+    const okCount = items.filter((it) => it.ok).length;
+    const failCount = items.length - okCount;
+    const pills = `<div class="agent-batch-stats">
+      <span class="agent-pill ok">${okCount} 成功</span>
+      ${failCount ? `<span class="agent-pill warn">${failCount} 失败</span>` : ""}
+    </div>`;
+    const rowsHtml = items.map((it) => `
       <div class="agent-batch-row">
-        <span class="agent-step-ico" style="background:${it.ok ? "#22c55e" : "#ef4444"};color:#fff">${it.ok ? "✓" : "!"}</span>
-        <div style="flex:1;min-width:0">
-          <strong style="display:block;font-size:12px">#${it.seq || "?"} ${esc(it.name || it.profile_id)}</strong>
-          <small class="muted" style="display:block;overflow-wrap:anywhere">${esc(it.detail || it.error || "已完成")}</small>
+        <span class="agent-row-status${it.ok ? "" : " err"}">${icon(it.ok ? "check" : "x")}</span>
+        <div class="agent-prof-main">
+          <div class="agent-prof-line"><span class="agent-prof-seq">#${esc(it.seq ?? "?")}</span><strong>${esc(it.name || it.profile_id)}</strong></div>
+          <div class="agent-prof-sub"><span title="${esc(it.detail || it.error || "")}">${esc(it.detail || it.error || "已完成")}</span></div>
         </div>
-        ${it.preview_image ? `<img src="${it.preview_image}" data-focus-frame="${esc(it.profile_id)}" alt="预览">` : ""}
+        ${it.preview_image ? `<img src="${it.preview_image}" data-focus-frame="${esc(it.profile_id)}" alt="窗口预览">` : ""}
       </div>`).join("");
-    el.innerHTML = `<strong style="font-size:12px">📊 ${esc(card.title || "多窗口执行战报")}</strong>${rowsHtml}`;
+    el.innerHTML = `
+      ${agentCardHead("chart", "ok", card.title || "多窗口执行结果", `共 ${items.length} 个窗口`, pills)}
+      <div class="agent-card-body"><div class="agent-batch-list">${rowsHtml}</div></div>`;
     el.querySelectorAll("[data-focus-frame]").forEach((img) => {
       img.onclick = () => {
         agentState.activeMonitorPid = img.dataset.focusFrame;
@@ -8478,6 +8881,7 @@ function buildInteractiveConfirmCard(ev, botContainer) {
   const card = document.createElement("div");
   const kind = ev.confirm_kind || "account";
   card.className = "agent-confirm-card " + (kind === "publish" ? "publish" : kind === "picker" ? "picker" : "");
+  card.className = card.className.trim();
 
   // Card Type A: Interactive Multi-Account Picker (`ask_account_choice`)
   if (kind === "picker") {
@@ -8486,31 +8890,34 @@ function buildInteractiveConfirmCard(ev, botContainer) {
     const optsHtml = candidates.map((p, idx) => `
       <label class="agent-picker-opt">
         <input type="${inputType}" name="cfm_${esc(ev.confirm_id)}" value="${esc(p.id)}" ${idx === 0 ? "checked" : ""}>
-        <div style="flex:1;min-width:0">
-          <div>
-            <strong>#${p.seq} ${esc(p.name)}</strong>
-            ${p.social_platform ? `<span class="tag">${esc(p.social_platform.toUpperCase())}</span>` : ""}
-            ${p.account_username ? `<span class="mono muted">${esc(p.account_username)}</span>` : ""}
-          </div>
-          <div class="muted" style="font-size:11px;margin-top:2px">
-            ${esc(p.proxy || "")}${p.persona_brief ? ` · 🧠 ${esc(p.persona_brief)}` : ""}
-          </div>
-        </div>
+        ${agentAvatar(p)}
+        ${agentProfileMain(p)}
+        ${agentProfileState(p)}
       </label>`).join("");
 
     card.innerHTML = `
-      <div class="agent-confirm-head">🎯 ${esc(ev.question || "请勾选本次要操作的浏览器窗口：")}</div>
-      <div class="agent-confirm-profs">${optsHtml}</div>
-      <div class="agent-confirm-btns">
-        <button type="button" class="btn small primary" data-cfm="yes">✓ 确认选用所选窗口</button>
-        <button type="button" class="btn small" data-cfm="no">✕ 取消</button>
+      ${agentCardHead("target", "violet", "选择目标账号", ev.question || "请勾选本次要操作的浏览器窗口",
+        `<span class="agent-pill violet">${inputType === "radio" ? "单选" : "可多选"}</span>`)}
+      <div class="agent-card-body"><div class="agent-confirm-profs">${optsHtml}</div></div>
+      <div class="agent-card-foot agent-confirm-btns">
+        <button type="button" class="btn small" data-cfm="no">取消</button>
+        <button type="button" class="btn small primary" data-cfm="yes">${icon("check")}使用所选窗口</button>
       </div>`;
+
+    const updateCount = () => {
+      const n = card.querySelectorAll("input:checked").length;
+      const btn = card.querySelector('[data-cfm="yes"]');
+      if (btn) btn.innerHTML = `${icon("check")}使用所选窗口${n ? ` (${n})` : ""}`;
+    };
+    card.querySelectorAll("input").forEach((i) => { i.onchange = updateCount; });
+    updateCount();
 
     const submitPicker = async (approved) => {
       const selected = [...card.querySelectorAll("input:checked")].map((i) => i.value);
       if (approved && !selected.length) return toast("请至少勾选 1 个目标窗口", true);
+      card.querySelectorAll("input").forEach((i) => { i.disabled = true; });
       card.querySelector(".agent-confirm-btns").innerHTML =
-        `<span class="muted" style="font-size:11.5px">${approved ? `✓ 已选定 ${selected.length} 个窗口，继续执行…` : "✕ 已取消选择"}</span>`;
+        approved ? agentResolvedHtml(true, `已选定 ${selected.length} 个窗口，继续执行`) : agentResolvedHtml(false, "已取消选择");
       await consumeAgentSSE("/agent/confirm", {
         session_id: agentState.sessionId,
         confirm_id: ev.confirm_id,
@@ -8526,44 +8933,54 @@ function buildInteractiveConfirmCard(ev, botContainer) {
 
   // Card Type B & C: Single / Multi-Window Confirmation + Inline Editable Drafts + Publish Review
   const profList = (ev.profiles && ev.profiles.length) ? ev.profiles : (ev.profile ? [ev.profile] : []);
-  const headText = kind === "publish"
-    ? "🚀 请确认是否执行最终发布 / 变更操作"
-    : (profList.length > 1
-        ? `🛡 请核对即将并发操作的 ${profList.length} 个浏览器窗口`
-        : "🛡 请确认这是您要操作的账号窗口吗？");
+  const isPublish = kind === "publish";
+  const headTitle = isPublish
+    ? "确认执行发布 / 变更操作"
+    : (profList.length > 1 ? `核对 ${profList.length} 个目标窗口` : "请确认这是您要操作的账号窗口吗？");
+  const headSub = isPublish
+    ? "该操作会对外产生影响，执行后无法撤回"
+    : (profList.length > 1 ? "以下窗口将被并发操作，确认后开始执行" : "核对窗口与账号无误后再继续");
 
   const profsHtml = profList.map((prof) => `
     <div class="agent-confirm-prof">
-      <strong>#${prof.seq} ${esc(prof.name)}</strong>
-      ${prof.social_platform ? `<span class="tag">${esc(prof.social_platform.toUpperCase())}</span>` : ""}
-      ${prof.account_username ? `<span class="mono muted">${esc(prof.account_username)}</span>` : ""}
-      ${prof.has_memory ? `<span class="tag" style="background:#ede9fe;color:#5b21b6">🧠含记忆</span>` : ""}
-      <span class="muted" style="margin-left:auto;font-size:11px">${prof.status === "running" ? "运行中" : "未打开"}</span>
+      ${agentAvatar(prof)}
+      ${agentProfileMain(prof)}
+      ${agentProfileState(prof)}
     </div>`).join("");
 
   const actsHtml = (ev.actions || []).map((a) =>
-    `<li><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</li>`
+    `<li><div><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</div></li>`
   ).join("");
 
   const drafts = ev.editable_drafts || [];
   const draftsHtml = drafts.map((d) => {
     const p = d.profile || {};
-    const label = p.name ? `#${p.seq || "?"} ${p.name}${p.account_username ? " (" + p.account_username + ")" : ""}` : "待输入文案";
+    const label = p.name ? `#${p.seq || "?"} ${p.name}` : "待输入文案";
     return `<div class="agent-draft-editor">
-      <label>✍ ${esc(label)} · 可直接在线修改草稿后再执行：</label>
-      <textarea data-draft-key="${esc(d.key)}">${esc(d.text)}</textarea>
+      <div class="agent-draft-editor-head">${agentAvatar(p, true)}<strong>${esc(label)}</strong><small data-count>${String(d.text || "").length} 字</small></div>
+      <textarea data-draft-key="${esc(d.key)}" aria-label="${esc(label)} 草稿">${esc(d.text)}</textarea>
     </div>`;
   }).join("");
 
   card.innerHTML = `
-    <div class="agent-confirm-head">${headText}</div>
-    <div class="agent-confirm-profs">${profsHtml}</div>
-    <ul class="agent-confirm-actions-list">${actsHtml}</ul>
-    ${draftsHtml}
-    <div class="agent-confirm-btns">
-      <button type="button" class="btn small primary" data-cfm="yes">${kind === "publish" ? "✓ 确认执行" : "✓ 确认执行"}</button>
-      <button type="button" class="btn small" data-cfm="no">${kind === "publish" ? "✕ 暂不发布（保留草稿）" : "✕ 取消 / 换个账号"}</button>
+    ${agentCardHead(isPublish ? "rocket" : "shield", isPublish ? "warn" : "", headTitle, headSub,
+      `<span class="agent-pill ${isPublish ? "warn" : "blue"}">待确认</span>`)}
+    <div class="agent-card-body">
+      ${profsHtml ? `<div class="agent-confirm-profs">${profsHtml}</div>` : ""}
+      ${actsHtml ? `<div><div class="agent-sub-label" style="margin-bottom:6px">即将执行</div><ol class="agent-confirm-actions-list">${actsHtml}</ol></div>` : ""}
+      ${draftsHtml ? `<div style="display:flex;flex-direction:column;gap:10px"><div class="agent-sub-label">草稿 · 可直接修改后执行</div>${draftsHtml}</div>` : ""}
+    </div>
+    <div class="agent-card-foot agent-confirm-btns">
+      <button type="button" class="btn small" data-cfm="no">${isPublish ? "暂不发布" : "取消"}</button>
+      <button type="button" class="btn small primary" data-cfm="yes">${icon("check")}${isPublish ? "确认发布" : "确认执行"}</button>
     </div>`;
+
+  card.querySelectorAll("textarea[data-draft-key]").forEach((ta) => {
+    ta.addEventListener("input", () => {
+      const counter = ta.parentElement.querySelector("[data-count]");
+      if (counter) counter.textContent = `${ta.value.length} 字`;
+    });
+  });
 
   const resolveCard = async (approved) => {
     const overrides = {};
@@ -8572,7 +8989,7 @@ function buildInteractiveConfirmCard(ev, botContainer) {
       ta.readOnly = true;
     });
     card.querySelector(".agent-confirm-btns").innerHTML =
-      `<span class="muted" style="font-size:11.5px">${approved ? "✓ 已确认，正在同步执行…" : "✕ 已取消该步操作"}</span>`;
+      approved ? agentResolvedHtml(true, "已确认，正在执行") : agentResolvedHtml(false, isPublish ? "已暂缓发布，草稿保留" : "已取消该操作");
     await consumeAgentSSE("/agent/confirm", {
       session_id: agentState.sessionId,
       confirm_id: ev.confirm_id,
@@ -8647,7 +9064,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
             reasoningEl = document.createElement("details");
             reasoningEl.className = "agent-reasoning";
             reasoningEl.open = true;
-            reasoningEl.innerHTML = `<summary>深度思考过程（DeepSeek-R1）</summary><pre></pre>`;
+            reasoningEl.innerHTML = `<summary>思考过程</summary><pre></pre>`;
             botContainer.appendChild(reasoningEl);
           }
           reasoningEl.querySelector("pre").textContent += ev.delta || "";
@@ -8660,7 +9077,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
           const step = document.createElement("div");
           step.className = "agent-step";
           step.innerHTML = `
-            <span class="agent-step-ico">⟳</span>
+            <span class="agent-step-ico"></span>
             <div class="agent-step-body">
               <strong>${esc(ev.title || ev.tool)}</strong>
               ${ev.detail ? `<small>${esc(ev.detail)}</small>` : `<small>正在执行…</small>`}
@@ -8671,7 +9088,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
           const step = stepEls.get(ev.call_id);
           if (step) {
             step.className = "agent-step " + (ev.ok ? "ok" : "err");
-            step.querySelector(".agent-step-ico").textContent = ev.ok ? "✓" : "!";
+            step.querySelector(".agent-step-ico").innerHTML = agentStepIcon(ev.ok ? "ok" : "err");
             const sub = step.querySelector("small");
             if (sub) sub.textContent = ev.summary || "";
           }
@@ -8732,7 +9149,7 @@ async function sendAgentPrompt(customText) {
     const pinsHtml = agentState.pinnedIds.map((pid) => {
       const idx = state.profiles.findIndex((x) => x.id === pid);
       const p = state.profiles[idx];
-      return `<span class="agent-user-pin">@${esc(p ? `#${idx + 1} ${p.name}` : pid)}</span>`;
+      return `<span class="agent-user-pin">@ ${esc(p ? `#${idx + 1} ${p.name}` : pid)}</span>`;
     }).join("");
     uBubble.innerHTML = `<div class="agent-user-pins">${pinsHtml}</div><div>${esc(text)}</div>`;
   } else {
