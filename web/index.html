@@ -160,9 +160,9 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   border-radius: var(--r-md); background: var(--bg); color: var(--muted);
   font-size: 11px; line-height: 1.8; font-variant-numeric: tabular-nums;
 }
-.engine-card .engine-row { display: flex; align-items: baseline; gap: 5px; }
-.engine-row strong { font-weight: 500; color: var(--text); }
-.engine-row small { margin-left: auto; color: var(--muted); font-size: 10px; }
+.engine-card .engine-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.engine-row strong { font-weight: 500; color: var(--text); flex: none; }
+.engine-row small { margin-left: auto; color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (min-width: 651px) {
   .side .brand { gap: 8px; }
@@ -235,9 +235,13 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .input:focus, .select:focus {
   border-color: var(--accent); box-shadow: 0 0 0 3px rgb(56 89 199 / 16%);
 }
-.select { appearance: none; padding-right: 26px; cursor: pointer;
+.select {
+  -webkit-appearance: none; appearance: none; padding-right: 28px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
-  background-repeat: no-repeat; background-position: right 9px center; }
+  background-repeat: no-repeat; background-position: right 9px center;
+}
+.select::picker-icon { display: none; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field label { color: var(--muted); font-size: 12px; }
 .field .hint { color: var(--dim); font-size: 11px; }
@@ -496,6 +500,7 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 .pager .jump input { width: 46px; height: 27px; text-align: center; border: 1px solid var(--border);
   border-radius: var(--r-sm); outline: none; }
 .pager .jump input:focus { border-color: var(--accent); }
+.pager .select { height: 27px; min-width: 96px; font-size: 12px; margin-left: 4px; }
 .page-size { height: 27px; font-size: 12px; border-radius: var(--r-sm); }
 
 .batch-bar {
@@ -1361,9 +1366,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <button class="btn" id="arrangeWinBtn" type="button" title="一键排列打开的浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>窗口排列</button>
           <button class="btn" id="syncCenterBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>同步器</button>
           <button class="btn" id="bookmarksBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>书签预设</button>
-          <button class="btn" data-action="import"><svg class="i"><use href="#i-import"/></svg>导入</button>
-          <button class="btn" data-action="export"><svg class="i"><use href="#i-export"/></svg>导出</button>
-          <button class="btn" id="trashBtn" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>回收站</button>
+          <button class="btn" id="moreToolsBtn" type="button" aria-haspopup="menu" title="导入、导出与回收站"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg>更多</button>
           <div class="split">
             <button class="btn primary" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
             <button class="btn primary caret-btn" id="createMenuBtn" title="更多创建方式" aria-label="更多创建方式"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
@@ -1401,14 +1404,14 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           </label>
           <button type="button" class="btn mobile-filter-btn" id="mobileFilterBtn" aria-expanded="false" aria-controls="searchOptions filterPickers">筛选</button>
           <div class="field-row search-options" id="searchOptions">
-            <select class="select" id="searchField" style="width:104px" aria-label="搜索字段">
+            <select class="select" id="searchField" style="width:116px" aria-label="搜索字段">
               <option value="all">全部字段</option>
               <option value="name">窗口名称</option>
               <option value="remark">备注</option>
               <option value="proxy">代理 IP</option>
               <option value="group">分组</option>
             </select>
-            <select class="select" id="searchOp" style="width:88px" aria-label="匹配方式">
+            <select class="select" id="searchOp" style="width:96px" aria-label="匹配方式">
               <option value="contains">包含</option>
               <option value="not_contains">不包含</option>
               <option value="equals">等于</option>
@@ -2443,7 +2446,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
         <div class="field" id="qpTypeField">
           <label for="qpType">代理类型</label>
           <select class="select" id="qpType">
-            <option value="direct">直 · 直连模式（不设置代理 / 跟随本机 IP）</option>
+            <option value="direct">直连模式（不设置代理 / 跟随本机 IP）</option>
             <option value="http">HTTP 代理</option>
             <option value="https">HTTPS 代理</option>
             <option value="socks5">SOCKS5 代理</option>
@@ -2594,7 +2597,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <textarea class="input" id="syncBroadcastText" rows="3" placeholder="第 1 个窗口输入的文案&#10;第 2 个窗口输入的文案"></textarea>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between">
-          <input class="input" id="syncTargetSelector" style="width:220px" dir="ltr" spellcheck="false" placeholder="可选输入框 CSS 选择器（留空输至当前焦点）">
+          <input class="input" id="syncTargetSelector" style="flex:1;min-width:210px" dir="ltr" spellcheck="false" placeholder="CSS 选择器（留空输至当前焦点）">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn small" type="button" id="syncTypeSameBtn">全窗口仿真输入相同文案</button>
             <button class="btn small primary" type="button" id="syncTypeUniqueBtn">逐窗口分发不同文案</button>
@@ -2610,16 +2613,16 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 
 <!-- 全局与分组书签预设管理 -->
 <dialog class="mask" id="bookmarksMask" aria-labelledby="bookmarksModalTitle">
-  <div class="modal" style="width:min(650px, 95vw)">
+  <div class="modal" style="width:min(700px, 95vw)">
     <div class="head">
       <span id="bookmarksModalTitle">全局与分组书签预设（启动窗口自动挂载书签栏）</span>
       <button class="x" data-close="bookmarksMask" aria-label="关闭书签管理"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body single" style="display:flex;flex-direction:column;gap:12px">
       <p class="hint" style="margin:0">添加的书签会在窗口启动时无损同步至浏览器书签栏（同时完整保留你在窗口内手动收藏的书签）。</p>
-      <div style="display:grid;grid-template-columns:1.1fr 1.6fr 0.9fr 1fr auto;gap:6px;align-items:end">
+      <div style="display:grid;grid-template-columns:1.1fr 1.8fr 0.9fr 1fr auto;gap:6px;align-items:end">
         <div class="field"><label for="bmTitle">名称</label><input class="input" id="bmTitle" placeholder="TikTok 创作者后台"></div>
-        <div class="field"><label for="bmUrl">网址</label><input class="input" id="bmUrl" dir="ltr" spellcheck="false" placeholder="https://www.tiktok.com/creator-center"></div>
+        <div class="field"><label for="bmUrl">网址</label><input class="input" id="bmUrl" dir="ltr" spellcheck="false" placeholder="https://tiktok.com/creator"></div>
         <div class="field"><label for="bmFolder">文件夹（可选）</label><input class="input" id="bmFolder" placeholder="社媒后台"></div>
         <div class="field"><label for="bmGroup">适用范围</label><select class="select" id="bmGroup"><option value="">全部窗口</option></select></div>
         <button class="btn primary" type="button" id="bmAddBtn">添加</button>
@@ -2719,7 +2722,7 @@ $("skipContent").onclick = (event) => {
 };
 
 const COLUMNS = [
-  { key: "sequence", label: "序号", visible: 0 },
+  { key: "sequence", label: "序号" },
   { key: "group", label: "分组" },
   { key: "proxy", label: "代理 IP" },
   { key: "tags", label: "标签" },
@@ -4002,14 +4005,34 @@ async function loadTrash() {
   }
 }
 
-$("trashBtn").onclick = () => {
+function openTrashModal() {
   $("trashSearch").value = "";
   trashProfiles = [];
   trashNotice = "";
   trashErrors.clear();
   trashDialog.showModal();
   loadTrash();
-};
+}
+if ($("trashBtn")) $("trashBtn").onclick = openTrashModal;
+if ($("moreToolsBtn")) {
+  $("moreToolsBtn").onclick = (e) => {
+    openPop(e.currentTarget, `
+      <button data-more-tool="import">${icon("import")}导入配置（JSON）</button>
+      <button data-more-tool="export">${icon("export")}导出全部配置</button>
+      <div class="sep"></div>
+      <button data-more-tool="trash">${icon("trash")}回收站</button>
+    `, { align: "right" });
+    pop.querySelectorAll("[data-more-tool]").forEach((btn) => {
+      btn.onclick = () => {
+        closePop();
+        const act = btn.dataset.moreTool;
+        if (act === "import") $("importFile").click();
+        else if (act === "export") exportProfiles();
+        else if (act === "trash") openTrashModal();
+      };
+    });
+  };
+}
 $("trashClose").onclick = () => trashDialog.close();
 $("trashSearch").oninput = renderTrash;
 $("trashRefresh").onclick = () => { trashNotice = ""; loadTrash(); };
@@ -6128,7 +6151,7 @@ function renderEngine(engine) {
   const chromium = engine.chromium;
   const version = chromium?.version || (chromium?.available ? "需选择版本" : "未就绪");
   const hostText = [chromium?.host_os, chromium?.host_arch].filter(Boolean).join(" · ") || "本机";
-  card.innerHTML = `<div class="engine-row"><strong>Moltskin Chromium</strong><small>${esc(version)}</small></div>
+  card.innerHTML = `<div class="engine-row"><strong>Chromium 内核</strong><small>${esc(version)}</small></div>
     <div class="engine-row"><strong>宿主平台</strong><small>${esc(hostText)}</small></div>`;
   const installedHtml = (chromium?.installed_versions || []).map((b) => esc(b.version)).join("<br>") || "—";
   $("enginePanel").innerHTML = `

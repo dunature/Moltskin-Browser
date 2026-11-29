@@ -8,6 +8,16 @@ Moltskin 是开源、本地优先（Local-first）的多环境指纹浏览器，
 
 > **macOS Apple Silicon 预览版：** 最新免编译独立体验包已发布至 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases)，解压即可在本地运行，详见 [发布说明](docs/release-notes-0.8.0-alpha.2.md) 与 [macOS 安装指南](docs/release-macos-alpha.md)。
 
+![Moltskin 浏览器窗口控制台](docs/screenshots/overview.png)
+
+| 智能 `curl` 代理解析与本机直连 | 多窗口同步器与差异化群控 |
+|---|---|
+| ![智能代理解析](docs/screenshots/smart-proxy.png) | ![多窗口同步器](docs/screenshots/synchronizer.png) |
+
+| 创建窗口与指纹画像 | 工作台首页 |
+|---|---|
+| ![创建窗口](docs/screenshots/create-profile.png) | ![首页](docs/screenshots/home.png) |
+
 ---
 
 ## 核心特性

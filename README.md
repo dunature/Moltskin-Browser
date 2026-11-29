@@ -10,13 +10,13 @@ Moltskin is an open-source, local-first multi-profile fingerprint browser built 
 
 ![Moltskin overview](docs/screenshots/overview.png)
 
-| Dashboard | Create | Batch create |
-|---|---|---|
-| ![Home](docs/screenshots/home.png) | ![Create](docs/screenshots/create-profile.png) | ![Batch](docs/screenshots/batch-create.png) |
+| Smart `curl` Proxy Parser & Direct IP | Multi-Window Synchronizer |
+|---|---|
+| ![Smart Proxy](docs/screenshots/smart-proxy.png) | ![Synchronizer](docs/screenshots/synchronizer.png) |
 
-| Extensions | Schedules | Profile detail |
-|---|---|---|
-| ![Extensions](docs/screenshots/extensions.png) | ![Schedules](docs/screenshots/schedules.png) | ![Detail](docs/screenshots/profile-detail.png) |
+| Create Profile & Social 2FA | Dashboard Home |
+|---|---|
+| ![Create](docs/screenshots/create-profile.png) | ![Home](docs/screenshots/home.png) |
 
 ---
 
