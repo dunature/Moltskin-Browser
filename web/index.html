@@ -3655,6 +3655,14 @@ function proxyLabel(p) {
     badgeHtml: `<span class="badge badge-proxy" title="${esc(p.proxy.name || "代理模式")}">${flagOf(p.proxy.country) || esc(protoShort)}</span>`,
   };
 }
+/* Stable per-profile sequence number (creation order), shared by table, AI agent and dialogs. */
+function profileSeq(profileId) {
+  const ordered = [...state.profiles].sort((a, b) =>
+    String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.id).localeCompare(String(b.id)));
+  const idx = ordered.findIndex((x) => x.id === profileId);
+  return idx >= 0 ? idx + 1 : "";
+}
+
 let toastTimer;
 function toast(msg, isErr = false) {
   const el = $("toast");
@@ -4112,7 +4120,7 @@ function rowHtml(p, index) {
         <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}</span>
       </div>
     </td>
-    ${c.sequence ? `<td class="dim">${(state.pageNo - 1) * state.pageSize + index + 1}</td>` : ""}
+    ${c.sequence ? `<td class="dim">${profileSeq(p.id)}</td>` : ""}
     ${c.group ? `<td class="muted ellipsis" title="${esc(p.group?.name || "未分组")}">${esc(p.group?.name || "未分组")}</td>` : ""}
     ${c.proxy ? `<td>
       <div class="ip-cell">
@@ -4121,7 +4129,7 @@ function rowHtml(p, index) {
           <span class="addr">${esc(proxy.text)}</span>
           ${proxy.geo ? `<span class="geo">${esc(proxy.geo)}</span>` : ""}
         </div>
-        <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${p.id}" data-seq="${(state.pageNo - 1) * state.pageSize + index + 1}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
+        <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${p.id}" data-seq="${profileSeq(p.id)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
       </div>
     </td>` : ""}
     ${c.tags ? `<td><div style="display:flex;gap:3px;overflow:hidden;white-space:nowrap">${(p.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || '<span class="dim">—</span>'}</div></td>` : ""}
@@ -6441,7 +6449,7 @@ function openQuickProxyModal(profileId, seqLabel = "") {
     return toast("请先关闭该浏览器窗口再修改代理", true);
   }
   quickProxyProfileId = profileId;
-  const idx = seqLabel || (state.profiles.findIndex((x) => x.id === profileId) + 1);
+  const idx = seqLabel || profileSeq(profileId);
   $("quickProxyTitle").textContent = `修改代理（序号：${idx} · ${p.name}）`;
 
   // Populate pool dropdown
@@ -8303,9 +8311,8 @@ function renderPinnedWindowChips() {
   const box = $("agentPinnedChips");
   if (!box) return;
   box.innerHTML = agentState.pinnedIds.map((pid) => {
-    const idx = state.profiles.findIndex((x) => x.id === pid);
-    const p = state.profiles[idx];
-    const label = p ? `#${idx + 1} ${p.name}` : pid;
+    const p = state.profiles.find((x) => x.id === pid);
+    const label = p ? `#${profileSeq(pid)} ${p.name}` : pid;
     return `<span class="agent-pin-chip" title="${esc(label)}">${agentAvatar(p || { name: pid }, true)}<span>${esc(label)}</span><button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定">×</button></span>`;
   }).join("");
   box.querySelectorAll("[data-unpin]").forEach((btn) => {
@@ -8322,7 +8329,7 @@ function openPinWindowPopover(anchor) {
     state.profiles.map((p, i) => {
       const checked = agentState.pinnedIds.includes(p.id) ? "checked" : "";
       const plat = p.social_platform ? `[${p.social_platform.toUpperCase()}] ` : "";
-      return `<label class="opt"><input type="checkbox" data-pin-opt="${esc(p.id)}" ${checked}>#${i + 1} ${esc(plat + p.name)}</label>`;
+      return `<label class="opt"><input type="checkbox" data-pin-opt="${esc(p.id)}" ${checked}>#${profileSeq(p.id)} ${esc(plat + p.name)}</label>`;
     }).join("") + `</div>`;
   openPop(anchor, itemsHtml);
   pop.querySelectorAll("[data-pin-opt]").forEach((cb) => {
@@ -9147,9 +9154,8 @@ async function sendAgentPrompt(customText) {
   uBubble.className = "agent-msg-user";
   if (agentState.pinnedIds.length) {
     const pinsHtml = agentState.pinnedIds.map((pid) => {
-      const idx = state.profiles.findIndex((x) => x.id === pid);
-      const p = state.profiles[idx];
-      return `<span class="agent-user-pin">@ ${esc(p ? `#${idx + 1} ${p.name}` : pid)}</span>`;
+      const p = state.profiles.find((x) => x.id === pid);
+      return `<span class="agent-user-pin">@ ${esc(p ? `#${profileSeq(pid)} ${p.name}` : pid)}</span>`;
     }).join("");
     uBubble.innerHTML = `<div class="agent-user-pins">${pinsHtml}</div><div>${esc(text)}</div>`;
   } else {

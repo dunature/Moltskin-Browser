@@ -802,7 +802,7 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
             LEFT JOIN groups g ON g.id = p.group_id
             LEFT JOIN proxies px ON px.id = p.proxy_id
             LEFT JOIN agent_window_memories m ON m.profile_id = p.id
-            ORDER BY COALESCE(p.last_opened_at, p.created_at) DESC, p.name ASC
+            ORDER BY p.created_at ASC, p.id ASC
             """
         ).fetchall()
     out: list[dict[str, Any]] = []
@@ -1380,7 +1380,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             prof = _strip_dir(_profile_brief(pid))
             try:
                 pdir = _running_profile_dir(pid)
-                snap_dom = cdp.snapshot(pdir, max_text_length=1200, max_elements=25)
+                snap_dom = cdp.snapshot(pdir, max_elements=25)
                 img = _capture_preview_jpeg(pid)
                 if img and prof:
                     frames.append({"profile": prof, "preview_image": img, "url": snap_dom.get("url", "")})
@@ -1463,7 +1463,9 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "snapshot_page":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
-        res = cdp.snapshot(pdir, max_text_length=3500, max_elements=60)
+        res = cdp.snapshot(pdir, max_elements=60)
+        if isinstance(res.get("text"), str) and len(res["text"]) > 3500:
+            res["text"] = res["text"][:3500] + "…"
         snap = _capture_preview_jpeg(pid)
         if res.get("url"):
             upsert_window_memory(pid, last_url=str(res["url"]))

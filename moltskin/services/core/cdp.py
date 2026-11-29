@@ -432,8 +432,15 @@ _SNAPSHOT_JS = """
     if ('disabled' in el && el.disabled) item.disabled = true;
     if (tag === 'a') item.href = el.getAttribute('href') || '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-      item.value = type === 'password' ? '***' : String(el.value || '').slice(0, 120);
+      const rawValue = String(el.value || '');
+      const valueCap = tag === 'textarea' ? 1200 : 240;
+      item.value = type === 'password' ? '***' : (rawValue.length > valueCap ? rawValue.slice(0, valueCap) + '…' : rawValue);
+      if (type !== 'password' && rawValue.length > valueCap) item.value_length = rawValue.length;
       if (type === 'checkbox' || type === 'radio') item.checked = Boolean(el.checked);
+    } else if (el.isContentEditable) {
+      const rawEditable = String(el.innerText || '').trim();
+      item.value = rawEditable.length > 1200 ? rawEditable.slice(0, 1200) + '…' : rawEditable;
+      if (rawEditable.length > 1200) item.value_length = rawEditable.length;
     }
     elements.push(item);
   }
