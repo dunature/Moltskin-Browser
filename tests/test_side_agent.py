@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import threading
@@ -139,7 +139,7 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
 </body></html>"""
             self.wfile.write(html.encode("utf-8"))
 
-    social_srv = HTTPServer(("127.0.0.1", 0), MockSocialServer)
+    social_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockSocialServer)
     port = social_srv.server_address[1]
     threading.Thread(target=social_srv.serve_forever, daemon=True).start()
 
@@ -448,7 +448,7 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
 </body></html>"""
             self.wfile.write(html.encode("utf-8"))
 
-    srv = HTTPServer(("127.0.0.1", 0), MultiComposerServer)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), MultiComposerServer)
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
