@@ -439,15 +439,20 @@ All page endpoints reject `Runtime.enable`, `Debugger.enable`, and `Console.enab
 | POST | `/profiles/{id}/pages/evaluate` | Evaluate JS without `Runtime.enable` (`expression`, `isolated`, `await_promise`) |
 | POST | `/profiles/{id}/pages/screenshot` | Capture viewport or `full_page` PNG/JPEG screenshot |
 
-## Built-In DeepSeek Side Agent (SSE Streaming & Confirmation Modes)
+## Built-In Multi-Window DeepSeek Side Agent (SSE Streaming, Per-Window Memory & Interactive Cards)
 
 | Method | Path | Description |
 |---|---|---|
 | GET / PUT | `/agent/config` | Read or update encrypted DeepSeek official API key (`deepseek-chat` \| `deepseek-reasoner`) and default mode (`confirm_account` \| `confirm_publish` \| `auto`) |
 | POST | `/agent/test` | Test connectivity and latency against `https://api.deepseek.com` |
-| POST | `/agent/chat` | Stream SSE (`text/event-stream`) events (`reasoning`, `text`, `step_start`, `step_done` with live JPEG preview, `confirm_required`, `done`) |
-| POST | `/agent/confirm` | Approve or cancel a paused `confirm_id` and resume SSE streaming |
+| POST | `/agent/chat` | Stream SSE (`text/event-stream`) events (`session`, `reasoning`, `text`, `step_start`, `step_done` with `window_frames` & structured `card`, `confirm_required` with `editable_drafts`, `done`); accepts `pinned_profile_ids` for `@Window` scoping |
+| POST | `/agent/confirm` | Approve/cancel a paused `confirm_id` (passing optional `selected_profile_ids` from picker cards or `draft_overrides` from inline draft editors) and resume SSE streaming |
 | POST | `/agent/stop` · `/agent/reset` | Abort an active agent run or start a fresh conversation session |
+| GET | `/agent/memories` | List isolated per-window memory entries (`persona`, `facts`, `recent`, `last_url`) across all profiles |
+| GET / PUT / DELETE | `/agent/memories/{profile_id}` | Read, upsert (`persona`, `facts`, `key`/`value`), or clear an individual window's persistent memory |
+| GET | `/agent/threads` | List persisted multi-session Side Agent conversation threads |
+| GET / DELETE | `/agent/threads/{thread_id}` | Load full timeline events (`ui_events`, `scope_profiles`) for a thread or delete it |
+| POST | `/agent/preview/{profile_id}` | Capture an on-demand live JPEG frame of a running browser window for the Multi-Window Live Monitor |
 
 ## Social Media Operations, Multi-Window Synchronizer, Bookmarks & Warm-Up
 

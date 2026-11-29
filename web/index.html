@@ -166,9 +166,10 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .page.active { display: flex; }
 
 .page-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px;
   padding: 22px var(--page-gutter) 16px; flex: none;
 }
+.page-title { min-width: 190px; flex: 1 1 auto; }
 .page-title h1 { margin: 0 0 4px; font-size: clamp(21px, 2vw, 26px); line-height: 1.24; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
 .page-title p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 #page-windows .page-head { position: relative; isolation: isolate; background: transparent; }
@@ -1198,7 +1199,8 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   display: none !important;
 }
 
-/* ---------------- DeepSeek Central Control Side Agent ---------------- */
+/* ---------------- DeepSeek Multi-Window Central Control Side Agent ---------------- */
+:root { --agent-w: 428px; }
 .btn.agent-trigger {
   background: linear-gradient(135deg, #eff6ff, #eef2ff); border-color: #bfdbfe; color: #1d4ed8; font-weight: 600;
 }
@@ -1215,56 +1217,91 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .agent-edge-handle:hover { padding-right: 11px; background: #1e40af; }
 .agent-edge-handle[hidden] { display: none !important; }
 .agent-dock {
-  display: none; width: 408px; min-width: 0; height: 100%; overflow: hidden; background: var(--panel);
-  border-left: 1px solid var(--border); flex-direction: column;
+  position: relative; display: none; width: var(--agent-w); min-width: 0; height: 100%; overflow: hidden;
+  background: var(--panel); border-left: 1px solid var(--border); flex-direction: column;
   box-shadow: -8px 0 28px rgb(15 23 42 / 5%);
 }
 .agent-dock.open { display: flex; }
+.agent-dock.wide { --agent-w: min(680px, 56vw); }
 @media (min-width: 981px) {
-  .shell:has(#agentDock.open) { grid-template-columns: var(--side) minmax(0, 1fr) 408px; }
+  .shell:has(#agentDock.open) { grid-template-columns: var(--side) minmax(0, 1fr) var(--agent-w); }
+  .shell:has(#agentDock.open.wide) { grid-template-columns: var(--side) minmax(0, 1fr) min(680px, 56vw); }
 }
+.agent-resize-grip {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 5px; cursor: col-resize; z-index: 12;
+}
+.agent-resize-grip:hover { background: rgb(37 99 235 / 24%); }
 .agent-dock [hidden] { display: none !important; }
 .agent-head {
-  display: flex; align-items: center; gap: 8px; padding: 13px 14px;
+  display: flex; align-items: center; gap: 6px; padding: 11px 12px;
   border-bottom: 1px solid var(--border); background: linear-gradient(180deg, #f8faff, #ffffff); flex: none;
 }
 .agent-badge-icon {
-  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none;
-  background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-size: 14px; font-weight: 700;
-  box-shadow: 0 2px 8px rgb(37 99 235 / 28%);
+  width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-size: 13.5px; font-weight: 700;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 26%);
 }
 .agent-head-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
-.agent-head-title strong { font-size: 13.5px; font-weight: 650; color: var(--text); line-height: 1.2; }
-.agent-head-title small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent-quick-cfg {
-  padding: 12px 14px; background: #f8fafc; border-bottom: 1px solid var(--border);
-  display: flex; flex-direction: column; gap: 8px; flex: none;
+.agent-head-title strong { font-size: 13px; font-weight: 650; color: var(--text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-head-title small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-quick-cfg, .agent-memory-drawer {
+  padding: 11px 13px; background: #f8fafc; border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px; flex: none; max-height: 52vh; overflow-y: auto;
+}
+.agent-mem-facts { display: flex; flex-wrap: wrap; gap: 5px; }
+.agent-mem-fact {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
+  background: #ede9fe; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 11px;
+}
+.agent-mem-fact button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 1px; font-weight: 700; }
+.agent-mem-trail {
+  margin: 0; padding-left: 15px; font-size: 11px; color: var(--muted); line-height: 1.5; max-height: 76px; overflow-y: auto;
 }
 .agent-monitor {
-  margin: 10px 12px 0; border: 1px solid var(--border); border-radius: 10px;
+  margin: 9px 12px 0; border: 1px solid #1e293b; border-radius: 10px;
   background: #0f172a; color: #f8fafc; overflow: hidden; flex: none;
 }
 .agent-monitor-bar {
-  display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 11px;
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 11px;
   background: #1e293b; border-bottom: 1px solid #334155;
 }
-.agent-monitor-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
-  box-shadow: 0 0 0 3px rgb(34 197 94 / 24%); flex: none;
+.agent-monitor-tabs {
+  display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none;
 }
-.agent-monitor-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.agent-monitor img {
+.agent-monitor-tab {
+  border: 1px solid #334155; background: #0f172a; color: #cbd5e1; border-radius: 6px;
+  height: 22px; padding: 0 7px; font-size: 10.5px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.agent-monitor-tab.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
+.agent-monitor-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #22c55e; flex: none;
+}
+.agent-monitor-single img {
   display: block; width: 100%; max-height: 176px; object-fit: cover; object-position: top; cursor: zoom-in;
 }
+.agent-monitor-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; background: #090d16;
+  max-height: 220px; overflow-y: auto;
+}
+.agent-monitor-cell {
+  border: 1px solid #334155; border-radius: 7px; overflow: hidden; background: #0f172a; cursor: pointer;
+}
+.agent-monitor-cell:hover { border-color: #60a5fa; }
+.agent-monitor-cell-head {
+  padding: 3px 6px; font-size: 10px; background: #1e293b; color: #e2e8f0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-monitor-cell img { display: block; width: 100%; height: 92px; object-fit: cover; object-position: top; }
 .agent-scroll {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 10px;
-  display: flex; flex-direction: column; gap: 12px;
+  flex: 1; min-height: 0; overflow-y: auto; padding: 13px 13px 10px;
+  display: flex; flex-direction: column; gap: 11px;
 }
 .agent-welcome {
-  margin: auto 0; padding: 16px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  margin: auto 0; padding: 14px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 9px;
 }
 .agent-welcome h3 { margin: 2px 0 0; font-size: 15px; font-weight: 650; color: var(--text); }
-.agent-welcome p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 310px; }
+.agent-welcome p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 325px; }
 .agent-prompts { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
 .agent-prompt-chip {
   text-align: left; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border);
@@ -1273,8 +1310,12 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 .agent-prompt-chip:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong); }
 .agent-msg-user {
-  align-self: flex-end; max-width: 86%; padding: 9px 12px; border-radius: 12px 12px 3px 12px;
+  align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 3px 12px;
   background: var(--accent); color: #fff; font-size: 12.8px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+}
+.agent-user-pins { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.agent-user-pin {
+  font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgb(255 255 255 / 20%); color: #fff;
 }
 .agent-msg-bot {
   align-self: stretch; display: flex; flex-direction: column; gap: 7px; min-width: 0;
@@ -1302,23 +1343,61 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .agent-step-body { flex: 1; min-width: 0; }
 .agent-step-body strong { display: block; font-weight: 600; color: var(--text); }
 .agent-step-body small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; margin-top: 1px; }
+
+/* Interactive Cards: Confirm, Picker, Editable Draft, Memory Saved, Batch Report */
 .agent-confirm-card {
-  border: 1.5px solid #93c5fd; border-radius: 11px; background: linear-gradient(180deg, #eff6ff, #ffffff 56%);
+  border: 1.5px solid #93c5fd; border-radius: 11px; background: linear-gradient(180deg, #eff6ff, #ffffff 54%);
   padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm);
 }
 .agent-confirm-card.publish {
-  border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb, #ffffff 56%);
+  border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb, #ffffff 54%);
+}
+.agent-confirm-card.picker {
+  border-color: #818cf8; background: linear-gradient(180deg, #eef2ff, #ffffff 54%);
 }
 .agent-confirm-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #1e3a8a; }
 .agent-confirm-card.publish .agent-confirm-head { color: #92400e; }
+.agent-confirm-card.picker .agent-confirm-head { color: #3730a3; }
+.agent-confirm-profs { display: flex; flex-direction: column; gap: 5px; }
 .agent-confirm-prof {
   padding: 6px 9px; border-radius: 7px; background: #fff; border: 1px solid var(--border);
   font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
+.agent-picker-opt {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 12px;
+}
+.agent-picker-opt:hover { border-color: #818cf8; background: #f8faff; }
+.agent-picker-opt input { margin-top: 2px; }
+.agent-draft-editor {
+  display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; border-radius: 8px;
+  background: #fff; border: 1px solid #cbd5e1;
+}
+.agent-draft-editor label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.agent-draft-editor textarea {
+  width: 100%; border: 1px solid var(--border-soft); border-radius: 6px; padding: 6px 8px;
+  font-size: 12px; line-height: 1.5; resize: vertical; min-height: 52px; background: #f8fafc; outline: none;
+}
+.agent-draft-editor textarea:focus { border-color: var(--accent); background: #fff; }
 .agent-confirm-actions-list {
   margin: 0; padding-left: 17px; font-size: 12px; color: var(--text); line-height: 1.55;
 }
-.agent-confirm-btns { display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+.agent-confirm-btns { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+
+.agent-memory-card {
+  border: 1px solid #ddd6fe; border-radius: 10px; background: linear-gradient(180deg, #f5f3ff, #ffffff 70%);
+  padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; font-size: 12px;
+}
+.agent-memory-card-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: #5b21b6; }
+.agent-batch-card {
+  border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 9px 11px;
+  display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+}
+.agent-batch-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 7px; background: var(--panel-2);
+}
+.agent-batch-row img { width: 46px; height: 30px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); cursor: pointer; flex: none; }
+
 .agent-bot-text {
   font-size: 13px; line-height: 1.62; color: var(--text); white-space: pre-wrap; word-break: break-word;
 }
@@ -1326,9 +1405,21 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   padding: 8px 10px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 12px;
 }
 .agent-foot {
-  padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--panel);
-  display: flex; flex-direction: column; gap: 7px; flex: none;
+  padding: 9px 12px 11px; border-top: 1px solid var(--border); background: var(--panel);
+  display: flex; flex-direction: column; gap: 6px; flex: none;
 }
+.agent-pin-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.agent-pin-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px;
+  border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-border);
+  color: var(--accent-strong); font-size: 11px; font-weight: 600;
+}
+.agent-pin-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 1px; font-size: 12px; }
+.agent-pin-add {
+  height: 22px; padding: 0 8px; border-radius: 999px; border: 1px dashed var(--border);
+  background: var(--panel-2); color: var(--muted); font-size: 11px; cursor: pointer;
+}
+.agent-pin-add:hover { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); }
 .agent-modes {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px;
   padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
@@ -1353,7 +1444,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 @media (max-width: 980px) {
   .agent-dock.open {
-    position: fixed; inset: 0 0 0 auto; width: min(404px, 94vw); z-index: 75;
+    position: fixed; inset: 0 0 0 auto; width: min(428px, 94vw) !important; z-index: 75;
     box-shadow: var(--shadow-lg);
   }
 }
@@ -2030,18 +2121,22 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     </section>
   </main>
 
-  <!-- ============ 右侧可拉出 DeepSeek AI 中控栏（Side Agent） ============ -->
+  <!-- ============ 右侧可拉出 DeepSeek 多窗口 AI 中控栏（Side Agent） ============ -->
   <aside class="agent-dock" id="agentDock" aria-label="AI 中控智能体侧栏">
+    <div class="agent-resize-grip" id="agentResizeGrip" title="拖动调节宽度"></div>
     <div class="agent-head">
       <div class="agent-badge-icon" aria-hidden="true">✦</div>
       <div class="agent-head-title">
-        <strong>AI 中控 Agent</strong>
+        <strong id="agentTitleText">AI 多窗口中控</strong>
         <small id="agentModelStatus">DeepSeek · 未配置 API Key</small>
       </div>
-      <select class="select" id="agentModelSelect" aria-label="选择 DeepSeek 模型" style="height:27px;width:118px;font-size:11.5px;padding-inline:7px 23px">
+      <select class="select" id="agentModelSelect" aria-label="选择 DeepSeek 模型" style="height:26px;width:108px;font-size:11px;padding-inline:6px 22px">
         <option value="deepseek-chat">DeepSeek-V3</option>
         <option value="deepseek-reasoner">DeepSeek-R1</option>
       </select>
+      <button class="icon-btn" type="button" id="agentMemoryBtn" title="各窗口独立记忆库" aria-label="窗口独立记忆库">🧠</button>
+      <button class="icon-btn" type="button" id="agentThreadsBtn" title="历史对话记录" aria-label="历史对话记录"><svg class="i"><use href="#i-log"/></svg></button>
+      <button class="icon-btn" type="button" id="agentWideBtn" title="切换宽屏双栏工作台" aria-label="切换宽屏模式"><svg class="i"><use href="#i-columns"/></svg></button>
       <button class="icon-btn" type="button" id="agentCfgToggleBtn" title="配置 DeepSeek API Key" aria-label="配置 DeepSeek API"><svg class="i"><use href="#i-gear"/></svg></button>
       <button class="icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
       <button class="icon-btn" type="button" id="agentCollapseBtn" title="收起右侧中控栏 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-right"/></svg></button>
@@ -2060,39 +2155,83 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div class="hint" id="agentQuickHint">官方 https://api.deepseek.com · 本地 Fernet 加密存储</div>
     </div>
 
+    <!-- 每窗口独立记忆与上下文管理抽屉 -->
+    <div class="agent-memory-drawer" id="agentMemoryDrawer" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <strong style="font-size:12px;color:#4c1d95">🧠 浏览器窗口独立记忆管理（按窗口严格隔离）</strong>
+        <button type="button" class="btn small ghost" id="agentMemCloseBtn" style="height:22px;padding:0 6px">收起</button>
+      </div>
+      <div class="field-row">
+        <select class="select" id="agentMemProfileSelect" aria-label="选择要管理记忆的窗口" style="flex:1;height:30px;font-size:12px"></select>
+        <button type="button" class="btn small" id="agentMemPinThisBtn" title="绑定该窗口到当前对话">@绑定对话</button>
+      </div>
+      <div class="field">
+        <label for="agentMemPersona" style="font-size:11.5px">账号人设 / 语言风格 / 运营禁忌（AI 发帖时自动按此窗口人设定制）</label>
+        <textarea class="input" id="agentMemPersona" rows="2" style="font-size:12px" placeholder="例如：美区科技测评博主，地道美式英语口语，结尾常带互动提问，禁止硬广链接"></textarea>
+      </div>
+      <div class="field">
+        <label style="font-size:11.5px">结构化记忆规则</label>
+        <div class="agent-mem-facts" id="agentMemFactsBox"></div>
+        <div class="field-row" style="margin-top:4px">
+          <input class="input" id="agentMemFactKey" style="width:110px;height:28px;font-size:11.5px" placeholder="键（如常用标签）">
+          <input class="input" id="agentMemFactVal" style="flex:1;height:28px;font-size:11.5px" placeholder="值（如 #AI #SaaS）">
+          <button type="button" class="btn small" id="agentMemAddFactBtn" style="height:28px">添加</button>
+        </div>
+      </div>
+      <div class="field" id="agentMemTrailWrap" hidden>
+        <label style="font-size:11px">该窗口最近 AI 操作轨迹</label>
+        <ul class="agent-mem-trail" id="agentMemTrailList"></ul>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <button type="button" class="btn small danger" id="agentMemClearBtn">清空该窗记忆</button>
+        <button type="button" class="btn small primary" id="agentMemSaveBtn">保存窗口记忆</button>
+      </div>
+    </div>
+
+    <!-- 多窗口可切换 / 同屏宫格实时监视器 -->
     <div class="agent-monitor" id="agentLiveMonitor" hidden>
       <div class="agent-monitor-bar">
-        <i class="agent-monitor-dot" aria-hidden="true"></i>
-        <span id="agentMonitorLabel">正在操控浏览器窗口</span>
-        <button type="button" class="btn small ghost" id="agentHideMonitorBtn" style="color:#cbd5e1;height:20px;padding:0 5px;font-size:11px">收起画面</button>
+        <div class="agent-monitor-tabs" id="agentMonitorTabs">
+          <span id="agentMonitorLabel" style="font-weight:500">实时画面</span>
+        </div>
+        <button type="button" class="btn small ghost" id="agentMonitorGridBtn" style="color:#93c5fd;height:21px;padding:0 6px;font-size:10.5px" hidden>田 同屏</button>
+        <button type="button" class="btn small ghost" id="agentMonitorRefreshBtn" title="刷新当前窗口画面" style="color:#cbd5e1;height:21px;padding:0 5px;font-size:11px">↻</button>
+        <button type="button" class="btn small ghost" id="agentHideMonitorBtn" style="color:#cbd5e1;height:21px;padding:0 5px;font-size:11px">✕</button>
       </div>
-      <img id="agentMonitorImg" alt="当前操控窗口实时画面">
+      <div class="agent-monitor-single" id="agentMonitorSingle">
+        <img id="agentMonitorImg" alt="当前操控窗口实时画面">
+      </div>
+      <div class="agent-monitor-grid" id="agentMonitorGrid" hidden></div>
     </div>
 
     <div class="agent-scroll" id="agentChatScroll">
       <div class="agent-welcome" id="agentWelcome">
         <div class="agent-badge-icon" style="width:40px;height:40px;border-radius:12px;font-size:18px">✦</div>
-        <h3>一句话指挥你的社媒账号矩阵</h3>
-        <p>说出目标账号与任务，中控 Agent 会先与你核对窗口身份，再以拟人轨迹实时打开窗口、自动填表或逐字发帖，全程回传画面。</p>
+        <h3>多窗口协同操控 · 每窗口独立记忆</h3>
+        <p>可同时指挥多个浏览器窗口并发跳转与差异化发帖；每个账号窗口拥有独立人设记忆库，支持在交互卡片上直接勾选账号、在线改稿并确认执行。</p>
         <div class="agent-prompts">
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我盘点一下目前有哪些社媒账号窗口，以及各自的代理和 2FA 状态">📋 盘点我当前所有的社媒账号窗口与代理状态</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我打开 X 账号窗口，前往发帖页并拟人输入草稿：Testing Moltskin AI Agent!">🐦 打开我的 X 账号，拟人输入一条推文草稿</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我打开 Instagram 账号窗口并截图看看当前页面状态">📸 打开我的 IG 品牌号窗口并回传实时画面</button>
-          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我把当前所有正在运行的桌面窗口按宫格整齐排列">🪟 将运行中的浏览器窗口一键宫格平铺</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我盘点所有社媒窗口的账号、代理状态与已保存的窗口记忆">📋 盘点全部社媒窗口状态与各自独立记忆</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时打开我所有的社媒窗口并宫格平铺，按各自人设分别输入一条不重样的早安贴文草稿">🚀 多窗口并发开窗，按各自人设写不重样贴文草稿</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="记住我的 1 号窗口账号人设是：北美科技极客博主，发帖用简短地道英文">🧠 为指定窗口写入长期账号人设与发帖规则记忆</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="同时巡检当前所有正在运行窗口的页面内容并对比汇报">🔍 多窗口并发巡检当前打开的页面并回传同屏画面</button>
         </div>
       </div>
-      <div id="agentTimeline" style="display:flex;flex-direction:column;gap:12px"></div>
+      <div id="agentTimeline" style="display:flex;flex-direction:column;gap:11px"></div>
     </div>
 
     <div class="agent-foot">
+      <div class="agent-pin-bar" id="agentPinBar">
+        <button type="button" class="agent-pin-add" id="agentPinAddBtn" title="将指定浏览器窗口绑定到本轮对话上下文">@ 绑定目标窗口</button>
+        <div id="agentPinnedChips" style="display:contents"></div>
+      </div>
       <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全确认模式">
         <button type="button" data-agent-mode="confirm_account" class="active">🛡 核对确认</button>
         <button type="button" data-agent-mode="confirm_publish">✍ 仅发布确认</button>
         <button type="button" data-agent-mode="auto">⚡ 全自动</button>
       </div>
-      <div class="agent-mode-hint" id="agentModeHint">谨慎模式：操作目标账号与点击最终发布前，均会先弹出确认卡片。</div>
+      <div class="agent-mode-hint" id="agentModeHint">核对确认模式：操作目标账号与点击最终发布前，均会弹出可改稿确认卡。</div>
       <div class="agent-input-box">
-        <textarea id="agentInput" rows="2" placeholder="输入指令，例如：给我的 IG 账号发一条新品贴文…（Enter 发送）"></textarea>
+        <textarea id="agentInput" rows="2" placeholder="输入指令（输入 @ 可快速绑定单个或多个窗口，Enter 发送）"></textarea>
         <button type="button" class="btn small danger" id="agentStopBtn" hidden>停止</button>
         <button type="button" class="btn small primary" id="agentSendBtn">发送</button>
       </div>
@@ -7737,22 +7876,29 @@ $("wuStartBtn").onclick = async () => {
   }
 };
 
-/* ---------------- DeepSeek AI 中控 Side Agent 前端逻辑 ---------------- */
+/* ---------------- DeepSeek 多窗口 AI 中控 Side Agent（记忆库 · 多窗监视器 · 五类交互卡片） ---------------- */
 const AGENT_MODE_HINTS = {
-  confirm_account: "核对确认模式：操作目标账号与点击最终发布前，均会弹出确认卡让你核对。",
-  confirm_publish: "仅发布确认模式：打开窗口、跳转与拟人写草稿自动执行，仅点发布/提交前确认。",
-  auto: "全自动托管模式：全程无需手动点确认，实时回传每一步操作与窗口画面。",
+  confirm_account: "核对确认模式：操作目标账号与点击最终发布前，均弹出可在线改稿的确认卡。",
+  confirm_publish: "仅发布确认模式：开窗、跳转与拟人写草稿自动并发执行，仅点发布前确认。",
+  auto: "全自动托管模式：全程无需手动点确认，多窗口画面实时回传。",
 };
 
 const agentState = {
   open: false,
+  wide: false,
   sessionId: "",
+  title: "AI 多窗口中控",
   mode: "confirm_account",
   model: "deepseek-chat",
   hasApiKey: false,
   maskedKey: "",
   streaming: false,
   abortCtrl: null,
+  pinnedIds: [],
+  windowFrames: new Map(), // profile_id -> { profile, preview_image }
+  activeMonitorPid: "",
+  monitorGrid: false,
+  memoriesCache: [],
 };
 
 function syncAgentModeUI() {
@@ -7763,6 +7909,7 @@ function syncAgentModeUI() {
   if ($("sAgentDefaultMode")) $("sAgentDefaultMode").value = agentState.mode;
   if ($("agentModelSelect")) $("agentModelSelect").value = agentState.model;
   if ($("sDeepseekModel")) $("sDeepseekModel").value = agentState.model;
+  if ($("agentTitleText")) $("agentTitleText").textContent = agentState.title || "AI 多窗口中控";
   const modelLabel = agentState.model === "deepseek-reasoner" ? "DeepSeek-R1" : "DeepSeek-V3";
   if ($("agentModelStatus")) {
     $("agentModelStatus").textContent = agentState.hasApiKey
@@ -7777,6 +7924,330 @@ function syncAgentModeUI() {
   }
 }
 
+function renderPinnedWindowChips() {
+  const box = $("agentPinnedChips");
+  if (!box) return;
+  box.innerHTML = agentState.pinnedIds.map((pid) => {
+    const idx = state.profiles.findIndex((x) => x.id === pid);
+    const p = state.profiles[idx];
+    const label = p ? `#${idx + 1} ${p.name}` : pid;
+    return `<span class="agent-pin-chip">📌 ${esc(label)}<button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定">×</button></span>`;
+  }).join("");
+  box.querySelectorAll("[data-unpin]").forEach((btn) => {
+    btn.onclick = () => {
+      agentState.pinnedIds = agentState.pinnedIds.filter((x) => x !== btn.dataset.unpin);
+      renderPinnedWindowChips();
+    };
+  });
+}
+
+function openPinWindowPopover(anchor) {
+  if (!state.profiles.length) return toast("当前还没有创建浏览器窗口", true);
+  const itemsHtml = `<div class="pop-title">勾选绑定到本轮对话的窗口</div><div class="scroll-list">` +
+    state.profiles.map((p, i) => {
+      const checked = agentState.pinnedIds.includes(p.id) ? "checked" : "";
+      const plat = p.social_platform ? `[${p.social_platform.toUpperCase()}] ` : "";
+      return `<label class="opt"><input type="checkbox" data-pin-opt="${esc(p.id)}" ${checked}>#${i + 1} ${esc(plat + p.name)}</label>`;
+    }).join("") + `</div>`;
+  openPop(anchor, itemsHtml);
+  pop.querySelectorAll("[data-pin-opt]").forEach((cb) => {
+    cb.onchange = () => {
+      const pid = cb.dataset.pinOpt;
+      if (cb.checked && !agentState.pinnedIds.includes(pid)) agentState.pinnedIds.push(pid);
+      else if (!cb.checked) agentState.pinnedIds = agentState.pinnedIds.filter((x) => x !== pid);
+      renderPinnedWindowChips();
+    };
+  });
+}
+
+$("agentPinAddBtn").onclick = (e) => openPinWindowPopover(e.currentTarget);
+
+/* ---------------- 多窗口实时画面监视器 ---------------- */
+function upsertMonitorFrame(prof, imgDataUrl) {
+  if (!imgDataUrl) return;
+  const pid = prof?.id || "default";
+  agentState.windowFrames.set(pid, {
+    profile: prof || { id: pid, seq: 1, name: "当前窗口" },
+    preview_image: imgDataUrl,
+  });
+  if (!agentState.activeMonitorPid || !agentState.windowFrames.has(agentState.activeMonitorPid)) {
+    agentState.activeMonitorPid = pid;
+  } else {
+    agentState.activeMonitorPid = pid;
+  }
+  if (agentState.windowFrames.size > 1 && agentState.wide) {
+    agentState.monitorGrid = true;
+  }
+  renderAgentMonitor();
+}
+
+function renderAgentMonitor() {
+  const wrap = $("agentLiveMonitor");
+  if (!agentState.windowFrames.size) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  const entries = [...agentState.windowFrames.entries()];
+  const multi = entries.length > 1;
+  $("agentMonitorGridBtn").hidden = !multi;
+  $("agentMonitorGridBtn").textContent = agentState.monitorGrid ? "▣ 单窗" : `田 同屏(${entries.length})`;
+
+  const tabsBox = $("agentMonitorTabs");
+  tabsBox.innerHTML = entries.map(([pid, item]) => {
+    const p = item.profile || {};
+    const active = !agentState.monitorGrid && pid === agentState.activeMonitorPid;
+    const tag = `#${p.seq || "?"} ${p.name || pid}`;
+    return `<button type="button" class="agent-monitor-tab${active ? " active" : ""}" data-mon-pid="${esc(pid)}">
+      <i class="agent-monitor-dot"></i>${esc(tag.slice(0, 14))}
+    </button>`;
+  }).join("");
+  tabsBox.querySelectorAll("[data-mon-pid]").forEach((btn) => {
+    btn.onclick = () => {
+      agentState.activeMonitorPid = btn.dataset.monPid;
+      agentState.monitorGrid = false;
+      renderAgentMonitor();
+    };
+  });
+
+  if (agentState.monitorGrid && multi) {
+    $("agentMonitorSingle").hidden = true;
+    const grid = $("agentMonitorGrid");
+    grid.hidden = false;
+    grid.innerHTML = entries.map(([pid, item]) => {
+      const p = item.profile || {};
+      return `<div class="agent-monitor-cell" data-mon-focus="${esc(pid)}">
+        <div class="agent-monitor-cell-head">#${p.seq || "?"} ${esc(p.name || pid)} ${p.account_username ? "· " + esc(p.account_username) : ""}</div>
+        <img src="${item.preview_image}" alt="${esc(p.name || pid)}">
+      </div>`;
+    }).join("");
+    grid.querySelectorAll("[data-mon-focus]").forEach((cell) => {
+      cell.onclick = () => {
+        agentState.activeMonitorPid = cell.dataset.monFocus;
+        agentState.monitorGrid = false;
+        renderAgentMonitor();
+      };
+    });
+  } else {
+    $("agentMonitorGrid").hidden = true;
+    $("agentMonitorSingle").hidden = false;
+    const cur = agentState.windowFrames.get(agentState.activeMonitorPid) || entries[0][1];
+    $("agentMonitorImg").src = cur.preview_image;
+  }
+}
+
+$("agentMonitorGridBtn").onclick = () => {
+  agentState.monitorGrid = !agentState.monitorGrid;
+  renderAgentMonitor();
+};
+$("agentMonitorRefreshBtn").onclick = async () => {
+  const pid = agentState.activeMonitorPid;
+  if (!pid || pid === "default") return;
+  try {
+    const res = await api(`/agent/preview/${encodeURIComponent(pid)}`, { method: "POST" });
+    if (res?.preview_image) upsertMonitorFrame(res.profile, res.preview_image);
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+/* ---------------- 每窗口独立记忆管理抽屉 ---------------- */
+let editingMemFacts = [];
+
+async function openWindowMemoryDrawer(preferProfileId = "") {
+  $("agentMemoryDrawer").hidden = false;
+  try {
+    agentState.memoriesCache = await api("/agent/memories");
+  } catch (err) {
+    return toast(err.message, true);
+  }
+  const sel = $("agentMemProfileSelect");
+  if (!agentState.memoriesCache.length) {
+    sel.innerHTML = `<option value="">暂无浏览器窗口</option>`;
+    return;
+  }
+  sel.innerHTML = agentState.memoriesCache.map((m) => {
+    const p = m.profile || {};
+    const badge = m.has_memory ? " · 🧠已存记忆" : "";
+    return `<option value="${esc(m.profile_id)}">#${p.seq || "?"} ${esc(p.name || m.profile_id)}${p.account_username ? " (" + esc(p.account_username) + ")" : ""}${badge}</option>`;
+  }).join("");
+  const targetPid = preferProfileId || agentState.pinnedIds[0] || agentState.activeMonitorPid || agentState.memoriesCache[0].profile_id;
+  if ([...sel.options].some((o) => o.value === targetPid)) sel.value = targetPid;
+  renderSelectedWindowMemory();
+}
+
+function renderSelectedWindowMemory() {
+  const pid = $("agentMemProfileSelect").value;
+  const item = agentState.memoriesCache.find((x) => x.profile_id === pid);
+  $("agentMemPersona").value = item?.persona || "";
+  editingMemFacts = Array.isArray(item?.facts) ? item.facts.map((f) => ({ ...f })) : [];
+  renderEditingMemFacts();
+  const recent = item?.recent || [];
+  $("agentMemTrailWrap").hidden = !recent.length;
+  $("agentMemTrailList").innerHTML = recent.slice().reverse().map((r) => `<li>${esc(r)}</li>`).join("");
+}
+
+function renderEditingMemFacts() {
+  $("agentMemFactsBox").innerHTML = editingMemFacts.length
+    ? editingMemFacts.map((f, idx) =>
+        `<span class="agent-mem-fact">${esc(f.key)}：${esc(f.value)}<button type="button" data-del-fact="${idx}">×</button></span>`
+      ).join("")
+    : `<span class="hint">暂无结构化规则，可在下方添加</span>`;
+  $("agentMemFactsBox").querySelectorAll("[data-del-fact]").forEach((btn) => {
+    btn.onclick = () => {
+      editingMemFacts.splice(Number(btn.dataset.delFact), 1);
+      renderEditingMemFacts();
+    };
+  });
+}
+
+$("agentMemoryBtn").onclick = () => {
+  if (!$("agentMemoryDrawer").hidden) {
+    $("agentMemoryDrawer").hidden = true;
+  } else {
+    openWindowMemoryDrawer();
+  }
+};
+$("agentMemCloseBtn").onclick = () => { $("agentMemoryDrawer").hidden = true; };
+$("agentMemProfileSelect").onchange = renderSelectedWindowMemory;
+$("agentMemPinThisBtn").onclick = () => {
+  const pid = $("agentMemProfileSelect").value;
+  if (pid && !agentState.pinnedIds.includes(pid)) {
+    agentState.pinnedIds.push(pid);
+    renderPinnedWindowChips();
+    toast("已将该窗口绑定到当前对话");
+  }
+};
+$("agentMemAddFactBtn").onclick = () => {
+  const k = $("agentMemFactKey").value.trim();
+  const v = $("agentMemFactVal").value.trim();
+  if (!k || !v) return toast("请填写记忆键名和内容", true);
+  const exist = editingMemFacts.find((x) => x.key.toLowerCase() === k.toLowerCase());
+  if (exist) exist.value = v;
+  else editingMemFacts.push({ key: k, value: v });
+  $("agentMemFactKey").value = "";
+  $("agentMemFactVal").value = "";
+  renderEditingMemFacts();
+};
+$("agentMemSaveBtn").onclick = async () => {
+  const pid = $("agentMemProfileSelect").value;
+  if (!pid) return;
+  // Also include unsaved inline key/val if user typed them without clicking 添加
+  const pendingK = $("agentMemFactKey").value.trim();
+  const pendingV = $("agentMemFactVal").value.trim();
+  if (pendingK && pendingV) {
+    editingMemFacts.push({ key: pendingK, value: pendingV });
+    $("agentMemFactKey").value = "";
+    $("agentMemFactVal").value = "";
+  }
+  try {
+    await api(`/agent/memories/${encodeURIComponent(pid)}`, {
+      method: "PUT",
+      body: JSON.stringify({ persona: $("agentMemPersona").value, facts: editingMemFacts }),
+    });
+    toast("已保存该窗口的独立记忆");
+    await openWindowMemoryDrawer(pid);
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+$("agentMemClearBtn").onclick = async () => {
+  const pid = $("agentMemProfileSelect").value;
+  if (!pid) return;
+  try {
+    await api(`/agent/memories/${encodeURIComponent(pid)}`, { method: "DELETE" });
+    toast("已清空该窗口记忆");
+    await openWindowMemoryDrawer(pid);
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+/* ---------------- 历史对话列表切换 ---------------- */
+$("agentThreadsBtn").onclick = async (e) => {
+  const anchor = e.currentTarget;
+  try {
+    const threads = await api("/agent/threads");
+    if (!threads.length) {
+      openPop(anchor, `<div class="pop-title">历史对话</div><div style="padding:10px 12px;font-size:12px" class="muted">暂无保存的对话记录</div>`, { align: "right" });
+      return;
+    }
+    const html = `<div class="pop-title">切换历史对话</div><div class="scroll-list">` +
+      threads.map((t) => `
+        <div style="display:flex;align-items:center;gap:4px">
+          <button type="button" data-load-thread="${esc(t.id)}" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+            ${t.id === agentState.sessionId ? "● " : ""}${esc(t.title || "新对话")}
+          </button>
+          <button type="button" class="danger" data-del-thread="${esc(t.id)}" style="width:28px;justify-content:center" aria-label="删除会话">×</button>
+        </div>`).join("") + `</div>`;
+    openPop(anchor, html, { align: "right" });
+    pop.querySelectorAll("[data-load-thread]").forEach((btn) => {
+      btn.onclick = async () => {
+        closePop();
+        await loadSavedAgentThread(btn.dataset.loadThread);
+      };
+    });
+    pop.querySelectorAll("[data-del-thread]").forEach((btn) => {
+      btn.onclick = async (ev) => {
+        ev.stopPropagation();
+        await api(`/agent/threads/${encodeURIComponent(btn.dataset.delThread)}`, { method: "DELETE" });
+        if (btn.dataset.delThread === agentState.sessionId) $("agentResetBtn").click();
+        closePop();
+        toast("会话已删除");
+      };
+    });
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+async function loadSavedAgentThread(threadId) {
+  try {
+    const data = await api(`/agent/threads/${encodeURIComponent(threadId)}`);
+    agentState.sessionId = data.id;
+    agentState.title = data.title || "AI 多窗口中控";
+    agentState.pinnedIds = Array.isArray(data.scope_profiles) ? data.scope_profiles : [];
+    syncAgentModeUI();
+    renderPinnedWindowChips();
+    const timeline = $("agentTimeline");
+    timeline.innerHTML = "";
+    $("agentWelcome").hidden = Boolean(data.ui_events?.length);
+    let curBot = null;
+    for (const ev of data.ui_events || []) {
+      if (ev.type === "user") {
+        curBot = null;
+        const u = document.createElement("div");
+        u.className = "agent-msg-user";
+        u.textContent = ev.text || "";
+        timeline.appendChild(u);
+      } else {
+        if (!curBot) {
+          curBot = document.createElement("div");
+          curBot.className = "agent-msg-bot";
+          timeline.appendChild(curBot);
+        }
+        if (ev.type === "step") {
+          const s = document.createElement("div");
+          s.className = "agent-step " + (ev.ok ? "ok" : "err");
+          s.innerHTML = `<span class="agent-step-ico">${ev.ok ? "✓" : "!"}</span>
+            <div class="agent-step-body"><strong>${esc(ev.title || ev.tool)}</strong><small>${esc(ev.summary || "")}</small></div>`;
+          curBot.appendChild(s);
+          if (ev.card) curBot.appendChild(renderStructuredCard(ev.card));
+        } else if (ev.type === "bot_text") {
+          const t = document.createElement("div");
+          t.className = "agent-bot-text";
+          t.textContent = ev.text || "";
+          curBot.appendChild(t);
+        }
+      }
+    }
+    scrollAgentBottom();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+/* ---------------- 侧栏开关、宽屏切换与拖拽调宽 ---------------- */
 async function loadAgentConfig() {
   try {
     const cfg = await api("/agent/config");
@@ -7797,6 +8268,7 @@ function toggleSideAgent(forceOpen) {
   $("agentDock").classList.toggle("open", next);
   $("agentEdgeHandle").hidden = next;
   if (next) {
+    renderPinnedWindowChips();
     if (!agentState.hasApiKey) $("agentQuickCfg").hidden = false;
     setTimeout(() => (agentState.hasApiKey ? $("agentInput") : $("agentQuickKey"))?.focus(), 120);
   }
@@ -7805,6 +8277,14 @@ function toggleSideAgent(forceOpen) {
 $("openSideAgentBtn").onclick = () => toggleSideAgent();
 $("agentEdgeHandle").onclick = () => toggleSideAgent(true);
 $("agentCollapseBtn").onclick = () => toggleSideAgent(false);
+$("agentWideBtn").onclick = () => {
+  agentState.wide = !agentState.wide;
+  $("agentDock").classList.toggle("wide", agentState.wide);
+  if (agentState.wide && agentState.windowFrames.size > 1) {
+    agentState.monitorGrid = true;
+    renderAgentMonitor();
+  }
+};
 $("agentCfgToggleBtn").onclick = () => {
   $("agentQuickCfg").hidden = !$("agentQuickCfg").hidden;
   if (!$("agentQuickCfg").hidden) $("agentQuickKey").focus();
@@ -7814,6 +8294,23 @@ $("agentMonitorImg").onclick = () => {
   const src = $("agentMonitorImg").src;
   if (src) window.open(src, "_blank");
 };
+
+// Drag-to-resize Side Agent width
+$("agentResizeGrip").addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  agentState.wide = false;
+  $("agentDock").classList.remove("wide");
+  const onMove = (ev) => {
+    const w = Math.max(360, Math.min(720, window.innerWidth - ev.clientX));
+    document.documentElement.style.setProperty("--agent-w", w + "px");
+  };
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+});
 
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
@@ -7900,6 +8397,9 @@ $("agentResetBtn").onclick = async () => {
   } catch (_) {
     agentState.sessionId = "";
   }
+  agentState.title = "AI 多窗口中控";
+  agentState.windowFrames.clear();
+  syncAgentModeUI();
   $("agentTimeline").innerHTML = "";
   $("agentWelcome").hidden = false;
   $("agentLiveMonitor").hidden = true;
@@ -7928,6 +8428,163 @@ async function stopAgentStream() {
   setAgentStreaming(false);
 }
 $("agentStopBtn").onclick = stopAgentStream;
+
+/* ---------------- 结构化卡片渲染（记忆更新卡 / 多窗战报卡 / 确认与选择卡） ---------------- */
+function renderStructuredCard(card) {
+  const el = document.createElement("div");
+  if (card.card_type === "memory_saved") {
+    el.className = "agent-memory-card";
+    const p = card.profile || {};
+    const factsHtml = (card.facts || []).slice(-6).map((f) =>
+      `<span class="agent-mem-fact">${esc(f.key)}：${esc(f.value)}</span>`
+    ).join("");
+    el.innerHTML = `
+      <div class="agent-memory-card-head">
+        <span>🧠 已更新窗口记忆 · #${p.seq || "?"} ${esc(p.name || "")}</span>
+        <button type="button" class="btn small ghost" data-open-mem="${esc(p.id || "")}" style="height:22px;padding:0 6px;font-size:11px">编辑记忆</button>
+      </div>
+      ${card.persona ? `<div style="color:var(--text);line-height:1.5"><strong>人设：</strong>${esc(card.persona)}</div>` : ""}
+      ${factsHtml ? `<div class="agent-mem-facts">${factsHtml}</div>` : ""}`;
+    const btn = el.querySelector("[data-open-mem]");
+    if (btn) btn.onclick = () => openWindowMemoryDrawer(btn.dataset.openMem);
+    return el;
+  }
+
+  if (card.card_type === "batch_report") {
+    el.className = "agent-batch-card";
+    const rowsHtml = (card.items || []).map((it) => `
+      <div class="agent-batch-row">
+        <span class="agent-step-ico" style="background:${it.ok ? "#22c55e" : "#ef4444"};color:#fff">${it.ok ? "✓" : "!"}</span>
+        <div style="flex:1;min-width:0">
+          <strong style="display:block;font-size:12px">#${it.seq || "?"} ${esc(it.name || it.profile_id)}</strong>
+          <small class="muted" style="display:block;overflow-wrap:anywhere">${esc(it.detail || it.error || "已完成")}</small>
+        </div>
+        ${it.preview_image ? `<img src="${it.preview_image}" data-focus-frame="${esc(it.profile_id)}" alt="预览">` : ""}
+      </div>`).join("");
+    el.innerHTML = `<strong style="font-size:12px">📊 ${esc(card.title || "多窗口执行战报")}</strong>${rowsHtml}`;
+    el.querySelectorAll("[data-focus-frame]").forEach((img) => {
+      img.onclick = () => {
+        agentState.activeMonitorPid = img.dataset.focusFrame;
+        agentState.monitorGrid = false;
+        renderAgentMonitor();
+      };
+    });
+    return el;
+  }
+  return el;
+}
+
+function buildInteractiveConfirmCard(ev, botContainer) {
+  const card = document.createElement("div");
+  const kind = ev.confirm_kind || "account";
+  card.className = "agent-confirm-card " + (kind === "publish" ? "publish" : kind === "picker" ? "picker" : "");
+
+  // Card Type A: Interactive Multi-Account Picker (`ask_account_choice`)
+  if (kind === "picker") {
+    const candidates = ev.profiles || (ev.profile ? [ev.profile] : []);
+    const inputType = ev.allow_multiple === false ? "radio" : "checkbox";
+    const optsHtml = candidates.map((p, idx) => `
+      <label class="agent-picker-opt">
+        <input type="${inputType}" name="cfm_${esc(ev.confirm_id)}" value="${esc(p.id)}" ${idx === 0 ? "checked" : ""}>
+        <div style="flex:1;min-width:0">
+          <div>
+            <strong>#${p.seq} ${esc(p.name)}</strong>
+            ${p.social_platform ? `<span class="tag">${esc(p.social_platform.toUpperCase())}</span>` : ""}
+            ${p.account_username ? `<span class="mono muted">${esc(p.account_username)}</span>` : ""}
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:2px">
+            ${esc(p.proxy || "")}${p.persona_brief ? ` · 🧠 ${esc(p.persona_brief)}` : ""}
+          </div>
+        </div>
+      </label>`).join("");
+
+    card.innerHTML = `
+      <div class="agent-confirm-head">🎯 ${esc(ev.question || "请勾选本次要操作的浏览器窗口：")}</div>
+      <div class="agent-confirm-profs">${optsHtml}</div>
+      <div class="agent-confirm-btns">
+        <button type="button" class="btn small primary" data-cfm="yes">✓ 确认选用所选窗口</button>
+        <button type="button" class="btn small" data-cfm="no">✕ 取消</button>
+      </div>`;
+
+    const submitPicker = async (approved) => {
+      const selected = [...card.querySelectorAll("input:checked")].map((i) => i.value);
+      if (approved && !selected.length) return toast("请至少勾选 1 个目标窗口", true);
+      card.querySelector(".agent-confirm-btns").innerHTML =
+        `<span class="muted" style="font-size:11.5px">${approved ? `✓ 已选定 ${selected.length} 个窗口，继续执行…` : "✕ 已取消选择"}</span>`;
+      await consumeAgentSSE("/agent/confirm", {
+        session_id: agentState.sessionId,
+        confirm_id: ev.confirm_id,
+        approved,
+        selected_profile_ids: selected,
+        mode: agentState.mode,
+      }, botContainer);
+    };
+    card.querySelector('[data-cfm="yes"]').onclick = () => submitPicker(true);
+    card.querySelector('[data-cfm="no"]').onclick = () => submitPicker(false);
+    return card;
+  }
+
+  // Card Type B & C: Single / Multi-Window Confirmation + Inline Editable Drafts + Publish Review
+  const profList = (ev.profiles && ev.profiles.length) ? ev.profiles : (ev.profile ? [ev.profile] : []);
+  const headText = kind === "publish"
+    ? "🚀 请确认是否执行最终发布 / 变更操作"
+    : (profList.length > 1
+        ? `🛡 请核对即将并发操作的 ${profList.length} 个浏览器窗口`
+        : "🛡 请确认这是您要操作的账号窗口吗？");
+
+  const profsHtml = profList.map((prof) => `
+    <div class="agent-confirm-prof">
+      <strong>#${prof.seq} ${esc(prof.name)}</strong>
+      ${prof.social_platform ? `<span class="tag">${esc(prof.social_platform.toUpperCase())}</span>` : ""}
+      ${prof.account_username ? `<span class="mono muted">${esc(prof.account_username)}</span>` : ""}
+      ${prof.has_memory ? `<span class="tag" style="background:#ede9fe;color:#5b21b6">🧠含记忆</span>` : ""}
+      <span class="muted" style="margin-left:auto;font-size:11px">${prof.status === "running" ? "运行中" : "未打开"}</span>
+    </div>`).join("");
+
+  const actsHtml = (ev.actions || []).map((a) =>
+    `<li><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</li>`
+  ).join("");
+
+  const drafts = ev.editable_drafts || [];
+  const draftsHtml = drafts.map((d) => {
+    const p = d.profile || {};
+    const label = p.name ? `#${p.seq || "?"} ${p.name}${p.account_username ? " (" + p.account_username + ")" : ""}` : "待输入文案";
+    return `<div class="agent-draft-editor">
+      <label>✍ ${esc(label)} · 可直接在线修改草稿后再执行：</label>
+      <textarea data-draft-key="${esc(d.key)}">${esc(d.text)}</textarea>
+    </div>`;
+  }).join("");
+
+  card.innerHTML = `
+    <div class="agent-confirm-head">${headText}</div>
+    <div class="agent-confirm-profs">${profsHtml}</div>
+    <ul class="agent-confirm-actions-list">${actsHtml}</ul>
+    ${draftsHtml}
+    <div class="agent-confirm-btns">
+      <button type="button" class="btn small primary" data-cfm="yes">${kind === "publish" ? "✓ 确认执行" : "✓ 确认执行"}</button>
+      <button type="button" class="btn small" data-cfm="no">${kind === "publish" ? "✕ 暂不发布（保留草稿）" : "✕ 取消 / 换个账号"}</button>
+    </div>`;
+
+  const resolveCard = async (approved) => {
+    const overrides = {};
+    card.querySelectorAll("textarea[data-draft-key]").forEach((ta) => {
+      overrides[ta.dataset.draftKey] = ta.value;
+      ta.readOnly = true;
+    });
+    card.querySelector(".agent-confirm-btns").innerHTML =
+      `<span class="muted" style="font-size:11.5px">${approved ? "✓ 已确认，正在同步执行…" : "✕ 已取消该步操作"}</span>`;
+    await consumeAgentSSE("/agent/confirm", {
+      session_id: agentState.sessionId,
+      confirm_id: ev.confirm_id,
+      approved,
+      draft_overrides: Object.keys(overrides).length ? overrides : undefined,
+      mode: agentState.mode,
+    }, botContainer);
+  };
+  card.querySelector('[data-cfm="yes"]').onclick = () => resolveCard(true);
+  card.querySelector('[data-cfm="no"]').onclick = () => resolveCard(false);
+  return card;
+}
 
 async function consumeAgentSSE(path, payload, botContainer) {
   setAgentStreaming(true);
@@ -7981,6 +8638,10 @@ async function consumeAgentSSE(path, payload, botContainer) {
 
         if (ev.type === "session") {
           agentState.sessionId = ev.session_id || agentState.sessionId;
+          if (ev.title) {
+            agentState.title = ev.title;
+            syncAgentModeUI();
+          }
         } else if (ev.type === "reasoning") {
           if (!reasoningEl) {
             reasoningEl = document.createElement("details");
@@ -8014,57 +8675,26 @@ async function consumeAgentSSE(path, payload, botContainer) {
             const sub = step.querySelector("small");
             if (sub) sub.textContent = ev.summary || "";
           }
-          if (ev.preview_image) {
-            $("agentLiveMonitor").hidden = false;
-            $("agentMonitorImg").src = ev.preview_image;
-            if (ev.profile) {
-              const pBadge = `#${ev.profile.seq} ${ev.profile.name}${ev.profile.account_username ? " (" + ev.profile.account_username + ")" : ""}`;
-              $("agentMonitorLabel").textContent = `实时画面 · ${pBadge}`;
+          if (Array.isArray(ev.window_frames) && ev.window_frames.length) {
+            for (const wf of ev.window_frames) {
+              if (wf.preview_image) upsertMonitorFrame(wf.profile, wf.preview_image);
             }
+            if (ev.window_frames.length > 1) {
+              agentState.monitorGrid = true;
+              renderAgentMonitor();
+            }
+          } else if (ev.preview_image) {
+            upsertMonitorFrame(ev.profile, ev.preview_image);
           }
-          if (["launch_profile", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
+          if (ev.card) {
+            botContainer.appendChild(renderStructuredCard(ev.card));
+          }
+          if (["launch_profile", "batch_launch_profiles", "batch_dispatch_windows", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
             refresh({ silent: true }).catch(() => {});
           }
         } else if (ev.type === "confirm_required") {
           textEl = null;
-          const card = document.createElement("div");
-          card.className = "agent-confirm-card" + (ev.confirm_kind === "publish" ? " publish" : "");
-          const headText = ev.confirm_kind === "publish"
-            ? "🚀 请确认是否执行最终发布 / 变更操作"
-            : "🛡 请确认这是您要操作的账号窗口吗？";
-          const prof = ev.profile;
-          const profHtml = prof
-            ? `<div class="agent-confirm-prof">
-                 <strong>#${prof.seq} ${esc(prof.name)}</strong>
-                 ${prof.social_platform ? `<span class="tag">${esc(prof.social_platform.toUpperCase())}</span>` : ""}
-                 ${prof.account_username ? `<span class="mono muted">${esc(prof.account_username)}</span>` : ""}
-                 <span class="muted" style="margin-left:auto;font-size:11px">${prof.status === "running" ? "运行中" : "未打开"}</span>
-               </div>`
-            : "";
-          const actsHtml = (ev.actions || []).map((a) =>
-            `<li><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</li>`
-          ).join("");
-          card.innerHTML = `
-            <div class="agent-confirm-head">${headText}</div>
-            ${profHtml}
-            <ul class="agent-confirm-actions-list">${actsHtml}</ul>
-            <div class="agent-confirm-btns">
-              <button type="button" class="btn small primary" data-cfm="yes">✓ 确认执行</button>
-              <button type="button" class="btn small" data-cfm="no">✕ 取消 / 换个账号</button>
-            </div>`;
-          const resolveCard = async (approved) => {
-            card.querySelector(".agent-confirm-btns").innerHTML =
-              `<span class="muted" style="font-size:11.5px">${approved ? "✓ 已确认，正在同步执行…" : "✕ 已取消该步操作"}</span>`;
-            await consumeAgentSSE("/agent/confirm", {
-              session_id: agentState.sessionId,
-              confirm_id: ev.confirm_id,
-              approved,
-              mode: agentState.mode,
-            }, botContainer);
-          };
-          card.querySelector('[data-cfm="yes"]').onclick = () => resolveCard(true);
-          card.querySelector('[data-cfm="no"]').onclick = () => resolveCard(false);
-          botContainer.appendChild(card);
+          botContainer.appendChild(buildInteractiveConfirmCard(ev, botContainer));
         } else if (ev.type === "error") {
           const errBox = document.createElement("div");
           errBox.className = "agent-bot-err";
@@ -8098,7 +8728,16 @@ async function sendAgentPrompt(customText) {
   const timeline = $("agentTimeline");
   const uBubble = document.createElement("div");
   uBubble.className = "agent-msg-user";
-  uBubble.textContent = text;
+  if (agentState.pinnedIds.length) {
+    const pinsHtml = agentState.pinnedIds.map((pid) => {
+      const idx = state.profiles.findIndex((x) => x.id === pid);
+      const p = state.profiles[idx];
+      return `<span class="agent-user-pin">@${esc(p ? `#${idx + 1} ${p.name}` : pid)}</span>`;
+    }).join("");
+    uBubble.innerHTML = `<div class="agent-user-pins">${pinsHtml}</div><div>${esc(text)}</div>`;
+  } else {
+    uBubble.textContent = text;
+  }
   timeline.appendChild(uBubble);
 
   const botBox = document.createElement("div");
@@ -8111,10 +8750,16 @@ async function sendAgentPrompt(customText) {
     session_id: agentState.sessionId,
     mode: agentState.mode,
     model: agentState.model,
+    pinned_profile_ids: agentState.pinnedIds,
   }, botBox);
 }
 
 $("agentSendBtn").onclick = () => sendAgentPrompt();
+$("agentInput").addEventListener("input", (e) => {
+  if (e.target.value.endsWith("@")) {
+    openPinWindowPopover($("agentPinAddBtn"));
+  }
+});
 $("agentInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();

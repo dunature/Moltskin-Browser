@@ -199,6 +199,27 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bookmarks_group ON bookmarks(group_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS agent_window_memories (
+  profile_id   TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  persona      TEXT NOT NULL DEFAULT '',
+  facts_json   TEXT NOT NULL DEFAULT '[]',
+  recent_json  TEXT NOT NULL DEFAULT '[]',
+  last_url     TEXT NOT NULL DEFAULT '',
+  updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_threads (
+  id              TEXT PRIMARY KEY,
+  title           TEXT NOT NULL DEFAULT '新对话',
+  scope_profiles  TEXT NOT NULL DEFAULT '[]',
+  messages_json   TEXT NOT NULL DEFAULT '[]',
+  ui_events_json  TEXT NOT NULL DEFAULT '[]',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_threads_updated ON agent_threads(updated_at DESC);
 """
 
 

@@ -322,3 +322,371 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
                 client.post(f"/api/v1/profiles/{pid}/stop")
     finally:
         social_srv.shutdown()
+
+
+def test_per_window_memory_isolation_and_context_compaction(data_dir):
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        pa = (
+            client.post(
+                "/api/v1/profiles",
+                json={"name": "TikTok 美妆号", "social_platform": "tiktok", "account_username": "@glow_us"},
+            )
+            .raise_for_status()
+            .json()["data"]["id"]
+        )
+        pb = (
+            client.post(
+                "/api/v1/profiles",
+                json={"name": "X 极客评测号", "social_platform": "x", "account_username": "@dev_bench"},
+            )
+            .raise_for_status()
+            .json()["data"]["id"]
+        )
+
+        # Save independent personas & facts on Window A and Window B
+        mem_a = (
+            client.put(
+                f"/api/v1/agent/memories/{pa}",
+                json={
+                    "persona": "热情活泼的北美 Gen-Z 美妆博主，全英文口语化表达",
+                    "key": "禁用词",
+                    "value": "严禁出现硬广折扣码",
+                },
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        mem_b = (
+            client.put(
+                f"/api/v1/agent/memories/{pb}",
+                json={
+                    "persona": "冷静客观的 AI 基础设施工程师，中文硬核技术流",
+                    "key": "固定标签",
+                    "value": "#DeepSeek #BrowserInfra",
+                },
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert "美妆博主" in mem_a["persona"]
+        assert mem_a["facts"] == [{"key": "禁用词", "value": "严禁出现硬广折扣码"}]
+        assert "基础设施工程师" in mem_b["persona"]
+        assert mem_b["facts"] == [{"key": "固定标签", "value": "#DeepSeek #BrowserInfra"}]
+
+        all_mems = {m["profile_id"]: m for m in client.get("/api/v1/agent/memories").raise_for_status().json()["data"]}
+        assert all_mems[pa]["persona"] != all_mems[pb]["persona"]
+        assert all_mems[pa]["facts"] != all_mems[pb]["facts"]
+
+        # Build scoped LLM context with @Pin on Window A and 6 historical snapshot tool outputs
+        raw_msgs: list[dict[str, Any]] = [{"role": "user", "content": "巡检页面"}]
+        for idx in range(6):
+            raw_msgs.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": f"call_{idx}",
+                    "content": json.dumps(
+                        {
+                            "url": f"https://example.com/step-{idx}",
+                            "title": f"Step {idx}",
+                            "text": "page body text",
+                            "elements": [{"selector": f"#btn-{idx}", "text": "Click"}],
+                        },
+                        ensure_ascii=False,
+                    ),
+                }
+            )
+
+        scoped = side_agent.build_scoped_llm_messages(
+            raw_msgs,
+            pinned_profile_ids=[pa],
+            touched_profile_ids={pb},
+        )
+        sys_prompt = scoped[0]["content"]
+        assert "当前用户在输入框显式绑定（@Pin）的目标窗口" in sys_prompt
+        assert "@glow_us" in sys_prompt
+        assert "美妆博主" in sys_prompt
+        assert "基础设施工程师" in sys_prompt
+
+        tool_msgs = [m for m in scoped if m["role"] == "tool"]
+        assert len(tool_msgs) == 6
+        # Oldest 2 tool outputs (> 4 tool turns ago) have their `elements` compacted
+        older_0 = json.loads(tool_msgs[0]["content"])
+        older_1 = json.loads(tool_msgs[1]["content"])
+        assert "elements" not in older_0 and "elements_compacted" in older_0
+        assert "elements" not in older_1 and "elements_compacted" in older_1
+        # Latest 4 tool outputs keep full interactive `elements` intact
+        for recent_msg in tool_msgs[2:]:
+            parsed = json.loads(recent_msg["content"])
+            assert "elements" in parsed and len(parsed["elements"]) == 1
+
+        # Clear Window A memory and verify Window B memory remains untouched
+        client.delete(f"/api/v1/agent/memories/{pa}").raise_for_status()
+        assert client.get(f"/api/v1/agent/memories/{pa}").raise_for_status().json()["data"]["persona"] == ""
+        assert "基础设施工程师" in client.get(f"/api/v1/agent/memories/{pb}").raise_for_status().json()["data"]["persona"]
+
+
+@pytest.mark.skipif(not _native_ready(), reason="Native Moltskin Chromium required")
+def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+
+    class MultiComposerServer(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:  # noqa: D401
+            return
+
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            html = """<!doctype html>
+<html><body style="padding:24px;font-family:sans-serif;background:#f8fafc">
+  <h3 id="hdr">Multi-Window Social Studio</h3>
+  <textarea id="draft-box" style="width:300px;height:90px;display:block"></textarea>
+  <script>
+    window.__pasteEvents = 0;
+    document.addEventListener('paste', () => { window.__pasteEvents++; }, true);
+  </script>
+</body></html>"""
+            self.wfile.write(html.encode("utf-8"))
+
+    srv = HTTPServer(("127.0.0.1", 0), MultiComposerServer)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    try:
+        with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+            client.put(
+                "/api/v1/agent/config",
+                json={"api_key": "sk-multi-window-test-9999", "model": "deepseek-chat", "mode": "confirm_account"},
+            ).raise_for_status()
+
+            p1 = (
+                client.post(
+                    "/api/v1/profiles",
+                    json={
+                        "name": "TikTok 美区种草 #01",
+                        "headless": True,
+                        "social_platform": "tiktok",
+                        "account_username": "@tt_shop_us",
+                    },
+                )
+                .raise_for_status()
+                .json()["data"]["id"]
+            )
+            p2 = (
+                client.post(
+                    "/api/v1/profiles",
+                    json={
+                        "name": "X 出海技术号 #02",
+                        "headless": True,
+                        "social_platform": "x",
+                        "account_username": "@x_builder_io",
+                    },
+                )
+                .raise_for_status()
+                .json()["data"]["id"]
+            )
+
+            seen_picker_selection: list[str] = []
+            step_n = {"n": 0}
+
+            def fake_multi_stream(
+                messages: list[dict[str, Any]],
+                *,
+                model: str,
+                api_key: str,
+                cancel_event: threading.Event,
+            ) -> Iterator[dict[str, Any]]:
+                step_n["n"] += 1
+                n = step_n["n"]
+                if n == 1:
+                    yield {"type": "text", "delta": "我先记录 1 号窗口人设，并请您勾选要同步发帖的矩阵窗口："}
+                    msg = {
+                        "role": "assistant",
+                        "content": "我先记录 1 号窗口人设，并请您勾选要同步发帖的矩阵窗口：",
+                        "tool_calls": [
+                            {
+                                "id": "call_mem_save",
+                                "type": "function",
+                                "function": {
+                                    "name": "save_window_memory",
+                                    "arguments": json.dumps(
+                                        {
+                                            "profile_id": p1,
+                                            "persona": "美区数码好物测评口吻",
+                                            "key": "语言",
+                                            "value": "English",
+                                        },
+                                        ensure_ascii=False,
+                                    ),
+                                },
+                            },
+                            {
+                                "id": "call_pick_accts",
+                                "type": "function",
+                                "function": {
+                                    "name": "ask_account_choice",
+                                    "arguments": json.dumps(
+                                        {
+                                            "question": "检测到 2 个社媒矩阵窗口，请勾选本次要并发拟稿的账号：",
+                                            "candidate_profile_ids": [p1, p2],
+                                            "allow_multiple": True,
+                                        },
+                                        ensure_ascii=False,
+                                    ),
+                                },
+                            },
+                        ],
+                    }
+                    yield {"type": "_assistant_done", "message": msg}
+                elif n == 2:
+                    # Verify ask_account_choice returned both user-checked profile IDs
+                    last_tool = [m for m in messages if m.get("role") == "tool"][-1]
+                    picked = json.loads(last_tool["content"]).get("selected_profile_ids") or []
+                    seen_picker_selection.extend(picked)
+                    yield {"type": "text", "delta": "已按各自窗口记忆生成差异化草稿，您可在线微调后点击确认并发执行："}
+                    msg = {
+                        "role": "assistant",
+                        "content": "已按各自窗口记忆生成差异化草稿，您可在线微调后点击确认并发执行：",
+                        "tool_calls": [
+                            {
+                                "id": "call_batch_1",
+                                "type": "function",
+                                "function": {
+                                    "name": "batch_dispatch_windows",
+                                    "arguments": json.dumps(
+                                        {
+                                            "tasks": [
+                                                {
+                                                    "profile_id": p1,
+                                                    "url": f"http://127.0.0.1:{port}/tt",
+                                                    "selector": "#draft-box",
+                                                    "text": "Original TikTok Draft",
+                                                },
+                                                {
+                                                    "profile_id": p2,
+                                                    "url": f"http://127.0.0.1:{port}/x",
+                                                    "selector": "#draft-box",
+                                                    "text": "Original X Builder Thread",
+                                                },
+                                            ]
+                                        },
+                                        ensure_ascii=False,
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                    yield {"type": "_assistant_done", "message": msg}
+                else:
+                    yield {"type": "text", "delta": "✓ 两个窗口已完成差异化草稿并发输入，请查看上方同屏画面！"}
+                    yield {
+                        "type": "_assistant_done",
+                        "message": {"role": "assistant", "content": "✓ 两个窗口已完成差异化草稿并发输入，请查看上方同屏画面！"},
+                    }
+
+            monkeypatch.setattr(side_agent, "stream_deepseek_completion", fake_multi_stream)
+            orig_turn = side_agent.orchestrator.stream_user_turn
+            orig_cfm = side_agent.orchestrator.stream_confirmation
+            monkeypatch.setattr(
+                side_agent.orchestrator,
+                "stream_user_turn",
+                lambda **kw: orig_turn(**{**kw, "completion_fn": fake_multi_stream}),
+            )
+            monkeypatch.setattr(
+                side_agent.orchestrator,
+                "stream_confirmation",
+                lambda **kw: orig_cfm(**{**kw, "completion_fn": fake_multi_stream}),
+            )
+
+            binary, _, _ = probe_capabilities(default_binary())
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(executable_path=str(binary), headless=True)
+                    page = browser.new_page(viewport={"width": 1440, "height": 860})
+
+                    def serve(route):
+                        req = route.request
+                        u = urlsplit(req.url)
+                        target = u.path + ("?" + u.query if u.query else "")
+                        resp = client.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
+                        route.fulfill(status=resp.status_code, headers=dict(resp.headers), body=resp.content)
+
+                    page.route("http://panel.test/**", serve)
+                    page.goto("http://panel.test/#/windows", wait_until="networkidle")
+
+                    # Open Side Agent & switch to wide multi-window workspace
+                    page.locator("#openSideAgentBtn").click()
+                    page.locator("#agentWideBtn").click()
+                    expect(page.locator("#agentDock")).to_have_class("agent-dock open wide")
+
+                    # Send prompt -> triggers Memory Saved Card + Interactive Multi-Account Picker Card
+                    page.locator("#agentInput").fill("记住 1 号是美区测评号，然后帮我给矩阵账号并发写两篇不同风格的草稿")
+                    page.locator("#agentSendBtn").click()
+
+                    expect(page.locator(".agent-memory-card")).to_be_visible(timeout=15000)
+                    picker_card = page.locator(".agent-confirm-card.picker")
+                    expect(picker_card).to_be_visible(timeout=15000)
+
+                    # Check both candidate checkboxes in the picker card and confirm
+                    checkboxes = picker_card.locator("input[type='checkbox']")
+                    expect(checkboxes).to_have_count(2)
+                    checkboxes.nth(0).check()
+                    checkboxes.nth(1).check()
+                    picker_card.locator('[data-cfm="yes"]').click()
+
+                    # Wait for Multi-Window Confirmation Card with 2 inline editable draft textareas
+                    batch_cfm_card = page.locator(".agent-confirm-card:not(.picker)").first
+                    expect(batch_cfm_card).to_be_visible(timeout=15000)
+                    draft_boxes = batch_cfm_card.locator("textarea[data-draft-key]")
+                    expect(draft_boxes).to_have_count(2)
+
+                    # Inline-edit Window 1's draft directly inside the card before approving!
+                    draft_boxes.nth(0).fill("Edited Inline TikTok Draft #01!")
+                    batch_cfm_card.locator('[data-cfm="yes"]').click()
+
+                    # Verify Batch Execution Report Card + 2-Window Live Monitor Grid (`田 同屏`) + completion reply
+                    expect(page.locator(".agent-batch-card")).to_be_visible(timeout=30000)
+                    expect(page.locator("#agentMonitorGrid")).to_be_visible()
+                    expect(page.locator("#agentMonitorGrid .agent-monitor-cell")).to_have_count(2)
+                    expect(page.locator("#agentTimeline")).to_contain_text("两个窗口已完成差异化草稿并发输入", timeout=20000)
+
+                    browser.close()
+
+                assert set(seen_picker_selection) == {p1, p2}
+
+                # Verify each real Chromium window received its own distinct draft (including inline user edit) with 0 paste events
+                val1 = (
+                    client.post(
+                        f"/api/v1/profiles/{p1}/pages/evaluate",
+                        json={"expression": "({val: document.getElementById('draft-box').value, paste: window.__pasteEvents})"},
+                    )
+                    .raise_for_status()
+                    .json()["data"]["result"]
+                )
+                val2 = (
+                    client.post(
+                        f"/api/v1/profiles/{p2}/pages/evaluate",
+                        json={"expression": "({val: document.getElementById('draft-box').value, paste: window.__pasteEvents})"},
+                    )
+                    .raise_for_status()
+                    .json()["data"]["result"]
+                )
+                assert val1 == {"val": "Edited Inline TikTok Draft #01!", "paste": 0}
+                assert val2 == {"val": "Original X Builder Thread", "paste": 0}
+
+                # Verify independent window recent trails & persistent thread storage in SQLite
+                m1 = client.get(f"/api/v1/agent/memories/{p1}").raise_for_status().json()["data"]
+                m2 = client.get(f"/api/v1/agent/memories/{p2}").raise_for_status().json()["data"]
+                assert any("Edited Inline TikTok Draft" in r for r in m1["recent"])
+                assert any("Original X Builder Thread" in r for r in m2["recent"])
+
+                threads = client.get("/api/v1/agent/threads").raise_for_status().json()["data"]
+                assert len(threads) >= 1
+                loaded_thread = client.get(f"/api/v1/agent/threads/{threads[0]['id']}").raise_for_status().json()["data"]
+                assert any(ev.get("type") == "step" and ev.get("tool") == "batch_dispatch_windows" for ev in loaded_thread["ui_events"])
+            finally:
+                client.post(f"/api/v1/profiles/{p1}/stop")
+                client.post(f"/api/v1/profiles/{p2}/stop")
+    finally:
+        srv.shutdown()
+

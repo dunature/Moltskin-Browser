@@ -3748,6 +3748,65 @@ def stop_side_agent_session(payload: dict[str, Any]):
     return {"data": side_agent.orchestrator.stop_session(sid)}
 
 
+@app.get("/api/v1/agent/memories")
+def list_side_agent_memories():
+    return {"data": side_agent.list_window_memories()}
+
+
+@app.get("/api/v1/agent/memories/{profile_id}")
+def get_side_agent_memory(profile_id: str):
+    get_profile_row(profile_id)
+    return {"data": side_agent.get_window_memory(profile_id)}
+
+
+@app.put("/api/v1/agent/memories/{profile_id}")
+def put_side_agent_memory(profile_id: str, payload: dict[str, Any]):
+    get_profile_row(profile_id)
+    facts_raw = payload.get("facts")
+    facts = facts_raw if isinstance(facts_raw, list) else None
+    persona = str(payload["persona"]) if "persona" in payload and payload["persona"] is not None else None
+    mem = side_agent.upsert_window_memory(
+        profile_id,
+        persona=persona,
+        facts=facts,
+        fact_key=str(payload.get("key") or ""),
+        fact_value=str(payload.get("value") or ""),
+    )
+    return {"data": mem}
+
+
+@app.delete("/api/v1/agent/memories/{profile_id}")
+def delete_side_agent_memory(profile_id: str):
+    return {"data": side_agent.clear_window_memory(profile_id)}
+
+
+@app.get("/api/v1/agent/threads")
+def list_side_agent_threads():
+    return {"data": side_agent.list_agent_threads()}
+
+
+@app.get("/api/v1/agent/threads/{thread_id}")
+def get_side_agent_thread(thread_id: str):
+    item = side_agent.get_agent_thread(thread_id)
+    if item is None:
+        raise HTTPException(404, detail={"code": "THREAD_NOT_FOUND", "message": "对话记录不存在"})
+    return {"data": item}
+
+
+@app.delete("/api/v1/agent/threads/{thread_id}")
+def delete_side_agent_thread(thread_id: str):
+    return {"data": side_agent.delete_agent_thread(thread_id)}
+
+
+@app.post("/api/v1/agent/preview/{profile_id}")
+def capture_side_agent_window_preview(profile_id: str):
+    img = side_agent._capture_preview_jpeg(profile_id)
+    if not img:
+        raise HTTPException(409, detail={"code": "NOT_RUNNING", "message": "该浏览器窗口未运行或暂无法截图"})
+    prof = side_agent._strip_dir(side_agent._profile_brief(profile_id))
+    return {"data": {"profile": prof, "preview_image": img}}
+
+
 @app.post("/api/v1/agent/chat")
 def chat_side_agent_stream(payload: dict[str, Any]):
     message = str(payload.get("message") or "").strip()
@@ -3756,12 +3815,15 @@ def chat_side_agent_stream(payload: dict[str, Any]):
     session_id = str(payload.get("session_id") or "")
     mode = str(payload.get("mode") or "")
     model = str(payload.get("model") or "")
+    raw_pinned = payload.get("pinned_profile_ids")
+    pinned = [str(x) for x in raw_pinned if x] if isinstance(raw_pinned, list) else None
     return StreamingResponse(
         side_agent.orchestrator.stream_user_turn(
             user_message=message,
             session_id=session_id,
             mode=mode,
             model=model,
+            pinned_profile_ids=pinned,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -3774,6 +3836,10 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
     confirm_id = str(payload.get("confirm_id") or "")
     approved = bool(payload.get("approved", False))
     mode = str(payload.get("mode") or "")
+    raw_sel = payload.get("selected_profile_ids")
+    selected_ids = [str(x) for x in raw_sel if x] if isinstance(raw_sel, list) else None
+    raw_drafts = payload.get("draft_overrides")
+    draft_overrides = {str(k): str(v) for k, v in raw_drafts.items()} if isinstance(raw_drafts, dict) else None
     if not session_id or not confirm_id:
         raise HTTPException(422, detail={"code": "INVALID_CONFIRM", "message": "缺少会话或确认标识"})
     return StreamingResponse(
@@ -3782,6 +3848,8 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
             confirm_id=confirm_id,
             approved=approved,
             mode_override=mode,
+            selected_profile_ids=selected_ids,
+            draft_overrides=draft_overrides,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

@@ -1,8 +1,10 @@
-"""Built-in DeepSeek Central Control Side Agent with SSE streaming and confirmation modes."""
+"""Multi-window DeepSeek Central Control Agent with per-window memory, context compaction & interactive cards."""
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -47,14 +49,22 @@ READ_ONLY_TOOLS = frozenset(
         "list_pages",
         "snapshot_page",
         "screenshot_page",
+        "compare_windows_snapshots",
         "get_profile_totp",
         "parse_proxy_text",
+        "read_window_memory",
+        "save_window_memory",
     }
 )
 
 
 class AgentError(RuntimeError):
     """User-facing Side Agent configuration or runtime error."""
+
+
+# ---------------------------------------------------------------------------
+# DeepSeek API Configuration
+# ---------------------------------------------------------------------------
 
 
 def get_agent_config() -> dict[str, Any]:
@@ -74,10 +84,7 @@ def get_agent_config() -> dict[str, Any]:
 
     masked = ""
     if raw_key:
-        if len(raw_key) > 8:
-            masked = f"{raw_key[:4]}••••{raw_key[-4:]}"
-        else:
-            masked = "••••"
+        masked = f"{raw_key[:4]}••••{raw_key[-4:]}" if len(raw_key) > 8 else "••••"
     return {
         "provider": "deepseek",
         "base_url": DEEPSEEK_BASE_URL,
@@ -155,15 +162,236 @@ def test_deepseek_connection(api_key_override: str = "", model_override: str = "
         raise AgentError(f"DeepSeek 接口返回 HTTP {resp.status_code}：{detail}")
 
     body = resp.json()
-    return {
-        "ok": True,
-        "model": body.get("model", model),
-        "latency_ms": latency_ms,
-    }
+    return {"ok": True, "model": body.get("model", model), "latency_ms": latency_ms}
 
 
 # ---------------------------------------------------------------------------
-# Tool Specifications for DeepSeek Tool Calling
+# Per-Window Persistent Memory Bank (`agent_window_memories`)
+# ---------------------------------------------------------------------------
+
+
+def _local_hhmm() -> str:
+    return datetime.now().astimezone().strftime("%m-%d %H:%M")
+
+
+def get_window_memory(profile_id: str) -> dict[str, Any]:
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT * FROM agent_window_memories WHERE profile_id=?", (profile_id,)
+        ).fetchone()
+    prof = _profile_brief(profile_id)
+    if row is None:
+        return {
+            "profile_id": profile_id,
+            "profile": _strip_dir(prof),
+            "persona": "",
+            "facts": [],
+            "recent": [],
+            "last_url": "",
+            "updated_at": None,
+        }
+    try:
+        facts = json.loads(row["facts_json"] or "[]")
+    except Exception:  # noqa: BLE001
+        facts = []
+    try:
+        recent = json.loads(row["recent_json"] or "[]")
+    except Exception:  # noqa: BLE001
+        recent = []
+    return {
+        "profile_id": profile_id,
+        "profile": _strip_dir(prof),
+        "persona": row["persona"] or "",
+        "facts": facts if isinstance(facts, list) else [],
+        "recent": recent if isinstance(recent, list) else [],
+        "last_url": row["last_url"] or "",
+        "updated_at": row["updated_at"],
+    }
+
+
+def list_window_memories() -> list[dict[str, Any]]:
+    profiles = _ordered_profiles_with_seq()
+    with db.session() as conn:
+        rows = conn.execute("SELECT * FROM agent_window_memories").fetchall()
+    by_pid = {r["profile_id"]: r for r in rows}
+    out: list[dict[str, Any]] = []
+    for prof in profiles:
+        pid = prof["id"]
+        row = by_pid.get(pid)
+        facts: list[dict[str, str]] = []
+        recent: list[str] = []
+        persona = ""
+        last_url = ""
+        updated_at = None
+        if row is not None:
+            persona = row["persona"] or ""
+            last_url = row["last_url"] or ""
+            updated_at = row["updated_at"]
+            try:
+                facts = json.loads(row["facts_json"] or "[]")
+            except Exception:  # noqa: BLE001
+                facts = []
+            try:
+                recent = json.loads(row["recent_json"] or "[]")
+            except Exception:  # noqa: BLE001
+                recent = []
+        out.append(
+            {
+                "profile_id": pid,
+                "profile": _strip_dir(prof),
+                "persona": persona,
+                "facts": facts,
+                "recent": recent,
+                "last_url": last_url,
+                "updated_at": updated_at,
+                "has_memory": bool(persona or facts or recent),
+            }
+        )
+    return out
+
+
+def upsert_window_memory(
+    profile_id: str,
+    *,
+    persona: str | None = None,
+    facts: list[dict[str, str]] | None = None,
+    fact_key: str = "",
+    fact_value: str = "",
+    append_recent: str = "",
+    last_url: str | None = None,
+) -> dict[str, Any]:
+    current = get_window_memory(profile_id)
+    if current["profile"] is None:
+        raise ValueError(f"环境不存在：{profile_id}")
+
+    next_persona = current["persona"] if persona is None else str(persona).strip()[:800]
+    next_facts: list[dict[str, str]]
+    if facts is not None:
+        next_facts = [
+            {"key": str(f.get("key") or "").strip()[:40], "value": str(f.get("value") or "").strip()[:240]}
+            for f in facts
+            if str(f.get("key") or "").strip() and str(f.get("value") or "").strip()
+        ][:25]
+    else:
+        next_facts = list(current["facts"])
+
+    k_clean = fact_key.strip()[:40]
+    v_clean = fact_value.strip()[:240]
+    if k_clean:
+        replaced = False
+        for item in next_facts:
+            if item.get("key", "").lower() == k_clean.lower():
+                if v_clean:
+                    item["value"] = v_clean
+                else:
+                    next_facts.remove(item)
+                replaced = True
+                break
+        if not replaced and v_clean:
+            next_facts.append({"key": k_clean, "value": v_clean})
+        next_facts = next_facts[-25:]
+
+    next_recent = list(current["recent"])
+    if append_recent.strip():
+        entry = f"[{_local_hhmm()}] {append_recent.strip()[:160]}"
+        if not next_recent or next_recent[-1] != entry:
+            next_recent.append(entry)
+        next_recent = next_recent[-12:]
+
+    next_url = current["last_url"] if last_url is None else str(last_url).strip()[:500]
+    ts = db.now()
+
+    with db.session() as conn:
+        conn.execute(
+            """
+            INSERT INTO agent_window_memories(profile_id, persona, facts_json, recent_json, last_url, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET
+              persona = excluded.persona,
+              facts_json = excluded.facts_json,
+              recent_json = excluded.recent_json,
+              last_url = excluded.last_url,
+              updated_at = excluded.updated_at
+            """,
+            (
+                profile_id,
+                next_persona,
+                json.dumps(next_facts, ensure_ascii=False),
+                json.dumps(next_recent, ensure_ascii=False),
+                next_url,
+                ts,
+            ),
+        )
+    return get_window_memory(profile_id)
+
+
+def clear_window_memory(profile_id: str) -> dict[str, Any]:
+    with db.session() as conn:
+        conn.execute("DELETE FROM agent_window_memories WHERE profile_id=?", (profile_id,))
+    return {"profile_id": profile_id, "cleared": True}
+
+
+# ---------------------------------------------------------------------------
+# Persistent Conversation Threads (`agent_threads`)
+# ---------------------------------------------------------------------------
+
+
+def list_agent_threads(limit: int = 30) -> list[dict[str, Any]]:
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT id, title, scope_profiles, created_at, updated_at FROM agent_threads ORDER BY updated_at DESC LIMIT ?",
+            (max(1, min(limit, 100)),),
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        try:
+            scope = json.loads(r["scope_profiles"] or "[]")
+        except Exception:  # noqa: BLE001
+            scope = []
+        out.append(
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "scope_profiles": scope if isinstance(scope, list) else [],
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+        )
+    return out
+
+
+def get_agent_thread(thread_id: str) -> dict[str, Any] | None:
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM agent_threads WHERE id=?", (thread_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        scope = json.loads(row["scope_profiles"] or "[]")
+    except Exception:  # noqa: BLE001
+        scope = []
+    try:
+        ui_events = json.loads(row["ui_events_json"] or "[]")
+    except Exception:  # noqa: BLE001
+        ui_events = []
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "scope_profiles": scope if isinstance(scope, list) else [],
+        "ui_events": ui_events if isinstance(ui_events, list) else [],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def delete_agent_thread(thread_id: str) -> dict[str, Any]:
+    with db.session() as conn:
+        conn.execute("DELETE FROM agent_threads WHERE id=?", (thread_id,))
+    orchestrator.drop_cached_session(thread_id)
+    return {"id": thread_id, "deleted": True}
+
+
+# ---------------------------------------------------------------------------
+# Tool Specifications for Multi-Window & Memory-Aware DeepSeek Agent
 # ---------------------------------------------------------------------------
 
 AGENT_TOOLS: list[dict[str, Any]] = [
@@ -171,7 +399,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_profiles",
-            "description": "查询当前所有指纹浏览器窗口环境（返回序号 seq、profile_id、窗口名称、社媒平台 social_platform、账号用户名 account_username、运行状态 status、出口代理 IP 等）。当用户提到某个平台或账号时，必须先调用此工具核对准确窗口。",
+            "description": "查询当前所有指纹浏览器窗口环境（返回序号 seq、profile_id、名称、社媒平台 social_platform、账号用户名 account_username、运行状态 status、代理 IP，以及该窗口是否存有独立记忆 has_memory）。当用户提到某个平台或账号时，请先调用此工具。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -184,14 +412,139 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "launch_profile",
-            "description": "启动并打开指定的指纹浏览器桌面窗口。",
+            "name": "ask_account_choice",
+            "description": "当匹配到多个候选账号无法唯一确定，或者需要让用户在界面卡片上直观勾选要操作的一个或多个窗口时，调用此工具向用户弹出「可勾选账号选择卡片」。",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "profile_id": {"type": "string", "description": "目标窗口的 profile_id（如 pf_xxx）"},
+                    "question": {"type": "string", "description": "向用户展示的选择提示语，如：检测到您有多个社媒账号，请勾选本次要操作的窗口："},
+                    "candidate_profile_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "候选窗口的 profile_id 列表",
+                    },
+                    "allow_multiple": {"type": "boolean", "description": "是否允许用户同时勾选多个窗口，默认 true"},
+                },
+                "required": ["question", "candidate_profile_ids"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_window_memory",
+            "description": "读取指定浏览器窗口的独立持久记忆（包括该账号的人设定位 persona、记忆事实库 facts、上次访问网址及最近操作历史 recent）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {"type": "string"},
                 },
                 "required": ["profile_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_window_memory",
+            "description": "为指定浏览器窗口保存或更新独立长期记忆（例如用户交代的账号人设、发帖语言风格、赛道标签、运营禁忌或重要状态）。不同窗口的记忆完全独立隔离。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {"type": "string"},
+                    "persona": {"type": "string", "description": "可选：更新该窗口账号的整体人设/风格定位描述"},
+                    "key": {"type": "string", "description": "可选：结构化记忆条目的键名（如 发帖语言、常用标签、内容禁忌）"},
+                    "value": {"type": "string", "description": "可选：结构化记忆条目的内容"},
+                },
+                "required": ["profile_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "launch_profile",
+            "description": "启动并打开单个指定的指纹浏览器桌面窗口。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {"type": "string"},
+                },
+                "required": ["profile_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "batch_launch_profiles",
+            "description": "同时批量启动多个指纹浏览器窗口，并自动将它们按宫格/横向/层叠排列在屏幕上，同时回传所有窗口的实时画面。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "要同时打开的多个窗口 profile_id 列表",
+                    },
+                    "arrange_layout": {
+                        "type": "string",
+                        "enum": ["grid", "horizontal", "cascade"],
+                        "description": "打开后自动排列布局，默认 grid 宫格平铺",
+                    },
+                },
+                "required": ["profile_ids"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "batch_dispatch_windows",
+            "description": "多窗口并发编排器：同时对多个浏览器窗口并发执行各自独立的跳转、自动填表或差异化拟人文案输入（每个窗口可传入完全不同的定制文案，防止矩阵号同质化限流）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tasks": {
+                        "type": "array",
+                        "description": "每个窗口的独立子任务列表",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_id": {"type": "string"},
+                                "url": {"type": "string", "description": "可选：先跳转到该网址"},
+                                "autofill": {"type": "boolean", "description": "可选：是否自动填入该窗口托管的账密/2FA"},
+                                "selector": {"type": "string", "description": "可选：输入目标框的 CSS 选择器"},
+                                "text": {"type": "string", "description": "可选：为该窗口单独定制并逐字拟人输入的文案草稿"},
+                                "clear": {"type": "boolean", "description": "输入前是否清空原内容"},
+                            },
+                            "required": ["profile_id"],
+                        },
+                    },
+                    "arrange_layout": {
+                        "type": "string",
+                        "enum": ["", "grid", "horizontal", "cascade"],
+                        "description": "可选：执行前按指定布局排列这些窗口",
+                    },
+                },
+                "required": ["tasks"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "compare_windows_snapshots",
+            "description": "同时并发读取多个运行中浏览器窗口的页面无痕快照与实时截图，适合跨账号巡检状态、核对草稿或对比数据。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                },
+                "required": ["profile_ids"],
             },
         },
     },
@@ -202,9 +555,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
             "description": "关闭正在运行的指纹浏览器窗口并保存便携登录态。",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "profile_id": {"type": "string", "description": "目标窗口的 profile_id"},
-                },
+                "properties": {"profile_id": {"type": "string"}},
                 "required": ["profile_id"],
             },
         },
@@ -217,7 +568,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "layout": {"type": "string", "enum": ["grid", "horizontal", "cascade"], "description": "宫格 grid、横向 horizontal 或层叠 cascade"},
+                    "layout": {"type": "string", "enum": ["grid", "horizontal", "cascade"]},
                 },
             },
         },
@@ -226,12 +577,12 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "navigate_page",
-            "description": "在已打开的浏览器窗口中跳转到指定网址（如 https://x.com/compose/post 或 https://www.instagram.com/）。",
+            "description": "在已打开的浏览器窗口中跳转到指定网址。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
-                    "url": {"type": "string", "description": "完整的 http:// 或 https:// 网址"},
+                    "url": {"type": "string"},
                 },
                 "required": ["profile_id", "url"],
             },
@@ -241,12 +592,10 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "snapshot_page",
-            "description": "在无痕隔离域读取当前页面的标题、URL、可见文本摘要以及可交互按钮/输入框的 CSS 选择器列表（点击按钮或输入文案前请先调用此工具查看准确 selector）。",
+            "description": "在无痕隔离域读取单个窗口当前页面的标题、URL、可见文本摘要以及可交互按钮/输入框的 CSS 选择器列表。",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "profile_id": {"type": "string"},
-                },
+                "properties": {"profile_id": {"type": "string"}},
                 "required": ["profile_id"],
             },
         },
@@ -258,9 +607,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
             "description": "截取目标浏览器窗口的实时画面回传给用户查看。",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "profile_id": {"type": "string"},
-                },
+                "properties": {"profile_id": {"type": "string"}},
                 "required": ["profile_id"],
             },
         },
@@ -274,9 +621,9 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
-                    "selector": {"type": "string", "description": "可选：等待可见的 CSS 选择器"},
-                    "text": {"type": "string", "description": "可选：等待页面出现的文本"},
-                    "timeout": {"type": "number", "description": "超时秒数，默认 8"},
+                    "selector": {"type": "string"},
+                    "text": {"type": "string"},
+                    "timeout": {"type": "number"},
                 },
                 "required": ["profile_id"],
             },
@@ -286,12 +633,12 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "autofill_login",
-            "description": "自动识别当前登录页的用户名框、密码框、2FA 验证码框，并以拟人击键节奏填入该环境已托管保存的账密与实时 6 位 2FA 验证码。",
+            "description": "自动识别当前登录页的用户名框、密码框、2FA 验证码框，并以拟人击键节奏填入该环境已托管的账密与实时 6 位 2FA 验证码。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
-                    "submit": {"type": "boolean", "description": "填完后是否直接按回车提交登录，默认 false"},
+                    "submit": {"type": "boolean"},
                 },
                 "required": ["profile_id"],
             },
@@ -304,9 +651,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
             "description": "获取目标窗口当前实时的 6 位 2FA 动态验证码及剩余有效秒数。",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "profile_id": {"type": "string"},
-                },
+                "properties": {"profile_id": {"type": "string"}},
                 "required": ["profile_id"],
             },
         },
@@ -315,14 +660,14 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "type_text_human",
-            "description": "以真人双字母组击键节奏逐字输入贴文、评论或表单内容（零 paste 剪贴板事件，防止社媒平台粘贴风控）。",
+            "description": "以真人双字母组击键节奏逐字输入贴文、评论或表单内容（零 paste 剪贴板事件；支持用户在确认卡片中直接在线微调文案）。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
                     "text": {"type": "string", "description": "要逐字输入的正文内容"},
-                    "selector": {"type": "string", "description": "目标输入框或富文本区域的 CSS 选择器（如 textarea, [role='textbox']）；若已聚焦可留空"},
-                    "clear": {"type": "boolean", "description": "输入前是否先清空原内容，默认 false"},
+                    "selector": {"type": "string", "description": "目标输入框 CSS 选择器；已聚焦可留空"},
+                    "clear": {"type": "boolean"},
                 },
                 "required": ["profile_id", "text"],
             },
@@ -332,16 +677,15 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "click_element",
-            "description": "使用费茨定律与三次贝塞尔拟人鼠标曲线点击页面元素。注意：如果点击的是最终「发布/Post/Tweet/发送/提交」按钮，必须将 purpose 设为 'publish_or_submit'！",
+            "description": "使用费茨定律与三次贝塞尔拟人鼠标曲线点击页面元素。注意：点击最终「发布/Post/Tweet/发送/提交」按钮时，purpose 必须传 'publish_or_submit'！",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
-                    "selector": {"type": "string", "description": "CSS 选择器或 text=按钮文字（例如 text=Post 或 [data-testid='tweetButton']）"},
+                    "selector": {"type": "string"},
                     "purpose": {
                         "type": "string",
                         "enum": ["navigate", "focus_input", "publish_or_submit", "other"],
-                        "description": "点击意图：若为最终发帖/评论提交按钮必须传 publish_or_submit",
                     },
                 },
                 "required": ["profile_id", "selector"],
@@ -352,12 +696,12 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "scroll_page",
-            "description": "以惯性衰减滚轮上下滑动页面浏览内容（delta_y > 0 向下滑，< 0 向上滑）。",
+            "description": "以惯性衰减滚轮上下滑动页面浏览内容。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
-                    "delta_y": {"type": "number", "description": "滚动像素距离，默认 520"},
+                    "delta_y": {"type": "number"},
                 },
                 "required": ["profile_id"],
             },
@@ -373,7 +717,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                 "properties": {
                     "profile_id": {"type": "string"},
                     "key": {"type": "string"},
-                    "is_submit": {"type": "boolean", "description": "若此次按键会直接发布贴文或提交表单请传 true"},
+                    "is_submit": {"type": "boolean"},
                 },
                 "required": ["profile_id", "key"],
             },
@@ -389,7 +733,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                 "properties": {
                     "profile_id": {"type": "string"},
                     "mode": {"type": "string", "enum": ["direct", "custom"]},
-                    "proxy_text": {"type": "string", "description": "当 mode='custom' 时粘贴的 curl 命令或代理字符串"},
+                    "proxy_text": {"type": "string"},
                 },
                 "required": ["profile_id", "mode"],
             },
@@ -412,25 +756,35 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     },
 ]
 
-SYSTEM_PROMPT = """你是 **Moltskin AI 中控 Agent**，内嵌于 Moltskin 指纹浏览器控制面板右侧的智能体总控台。
-你可以直接查询并无痕操控用户本地所有的独立指纹浏览器环境（底层全部启用拟人鼠标曲线、高斯落点、双字母组逐字输入与零 Runtime.enable 隐身保护）。
+BASE_SYSTEM_PROMPT = """你是 **Moltskin AI 多窗口中控 Agent**，内嵌于 Moltskin 指纹浏览器控制面板右侧的智能体总控台。
+你可以同时编排、记忆并无痕操控用户本地多个独立的指纹浏览器窗口（底层全部启用拟人鼠标轨迹、二维高斯热区、双字母组逐字输入与零 Runtime.enable 隐身保护）。
 
 请严格遵守以下工作准则：
-1. **先查库核对账号**：当用户提到任何账号（如「我的 IG 号」「X 2号」「TikTok 美区号」）时，第一步总是调用 `list_profiles` 查看所有窗口的序号、名称、平台与 `@用户名`。
-   - 如果匹配到多个候选账号无法唯一确定，请用简短清晰的中文列出候选账号询问用户指的是哪一个。
-   - 如果唯一匹配到一个账号，直接调用相应操作工具（系统会根据用户当前选择的确认模式自动弹出「账号确认卡片」，无需你在纯文字里空转等待，直接发起工具调用即可，除非存在歧义或用户还没给贴文正文）。
-2. **社媒发帖与交互标准流**：
-   - 若目标窗口尚未运行（`status != 'running'`），先调用 `launch_profile` 打开窗口；
-   - 调用 `navigate_page` 进入对应平台页面（如 X 发帖可去 `https://x.com/compose/post` 或 `https://x.com/home`，Instagram 去 `https://www.instagram.com/`，TikTok 去 `https://www.tiktok.com/tiktokstudio/upload`）；
-   - 调用 `snapshot_page` 查看当前页面真实可见的输入框/按钮选择器（如发现停留在登录页，可提示用户登录或调用 `autofill_login` 填入已存账密与 2FA）；
-   - 输入贴文或评论时，优先先点击输入框聚焦，再调用 `type_text_human` 逐字拟人输入；
-   - **关键规则**：点击最终的「发布 / Post / Tweet / Share / 发送 / 提交」按钮时，调用 `click_element` 必须传 `purpose="publish_or_submit"`！
-3. **简洁专业的中文回复**：汇报进度与结果时条理清晰、精炼自然，不要编造未执行的浏览器状态。"""
+1. **账号识别与多账号选择卡**：
+   - 若用户已在输入栏显式绑定了 `@窗口`（见下方「当前聚焦窗口上下文」），优先围绕绑定窗口操作；
+   - 若用户通过自然语言指代账号，先调用 `list_profiles` 检索；
+   - 如果存在多个匹配的候选窗口无法唯一确定，请调用 **`ask_account_choice`** 弹出可视化「账号勾选卡」让用户直接点击选择，不要只发纯文字列表让用户手打 ID。
+2. **不同窗口独立记忆隔离**：
+   - 每个窗口都有独立的 `persona`（账号人设/语气）和 `facts`（运营规则/偏好），已在下方上下文按 `[窗口 #序号]` 分区注入；
+   - 给多个窗口写贴文时，务必根据**各自窗口的独立人设与语言记忆**定制差异化文案，严禁把 A 窗口的人设串到 B 窗口；
+   - 当用户告知某个窗口的定位、人设、常用标签或禁忌时，主动调用 `save_window_memory` 持久化保存。
+3. **多窗口高效并发编排**：
+   - 同时打开多个窗口请优先使用 `batch_launch_profiles`；
+   - 同时让多个窗口各自跳转网页、自动填表或分别输入不同文案草稿，请优先使用 **`batch_dispatch_windows`** 一次性并发下发；
+   - 同时巡检多个已打开窗口的状态，使用 `compare_windows_snapshots`。
+4. **发布安全边界**：
+   - 点击最终的「发布 / Post / Tweet / Share / 发送 / 提交」按钮时，调用 `click_element` 必须传 `purpose="publish_or_submit"`。"""
 
 
 # ---------------------------------------------------------------------------
-# Helpers: Profile Metadata, Action Labels, Confirmation Gate & Execution
+# Helpers: Profiles, Scoped Context Builder & Compaction
 # ---------------------------------------------------------------------------
+
+
+def _strip_dir(prof: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not prof:
+        return None
+    return {k: v for k, v in prof.items() if k != "user_data_dir"}
 
 
 def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
@@ -442,15 +796,18 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
                    p.social_platform, p.account_username, p.account_password, p.totp_secret,
                    p.cookie_robot_warmed_at,
                    g.name AS group_name,
-                   px.exit_ip AS proxy_ip, px.country AS proxy_country, px.protocol AS proxy_proto
+                   px.exit_ip AS proxy_ip, px.country AS proxy_country,
+                   m.persona AS mem_persona, m.facts_json AS mem_facts
             FROM profiles p
             LEFT JOIN groups g ON g.id = p.group_id
             LEFT JOIN proxies px ON px.id = p.proxy_id
+            LEFT JOIN agent_window_memories m ON m.profile_id = p.id
             ORDER BY COALESCE(p.last_opened_at, p.created_at) DESC, p.name ASC
             """
         ).fetchall()
     out: list[dict[str, Any]] = []
     for idx, r in enumerate(rows, start=1):
+        has_mem = bool((r["mem_persona"] or "").strip() or (r["mem_facts"] and r["mem_facts"] != "[]"))
         out.append(
             {
                 "seq": idx,
@@ -465,6 +822,8 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
                 "has_password": bool(r["account_password"]),
                 "has_totp": bool(r["totp_secret"]),
                 "warmed": bool(r["cookie_robot_warmed_at"]),
+                "has_memory": has_mem,
+                "persona_brief": (r["mem_persona"] or "")[:80],
                 "proxy": f"{r['proxy_ip']} ({r['proxy_country'] or ''})" if r["proxy_ip"] else "直连（跟随本机 IP）",
                 "remark": r["remark"] or "",
             }
@@ -481,6 +840,112 @@ def _profile_brief(profile_id: str) -> dict[str, Any] | None:
     return None
 
 
+def _extract_target_profile_ids(tool_name: str, args: dict[str, Any]) -> list[str]:
+    pids: list[str] = []
+    single = str(args.get("profile_id") or "").strip()
+    if single:
+        pids.append(single)
+    for key in ("profile_ids", "candidate_profile_ids"):
+        raw = args.get(key)
+        if isinstance(raw, list):
+            for x in raw:
+                sx = str(x or "").strip()
+                if sx and sx not in pids:
+                    pids.append(sx)
+    if tool_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+        for task in args["tasks"]:
+            if isinstance(task, dict):
+                sx = str(task.get("profile_id") or "").strip()
+                if sx and sx not in pids:
+                    pids.append(sx)
+    return pids
+
+
+def build_scoped_llm_messages(
+    raw_messages: list[dict[str, Any]],
+    *,
+    pinned_profile_ids: list[str],
+    touched_profile_ids: set[str],
+) -> list[dict[str, Any]]:
+    """Construct LLM messages with dynamic per-window memory injection and stale DOM snapshot compaction."""
+    relevant_ids: list[str] = []
+    for pid in [*pinned_profile_ids, *sorted(touched_profile_ids)]:
+        if pid and pid not in relevant_ids:
+            relevant_ids.append(pid)
+
+    # Also include any profile that has stored persona/facts (up to 12) so the Agent always knows user personas
+    if len(relevant_ids) < 12:
+        for mem_item in list_window_memories():
+            if mem_item["has_memory"] and mem_item["profile_id"] not in relevant_ids:
+                relevant_ids.append(mem_item["profile_id"])
+                if len(relevant_ids) >= 12:
+                    break
+
+    ctx_blocks: list[str] = [BASE_SYSTEM_PROMPT]
+
+    if pinned_profile_ids:
+        pinned_labels = []
+        for pid in pinned_profile_ids:
+            p = _profile_brief(pid)
+            if p:
+                pinned_labels.append(
+                    f"- 序号 #{p['seq']} `{p['id']}` 「{p['name']}」 ({p['social_platform'] or 'web'} {p['account_username']} · 状态:{p['status']})"
+                )
+        if pinned_labels:
+            ctx_blocks.append("## 当前用户在输入框显式绑定（@Pin）的目标窗口\n" + "\n".join(pinned_labels))
+
+    mem_lines: list[str] = []
+    for pid in relevant_ids:
+        mem = get_window_memory(pid)
+        prof = mem["profile"]
+        if not prof:
+            continue
+        if not (mem["persona"] or mem["facts"] or mem["recent"] or pid in pinned_profile_ids):
+            continue
+        header = f"### [窗口 #{prof['seq']} `{pid}` · {prof['name']} · {prof['social_platform'].upper() or 'WEB'} {prof['account_username']}]"
+        parts = [header]
+        if mem["persona"]:
+            parts.append(f"- 账号人设/语气：{mem['persona']}")
+        if mem["facts"]:
+            facts_str = "；".join(f"{f['key']}={f['value']}" for f in mem["facts"][:10])
+            parts.append(f"- 独立记忆规则：{facts_str}")
+        if mem["last_url"]:
+            parts.append(f"- 上次停留页面：{mem['last_url']}")
+        if mem["recent"]:
+            parts.append("- 最近操作轨迹：" + " | ".join(mem["recent"][-4:]))
+        mem_lines.append("\n".join(parts))
+
+    if mem_lines:
+        ctx_blocks.append("## 各浏览器窗口独立记忆上下文（严格按窗口隔离，请勿跨窗口混用人设）\n" + "\n\n".join(mem_lines))
+
+    system_msg = {"role": "system", "content": "\n\n".join(ctx_blocks)}
+
+    # Compact bulky `elements` arrays in older tool outputs (> 4 tool messages ago) to prevent context bloat
+    non_sys = [m for m in raw_messages if m.get("role") != "system"]
+    tool_indices = [i for i, m in enumerate(non_sys) if m.get("role") == "tool"]
+    stale_tool_set = set(tool_indices[:-4]) if len(tool_indices) > 4 else set()
+
+    compacted: list[dict[str, Any]] = [system_msg]
+    for idx, msg in enumerate(non_sys):
+        if idx in stale_tool_set and isinstance(msg.get("content"), str) and '"elements"' in msg["content"]:
+            try:
+                data = json.loads(msg["content"])
+                if isinstance(data, dict) and "elements" in data:
+                    slim = {
+                        "url": data.get("url", ""),
+                        "title": data.get("title", ""),
+                        "text_excerpt": str(data.get("text") or "")[:260],
+                        "elements_compacted": f"已自动折叠 {len(data.get('elements') or [])} 个历史旧元素，若需再次点击请重新 snapshot_page",
+                    }
+                    compacted.append({**msg, "content": json.dumps(slim, ensure_ascii=False)})
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+        compacted.append(dict(msg))
+
+    return compacted
+
+
 def _running_profile_dir(profile_id: str) -> Path:
     launcher.reap_stale()
     with db.session() as conn:
@@ -490,7 +955,7 @@ def _running_profile_dir(profile_id: str) -> Path:
     if row is None:
         raise AgentError(f"窗口环境不存在：{profile_id}")
     if row["status"] != "running":
-        raise AgentError(f"窗口「{row['name']}」尚未运行，请先调用 launch_profile 打开窗口")
+        raise AgentError(f"窗口「{row['name']}」尚未运行，请先打开窗口")
     return config.stored_profile_directory(row["id"], row["user_data_dir"])
 
 
@@ -525,16 +990,34 @@ def _is_high_impact_or_publish(tool_name: str, args: dict[str, Any]) -> bool:
 
 
 def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, dict[str, Any] | None]:
-    """Return `(step_title, step_detail, profile_brief)` for UI display."""
-    pid = str(args.get("profile_id") or "")
-    prof = _profile_brief(pid) if pid else None
-    p_tag = f"#{prof['seq']} {prof['name']}" if prof else pid
+    """Return `(step_title, step_detail, primary_profile_brief)`."""
+    pids = _extract_target_profile_ids(tool_name, args)
+    prof = _profile_brief(pids[0]) if pids else None
+    p_tag = f"#{prof['seq']} {prof['name']}" if prof else (pids[0] if pids else "")
 
     if tool_name == "list_profiles":
         q = args.get("query") or args.get("platform") or "全部"
         return ("检索浏览器环境列表", f"筛选条件：{q}", None)
+    if tool_name == "ask_account_choice":
+        return ("请求用户选择目标账号窗口", str(args.get("question") or ""), prof)
+    if tool_name == "read_window_memory":
+        return (f"读取窗口独立记忆 · {p_tag}", "", prof)
+    if tool_name == "save_window_memory":
+        detail = args.get("persona") or f"{args.get('key', '')}: {args.get('value', '')}"
+        return (f"写入窗口独立记忆 · {p_tag}", str(detail)[:72], prof)
     if tool_name == "launch_profile":
         return (f"启动浏览器窗口 · {p_tag}", prof["account_username"] if prof else "", prof)
+    if tool_name == "batch_launch_profiles":
+        names = []
+        for pid in pids[:6]:
+            b = _profile_brief(pid)
+            names.append(f"#{b['seq']} {b['name']}" if b else pid)
+        return (f"批量启动并排列 {len(pids)} 个浏览器窗口", "、".join(names), prof)
+    if tool_name == "batch_dispatch_windows":
+        tasks = args.get("tasks") or []
+        return (f"多窗口并发编排执行（{len(tasks)} 个窗口）", "并发跳转 / 自动填表 / 逐窗口差异化拟人输入", prof)
+    if tool_name == "compare_windows_snapshots":
+        return (f"多窗口并发巡检页面状态（{len(pids)} 个窗口）", "无痕隔离域快照与画面采集", prof)
     if tool_name == "stop_profile":
         return (f"关闭浏览器窗口 · {p_tag}", "", prof)
     if tool_name == "arrange_windows":
@@ -578,23 +1061,88 @@ def _needs_confirmation(
     args: dict[str, Any],
     approved_profiles_in_turn: set[str],
 ) -> str | None:
-    """Return `'publish'` or `'account'` if confirmation is needed, else `None`."""
+    """Return `'picker'`, `'publish'`, or `'account'` if interactive confirmation is required."""
+    if tool_name == "ask_account_choice":
+        return "picker"
     if tool_name in READ_ONLY_TOOLS or mode == "auto":
         return None
     high_impact = _is_high_impact_or_publish(tool_name, args)
     if mode == "confirm_publish":
         return "publish" if high_impact else None
-    # mode == "confirm_account"
     if high_impact:
         return "publish"
-    pid = str(args.get("profile_id") or "")
-    if pid and pid in approved_profiles_in_turn:
+    pids = _extract_target_profile_ids(tool_name, args)
+    if pids and all(pid in approved_profiles_in_turn for pid in pids):
         return None
     return "account"
 
 
-def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
-    """Execute one agent tool in-process. Returns `(tool_result_dict, ui_summary, preview_jpeg_data_url)`."""
+def _extract_editable_drafts(remaining_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Extract editable draft text fields from pending `type_text_human` or `batch_dispatch_windows` calls."""
+    drafts: list[dict[str, Any]] = []
+    for tc in remaining_calls:
+        call_id = str(tc.get("id") or "")
+        fn = tc.get("function") or {}
+        t_name = str(fn.get("name") or "")
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except Exception:  # noqa: BLE001
+            continue
+        if t_name == "type_text_human" and str(args.get("text") or "").strip():
+            prof = _strip_dir(_profile_brief(str(args.get("profile_id") or "")))
+            drafts.append(
+                {
+                    "key": call_id,
+                    "profile": prof,
+                    "text": str(args.get("text") or ""),
+                }
+            )
+        elif t_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+            for t_idx, task in enumerate(args["tasks"]):
+                if isinstance(task, dict) and str(task.get("text") or "").strip():
+                    prof = _strip_dir(_profile_brief(str(task.get("profile_id") or "")))
+                    drafts.append(
+                        {
+                            "key": f"{call_id}:{t_idx}",
+                            "profile": prof,
+                            "text": str(task.get("text") or ""),
+                        }
+                    )
+    return drafts
+
+
+def _apply_draft_overrides(remaining_calls: list[dict[str, Any]], overrides: dict[str, str]) -> None:
+    if not overrides:
+        return
+    for tc in remaining_calls:
+        call_id = str(tc.get("id") or "")
+        fn = tc.get("function") or {}
+        t_name = str(fn.get("name") or "")
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except Exception:  # noqa: BLE001
+            continue
+        changed = False
+        if t_name == "type_text_human" and call_id in overrides:
+            args["text"] = str(overrides[call_id])
+            changed = True
+        elif t_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+            for t_idx, task in enumerate(args["tasks"]):
+                key = f"{call_id}:{t_idx}"
+                if isinstance(task, dict) and key in overrides:
+                    task["text"] = str(overrides[key])
+                    changed = True
+        if changed:
+            fn["arguments"] = json.dumps(args, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Tool Execution (Single & Multi-Window + Memory Persistence + Card Payloads)
+# ---------------------------------------------------------------------------
+
+
+def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Execute one agent tool and return structured execution result + UI metadata."""
     if tool_name == "list_profiles":
         items = _ordered_profiles_with_seq()
         q = str(args.get("query") or "").strip().lower()
@@ -613,27 +1161,262 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
                 or q in x["remark"].lower()
                 or q in x["group"].lower()
             ]
-        public_items = [{k: v for k, v in x.items() if k != "user_data_dir"} for x in items[:40]]
-        return ({"total": len(public_items), "profiles": public_items}, f"找到 {len(public_items)} 个匹配窗口", None)
+        public_items = [_strip_dir(x) for x in items[:40]]
+        return {
+            "result": {"total": len(public_items), "profiles": public_items},
+            "summary": f"找到 {len(public_items)} 个匹配窗口",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
+
+    if tool_name == "read_window_memory":
+        pid = str(args["profile_id"])
+        mem = get_window_memory(pid)
+        return {
+            "result": mem,
+            "summary": f"已读取记忆（人设 {'已设' if mem['persona'] else '空'} · {len(mem['facts'])} 条规则 · {len(mem['recent'])} 条轨迹）",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
+
+    if tool_name == "save_window_memory":
+        pid = str(args["profile_id"])
+        persona_arg = args.get("persona")
+        mem = upsert_window_memory(
+            pid,
+            persona=str(persona_arg) if persona_arg is not None and str(persona_arg).strip() else None,
+            fact_key=str(args.get("key") or ""),
+            fact_value=str(args.get("value") or ""),
+        )
+        return {
+            "result": mem,
+            "summary": "已持久化保存至该窗口独立记忆库",
+            "preview_image": None,
+            "window_frames": [],
+            "card": {
+                "card_type": "memory_saved",
+                "profile": mem["profile"],
+                "persona": mem["persona"],
+                "facts": mem["facts"],
+            },
+        }
 
     if tool_name == "launch_profile":
         pid = str(args["profile_id"])
         prof = _profile_brief(pid)
         if not prof:
             raise AgentError(f"未找到环境：{pid}")
-        if prof["status"] == "running":
-            snap = _capture_preview_jpeg(pid)
-            return ({"state": "running", "already_running": True, "profile_id": pid}, f"窗口 #{prof['seq']} 已在运行中", snap)
-        res = launcher.launch(pid)
-        time.sleep(0.45)
+        if prof["status"] != "running":
+            launcher.launch(pid)
+            time.sleep(0.45)
+        prof_now = _strip_dir(_profile_brief(pid)) or _strip_dir(prof)
         snap = _capture_preview_jpeg(pid)
-        return ({"state": "running", "session_id": res.get("session_id"), "profile_id": pid}, f"已打开窗口 #{prof['seq']}「{prof['name']}」", snap)
+        upsert_window_memory(pid, append_recent="启动浏览器窗口")
+        frames = [{"profile": prof_now, "preview_image": snap}] if snap else []
+        return {
+            "result": {"state": "running", "profile_id": pid},
+            "summary": f"窗口 #{prof['seq']}「{prof['name']}」已就绪",
+            "preview_image": snap,
+            "window_frames": frames,
+            "card": None,
+        }
+
+    if tool_name == "batch_launch_profiles":
+        raw_ids = [str(x).strip() for x in (args.get("profile_ids") or []) if str(x).strip()]
+        layout = str(args.get("arrange_layout") or "grid")
+        launched_items: list[dict[str, Any]] = []
+        frames: list[dict[str, Any]] = []
+
+        for pid in raw_ids[:10]:
+            prof = _profile_brief(pid)
+            if not prof:
+                launched_items.append({"profile_id": pid, "ok": False, "error": "窗口不存在"})
+                continue
+            try:
+                if prof["status"] != "running":
+                    launcher.launch(pid)
+                upsert_window_memory(pid, append_recent="批量启动窗口")
+                launched_items.append({"profile_id": pid, "name": prof["name"], "seq": prof["seq"], "ok": True})
+            except Exception as exc:  # noqa: BLE001
+                launched_items.append({"profile_id": pid, "name": prof["name"], "seq": prof["seq"], "ok": False, "error": str(exc)})
+
+        time.sleep(0.4)
+        desktop_targets = []
+        for item in launched_items:
+            if item.get("ok"):
+                b = _profile_brief(item["profile_id"])
+                if b and not b["headless"]:
+                    desktop_targets.append((b["id"], config.stored_profile_directory(b["id"], b["user_data_dir"])))
+        if desktop_targets and layout in ("grid", "horizontal", "cascade"):
+            window_manager.arrange_browser_windows(desktop_targets, layout=layout)
+
+        for item in launched_items:
+            if item.get("ok"):
+                pid = item["profile_id"]
+                snap = _capture_preview_jpeg(pid)
+                prof_pub = _strip_dir(_profile_brief(pid))
+                item["preview_image"] = snap
+                if snap and prof_pub:
+                    frames.append({"profile": prof_pub, "preview_image": snap})
+
+        ok_cnt = sum(1 for x in launched_items if x.get("ok"))
+        return {
+            "result": {"launched": ok_cnt, "total": len(launched_items), "items": [{k: v for k, v in x.items() if k != "preview_image"} for x in launched_items]},
+            "summary": f"已并发就绪 {ok_cnt}/{len(launched_items)} 个浏览器窗口",
+            "preview_image": frames[0]["preview_image"] if frames else None,
+            "window_frames": frames,
+            "card": {"card_type": "batch_report", "title": f"多窗口批量启动（{ok_cnt}/{len(launched_items)}）", "items": launched_items},
+        }
+
+    if tool_name == "batch_dispatch_windows":
+        tasks = [t for t in (args.get("tasks") or []) if isinstance(t, dict) and t.get("profile_id")]
+        layout = str(args.get("arrange_layout") or "")
+
+        # Ensure target windows are launched first
+        for t in tasks[:10]:
+            pid = str(t["profile_id"])
+            prof = _profile_brief(pid)
+            if prof and prof["status"] != "running":
+                launcher.launch(pid)
+                time.sleep(0.3)
+
+        if layout in ("grid", "horizontal", "cascade"):
+            desktop_targets = []
+            for t in tasks[:10]:
+                b = _profile_brief(str(t["profile_id"]))
+                if b and b["status"] == "running" and not b["headless"]:
+                    desktop_targets.append((b["id"], config.stored_profile_directory(b["id"], b["user_data_dir"])))
+            if desktop_targets:
+                window_manager.arrange_browser_windows(desktop_targets, layout=layout)
+
+        def _run_one_window_task(task: dict[str, Any]) -> dict[str, Any]:
+            pid = str(task["profile_id"])
+            prof = _profile_brief(pid)
+            if not prof:
+                return {"profile_id": pid, "ok": False, "error": "窗口不存在"}
+            steps_done: list[str] = []
+            last_u: str | None = None
+            try:
+                pdir = _running_profile_dir(pid)
+                if task.get("url"):
+                    u = str(task["url"]).strip()
+                    cdp.navigate(pdir, u, wait_until="domcontentloaded", timeout=20.0)
+                    time.sleep(0.3)
+                    last_u = u
+                    steps_done.append(f"打开 {u}")
+                if task.get("autofill"):
+                    with db.session() as conn:
+                        r = conn.execute("SELECT account_username, account_password, totp_secret FROM profiles WHERE id=?", (pid,)).fetchone()
+                    if r and (r["account_username"] or r["account_password"] or r["totp_secret"]):
+                        af = social_accounts.autofill_credentials(
+                            str(pdir),
+                            username=r["account_username"] or "",
+                            password=(decrypt(r["account_password"]) or "") if r["account_password"] else "",
+                            totp_secret=(decrypt(r["totp_secret"]) or "") if r["totp_secret"] else "",
+                            submit=False,
+                            speed=1.25,
+                        )
+                        steps_done.append("填入 " + "/".join(af.get("filled_fields") or ["账密"]))
+                if task.get("text"):
+                    txt = str(task["text"])
+                    social_accounts.paste_as_human_typing(
+                        str(pdir),
+                        txt,
+                        selector=str(task.get("selector") or ""),
+                        clear=bool(task.get("clear", False)),
+                        submit=False,
+                        speed=1.35,
+                    )
+                    steps_done.append(f"拟人输入「{txt[:28]}{'…' if len(txt) > 28 else ''}」")
+                snap = _capture_preview_jpeg(pid)
+                action_note = " → ".join(steps_done) or "窗口就绪"
+                upsert_window_memory(pid, append_recent=action_note, last_url=last_u)
+                return {
+                    "profile_id": pid,
+                    "seq": prof["seq"],
+                    "name": prof["name"],
+                    "social_platform": prof["social_platform"],
+                    "account_username": prof["account_username"],
+                    "ok": True,
+                    "detail": action_note,
+                    "preview_image": snap,
+                }
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "profile_id": pid,
+                    "seq": prof["seq"],
+                    "name": prof["name"],
+                    "ok": False,
+                    "error": str(exc),
+                }
+
+        with ThreadPoolExecutor(max_workers=min(4, max(1, len(tasks)))) as pool:
+            results = list(pool.map(_run_one_window_task, tasks[:10]))
+
+        frames = []
+        for r in results:
+            if r.get("ok") and r.get("preview_image"):
+                prof_pub = _strip_dir(_profile_brief(r["profile_id"]))
+                if prof_pub:
+                    frames.append({"profile": prof_pub, "preview_image": r["preview_image"]})
+
+        ok_cnt = sum(1 for r in results if r.get("ok"))
+        llm_clean = [{k: v for k, v in r.items() if k != "preview_image"} for r in results]
+        return {
+            "result": {"ok": ok_cnt, "total": len(results), "results": llm_clean},
+            "summary": f"多窗口并发任务完成（成功 {ok_cnt}/{len(results)} 个窗口）",
+            "preview_image": frames[0]["preview_image"] if frames else None,
+            "window_frames": frames,
+            "card": {"card_type": "batch_report", "title": f"多窗口并发执行战报（{ok_cnt}/{len(results)}）", "items": results},
+        }
+
+    if tool_name == "compare_windows_snapshots":
+        pids = [str(x).strip() for x in (args.get("profile_ids") or []) if str(x).strip()][:8]
+        snapshots: list[dict[str, Any]] = []
+        frames: list[dict[str, Any]] = []
+        for pid in pids:
+            prof = _strip_dir(_profile_brief(pid))
+            try:
+                pdir = _running_profile_dir(pid)
+                snap_dom = cdp.snapshot(pdir, max_text_length=1200, max_elements=25)
+                img = _capture_preview_jpeg(pid)
+                if img and prof:
+                    frames.append({"profile": prof, "preview_image": img, "url": snap_dom.get("url", "")})
+                snapshots.append(
+                    {
+                        "profile_id": pid,
+                        "name": prof["name"] if prof else pid,
+                        "ok": True,
+                        "url": snap_dom.get("url", ""),
+                        "title": snap_dom.get("title", ""),
+                        "text_excerpt": str(snap_dom.get("text") or "")[:600],
+                        "elements": (snap_dom.get("elements") or [])[:20],
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                snapshots.append({"profile_id": pid, "name": prof["name"] if prof else pid, "ok": False, "error": str(exc)})
+        return {
+            "result": {"windows": snapshots},
+            "summary": f"已并发采集 {len(frames)}/{len(pids)} 个窗口的实时快照",
+            "preview_image": frames[0]["preview_image"] if frames else None,
+            "window_frames": frames,
+            "card": None,
+        }
 
     if tool_name == "stop_profile":
         pid = str(args["profile_id"])
         prof = _profile_brief(pid)
         res = launcher.stop_profile(pid)
-        return ({"state": res.get("state", "stopped"), "profile_id": pid}, f"已关闭窗口「{prof['name'] if prof else pid}」", None)
+        upsert_window_memory(pid, append_recent="关闭浏览器窗口")
+        return {
+            "result": {"state": res.get("state", "stopped"), "profile_id": pid},
+            "summary": f"已关闭窗口「{prof['name'] if prof else pid}」",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
 
     if tool_name == "arrange_windows":
         layout = str(args.get("layout") or "grid")
@@ -643,9 +1426,21 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
             if x["status"] == "running" and not x["headless"]
         ]
         if not running:
-            return ({"count": 0, "message": "当前没有正在运行的桌面窗口"}, "暂无可排列的桌面窗口", None)
+            return {
+                "result": {"count": 0, "message": "当前没有正在运行的桌面窗口"},
+                "summary": "暂无可排列的桌面窗口",
+                "preview_image": None,
+                "window_frames": [],
+                "card": None,
+            }
         arranged = window_manager.arrange_browser_windows(running, layout=layout)
-        return ({"count": len(arranged), "layout": layout}, f"已按 {layout} 排列 {len(arranged)} 个窗口", None)
+        return {
+            "result": {"count": len(arranged), "layout": layout},
+            "summary": f"已按 {layout} 排列 {len(arranged)} 个窗口",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
 
     if tool_name == "navigate_page":
         pid = str(args["profile_id"])
@@ -653,26 +1448,47 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         pdir = _running_profile_dir(pid)
         res = cdp.navigate(pdir, url, wait_until="domcontentloaded", timeout=22.0)
         time.sleep(0.35)
+        final_url = res.get("url", url)
         snap = _capture_preview_jpeg(pid)
-        return (
-            {"url": res.get("url", url), "title": res.get("title", "")},
-            f"已进入 {res.get('title') or url}",
-            snap,
-        )
+        upsert_window_memory(pid, append_recent=f"访问页面 {final_url}", last_url=final_url)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": {"url": final_url, "title": res.get("title", "")},
+            "summary": f"已进入 {res.get('title') or final_url}",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap, "url": final_url}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "snapshot_page":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
         res = cdp.snapshot(pdir, max_text_length=3500, max_elements=60)
         snap = _capture_preview_jpeg(pid)
-        return (res, f"已读取页面快照（{len(res.get('elements') or [])} 个交互元素）", snap)
+        if res.get("url"):
+            upsert_window_memory(pid, last_url=str(res["url"]))
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": f"已读取页面快照（{len(res.get('elements') or [])} 个交互元素）",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap, "url": res.get("url", "")}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "screenshot_page":
         pid = str(args["profile_id"])
         snap = _capture_preview_jpeg(pid)
         if not snap:
             raise AgentError("截取窗口画面失败，请确认窗口仍在运行")
-        return ({"captured": True, "profile_id": pid}, "已回传窗口实时画面", snap)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": {"captured": True, "profile_id": pid},
+            "summary": "已回传窗口实时画面",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if prof_pub else [],
+            "card": None,
+        }
 
     if tool_name == "wait_for_page":
         pid = str(args["profile_id"])
@@ -684,7 +1500,14 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
             timeout=min(float(args.get("timeout") or 8.0), 25.0),
         )
         snap = _capture_preview_jpeg(pid)
-        return (res, "目标页面元素已就绪", snap)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": "目标页面元素已就绪",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "autofill_login":
         pid = str(args["profile_id"])
@@ -710,7 +1533,15 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         )
         snap = _capture_preview_jpeg(pid)
         fields_str = " / ".join(res.get("filled_fields") or []) or "未检测到可见登录框"
-        return (res, f"自动填表完成：{fields_str}", snap)
+        upsert_window_memory(pid, append_recent=f"自动填入登录信息（{fields_str}）")
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": f"自动填表完成：{fields_str}",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "get_profile_totp":
         pid = str(args["profile_id"])
@@ -719,7 +1550,13 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         if not row or not row["totp_secret"]:
             raise AgentError("该窗口未配置 2FA 密钥")
         code_info = social_accounts.generate_totp(decrypt(row["totp_secret"]) or "")
-        return (code_info, f"当前 2FA 验证码：{code_info['code']}（剩余 {code_info['remaining_seconds']} 秒）", None)
+        return {
+            "result": code_info,
+            "summary": f"当前 2FA 验证码：{code_info['code']}（剩余 {code_info['remaining_seconds']} 秒）",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
 
     if tool_name == "type_text_human":
         pid = str(args["profile_id"])
@@ -734,7 +1571,15 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
             speed=1.25,
         )
         snap = _capture_preview_jpeg(pid)
-        return (res, f"已拟人逐字输入 {len(text)} 个字符（零剪贴板粘贴事件）", snap)
+        upsert_window_memory(pid, append_recent=f"拟人输入文案「{text[:42]}{'…' if len(text) > 42 else ''}」")
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": {**res, "actual_typed_text": text},
+            "summary": f"已拟人逐字输入 {len(text)} 个字符（零剪贴板粘贴事件）",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "click_element":
         pid = str(args["profile_id"])
@@ -743,7 +1588,16 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         res = cdp.click(pdir, selector=sel, humanize_input=True, speed=1.15)
         time.sleep(0.35)
         snap = _capture_preview_jpeg(pid)
-        return (res, f"已拟人点击 {sel}", snap)
+        if _is_high_impact_or_publish(tool_name, args):
+            upsert_window_memory(pid, append_recent=f"点击发布/提交按钮 ({sel})")
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": f"已拟人点击 {sel}",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "scroll_page":
         pid = str(args["profile_id"])
@@ -751,7 +1605,14 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         dy = float(args.get("delta_y") if args.get("delta_y") is not None else 520.0)
         res = cdp.scroll(pdir, delta_y=dy, humanize_input=True, speed=1.2)
         snap = _capture_preview_jpeg(pid)
-        return (res, f"已滑动页面至 Y={int(res.get('scroll_y') or 0)}", snap)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": f"已滑动页面至 Y={int(res.get('scroll_y') or 0)}",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "press_key":
         pid = str(args["profile_id"])
@@ -760,7 +1621,14 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         res = cdp.press_key(pdir, key, humanize_input=True, speed=1.15)
         time.sleep(0.25)
         snap = _capture_preview_jpeg(pid)
-        return (res, f"已按下按键 {key}", snap)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": res,
+            "summary": f"已按下按键 {key}",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     if tool_name == "assign_profile_proxy":
         pid = str(args["profile_id"])
@@ -773,11 +1641,23 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         if mode_val == "direct":
             with db.session() as conn:
                 conn.execute("UPDATE profiles SET proxy_id=NULL, updated_at=? WHERE id=?", (db.now(), pid))
-            return ({"mode": "direct", "profile_id": pid}, "已切换为直连模式（跟随本机 IP）", None)
+            upsert_window_memory(pid, append_recent="切换代理为直连模式")
+            return {
+                "result": {"mode": "direct", "profile_id": pid},
+                "summary": "已切换为直连模式（跟随本机 IP）",
+                "preview_image": None,
+                "window_frames": [],
+                "card": None,
+            }
         raw_txt = str(args.get("proxy_text") or "").strip()
         parsed = proxy_parser.parse_proxy_input(raw_txt)
         probe = proxy_checker.probe_proxy(
-            parsed["protocol"], parsed["host"], parsed["port"], parsed["username"], parsed["password"], channel=parsed.get("channel") or "ipinfo"
+            parsed["protocol"],
+            parsed["host"],
+            parsed["port"],
+            parsed["username"],
+            parsed["password"],
+            channel=parsed.get("channel") or "ipinfo",
         )
         px_id = f"px_{uuid.uuid4().hex[:12]}"
         ts = db.now()
@@ -801,11 +1681,14 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
                 "browser_language=CASE WHEN browser_language='' THEN ? ELSE browser_language END, updated_at=? WHERE id=?",
                 (px_id, tz_val, loc_val, ts, pid),
             )
-        return (
-            {"mode": "custom", "proxy_id": px_id, "exit_ip": probe.get("exit_ip"), "country": probe.get("country")},
-            f"已绑定代理 {probe.get('exit_ip') or parsed['host']} ({probe.get('country') or ''})",
-            None,
-        )
+        upsert_window_memory(pid, append_recent=f"绑定代理 {probe.get('exit_ip') or parsed['host']} ({probe.get('country') or ''})")
+        return {
+            "result": {"mode": "custom", "proxy_id": px_id, "exit_ip": probe.get("exit_ip"), "country": probe.get("country")},
+            "summary": f"已绑定代理 {probe.get('exit_ip') or parsed['host']} ({probe.get('country') or ''})",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
 
     if tool_name == "warmup_profile":
         pid = str(args["profile_id"])
@@ -817,7 +1700,15 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, 
         with db.session() as conn:
             conn.execute("UPDATE profiles SET cookie_robot_warmed_at=?, updated_at=? WHERE id=?", (ts, ts, pid))
         snap = _capture_preview_jpeg(pid)
-        return (rep, f"已完成养号预热（访问 {rep['succeeded']}/{rep['visited_total']} 个站点）", snap)
+        upsert_window_memory(pid, append_recent=f"执行 Cookie Robot 养号 ({preset})")
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": rep,
+            "summary": f"已完成养号预热（访问 {rep['succeeded']}/{rep['visited_total']} 个站点）",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
 
     raise AgentError(f"未知的工具调用：{tool_name}")
 
@@ -846,7 +1737,7 @@ def stream_deepseek_completion(
 
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
-    tool_Map: dict[int, dict[str, str]] = {}
+    tool_map: dict[int, dict[str, str]] = {}
 
     try:
         with httpx.Client(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=True) as client:
@@ -893,7 +1784,7 @@ def stream_deepseek_completion(
 
                     for tc in delta.get("tool_calls") or []:
                         idx = int(tc.get("index", 0))
-                        entry = tool_Map.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                        entry = tool_map.setdefault(idx, {"id": "", "name": "", "arguments": ""})
                         if tc.get("id"):
                             entry["id"] = tc["id"]
                         fn = tc.get("function") or {}
@@ -905,8 +1796,8 @@ def stream_deepseek_completion(
         raise AgentError(f"网络请求 DeepSeek 失败：{exc}") from exc
 
     tool_calls_out: list[dict[str, Any]] = []
-    for idx in sorted(tool_Map):
-        item = tool_Map[idx]
+    for idx in sorted(tool_map):
+        item = tool_map[idx]
         tool_calls_out.append(
             {
                 "id": item["id"] or f"call_{uuid.uuid4().hex[:10]}",
@@ -917,7 +1808,7 @@ def stream_deepseek_completion(
 
     assistant_msg: dict[str, Any] = {
         "role": "assistant",
-        "content": "".join(content_parts) if content_parts else ("" if tool_calls_out else ""),
+        "content": "".join(content_parts) if content_parts else "",
     }
     if reasoning_parts and model == "deepseek-reasoner":
         assistant_msg["reasoning_content"] = "".join(reasoning_parts)
@@ -928,41 +1819,55 @@ def stream_deepseek_completion(
 
 
 # ---------------------------------------------------------------------------
-# Stateful Multi-Turn Agent Session & Confirmation Loop
+# Stateful Multi-Turn Agent Session, Thread Persistence & Confirmation Loop
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class PendingConfirmation:
     confirm_id: str
-    confirm_kind: str  # "account" | "publish"
+    confirm_kind: str  # "account" | "publish" | "picker"
     mode: str
     model: str
     remaining_calls: list[dict[str, Any]]
     profile: dict[str, Any] | None
+    profiles: list[dict[str, Any]]
     actions: list[dict[str, str]]
+    question: str = ""
+    allow_multiple: bool = True
+    editable_drafts: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
 class AgentSession:
     session_id: str
-    messages: list[dict[str, Any]] = field(default_factory=lambda: [{"role": "system", "content": SYSTEM_PROMPT}])
+    title: str = "新对话"
+    pinned_profile_ids: list[str] = field(default_factory=list)
+    touched_profile_ids: set[str] = field(default_factory=set)
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    ui_events: list[dict[str, Any]] = field(default_factory=list)
     approved_profiles_in_turn: set[str] = field(default_factory=set)
     pending: PendingConfirmation | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
+    created_at: str = field(default_factory=db.now)
     updated_at: float = field(default_factory=time.time)
 
 
 class AgentOrchestrator:
-    """Manages Side Agent conversations, confirmation gates, and SSE event streams."""
+    """Manages multi-window Side Agent conversations, per-window context, and interactive cards."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._sessions: dict[str, AgentSession] = {}
 
+    def drop_cached_session(self, session_id: str) -> None:
+        with self._lock:
+            old = self._sessions.pop(session_id, None)
+            if old:
+                old.cancel_event.set()
+
     def get_or_create_session(self, session_id: str = "") -> AgentSession:
         with self._lock:
-            # Prune stale sessions (> 12h)
             cutoff = time.time() - 43200
             for sid in [k for k, v in self._sessions.items() if v.updated_at < cutoff]:
                 self._sessions.pop(sid, None)
@@ -970,14 +1875,85 @@ class AgentOrchestrator:
                 sess = self._sessions[session_id]
                 sess.updated_at = time.time()
                 return sess
-            new_sid = session_id or f"ag_{uuid.uuid4().hex[:12]}"
-            sess = AgentSession(session_id=new_sid)
+
+        # Try hydrating from SQLite `agent_threads`
+        if session_id:
+            with db.session() as conn:
+                row = conn.execute("SELECT * FROM agent_threads WHERE id=?", (session_id,)).fetchone()
+            if row is not None:
+                try:
+                    msgs = json.loads(row["messages_json"] or "[]")
+                except Exception:  # noqa: BLE001
+                    msgs = []
+                try:
+                    scope = json.loads(row["scope_profiles"] or "[]")
+                except Exception:  # noqa: BLE001
+                    scope = []
+                try:
+                    ui_evs = json.loads(row["ui_events_json"] or "[]")
+                except Exception:  # noqa: BLE001
+                    ui_evs = []
+                hydrated = AgentSession(
+                    session_id=row["id"],
+                    title=row["title"] or "新对话",
+                    pinned_profile_ids=scope if isinstance(scope, list) else [],
+                    messages=msgs if isinstance(msgs, list) else [],
+                    ui_events=ui_evs if isinstance(ui_evs, list) else [],
+                    created_at=row["created_at"],
+                )
+                with self._lock:
+                    self._sessions[hydrated.session_id] = hydrated
+                return hydrated
+
+        new_sid = session_id or f"ag_{uuid.uuid4().hex[:12]}"
+        sess = AgentSession(session_id=new_sid)
+        with self._lock:
             self._sessions[new_sid] = sess
-            return sess
+        return sess
+
+    def _persist_session(self, sess: AgentSession) -> None:
+        if not sess.messages and not sess.ui_events:
+            return
+        ts = db.now()
+        # Keep stored UI events compact (strip raw base64 screenshots from SQLite thread history)
+        slim_ui = []
+        for ev in sess.ui_events[-80:]:
+            copy_ev = {k: v for k, v in ev.items() if k not in ("preview_image", "window_frames")}
+            if isinstance(copy_ev.get("card"), dict) and "items" in copy_ev["card"]:
+                copy_ev["card"] = {
+                    **copy_ev["card"],
+                    "items": [{ik: iv for ik, iv in it.items() if ik != "preview_image"} for it in copy_ev["card"]["items"]],
+                }
+            slim_ui.append(copy_ev)
+        try:
+            with db.session() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO agent_threads(id, title, scope_profiles, messages_json, ui_events_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                      title = excluded.title,
+                      scope_profiles = excluded.scope_profiles,
+                      messages_json = excluded.messages_json,
+                      ui_events_json = excluded.ui_events_json,
+                      updated_at = excluded.updated_at
+                    """,
+                    (
+                        sess.session_id,
+                        sess.title[:60],
+                        json.dumps(sess.pinned_profile_ids, ensure_ascii=False),
+                        json.dumps(sess.messages[-60:], ensure_ascii=False),
+                        json.dumps(slim_ui, ensure_ascii=False),
+                        sess.created_at,
+                        ts,
+                    ),
+                )
+        except Exception:  # noqa: BLE001
+            pass
 
     def reset_session(self, session_id: str) -> dict[str, Any]:
         with self._lock:
-            old = self._sessions.pop(session_id, None)
+            old = self._sessions.get(session_id)
             if old:
                 old.cancel_event.set()
             new_sess = AgentSession(session_id=f"ag_{uuid.uuid4().hex[:12]}")
@@ -990,7 +1966,6 @@ class AgentOrchestrator:
             if sess:
                 sess.cancel_event.set()
                 if sess.pending is not None:
-                    # Append cancelled tool results so message history stays valid
                     for tc in sess.pending.remaining_calls:
                         sess.messages.append(
                             {
@@ -1009,6 +1984,7 @@ class AgentOrchestrator:
         session_id: str = "",
         mode: str = "",
         model: str = "",
+        pinned_profile_ids: list[str] | None = None,
         completion_fn: Callable[..., Iterator[dict[str, Any]]] | None = None,
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
@@ -1016,7 +1992,10 @@ class AgentOrchestrator:
         sess.cancel_event = threading.Event()
         sess.approved_profiles_in_turn.clear()
 
-        # If a previous confirmation was left dangling, close its tool_calls cleanly before new user message
+        if pinned_profile_ids is not None:
+            sess.pinned_profile_ids = [str(x).strip() for x in pinned_profile_ids if str(x).strip()]
+            sess.touched_profile_ids.update(sess.pinned_profile_ids)
+
         if sess.pending is not None:
             for tc in sess.pending.remaining_calls:
                 sess.messages.append(
@@ -1033,25 +2012,39 @@ class AgentOrchestrator:
             if msg.get("role") == "assistant":
                 msg.pop("reasoning_content", None)
 
+        clean_prompt = user_message.strip()
+        if sess.title == "新对话" and clean_prompt:
+            sess.title = clean_prompt[:34] + ("…" if len(clean_prompt) > 34 else "")
+
         cfg = get_agent_config()
         eff_mode = mode if mode in AGENT_MODES else cfg["mode"]
         eff_model = model if model in DEEPSEEK_MODELS else cfg["model"]
         api_key = _load_decrypted_api_key()
 
-        yield _sse({"type": "session", "session_id": sess.session_id, "mode": eff_mode, "model": eff_model})
+        yield _sse(
+            {
+                "type": "session",
+                "session_id": sess.session_id,
+                "title": sess.title,
+                "mode": eff_mode,
+                "model": eff_model,
+                "pinned_profile_ids": sess.pinned_profile_ids,
+            }
+        )
 
         if not api_key and fn_impl is stream_deepseek_completion:
             yield _sse(
                 {
                     "type": "error",
                     "code": "NO_API_KEY",
-                    "message": "尚未配置 DeepSeek API Key，请点击右上角「配置 API」或前往「设置」填写。",
+                    "message": "尚未配置 DeepSeek API Key，请点击右上角「⚙」或前往「设置」填写。",
                 }
             )
             yield _sse({"type": "done"})
             return
 
-        sess.messages.append({"role": "user", "content": user_message.strip()})
+        sess.messages.append({"role": "user", "content": clean_prompt})
+        sess.ui_events.append({"type": "user", "text": clean_prompt, "pinned": list(sess.pinned_profile_ids)})
         yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
 
     def stream_confirmation(
@@ -1061,6 +2054,8 @@ class AgentOrchestrator:
         confirm_id: str,
         approved: bool,
         mode_override: str = "",
+        selected_profile_ids: list[str] | None = None,
+        draft_overrides: dict[str, str] | None = None,
         completion_fn: Callable[..., Iterator[dict[str, Any]]] | None = None,
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
@@ -1077,7 +2072,52 @@ class AgentOrchestrator:
         eff_model = pending.model
         api_key = _load_decrypted_api_key()
 
-        yield _sse({"type": "session", "session_id": sess.session_id, "mode": eff_mode, "model": eff_model})
+        yield _sse({"type": "session", "session_id": sess.session_id, "title": sess.title, "mode": eff_mode, "model": eff_model})
+
+        # Special handling for Interactive Account Picker Card (`ask_account_choice`)
+        if pending.confirm_kind == "picker":
+            lead_tc = pending.remaining_calls[0]
+            chosen = [str(x).strip() for x in (selected_profile_ids or []) if str(x).strip()]
+            if not approved or not chosen:
+                sess.messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": lead_tc["id"],
+                        "content": json.dumps({"cancelled": True, "selected_profiles": []}, ensure_ascii=False),
+                    }
+                )
+                yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
+            else:
+                sess.touched_profile_ids.update(chosen)
+                chosen_briefs = [_strip_dir(_profile_brief(pid)) for pid in chosen]
+                sess.messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": lead_tc["id"],
+                        "content": json.dumps(
+                            {"approved": True, "selected_profile_ids": chosen, "selected_profiles": chosen_briefs},
+                            ensure_ascii=False,
+                        ),
+                    }
+                )
+                yield _sse(
+                    {
+                        "type": "confirm_resolved",
+                        "confirm_id": confirm_id,
+                        "approved": True,
+                        "selected_profile_ids": chosen,
+                    }
+                )
+            if len(pending.remaining_calls) > 1:
+                paused = yield from self._execute_tool_batch(
+                    sess, pending.remaining_calls[1:], mode=eff_mode, model=eff_model, first_already_approved=False
+                )
+                if paused:
+                    self._persist_session(sess)
+                    yield _sse({"type": "done", "awaiting_confirm": True})
+                    return
+            yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
+            return
 
         if not approved:
             for tc in pending.remaining_calls:
@@ -1086,7 +2126,7 @@ class AgentOrchestrator:
                         "role": "tool",
                         "tool_call_id": tc["id"],
                         "content": json.dumps(
-                            {"approved": False, "message": "用户取消了此次操作，请询问用户是否需要更换账号或调整内容"},
+                            {"approved": False, "message": "用户取消了此次操作，请询问用户是否需要更换账号或修改内容"},
                             ensure_ascii=False,
                         ),
                     }
@@ -1095,11 +2135,16 @@ class AgentOrchestrator:
             yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
             return
 
-        if pending.profile and pending.profile.get("id"):
-            sess.approved_profiles_in_turn.add(pending.profile["id"])
+        if draft_overrides:
+            _apply_draft_overrides(pending.remaining_calls, draft_overrides)
+
+        for p_obj in pending.profiles:
+            if p_obj and p_obj.get("id"):
+                sess.approved_profiles_in_turn.add(p_obj["id"])
+                sess.touched_profile_ids.add(p_obj["id"])
+
         yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": True})
 
-        # Execute the approved leading call immediately, then check any remaining calls in the batch
         paused = yield from self._execute_tool_batch(
             sess,
             pending.remaining_calls,
@@ -1108,6 +2153,7 @@ class AgentOrchestrator:
             first_already_approved=True,
         )
         if paused:
+            self._persist_session(sess)
             yield _sse({"type": "done", "awaiting_confirm": True})
             return
 
@@ -1128,9 +2174,15 @@ class AgentOrchestrator:
                 if sess.cancel_event.is_set():
                     raise AgentError("已停止当前任务")
 
+                scoped_msgs = build_scoped_llm_messages(
+                    sess.messages,
+                    pinned_profile_ids=sess.pinned_profile_ids,
+                    touched_profile_ids=sess.touched_profile_ids,
+                )
+
                 assistant_msg: dict[str, Any] | None = None
                 for ev in completion_fn(
-                    sess.messages, model=model, api_key=api_key, cancel_event=sess.cancel_event
+                    scoped_msgs, model=model, api_key=api_key, cancel_event=sess.cancel_event
                 ):
                     if ev["type"] == "_assistant_done":
                         assistant_msg = ev["message"]
@@ -1140,6 +2192,8 @@ class AgentOrchestrator:
                 if assistant_msg is None:
                     break
                 sess.messages.append(assistant_msg)
+                if assistant_msg.get("content"):
+                    sess.ui_events.append({"type": "bot_text", "text": assistant_msg["content"]})
 
                 tool_calls = assistant_msg.get("tool_calls") or []
                 if not tool_calls:
@@ -1149,14 +2203,18 @@ class AgentOrchestrator:
                     sess, tool_calls, mode=mode, model=model, first_already_approved=False
                 )
                 if paused:
+                    self._persist_session(sess)
                     yield _sse({"type": "done", "awaiting_confirm": True})
                     return
 
+            self._persist_session(sess)
             yield _sse({"type": "done", "awaiting_confirm": False})
         except AgentError as exc:
+            self._persist_session(sess)
             yield _sse({"type": "error", "code": "AGENT_ERROR", "message": str(exc)})
             yield _sse({"type": "done", "awaiting_confirm": False})
         except Exception as exc:  # noqa: BLE001
+            self._persist_session(sess)
             yield _sse({"type": "error", "code": "INTERNAL_ERROR", "message": f"执行异常：{exc}"})
             yield _sse({"type": "done", "awaiting_confirm": False})
 
@@ -1180,12 +2238,52 @@ class AgentOrchestrator:
             except Exception:  # noqa: BLE001
                 parsed_args = {}
 
+            target_pids = _extract_target_profile_ids(t_name, parsed_args)
+            sess.touched_profile_ids.update(target_pids)
+
             if not (idx == 0 and first_already_approved):
                 gate_kind = _needs_confirmation(mode, t_name, parsed_args, sess.approved_profiles_in_turn)
                 if gate_kind is not None:
                     remaining = tool_calls[idx:]
+                    confirm_id = f"cfm_{uuid.uuid4().hex[:10]}"
+
+                    if gate_kind == "picker":
+                        cand_ids = _extract_target_profile_ids(t_name, parsed_args)
+                        cand_profs = [p for pid in cand_ids if (p := _strip_dir(_profile_brief(pid))) is not None]
+                        if not cand_profs:
+                            cand_profs = [_strip_dir(x) for x in _ordered_profiles_with_seq()[:12]]
+                        question = str(parsed_args.get("question") or "请勾选本次要操作的浏览器账号窗口：")
+                        allow_multi = bool(parsed_args.get("allow_multiple", True))
+                        sess.pending = PendingConfirmation(
+                            confirm_id=confirm_id,
+                            confirm_kind="picker",
+                            mode=mode,
+                            model=model,
+                            remaining_calls=remaining,
+                            profile=cand_profs[0] if cand_profs else None,
+                            profiles=cand_profs,
+                            actions=[],
+                            question=question,
+                            allow_multiple=allow_multi,
+                        )
+                        yield _sse(
+                            {
+                                "type": "confirm_required",
+                                "confirm_id": confirm_id,
+                                "confirm_kind": "picker",
+                                "question": question,
+                                "allow_multiple": allow_multi,
+                                "profile": cand_profs[0] if cand_profs else None,
+                                "profiles": cand_profs,
+                                "actions": [],
+                                "editable_drafts": [],
+                            }
+                        )
+                        return True
+
                     actions_preview: list[dict[str, str]] = []
-                    primary_prof: dict[str, Any] | None = None
+                    collected_profs: list[dict[str, Any]] = []
+                    seen_pids: set[str] = set()
                     for rem_tc in remaining:
                         r_fn = rem_tc.get("function") or {}
                         r_name = str(r_fn.get("name") or "")
@@ -1193,40 +2291,45 @@ class AgentOrchestrator:
                             r_args = json.loads(r_fn.get("arguments") or "{}")
                         except Exception:  # noqa: BLE001
                             r_args = {}
-                        title, detail, prof = describe_tool_call(r_name, r_args)
-                        if primary_prof is None and prof is not None:
-                            primary_prof = prof
+                        for pid in _extract_target_profile_ids(r_name, r_args):
+                            if pid not in seen_pids:
+                                seen_pids.add(pid)
+                                pb = _strip_dir(_profile_brief(pid))
+                                if pb:
+                                    collected_profs.append(pb)
+                        title, detail, _ = describe_tool_call(r_name, r_args)
                         actions_preview.append({"tool": r_name, "title": title, "detail": detail})
 
-                    confirm_id = f"cfm_{uuid.uuid4().hex[:10]}"
-                    public_prof = (
-                        {k: v for k, v in primary_prof.items() if k != "user_data_dir"}
-                        if primary_prof
-                        else None
-                    )
+                    editable_drafts = _extract_editable_drafts(remaining)
+                    primary_prof = collected_profs[0] if collected_profs else None
+
                     sess.pending = PendingConfirmation(
                         confirm_id=confirm_id,
                         confirm_kind=gate_kind,
                         mode=mode,
                         model=model,
                         remaining_calls=remaining,
-                        profile=public_prof,
+                        profile=primary_prof,
+                        profiles=collected_profs,
                         actions=actions_preview,
+                        editable_drafts=editable_drafts,
                     )
                     yield _sse(
                         {
                             "type": "confirm_required",
                             "confirm_id": confirm_id,
                             "confirm_kind": gate_kind,
-                            "profile": public_prof,
+                            "profile": primary_prof,
+                            "profiles": collected_profs,
                             "actions": actions_preview,
+                            "editable_drafts": editable_drafts,
                         }
                     )
                     return True
 
             title, detail, prof = describe_tool_call(t_name, parsed_args)
             call_id = tc.get("id") or f"call_{idx}"
-            public_prof = {k: v for k, v in prof.items() if k != "user_data_dir"} if prof else None
+            public_prof = _strip_dir(prof)
 
             yield _sse(
                 {
@@ -1239,12 +2342,19 @@ class AgentOrchestrator:
                 }
             )
             try:
-                result_obj, summary, snap_url = execute_agent_tool(t_name, parsed_args)
+                exec_out = execute_agent_tool(t_name, parsed_args)
+                result_obj = exec_out["result"]
+                summary = exec_out["summary"]
+                snap_url = exec_out["preview_image"]
+                win_frames = exec_out["window_frames"]
+                card_payload = exec_out["card"]
                 ok = True
             except Exception as exc:  # noqa: BLE001
                 result_obj = {"error": str(exc)}
                 summary = f"失败：{exc}"
                 snap_url = None
+                win_frames = []
+                card_payload = None
                 ok = False
 
             sess.messages.append(
@@ -1252,6 +2362,16 @@ class AgentOrchestrator:
                     "role": "tool",
                     "tool_call_id": call_id,
                     "content": json.dumps(result_obj, ensure_ascii=False),
+                }
+            )
+            sess.ui_events.append(
+                {
+                    "type": "step",
+                    "tool": t_name,
+                    "ok": ok,
+                    "title": title,
+                    "summary": summary,
+                    "card": card_payload,
                 }
             )
             db.log("agent.tool", prof["id"] if prof else None, {"tool": t_name, "ok": ok})
@@ -1265,6 +2385,8 @@ class AgentOrchestrator:
                     "summary": summary,
                     "profile": public_prof,
                     "preview_image": snap_url,
+                    "window_frames": win_frames,
+                    "card": card_payload,
                 }
             )
         return False
