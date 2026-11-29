@@ -1197,6 +1197,169 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 #syncMask [hidden], #bookmarksMask [hidden], #pasteHumanMask [hidden], #warmupMask [hidden] {
   display: none !important;
 }
+
+/* ---------------- DeepSeek Central Control Side Agent ---------------- */
+.btn.agent-trigger {
+  background: linear-gradient(135deg, #eff6ff, #eef2ff); border-color: #bfdbfe; color: #1d4ed8; font-weight: 600;
+}
+.btn.agent-trigger:hover { background: #dbeafe; border-color: #93c5fd; }
+.agent-edge-handle {
+  position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 55;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 7px; border: 1px solid #bfdbfe; border-right: 0;
+  border-radius: 12px 0 0 12px; background: linear-gradient(180deg, #2563eb, #1d4ed8);
+  color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  box-shadow: -4px 6px 18px rgb(37 99 235 / 22%); letter-spacing: .06em;
+  writing-mode: vertical-rl; text-orientation: mixed; transition: padding-right .15s, background .15s;
+}
+.agent-edge-handle:hover { padding-right: 11px; background: #1e40af; }
+.agent-edge-handle[hidden] { display: none !important; }
+.agent-dock {
+  display: none; width: 408px; min-width: 0; height: 100%; overflow: hidden; background: var(--panel);
+  border-left: 1px solid var(--border); flex-direction: column;
+  box-shadow: -8px 0 28px rgb(15 23 42 / 5%);
+}
+.agent-dock.open { display: flex; }
+@media (min-width: 981px) {
+  .shell:has(#agentDock.open) { grid-template-columns: var(--side) minmax(0, 1fr) 408px; }
+}
+.agent-dock [hidden] { display: none !important; }
+.agent-head {
+  display: flex; align-items: center; gap: 8px; padding: 13px 14px;
+  border-bottom: 1px solid var(--border); background: linear-gradient(180deg, #f8faff, #ffffff); flex: none;
+}
+.agent-badge-icon {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-size: 14px; font-weight: 700;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 28%);
+}
+.agent-head-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.agent-head-title strong { font-size: 13.5px; font-weight: 650; color: var(--text); line-height: 1.2; }
+.agent-head-title small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-quick-cfg {
+  padding: 12px 14px; background: #f8fafc; border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px; flex: none;
+}
+.agent-monitor {
+  margin: 10px 12px 0; border: 1px solid var(--border); border-radius: 10px;
+  background: #0f172a; color: #f8fafc; overflow: hidden; flex: none;
+}
+.agent-monitor-bar {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 11px;
+  background: #1e293b; border-bottom: 1px solid #334155;
+}
+.agent-monitor-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+  box-shadow: 0 0 0 3px rgb(34 197 94 / 24%); flex: none;
+}
+.agent-monitor-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.agent-monitor img {
+  display: block; width: 100%; max-height: 176px; object-fit: cover; object-position: top; cursor: zoom-in;
+}
+.agent-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 10px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.agent-welcome {
+  margin: auto 0; padding: 16px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.agent-welcome h3 { margin: 2px 0 0; font-size: 15px; font-weight: 650; color: var(--text); }
+.agent-welcome p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 310px; }
+.agent-prompts { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
+.agent-prompt-chip {
+  text-align: left; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--text); font-size: 12px; cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.agent-prompt-chip:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong); }
+.agent-msg-user {
+  align-self: flex-end; max-width: 86%; padding: 9px 12px; border-radius: 12px 12px 3px 12px;
+  background: var(--accent); color: #fff; font-size: 12.8px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+}
+.agent-msg-bot {
+  align-self: stretch; display: flex; flex-direction: column; gap: 7px; min-width: 0;
+}
+.agent-reasoning {
+  border: 1px solid var(--border-soft); border-radius: 8px; background: #f8fafc; padding: 6px 9px; font-size: 11.5px; color: var(--muted);
+}
+.agent-reasoning summary { cursor: pointer; font-weight: 500; user-select: none; }
+.agent-reasoning pre {
+  margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; line-height: 1.55; color: var(--dim);
+}
+.agent-step {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border-soft); background: var(--panel-2); font-size: 12px; line-height: 1.45;
+}
+.agent-step.ok { border-color: #dcfce7; background: #f0fdf4; }
+.agent-step.err { border-color: #fee2e2; background: #fef2f2; }
+.agent-step-ico {
+  width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 10.5px; font-weight: 700; flex: none; margin-top: 1px;
+  background: #dbeafe; color: #1d4ed8;
+}
+.agent-step.ok .agent-step-ico { background: #22c55e; color: #fff; }
+.agent-step.err .agent-step-ico { background: #ef4444; color: #fff; }
+.agent-step-body { flex: 1; min-width: 0; }
+.agent-step-body strong { display: block; font-weight: 600; color: var(--text); }
+.agent-step-body small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; margin-top: 1px; }
+.agent-confirm-card {
+  border: 1.5px solid #93c5fd; border-radius: 11px; background: linear-gradient(180deg, #eff6ff, #ffffff 56%);
+  padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm);
+}
+.agent-confirm-card.publish {
+  border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb, #ffffff 56%);
+}
+.agent-confirm-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #1e3a8a; }
+.agent-confirm-card.publish .agent-confirm-head { color: #92400e; }
+.agent-confirm-prof {
+  padding: 6px 9px; border-radius: 7px; background: #fff; border: 1px solid var(--border);
+  font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.agent-confirm-actions-list {
+  margin: 0; padding-left: 17px; font-size: 12px; color: var(--text); line-height: 1.55;
+}
+.agent-confirm-btns { display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+.agent-bot-text {
+  font-size: 13px; line-height: 1.62; color: var(--text); white-space: pre-wrap; word-break: break-word;
+}
+.agent-bot-err {
+  padding: 8px 10px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 12px;
+}
+.agent-foot {
+  padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--panel);
+  display: flex; flex-direction: column; gap: 7px; flex: none;
+}
+.agent-modes {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px;
+  padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+}
+.agent-modes button {
+  height: 25px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+  font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap; padding: 0 4px;
+}
+.agent-modes button.active {
+  background: var(--panel); color: var(--accent-strong); font-weight: 600; box-shadow: var(--shadow-sm);
+}
+.agent-mode-hint { font-size: 11px; color: var(--dim); padding: 0 2px; }
+.agent-input-box {
+  display: flex; gap: 7px; align-items: flex-end; border: 1px solid var(--border);
+  border-radius: 10px; padding: 7px 8px 7px 10px; background: var(--panel);
+  transition: border-color .14s, box-shadow .14s;
+}
+.agent-input-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(37 99 235 / 14%); }
+.agent-input-box textarea {
+  flex: 1; border: 0; outline: none; background: transparent; resize: none;
+  min-height: 36px; max-height: 110px; font-size: 12.8px; line-height: 1.5; padding: 0;
+}
+@media (max-width: 980px) {
+  .agent-dock.open {
+    position: fixed; inset: 0 0 0 auto; width: min(404px, 94vw); z-index: 75;
+    box-shadow: var(--shadow-lg);
+  }
+}
+@media (max-width: 650px) {
+  .agent-edge-handle { display: none; }
+}
 </style>
 </head>
 <body>
@@ -1362,6 +1525,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <p>管理独立浏览器环境、代理与登录状态</p>
         </div>
         <div class="head-actions">
+          <button class="btn agent-trigger" id="openSideAgentBtn" type="button" title="拉出右侧 DeepSeek AI 中控栏 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>AI 中控</button>
           <button class="btn" id="arrangeWinBtn" type="button" title="一键排列打开的浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>窗口排列</button>
           <button class="btn" id="syncCenterBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>同步器</button>
           <button class="btn" id="bookmarksBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>书签预设</button>
@@ -1788,6 +1952,41 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <div class="panel-head">引擎</div>
             <div class="panel-body" id="enginePanel"></div>
           </div>
+
+          <div class="panel" style="grid-column: 1 / -1">
+            <div class="panel-head">
+              DeepSeek AI 中控模型（Side Agent）
+              <span class="hint" id="sAgentKeyBadge" style="margin-left:auto">未配置密钥</span>
+            </div>
+            <div class="panel-body" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end">
+              <div class="field">
+                <label for="sDeepseekKey">DeepSeek 官方 API Key（Fernet 加密保存）</label>
+                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-...（留空保持已存密钥）">
+              </div>
+              <div class="field">
+                <label for="sDeepseekModel">默认模型</label>
+                <select class="select" id="sDeepseekModel">
+                  <option value="deepseek-chat">DeepSeek-V3 (deepseek-chat · 极速推荐)</option>
+                  <option value="deepseek-reasoner">DeepSeek-R1 (deepseek-reasoner · 深度推理)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sAgentDefaultMode">默认安全执行模式</label>
+                <select class="select" id="sAgentDefaultMode">
+                  <option value="confirm_account">核对确认模式（操作账号与发布前确认）</option>
+                  <option value="confirm_publish">仅发布确认模式（打开窗口与草稿自动）</option>
+                  <option value="auto">全自动托管模式（全程自动免确认）</option>
+                </select>
+              </div>
+              <div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <span class="hint" id="sAgentTestResult">官方接口地址：https://api.deepseek.com · 密钥仅加密保存在本机数据库</span>
+                <div style="display:flex;gap:8px">
+                  <button class="btn small" type="button" id="sTestDeepseekBtn">测试 DeepSeek 连通</button>
+                  <button class="btn small primary" type="button" id="sSaveDeepseekBtn">保存 AI 中控配置</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1830,7 +2029,78 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       </div>
     </section>
   </main>
+
+  <!-- ============ 右侧可拉出 DeepSeek AI 中控栏（Side Agent） ============ -->
+  <aside class="agent-dock" id="agentDock" aria-label="AI 中控智能体侧栏">
+    <div class="agent-head">
+      <div class="agent-badge-icon" aria-hidden="true">✦</div>
+      <div class="agent-head-title">
+        <strong>AI 中控 Agent</strong>
+        <small id="agentModelStatus">DeepSeek · 未配置 API Key</small>
+      </div>
+      <select class="select" id="agentModelSelect" aria-label="选择 DeepSeek 模型" style="height:27px;width:118px;font-size:11.5px;padding-inline:7px 23px">
+        <option value="deepseek-chat">DeepSeek-V3</option>
+        <option value="deepseek-reasoner">DeepSeek-R1</option>
+      </select>
+      <button class="icon-btn" type="button" id="agentCfgToggleBtn" title="配置 DeepSeek API Key" aria-label="配置 DeepSeek API"><svg class="i"><use href="#i-gear"/></svg></button>
+      <button class="icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="icon-btn" type="button" id="agentCollapseBtn" title="收起右侧中控栏 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-right"/></svg></button>
+    </div>
+
+    <div class="agent-quick-cfg" id="agentQuickCfg" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:12px">配置 DeepSeek 官方 API</strong>
+        <span class="hint" id="agentKeySavedTag">未配置</span>
+      </div>
+      <div class="field-row">
+        <input class="input" id="agentQuickKey" type="password" dir="ltr" spellcheck="false" style="flex:1;height:30px;font-size:12px" placeholder="输入 DeepSeek API Key (sk-...)">
+        <button class="btn small" type="button" id="agentQuickTestBtn">测速</button>
+        <button class="btn small primary" type="button" id="agentQuickSaveBtn">保存</button>
+      </div>
+      <div class="hint" id="agentQuickHint">官方 https://api.deepseek.com · 本地 Fernet 加密存储</div>
+    </div>
+
+    <div class="agent-monitor" id="agentLiveMonitor" hidden>
+      <div class="agent-monitor-bar">
+        <i class="agent-monitor-dot" aria-hidden="true"></i>
+        <span id="agentMonitorLabel">正在操控浏览器窗口</span>
+        <button type="button" class="btn small ghost" id="agentHideMonitorBtn" style="color:#cbd5e1;height:20px;padding:0 5px;font-size:11px">收起画面</button>
+      </div>
+      <img id="agentMonitorImg" alt="当前操控窗口实时画面">
+    </div>
+
+    <div class="agent-scroll" id="agentChatScroll">
+      <div class="agent-welcome" id="agentWelcome">
+        <div class="agent-badge-icon" style="width:40px;height:40px;border-radius:12px;font-size:18px">✦</div>
+        <h3>一句话指挥你的社媒账号矩阵</h3>
+        <p>说出目标账号与任务，中控 Agent 会先与你核对窗口身份，再以拟人轨迹实时打开窗口、自动填表或逐字发帖，全程回传画面。</p>
+        <div class="agent-prompts">
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我盘点一下目前有哪些社媒账号窗口，以及各自的代理和 2FA 状态">📋 盘点我当前所有的社媒账号窗口与代理状态</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我打开 X 账号窗口，前往发帖页并拟人输入草稿：Testing Moltskin AI Agent!">🐦 打开我的 X 账号，拟人输入一条推文草稿</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我打开 Instagram 账号窗口并截图看看当前页面状态">📸 打开我的 IG 品牌号窗口并回传实时画面</button>
+          <button type="button" class="agent-prompt-chip" data-agent-prompt="帮我把当前所有正在运行的桌面窗口按宫格整齐排列">🪟 将运行中的浏览器窗口一键宫格平铺</button>
+        </div>
+      </div>
+      <div id="agentTimeline" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+
+    <div class="agent-foot">
+      <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全确认模式">
+        <button type="button" data-agent-mode="confirm_account" class="active">🛡 核对确认</button>
+        <button type="button" data-agent-mode="confirm_publish">✍ 仅发布确认</button>
+        <button type="button" data-agent-mode="auto">⚡ 全自动</button>
+      </div>
+      <div class="agent-mode-hint" id="agentModeHint">谨慎模式：操作目标账号与点击最终发布前，均会先弹出确认卡片。</div>
+      <div class="agent-input-box">
+        <textarea id="agentInput" rows="2" placeholder="输入指令，例如：给我的 IG 账号发一条新品贴文…（Enter 发送）"></textarea>
+        <button type="button" class="btn small danger" id="agentStopBtn" hidden>停止</button>
+        <button type="button" class="btn small primary" id="agentSendBtn">发送</button>
+      </div>
+    </div>
+  </aside>
 </div>
+
+<button type="button" class="agent-edge-handle" id="agentEdgeHandle" title="展开右侧 AI 中控智能体 (⌘J)">✦ AI 中控</button>
 
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
@@ -7467,6 +7737,394 @@ $("wuStartBtn").onclick = async () => {
   }
 };
 
+/* ---------------- DeepSeek AI 中控 Side Agent 前端逻辑 ---------------- */
+const AGENT_MODE_HINTS = {
+  confirm_account: "核对确认模式：操作目标账号与点击最终发布前，均会弹出确认卡让你核对。",
+  confirm_publish: "仅发布确认模式：打开窗口、跳转与拟人写草稿自动执行，仅点发布/提交前确认。",
+  auto: "全自动托管模式：全程无需手动点确认，实时回传每一步操作与窗口画面。",
+};
+
+const agentState = {
+  open: false,
+  sessionId: "",
+  mode: "confirm_account",
+  model: "deepseek-chat",
+  hasApiKey: false,
+  maskedKey: "",
+  streaming: false,
+  abortCtrl: null,
+};
+
+function syncAgentModeUI() {
+  document.querySelectorAll("#agentModeBar button[data-agent-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.agentMode === agentState.mode);
+  });
+  if ($("agentModeHint")) $("agentModeHint").textContent = AGENT_MODE_HINTS[agentState.mode] || "";
+  if ($("sAgentDefaultMode")) $("sAgentDefaultMode").value = agentState.mode;
+  if ($("agentModelSelect")) $("agentModelSelect").value = agentState.model;
+  if ($("sDeepseekModel")) $("sDeepseekModel").value = agentState.model;
+  const modelLabel = agentState.model === "deepseek-reasoner" ? "DeepSeek-R1" : "DeepSeek-V3";
+  if ($("agentModelStatus")) {
+    $("agentModelStatus").textContent = agentState.hasApiKey
+      ? `${modelLabel} · 已就绪 (${agentState.maskedKey})`
+      : `${modelLabel} · 请先配置 API Key`;
+  }
+  if ($("agentKeySavedTag")) {
+    $("agentKeySavedTag").textContent = agentState.hasApiKey ? `已保存 ${agentState.maskedKey}` : "未配置";
+  }
+  if ($("sAgentKeyBadge")) {
+    $("sAgentKeyBadge").textContent = agentState.hasApiKey ? `已保存密钥 (${agentState.maskedKey})` : "未配置密钥";
+  }
+}
+
+async function loadAgentConfig() {
+  try {
+    const cfg = await api("/agent/config");
+    agentState.hasApiKey = Boolean(cfg.has_api_key);
+    agentState.maskedKey = cfg.masked_key || "";
+    agentState.model = cfg.model || "deepseek-chat";
+    agentState.mode = cfg.mode || "confirm_account";
+    syncAgentModeUI();
+    if (!agentState.hasApiKey && agentState.open) {
+      $("agentQuickCfg").hidden = false;
+    }
+  } catch (_) { /* ignore on offline */ }
+}
+
+function toggleSideAgent(forceOpen) {
+  const next = typeof forceOpen === "boolean" ? forceOpen : !agentState.open;
+  agentState.open = next;
+  $("agentDock").classList.toggle("open", next);
+  $("agentEdgeHandle").hidden = next;
+  if (next) {
+    if (!agentState.hasApiKey) $("agentQuickCfg").hidden = false;
+    setTimeout(() => (agentState.hasApiKey ? $("agentInput") : $("agentQuickKey"))?.focus(), 120);
+  }
+}
+
+$("openSideAgentBtn").onclick = () => toggleSideAgent();
+$("agentEdgeHandle").onclick = () => toggleSideAgent(true);
+$("agentCollapseBtn").onclick = () => toggleSideAgent(false);
+$("agentCfgToggleBtn").onclick = () => {
+  $("agentQuickCfg").hidden = !$("agentQuickCfg").hidden;
+  if (!$("agentQuickCfg").hidden) $("agentQuickKey").focus();
+};
+$("agentHideMonitorBtn").onclick = () => { $("agentLiveMonitor").hidden = true; };
+$("agentMonitorImg").onclick = () => {
+  const src = $("agentMonitorImg").src;
+  if (src) window.open(src, "_blank");
+};
+
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+    e.preventDefault();
+    toggleSideAgent();
+  }
+});
+
+document.querySelectorAll("#agentModeBar button[data-agent-mode]").forEach((btn) => {
+  btn.onclick = async () => {
+    agentState.mode = btn.dataset.agentMode;
+    syncAgentModeUI();
+    try { await api("/agent/config", { method: "PUT", body: JSON.stringify({ mode: agentState.mode }) }); } catch (_) {}
+  };
+});
+
+$("agentModelSelect").onchange = async (e) => {
+  agentState.model = e.target.value;
+  syncAgentModeUI();
+  try { await api("/agent/config", { method: "PUT", body: JSON.stringify({ model: agentState.model }) }); } catch (_) {}
+};
+
+async function saveDeepseekConfigFrom(keyInput, modelVal, modeVal, hintEl) {
+  const rawKey = keyInput.value.trim();
+  try {
+    const cfg = await api("/agent/config", {
+      method: "PUT",
+      body: JSON.stringify({
+        api_key: rawKey || undefined,
+        model: modelVal,
+        mode: modeVal,
+      }),
+    });
+    keyInput.value = "";
+    agentState.hasApiKey = Boolean(cfg.has_api_key);
+    agentState.maskedKey = cfg.masked_key || "";
+    agentState.model = cfg.model;
+    agentState.mode = cfg.mode;
+    syncAgentModeUI();
+    if (hintEl) hintEl.textContent = `✓ 已保存配置（${agentState.maskedKey || "模型设置已更新"}）`;
+    toast("DeepSeek AI 中控配置已保存");
+    if (agentState.hasApiKey) $("agentQuickCfg").hidden = true;
+  } catch (err) {
+    if (hintEl) hintEl.textContent = err.message;
+    toast(err.message, true);
+  }
+}
+
+async function testDeepseekFrom(keyInput, modelVal, btn, hintEl) {
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = "测速中…";
+  try {
+    const res = await api("/agent/test", {
+      method: "POST",
+      body: JSON.stringify({ api_key: keyInput.value.trim(), model: modelVal }),
+    });
+    const msg = `✓ DeepSeek 官方接口连通正常（${res.model} · ${res.latency_ms}ms）`;
+    if (hintEl) hintEl.textContent = msg;
+    toast(msg);
+  } catch (err) {
+    if (hintEl) hintEl.textContent = `✕ ${err.message}`;
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
+$("agentQuickSaveBtn").onclick = () =>
+  saveDeepseekConfigFrom($("agentQuickKey"), $("agentModelSelect").value, agentState.mode, $("agentQuickHint"));
+$("agentQuickTestBtn").onclick = (e) =>
+  testDeepseekFrom($("agentQuickKey"), $("agentModelSelect").value, e.currentTarget, $("agentQuickHint"));
+$("sSaveDeepseekBtn").onclick = () =>
+  saveDeepseekConfigFrom($("sDeepseekKey"), $("sDeepseekModel").value, $("sAgentDefaultMode").value, $("sAgentTestResult"));
+$("sTestDeepseekBtn").onclick = (e) =>
+  testDeepseekFrom($("sDeepseekKey"), $("sDeepseekModel").value, e.currentTarget, $("sAgentTestResult"));
+
+$("agentResetBtn").onclick = async () => {
+  if (agentState.streaming) await stopAgentStream();
+  try {
+    const res = await api("/agent/reset", { method: "POST", body: JSON.stringify({ session_id: agentState.sessionId }) });
+    agentState.sessionId = res.session_id || "";
+  } catch (_) {
+    agentState.sessionId = "";
+  }
+  $("agentTimeline").innerHTML = "";
+  $("agentWelcome").hidden = false;
+  $("agentLiveMonitor").hidden = true;
+  toast("已开启新对话");
+};
+
+function scrollAgentBottom() {
+  const box = $("agentChatScroll");
+  box.scrollTop = box.scrollHeight;
+}
+
+function setAgentStreaming(busy) {
+  agentState.streaming = busy;
+  $("agentSendBtn").hidden = busy;
+  $("agentStopBtn").hidden = !busy;
+}
+
+async function stopAgentStream() {
+  if (agentState.abortCtrl) {
+    agentState.abortCtrl.abort();
+    agentState.abortCtrl = null;
+  }
+  if (agentState.sessionId) {
+    try { await api("/agent/stop", { method: "POST", body: JSON.stringify({ session_id: agentState.sessionId }) }); } catch (_) {}
+  }
+  setAgentStreaming(false);
+}
+$("agentStopBtn").onclick = stopAgentStream;
+
+async function consumeAgentSSE(path, payload, botContainer) {
+  setAgentStreaming(true);
+  const ctrl = new AbortController();
+  agentState.abortCtrl = ctrl;
+
+  let reasoningEl = null;
+  let textEl = null;
+  const stepEls = new Map();
+
+  const ensureTextEl = () => {
+    if (!textEl) {
+      textEl = document.createElement("div");
+      textEl.className = "agent-bot-text";
+      botContainer.appendChild(textEl);
+    }
+    return textEl;
+  };
+
+  try {
+    const res = await fetch("/api/v1" + path, {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + TOKEN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      let msg = `请求失败 (${res.status})`;
+      try { const j = await res.json(); msg = j?.error?.message || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buf = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let sepIdx;
+      while ((sepIdx = buf.indexOf("\n\n")) !== -1) {
+        const frame = buf.slice(0, sepIdx).trim();
+        buf = buf.slice(sepIdx + 2);
+        if (!frame.startsWith("data:")) continue;
+        let ev;
+        try { ev = JSON.parse(frame.slice(5).trim()); } catch (_) { continue; }
+
+        if (ev.type === "session") {
+          agentState.sessionId = ev.session_id || agentState.sessionId;
+        } else if (ev.type === "reasoning") {
+          if (!reasoningEl) {
+            reasoningEl = document.createElement("details");
+            reasoningEl.className = "agent-reasoning";
+            reasoningEl.open = true;
+            reasoningEl.innerHTML = `<summary>深度思考过程（DeepSeek-R1）</summary><pre></pre>`;
+            botContainer.appendChild(reasoningEl);
+          }
+          reasoningEl.querySelector("pre").textContent += ev.delta || "";
+          textEl = null;
+        } else if (ev.type === "text") {
+          if (reasoningEl) reasoningEl.open = false;
+          ensureTextEl().textContent += ev.delta || "";
+        } else if (ev.type === "step_start") {
+          textEl = null;
+          const step = document.createElement("div");
+          step.className = "agent-step";
+          step.innerHTML = `
+            <span class="agent-step-ico">⟳</span>
+            <div class="agent-step-body">
+              <strong>${esc(ev.title || ev.tool)}</strong>
+              ${ev.detail ? `<small>${esc(ev.detail)}</small>` : `<small>正在执行…</small>`}
+            </div>`;
+          botContainer.appendChild(step);
+          stepEls.set(ev.call_id, step);
+        } else if (ev.type === "step_done") {
+          const step = stepEls.get(ev.call_id);
+          if (step) {
+            step.className = "agent-step " + (ev.ok ? "ok" : "err");
+            step.querySelector(".agent-step-ico").textContent = ev.ok ? "✓" : "!";
+            const sub = step.querySelector("small");
+            if (sub) sub.textContent = ev.summary || "";
+          }
+          if (ev.preview_image) {
+            $("agentLiveMonitor").hidden = false;
+            $("agentMonitorImg").src = ev.preview_image;
+            if (ev.profile) {
+              const pBadge = `#${ev.profile.seq} ${ev.profile.name}${ev.profile.account_username ? " (" + ev.profile.account_username + ")" : ""}`;
+              $("agentMonitorLabel").textContent = `实时画面 · ${pBadge}`;
+            }
+          }
+          if (["launch_profile", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
+            refresh({ silent: true }).catch(() => {});
+          }
+        } else if (ev.type === "confirm_required") {
+          textEl = null;
+          const card = document.createElement("div");
+          card.className = "agent-confirm-card" + (ev.confirm_kind === "publish" ? " publish" : "");
+          const headText = ev.confirm_kind === "publish"
+            ? "🚀 请确认是否执行最终发布 / 变更操作"
+            : "🛡 请确认这是您要操作的账号窗口吗？";
+          const prof = ev.profile;
+          const profHtml = prof
+            ? `<div class="agent-confirm-prof">
+                 <strong>#${prof.seq} ${esc(prof.name)}</strong>
+                 ${prof.social_platform ? `<span class="tag">${esc(prof.social_platform.toUpperCase())}</span>` : ""}
+                 ${prof.account_username ? `<span class="mono muted">${esc(prof.account_username)}</span>` : ""}
+                 <span class="muted" style="margin-left:auto;font-size:11px">${prof.status === "running" ? "运行中" : "未打开"}</span>
+               </div>`
+            : "";
+          const actsHtml = (ev.actions || []).map((a) =>
+            `<li><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</li>`
+          ).join("");
+          card.innerHTML = `
+            <div class="agent-confirm-head">${headText}</div>
+            ${profHtml}
+            <ul class="agent-confirm-actions-list">${actsHtml}</ul>
+            <div class="agent-confirm-btns">
+              <button type="button" class="btn small primary" data-cfm="yes">✓ 确认执行</button>
+              <button type="button" class="btn small" data-cfm="no">✕ 取消 / 换个账号</button>
+            </div>`;
+          const resolveCard = async (approved) => {
+            card.querySelector(".agent-confirm-btns").innerHTML =
+              `<span class="muted" style="font-size:11.5px">${approved ? "✓ 已确认，正在同步执行…" : "✕ 已取消该步操作"}</span>`;
+            await consumeAgentSSE("/agent/confirm", {
+              session_id: agentState.sessionId,
+              confirm_id: ev.confirm_id,
+              approved,
+              mode: agentState.mode,
+            }, botContainer);
+          };
+          card.querySelector('[data-cfm="yes"]').onclick = () => resolveCard(true);
+          card.querySelector('[data-cfm="no"]').onclick = () => resolveCard(false);
+          botContainer.appendChild(card);
+        } else if (ev.type === "error") {
+          const errBox = document.createElement("div");
+          errBox.className = "agent-bot-err";
+          errBox.textContent = ev.message || "发生错误";
+          botContainer.appendChild(errBox);
+          if (ev.code === "NO_API_KEY") $("agentQuickCfg").hidden = false;
+        }
+        scrollAgentBottom();
+      }
+    }
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      const errBox = document.createElement("div");
+      errBox.className = "agent-bot-err";
+      errBox.textContent = err.message;
+      botContainer.appendChild(errBox);
+    }
+  } finally {
+    setAgentStreaming(false);
+    scrollAgentBottom();
+  }
+}
+
+async function sendAgentPrompt(customText) {
+  if (agentState.streaming) return;
+  const text = (typeof customText === "string" ? customText : $("agentInput").value).trim();
+  if (!text) return;
+  if (typeof customText !== "string") $("agentInput").value = "";
+  $("agentWelcome").hidden = true;
+
+  const timeline = $("agentTimeline");
+  const uBubble = document.createElement("div");
+  uBubble.className = "agent-msg-user";
+  uBubble.textContent = text;
+  timeline.appendChild(uBubble);
+
+  const botBox = document.createElement("div");
+  botBox.className = "agent-msg-bot";
+  timeline.appendChild(botBox);
+  scrollAgentBottom();
+
+  await consumeAgentSSE("/agent/chat", {
+    message: text,
+    session_id: agentState.sessionId,
+    mode: agentState.mode,
+    model: agentState.model,
+  }, botBox);
+}
+
+$("agentSendBtn").onclick = () => sendAgentPrompt();
+$("agentInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendAgentPrompt();
+  }
+});
+document.querySelectorAll("[data-agent-prompt]").forEach((chip) => {
+  chip.onclick = () => sendAgentPrompt(chip.dataset.agentPrompt);
+});
+
 /* ---------------- 启动 ---------------- */
 (function init() {
   $("searchShortcut").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
@@ -7475,6 +8133,7 @@ $("wuStartBtn").onclick = async () => {
   renderList();
   openDashboardRoute();
   refresh({ silent: true }).then(refreshProxies).catch(() => {});
+  loadAgentConfig().catch(() => {});
   if (location.hostname !== "panel.test") {
     loadDirectIp({ silent: true }).catch(() => {});
   }

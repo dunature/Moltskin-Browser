@@ -14,9 +14,9 @@ Moltskin is an open-source, local-first multi-profile fingerprint browser built 
 |---|---|
 | ![Proxies](docs/screenshots/proxies.png) | ![Smart Proxy](docs/screenshots/smart-proxy.png) |
 
-| Multi-Window Synchronizer | Create Profile & Social 2FA |
+| Multi-Window Synchronizer | Built-In DeepSeek Side Agent |
 |---|---|
-| ![Synchronizer](docs/screenshots/synchronizer.png) | ![Create](docs/screenshots/create-profile.png) |
+| ![Synchronizer](docs/screenshots/synchronizer.png) | ![Side Agent](docs/screenshots/side-agent.png) |
 
 ---
 
@@ -47,10 +47,13 @@ Moltskin is an open-source, local-first multi-profile fingerprint browser built 
 - **Multi-Window Tile/Cascade Arrangement & Isolated-World Synchronizer**: Tile or cascade open windows (`grid`, `horizontal`, `cascade`) via CDP `Browser.setWindowBounds`, replicate Master window URL/click/scroll/input events to Followers in real time inside `Page.createIsolatedWorld`, or broadcast per-window distinct copy (`paste_unique`) to avoid duplicate-content throttling.
 - **Shared Bookmark Bar & Cookie Robot Warm-Up**: Non-destructively merge global or group bookmarks (`bookmarks.html` or `Title | URL`) into each Chromium profile's `Default/Bookmarks` on launch while preserving user-starred bookmarks, and run automated humanized warm-up browsing (`social_global`, `ecommerce_us`, `tech_creator`, or custom URLs).
 
-### 5. Extensions, Portable Login State, SDK & MCP
-- **Chromium Extension Center**: Upload `.crx` (CRX2/CRX3, preserving official public keys & 32-char extension IDs) or `.zip` (MV2/MV3) packages and mount them per profile.
-- **Cookies, Sync & Cross-Machine Backups**: Import/export JSON, Netscape `cookies.txt`, Playwright `storage_state`, and Hubstudio formats (including one-shot CDP `Storage.setCookies` injection for session-only cookies on launch); sync cookies + `LocalStorage` + `IndexedDB` across profiles; and export lightweight encrypted login-state backups.
-- **AI-Ready MCP Server & Behavioral Biometrics (`humanize.py`)**: **57 MCP tools** enabling Claude Code, OpenAI Codex, Claude Desktop, and Cursor to orchestrate fingerprints, parse/bind `curl` vendor proxies, run social media 2FA/autofill/synchronizer/warm-up flows, and drive live pages with Fitts/Bézier cursor trajectories, Gaussian hitboxes, biometric keystroke dynamics, and native multimodal screenshots.
+### 5. Built-In DeepSeek Side Agent, Extensions, Backups & MCP
+- **Built-In Collapsible Right-Hand Side Agent (`⌘J` / `Ctrl+J`)**: Configure your official **DeepSeek API Key** (`deepseek-chat` V3 or `deepseek-reasoner` R1 with live reasoning trace, encrypted at rest via `Fernet`) directly in Settings and command all browser windows via natural language chat.
+- **3 Human-in-the-Loop Confirmation Modes**:
+  - **🛡 Account & Publish Confirm (`confirm_account`, default)**: Matches target profiles (`#seq`, name, `@handle`) and renders an interactive confirmation card before operating the account and again before final post submission, while streaming live browser viewport frames into the Side Agent monitor.
+  - **✍ Publish-Only Confirm (`confirm_publish`)**: Launches windows, navigates, and human-types drafts automatically, pausing only before final publish/submit actions.
+  - **⚡ Autonomous (`auto`)**: End-to-end execution with live step telemetry, viewport monitor, and 1-click stop.
+- **Chromium Extensions, Portable Backups & 57-Tool MCP Server**: Upload `.crx` / `.zip` extensions, export cross-machine login-state archives, or connect external agents (**Claude Code, OpenAI Codex, Claude Desktop, Cursor**) via `mcp_server.py` + `humanize.py`.
 
 ---
 

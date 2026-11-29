@@ -25,7 +25,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 from starlette.background import BackgroundTask
 
@@ -35,6 +35,7 @@ from platforms import current as host_platform
 
 from . import backup as backup_store
 from . import (
+    agent as side_agent,
     bookmarks_warmup,
     cdp,
     chromium_presets,
@@ -1213,7 +1214,11 @@ def engine():
 def get_settings():
     with db.session() as conn:
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
-    data = {row["key"]: json.loads(row["value"]) for row in rows}
+    data = {
+        row["key"]: json.loads(row["value"])
+        for row in rows
+        if row["key"] != side_agent.SETTING_API_KEY
+    }
     data["data_dir"] = str(config.DATA_DIR)
     return {"data": data}
 
@@ -3698,3 +3703,86 @@ def warmup_batch_profiles(payload: dict[str, Any]):
         workers=workers,
     )
     return {"data": job}
+
+
+# ---------------------------------------------------------------------------
+# DeepSeek AI 中控 Side Agent（配置、连通测试、SSE 实时操控流与交互确认）
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/v1/agent/config")
+def get_side_agent_config():
+    return {"data": side_agent.get_agent_config()}
+
+
+@app.put("/api/v1/agent/config")
+def put_side_agent_config(payload: dict[str, Any]):
+    try:
+        return {"data": side_agent.update_agent_config(payload)}
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_AGENT_CONFIG", "message": str(exc)}) from exc
+
+
+@app.post("/api/v1/agent/test")
+def test_side_agent_connection(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        res = side_agent.test_deepseek_connection(
+            api_key_override=str(body.get("api_key") or ""),
+            model_override=str(body.get("model") or ""),
+        )
+        return {"data": res}
+    except side_agent.AgentError as exc:
+        raise HTTPException(422, detail={"code": "DEEPSEEK_TEST_FAILED", "message": str(exc)}) from exc
+
+
+@app.post("/api/v1/agent/reset")
+def reset_side_agent_session(payload: dict[str, Any] | None = None):
+    sid = str((payload or {}).get("session_id") or "")
+    return {"data": side_agent.orchestrator.reset_session(sid)}
+
+
+@app.post("/api/v1/agent/stop")
+def stop_side_agent_session(payload: dict[str, Any]):
+    sid = str(payload.get("session_id") or "")
+    return {"data": side_agent.orchestrator.stop_session(sid)}
+
+
+@app.post("/api/v1/agent/chat")
+def chat_side_agent_stream(payload: dict[str, Any]):
+    message = str(payload.get("message") or "").strip()
+    if not message:
+        raise HTTPException(422, detail={"code": "EMPTY_MESSAGE", "message": "请输入对话指令"})
+    session_id = str(payload.get("session_id") or "")
+    mode = str(payload.get("mode") or "")
+    model = str(payload.get("model") or "")
+    return StreamingResponse(
+        side_agent.orchestrator.stream_user_turn(
+            user_message=message,
+            session_id=session_id,
+            mode=mode,
+            model=model,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/api/v1/agent/confirm")
+def confirm_side_agent_stream(payload: dict[str, Any]):
+    session_id = str(payload.get("session_id") or "")
+    confirm_id = str(payload.get("confirm_id") or "")
+    approved = bool(payload.get("approved", False))
+    mode = str(payload.get("mode") or "")
+    if not session_id or not confirm_id:
+        raise HTTPException(422, detail={"code": "INVALID_CONFIRM", "message": "缺少会话或确认标识"})
+    return StreamingResponse(
+        side_agent.orchestrator.stream_confirmation(
+            session_id=session_id,
+            confirm_id=confirm_id,
+            approved=approved,
+            mode_override=mode,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

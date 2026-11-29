@@ -439,6 +439,16 @@ All page endpoints reject `Runtime.enable`, `Debugger.enable`, and `Console.enab
 | POST | `/profiles/{id}/pages/evaluate` | Evaluate JS without `Runtime.enable` (`expression`, `isolated`, `await_promise`) |
 | POST | `/profiles/{id}/pages/screenshot` | Capture viewport or `full_page` PNG/JPEG screenshot |
 
+## Built-In DeepSeek Side Agent (SSE Streaming & Confirmation Modes)
+
+| Method | Path | Description |
+|---|---|---|
+| GET / PUT | `/agent/config` | Read or update encrypted DeepSeek official API key (`deepseek-chat` \| `deepseek-reasoner`) and default mode (`confirm_account` \| `confirm_publish` \| `auto`) |
+| POST | `/agent/test` | Test connectivity and latency against `https://api.deepseek.com` |
+| POST | `/agent/chat` | Stream SSE (`text/event-stream`) events (`reasoning`, `text`, `step_start`, `step_done` with live JPEG preview, `confirm_required`, `done`) |
+| POST | `/agent/confirm` | Approve or cancel a paused `confirm_id` and resume SSE streaming |
+| POST | `/agent/stop` · `/agent/reset` | Abort an active agent run or start a fresh conversation session |
+
 ## Social Media Operations, Multi-Window Synchronizer, Bookmarks & Warm-Up
 
 | Method | Path | Description |

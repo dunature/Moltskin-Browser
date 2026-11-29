@@ -4,6 +4,9 @@
 
 ### Added
 
+- **控制面板内置右侧 DeepSeek AI 中控栏（Side Agent，`agent.py`）**：支持在面板右侧随时一键拉出（`⌘J` / `Ctrl+J`）对话式中控智能体；设置页内置 DeepSeek 官方 API（`deepseek-chat` V3 / `deepseek-reasoner` R1 思考链，密钥 `Fernet` 加密落盘与一键连通测速）；内置 **`核对确认` / `仅发布确认` / `全自动`** 三种安全执行模式、账号匹配交互确认卡、SSE 实时步骤推送与顶部实时浏览器窗口画面监视器。
+- **全站统一蓝白 SaaS 视觉升级**：统一「代理 IP」等全站 9 个子页面设计语言，新增本机直连状态条、新蓝盾品牌标识与高清实机截图。
+
 - **对标 AdsPower 的社媒多账号运营套件（57 个 MCP 工具）**：
   - **账号凭证加密、RFC 6238 2FA 动态码与一键生物特征填表**（`social_accounts.py`）：内置 X、TikTok、Instagram、Facebook、Reddit、YouTube、Discord、LinkedIn 等 12 类社媒快捷预设；账号密码与 Base32 / `otpauth://totp/...` 密钥经 `Fernet` 加密落盘，控制面板与窗口专属起始页（`workbench.html`）实时展示 6 位动态验证码倒计时，支持隔离域识别登录/密码/OTP 输入框并按拟人击键节奏一键填入。
   - **拟人粘贴输入（Paste as Human Typing）**：按双字母组节奏（支持 ASCII 与 CJK IME 分段）逐字真实输入长文案，全程零 `paste` 剪贴板事件触发。

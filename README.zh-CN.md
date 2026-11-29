@@ -14,9 +14,9 @@ Moltskin 是开源、本地优先（Local-first）的多环境指纹浏览器，
 |---|---|
 | ![代理池管理](docs/screenshots/proxies.png) | ![智能代理解析](docs/screenshots/smart-proxy.png) |
 
-| 多窗口同步器与差异化群控 | 创建窗口与指纹画像 |
+| 多窗口同步器与差异化群控 | 内置 DeepSeek AI 中控（Side Agent） |
 |---|---|
-| ![多窗口同步器](docs/screenshots/synchronizer.png) | ![创建窗口](docs/screenshots/create-profile.png) |
+| ![多窗口同步器](docs/screenshots/synchronizer.png) | ![AI 中控侧栏](docs/screenshots/side-agent.png) |
 
 ---
 
@@ -52,10 +52,14 @@ Moltskin 是开源、本地优先（Local-first）的多环境指纹浏览器，
 - **多窗口一键排列与无痕多窗口同步器（Synchronizer）**：支持将多个已打开浏览器窗口一键按**宫格平铺（Grid）**、**横向并排（Horizontal）**或**层叠瀑布（Cascade）**自动对齐屏幕；内置基于 `Page.createIsolatedWorld` 隔离域的主从实时同步器（主控窗口点击、滚动、输入、跳转实时镜像至被控窗口），并支持**多窗口差异化文案群发（`paste_unique`）**——每行文案自动分发到不同窗口独立拟人输入，避免多号同文限流。
 - **全局/分组共享书签栏与 Cookie Robot 自动养号**：支持导入 Netscape `bookmarks.html` 或批量网址，启动窗口时无损合并注入 Chromium 原生书签栏（同时保留用户在浏览器内手存的个人书签）；内置社媒矩阵、北美电商、科技创作者三套高权重站点预热模板（或自定义 URL），自动拟人滑动浏览积累自然第三方 Cookie 历史。
 
-### 5. 扩展中心、便携登录态同步与 AI 自动化
-- **Chromium 扩展中心**：支持上传 `.crx`（解析 CRX2/CRX3 头部并保留官方公钥与固定 32 位扩展 ID）和 `.zip`（MV2/MV3）扩展，按窗口勾选挂载，扩展本地存储随环境目录持久化。
-- **Cookie、跨环境同步与跨机恢复**：支持 JSON、Netscape `cookies.txt`、Playwright `storage_state` 与 Hubstudio 格式导入导出（含无到期时间会话级 Cookie 首次启动经 CDP 先行注入）；支持环境间同步 Cookie、`LocalStorage`、`IndexedDB`；关闭窗口时自动生成加密便携快照，备份包可在不同机器间恢复登录态。
-- **MCP Server 与 Python SDK**：内置 **57 个** MCP 工具与自研拟人行为生物特征引擎（`humanize.py`），支持 **Claude Code、OpenAI Codex、Claude Desktop、Cursor** 等 AI Agent 直接编排多环境/智能代理/社媒矩阵，并以无痕隔离域 + 拟人鼠标曲线/击键动力学 + 多模态视觉截图方式操控真实网页。
+### 5. 内置 DeepSeek AI 中控（Side Agent）+ 外部 MCP / SDK
+- **控制面板内置右侧可拉出 AI 中控栏（`⌘J` / `Ctrl+J`）**：无需安装外部客户端，直接在面板「设置」填入 **DeepSeek 官方 API Key**（支持 `deepseek-chat` V3 极速模型与 `deepseek-reasoner` R1 深度推理思考链，本机 `Fernet` 加密落盘），即可通过一问一答自然语言指挥所有社媒窗口。
+- **三种安全执行确认模式（防发错号 / 防误发布）**：
+  - **🛡 核对确认模式（默认）**：当你说 *「给我的 IG 品牌号发一条贴文……」*，中控先自动检索账号并弹出**交互确认卡片**（核对序号、窗口名与 `@用户名`），点击「✓ 确认执行」后自动开窗、拟人逐字输入草稿并实时回传窗口画面，最后点击「发布」前再次向你确认。
+  - **✍ 仅发布确认模式**：打开窗口、跳转页面与拟人写草稿自动执行，仅在点击最终发布/提交按钮前弹出确认卡。
+  - **⚡ 全自动托管模式**：全程免确认自动跑完，顶部实时画面监视器同步回传每一步窗口快照，随时可一键停止。
+- **外部 MCP Server（57 个工具）与 Python SDK**：同时支持 **Claude Code、OpenAI Codex、Claude Desktop、Cursor** 等外部 AI Agent 通过 MCP 编排多环境，底层共享同一套 `humanize.py` 拟人行为生物特征引擎。
+- **扩展中心与跨机登录态备份**：支持 `.crx`（保留官方 32 位扩展 ID）与 `.zip` 扩展按窗口挂载；支持 JSON / Netscape / Playwright / Hubstudio Cookie 导入导出、跨环境存储同步及跨机器便携快照恢复。
 
 ---
 
