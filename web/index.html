@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f6f7fa">
 <title>Moltskin · 指纹浏览器</title>
-<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/logo-128.webp" type="image/webp">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -118,8 +119,8 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   background: #60a5fa; box-shadow: .34em 0 #93c5fd, .68em 0 #bfdbfe;
 }
 .window-emblem .camo-print { display: none; }
-.window-emblem img { display: block; width: 2.6em; height: auto; }
-.brand img { flex: none; width: 28px; height: 28px; object-fit: contain; display: block; }
+.window-emblem img { display: block; width: 2.15em; height: 2.15em; filter: drop-shadow(0 1px 2px rgb(30 64 175 / 22%)); }
+.brand img { flex: none; width: 30px; height: 30px; object-fit: contain; display: block; filter: drop-shadow(0 2px 6px rgb(30 64 175 / 22%)); }
 .brand-name { font: 700 19px/1 "Inter", "Moltskin Sans", system-ui, sans-serif; color: var(--text);
   letter-spacing: -.035em; }
 .brand-ver { margin-left: auto; color: var(--accent-strong); background: var(--accent-soft);
@@ -462,7 +463,7 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 #empty .window-canvas { position: relative; isolation: isolate; display: grid; place-items: center; height: calc(100% - 15px);
   background: linear-gradient(123deg, #ffffff, #f4f6fb); }
 #empty .window-canvas .camo-print { z-index: -1; inset: 0; mask-image: linear-gradient(115deg, transparent 12%, #000 100%); }
-#empty .window-canvas img { width: 52px; height: 38px; }
+#empty .window-canvas img { width: 44px; height: 44px; filter: drop-shadow(0 4px 10px rgb(30 64 175 / 22%)); }
 @media (forced-colors: active), print { .camo-print { display: none; } }
 @media (max-height: 650px) {
   #empty { min-height: 194px; padding-block: 12px 18px; }
@@ -1064,7 +1065,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   .shell { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .side { padding: 0 var(--page-gutter); border-right: 0; border-bottom: 1px solid var(--border); }
   .brand { justify-content: flex-start; gap: 7px; padding: 9px 0; }
-  .brand img { width: 29px; height: 27px; }
+  .brand img { width: 28px; height: 28px; }
   .brand-name { display: block; font-size: 23px; }
   .brand-ver, .side .nav, .side-foot { display: none; }
   .mobile-nav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-left: auto;
@@ -1782,7 +1783,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <aside class="side" aria-label="主导航">
     <div class="brand camo-header">
       <span class="camo-print" aria-hidden="true"></span>
-      <img src="/logo.svg" width="30" height="30" alt="">
+      <img src="/logo-128.webp" width="30" height="30" alt="Moltskin" decoding="async">
       <div class="brand-name">Moltskin</div>
       <span class="brand-ver">v0.9.0</span>
       <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-controls="mobileNavDrawer"
@@ -1835,7 +1836,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <dialog class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="主导航">
     <div class="mobile-nav-head camo-header">
       <span class="camo-print" aria-hidden="true"></span>
-      <div class="brand"><img src="/logo.svg" width="29" height="27" alt=""><span class="brand-name">Moltskin</span></div>
+      <div class="brand"><img src="/logo-128.webp" width="28" height="28" alt="Moltskin" decoding="async"><span class="brand-name">Moltskin</span></div>
       <button class="icon-btn" id="mobileNavClose" type="button" aria-label="关闭导航" autofocus><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
   </dialog>
@@ -1860,7 +1861,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div class="scroll">
         <div class="kpis" id="kpis"></div>
         <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
-          <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo.svg" width="48" height="34" alt=""></span>
+          <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo-128.webp" width="36" height="36" alt="" decoding="async"></span>
           <div>
             <h2 id="homeMeasurementTitle">浏览器实测</h2>
             <p id="homeMeasurementHint">正在读取环境…</p>
@@ -1985,7 +1986,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           <div class="empty" id="empty" hidden>
             <div class="window-art" aria-hidden="true">
               <span class="window-sheet back"></span><span class="window-sheet mid"></span>
-              <div class="window-front"><div class="window-bar"></div><div class="window-canvas"><span class="camo-print" aria-hidden="true"></span><img src="/logo.svg" width="52" height="38" alt=""></div></div>
+              <div class="window-front"><div class="window-bar"></div><div class="window-canvas"><span class="camo-print" aria-hidden="true"></span><img src="/logo-128.webp" width="44" height="44" alt="" decoding="async"></div></div>
             </div>
             <div class="empty-title" id="windowEmptyTitle">还没有浏览器环境</div>
             <p id="windowEmptyHint">为第一个 Moltskin Chromium 环境命名，或一键生成自洽指纹画像。</p>
@@ -2573,7 +2574,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 <dialog class="mask" id="profileMask" aria-labelledby="profileModalTitle">
   <div class="modal profile-editor">
     <div class="head">
-      <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo.svg" width="30" height="21" alt=""></span>
+      <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo-128.webp" width="22" height="22" alt="" decoding="async"></span>
       <span id="profileModalTitle">创建窗口</span>
       <button class="x" data-close="profileMask" aria-label="关闭窗口设置"><svg class="i"><use href="#i-x"/></svg></button>
     </div>

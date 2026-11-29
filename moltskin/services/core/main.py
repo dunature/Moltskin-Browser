@@ -796,16 +796,23 @@ def favicon():
     return FileResponse(config.WEB_DIR / "favicon-32.png", media_type="image/png")
 
 
-@app.get("/logo.svg")
-def logo():
-    return FileResponse(config.WEB_DIR / "logo.svg", media_type="image/svg+xml")
+BRAND_WEBP_ASSETS = frozenset({
+    "logo.webp", "logo-128.webp", "logo-panel.webp", "logo-browser.webp",
+    "browser-mark.webp", "browser-mark-128.webp",
+})
 
 
-@app.get("/browser-favicon.svg")
-@app.get("/browser-icon.svg")
-def browser_svg(request: Request):
+@app.get("/logo.webp")
+@app.get("/logo-128.webp")
+@app.get("/logo-panel.webp")
+@app.get("/logo-browser.webp")
+@app.get("/browser-mark.webp")
+@app.get("/browser-mark-128.webp")
+def brand_webp(request: Request):
     name = request.url.path.rsplit("/", 1)[-1]
-    return FileResponse(config.WEB_DIR / name, media_type="image/svg+xml")
+    if name not in BRAND_WEBP_ASSETS:
+        raise HTTPException(404)
+    return FileResponse(config.WEB_DIR / name, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/logo.png")

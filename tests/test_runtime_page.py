@@ -31,7 +31,7 @@ def test_report_reads_the_current_window(data_dir):
             page = browser.new_page(locale="ja-JP", timezone_id="Asia/Tokyo", viewport={"width": 960, "height": 720})
             def serve_local(route):
                 path = route.request.url.removeprefix("http://127.0.0.1")
-                assert path in ("/runtime.html", "/logo.svg", "/favicon-32.png")
+                assert path in ("/runtime.html", "/logo-128.webp", "/favicon-32.png")
                 response = client.get(path, headers=route.request.headers).raise_for_status()
                 route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
 

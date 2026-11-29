@@ -1,6 +1,11 @@
 # Moltskin
 
-<p align="center"><img src="docs/logo-wordmark.svg" width="320" alt="Moltskin"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-wordmark-dark.webp">
+    <img src="docs/logo-wordmark-light.webp" width="360" alt="Moltskin">
+  </picture>
+</p>
 
 [中文文档](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Chromium Kernel Docs](chromium/README.md) · [API Reference](docs/API.md)
 
