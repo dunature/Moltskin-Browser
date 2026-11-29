@@ -1227,6 +1227,43 @@ p, .empty p, .agent-bot-text, .panel-empty span { text-wrap: pretty; }
 svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; flex: none; display: block; }
 .agent-avatar svg.brand-ico { width: 13px; height: 13px; }
 .agent-avatar.sm svg.brand-ico { width: 10px; height: 10px; }
+.social-pill-group { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; vertical-align: middle; }
+.social-pill.ico-only { padding: 3px 5px; gap: 0; }
+.social-acct-chip {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px;
+  font-size: 11px; font-weight: 500; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+}
+.social-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.social-picker-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+}
+@media (max-width: 560px) { .social-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.social-opt-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 31px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text);
+  font-size: 11.5px; font-weight: 500; cursor: pointer; text-align: left; min-width: 0;
+  transition: border-color .12s, background .12s, box-shadow .12s;
+}
+.social-opt-btn:hover { border-color: #94a3b8; background: var(--panel-2); }
+.social-opt-btn.active {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.social-opt-ico {
+  width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; flex: none; color: #fff;
+}
+.social-opt-ico svg.brand-ico { width: 11px; height: 11px; }
+.social-opt-btn span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-avatar-mosaic {
+  width: 26px; height: 26px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; flex: none;
+}
+.agent-avatar-mosaic span {
+  width: 12px; height: 12px; border-radius: 3px; display: grid; place-items: center; color: #fff;
+}
+.agent-avatar-mosaic svg.brand-ico { width: 8px; height: 8px; }
+.agent-avatar-stack { display: inline-flex; align-items: center; flex: none; }
+.agent-avatar-stack .agent-avatar.sm { box-shadow: 0 0 0 1.5px #fff; }
+.agent-avatar-stack .agent-avatar.sm + .agent-avatar.sm { margin-left: -4px; }
 .warm-tag {
   display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
   font-size: 10.5px; font-weight: 600; color: #15803d; background: #dcfce7; border: 1px solid #bbf7d0;
@@ -2639,25 +2676,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <summary><strong>社媒平台与账号托管（账密 / 2FA）</strong><span class="editor-summary" id="fSocialSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
           <div class="editor-fields">
             <div class="field">
-              <label for="fSocialPlatform">社媒 / 业务平台</label>
-              <div class="field-row">
-                <select class="select" id="fSocialPlatform" style="flex:1">
-                  <option value="">不指定平台</option>
-                  <option value="x">X (Twitter)</option>
-                  <option value="tiktok">TikTok</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="facebook">Facebook</option>
-                  <option value="reddit">Reddit</option>
-                  <option value="youtube">YouTube</option>
-                  <option value="discord">Discord</option>
-                  <option value="linkedin">LinkedIn</option>
-                  <option value="telegram">Telegram</option>
-                  <option value="pinterest">Pinterest</option>
-                  <option value="amazon">Amazon</option>
-                  <option value="custom">自定义平台</option>
-                </select>
-                <button class="btn small" type="button" id="fApplyPlatformUrl" title="将该平台主页设为自定义启动页">设为启动页</button>
+              <div class="social-picker-head">
+                <label id="fSocialPlatformsLabel">社媒 / 业务平台（支持多选）</label>
+                <button class="btn small" type="button" id="fApplyPlatformUrl" title="将所选平台主页设为自定义启动页">设为启动页</button>
               </div>
+              <input type="hidden" id="fSocialPlatform" value="">
+              <div class="social-picker-grid" id="fSocialPlatformsGrid" role="group" aria-labelledby="fSocialPlatformsLabel"></div>
             </div>
             <div class="field">
               <label for="fAccountUser">登录账号 / 邮箱 / 手机</label>
@@ -5481,7 +5505,7 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   $("fHeadless").value = p?.headless ? "1" : "0";
   $("fTags").value = (p?.tags || []).join(", ");
   $("fRemark").value = p?.remark || "";
-  $("fSocialPlatform").value = p?.social_platform || "";
+  setSelectedSocialPlatforms(p?.social_platforms || p?.social_platform || "");
   $("fAccountUser").value = p?.account_username || "";
   $("fAccountPass").value = "";
   $("fAccountPass").placeholder = p?.has_account_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
@@ -7895,13 +7919,31 @@ function brandIcon(key, cls = "") {
   return key ? `<svg class="brand-ico ${cls}" aria-hidden="true"><use href="#b-${key}"/></svg>` : icon("globe");
 }
 
+function parseProfilePlatforms(p) {
+  if (Array.isArray(p?.social_platforms) && p.social_platforms.length) {
+    return p.social_platforms.map((x) => String(x || "").trim().toLowerCase()).filter((x) => SOCIAL_META[x]);
+  }
+  return String(p?.social_platform || "")
+    .split(",")
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => SOCIAL_META[x]);
+}
+
 function socialRowBadges(p) {
   const parts = [];
-  if (p.social_platform && SOCIAL_META[p.social_platform]) {
-    const m = SOCIAL_META[p.social_platform];
+  const plats = parseProfilePlatforms(p);
+  if (plats.length === 1) {
+    const m = SOCIAL_META[plats[0]];
     const acct = p.account_username ? ` · ${p.account_username}` : "";
     const text = p.account_username ? p.account_username.slice(0, 15) : m.label;
     parts.push(`<span class="social-pill" style="background:${m.color}" title="${esc(m.label + acct)}">${brandIcon(m.icon)}<span>${esc(text)}</span></span>`);
+  } else if (plats.length > 1) {
+    const pills = plats.map((k) => {
+      const m = SOCIAL_META[k];
+      return `<span class="social-pill ico-only" style="background:${m.color}" title="${esc(m.label)}">${brandIcon(m.icon)}</span>`;
+    }).join("");
+    const acctChip = p.account_username ? `<span class="social-acct-chip" title="${esc(p.account_username)}">${esc(p.account_username.slice(0, 15))}</span>` : "";
+    parts.push(`<span class="social-pill-group">${pills}${acctChip}</span>`);
   } else if (p.account_username) {
     parts.push(`<span class="social-pill" style="background:#334155" title="${esc(p.account_username)}">${esc(p.account_username.slice(0, 14))}</span>`);
   }
@@ -7917,25 +7959,58 @@ function socialRowBadges(p) {
   return parts.join("");
 }
 
+function renderSocialPlatformPicker() {
+  const grid = $("fSocialPlatformsGrid");
+  if (!grid) return;
+  const selected = new Set(String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean));
+  grid.innerHTML = Object.entries(SOCIAL_META).map(([key, m]) => {
+    const active = selected.has(key);
+    return `<button type="button" class="social-opt-btn${active ? " active" : ""}" data-plat-opt="${esc(key)}" aria-pressed="${active ? "true" : "false"}">
+      <span class="social-opt-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+      <span>${esc(m.label)}</span>
+    </button>`;
+  }).join("");
+  grid.querySelectorAll("[data-plat-opt]").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.platOpt;
+      const cur = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+      setSelectedSocialPlatforms(next);
+    };
+  });
+}
+
+function setSelectedSocialPlatforms(raw) {
+  const list = Array.isArray(raw)
+    ? raw.map((x) => String(x || "").trim().toLowerCase()).filter((x) => SOCIAL_META[x])
+    : String(raw || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => SOCIAL_META[x]);
+  $("fSocialPlatform").value = [...new Set(list)].join(",");
+  renderSocialPlatformPicker();
+  updateSocialSummary();
+}
+
 function updateSocialSummary() {
-  const plat = $("fSocialPlatform").selectedOptions[0]?.text || "";
+  const keys = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const platsLabel = keys.map((k) => SOCIAL_META[k]?.label || k).join(" / ");
   const user = $("fAccountUser").value.trim();
-  const items = [ $("fSocialPlatform").value ? plat : "", user ].filter(Boolean);
+  const items = [platsLabel, user].filter(Boolean);
   $("fSocialSummary").textContent = items.join(" · ") || "可选托管账密与 2FA";
 }
-["fSocialPlatform", "fAccountUser"].forEach((id) => $(id).addEventListener("input", updateSocialSummary));
-$("fSocialPlatform").addEventListener("change", updateSocialSummary);
+$("fAccountUser").addEventListener("input", updateSocialSummary);
+renderSocialPlatformPicker();
 
 $("fApplyPlatformUrl").onclick = () => {
-  const key = $("fSocialPlatform").value;
-  const url = SOCIAL_META[key]?.url;
-  if (!url) return toast("请先选择一个内置社媒平台", true);
+  const keys = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const urls = keys.map((k) => SOCIAL_META[k]?.url).filter(Boolean);
+  if (!urls.length) return toast("请先勾选至少一个内置社媒平台", true);
   $("fStartupPage").value = "custom";
   const existing = parseStartupUrlsInput("f");
-  if (!existing.includes(url)) existing.unshift(url);
+  for (const u of urls.reverse()) {
+    if (!existing.includes(u)) existing.unshift(u);
+  }
   $("fStartupUrls").value = existing.slice(0, 10).join("\n");
   renderStartupHint("f");
-  toast(`已将 ${url} 添加到启动页`);
+  toast(`已将 ${urls.length} 个平台主页添加到启动页`);
 };
 
 $("fPreviewTotpBtn").onclick = async () => {
@@ -8289,17 +8364,31 @@ const AGENT_PLATFORM_NAMES = {
 };
 
 function agentAvatar(p, small = false) {
-  const key = String(p?.social_platform || "").toLowerCase();
-  const hit = AGENT_PLATFORMS[key];
-  if (hit) {
+  const keys = parseProfilePlatforms(p).filter((k) => AGENT_PLATFORMS[k]);
+  if (keys.length === 1) {
+    const hit = AGENT_PLATFORMS[keys[0]];
     return `<span class="agent-avatar${small ? " sm" : ""}" style="background:${hit[1]}" aria-hidden="true">${brandIcon(hit[0])}</span>`;
+  }
+  if (keys.length > 1) {
+    if (small) {
+      const chips = keys.slice(0, 3).map((k) => {
+        const hit = AGENT_PLATFORMS[k];
+        return `<span class="agent-avatar sm" style="background:${hit[1]}">${brandIcon(hit[0])}</span>`;
+      }).join("");
+      return `<span class="agent-avatar-stack" aria-hidden="true">${chips}</span>`;
+    }
+    const cells = keys.slice(0, 4).map((k) => {
+      const hit = AGENT_PLATFORMS[k];
+      return `<span style="background:${hit[1]}">${brandIcon(hit[0])}</span>`;
+    }).join("");
+    return `<span class="agent-avatar-mosaic" aria-hidden="true">${cells}</span>`;
   }
   const fallback = String(p?.name || "?").trim().slice(0, 1).toUpperCase() || "?";
   return `<span class="agent-avatar${small ? " sm" : ""}" style="background:#52525b" aria-hidden="true">${esc(fallback)}</span>`;
 }
 
 function agentProfileMain(p) {
-  const plat = AGENT_PLATFORM_NAMES[String(p?.social_platform || "").toLowerCase()] || "";
+  const plat = parseProfilePlatforms(p).map((k) => AGENT_PLATFORM_NAMES[k]).filter(Boolean).join(" / ");
   const subParts = [];
   if (p?.account_username) subParts.push(`<span class="mono">${esc(p.account_username)}</span>`);
   if (plat) subParts.push(`<span>${esc(plat)}</span>`);

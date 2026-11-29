@@ -818,6 +818,7 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
                 "user_data_dir": r["user_data_dir"],
                 "group": r["group_name"] or "未分组",
                 "social_platform": r["social_platform"] or "",
+                "social_platforms": social_accounts.parse_platforms(r["social_platform"] or ""),
                 "account_username": r["account_username"] or "",
                 "has_password": bool(r["account_password"]),
                 "has_totp": bool(r["totp_secret"]),
@@ -1150,7 +1151,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         if plat == "twitter":
             plat = "x"
         if plat:
-            items = [x for x in items if x["social_platform"] == plat]
+            items = [x for x in items if plat in (x.get("social_platforms") or []) or x["social_platform"] == plat]
         if q:
             items = [
                 x

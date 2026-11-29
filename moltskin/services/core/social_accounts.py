@@ -119,15 +119,36 @@ class TOTPError(ValueError):
     """Invalid TOTP secret or otpauth URI."""
 
 
-def normalize_platform(value: str | None) -> str:
+_PLATFORM_ALIASES = {
+    "twitter": "x",
+    "ig": "instagram",
+    "fb": "facebook",
+    "tt": "tiktok",
+    "yt": "youtube",
+    "tg": "telegram",
+}
+
+
+def parse_platforms(value: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    """Parse single, comma-separated, or list social platform identifiers into canonical list."""
     if not value:
-        return ""
-    clean = value.strip().lower()
-    if clean == "twitter":
-        clean = "x"
-    if clean and clean not in SOCIAL_PLATFORMS:
-        raise ValueError(f"不支持的社媒平台标识：{value}")
-    return clean
+        return []
+    raw_items = value if isinstance(value, (list, tuple)) else str(value).split(",")
+    out: list[str] = []
+    for item in raw_items:
+        clean = str(item or "").strip().lower()
+        if not clean:
+            continue
+        clean = _PLATFORM_ALIASES.get(clean, clean)
+        if clean not in SOCIAL_PLATFORMS:
+            raise ValueError(f"不支持的社媒平台标识：{item}")
+        if clean not in out:
+            out.append(clean)
+    return out
+
+
+def normalize_platform(value: str | list[str] | tuple[str, ...] | None) -> str:
+    return ",".join(parse_platforms(value))
 
 
 def parse_totp_input(raw: str) -> dict[str, Any]:

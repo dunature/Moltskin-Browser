@@ -526,3 +526,45 @@ def test_native_biometric_autofill_paste_as_human_synchronizer_and_warmup(data_d
                 client.post(f"/api/v1/profiles/{pid_b}/stop")
     finally:
         server.shutdown()
+
+
+def test_multi_social_platform_selection_and_agent_filter(data_dir):
+    from moltskin.services.core import agent as side_agent
+
+    assert social_accounts.normalize_platform(["twitter", "fb", "ig", "x"]) == "x,facebook,instagram"
+    assert social_accounts.parse_platforms("x, tiktok, facebook") == ["x", "tiktok", "facebook"]
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        created = (
+            client.post(
+                "/api/v1/profiles",
+                json={
+                    "name": "北美跨平台人设 #01",
+                    "social_platforms": ["x", "facebook", "instagram"],
+                    "account_username": "@us_creator_hub",
+                },
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert created["social_platform"] == "x,facebook,instagram"
+        assert created["social_platforms"] == ["x", "facebook", "instagram"]
+
+        # Patch via comma-separated string
+        updated = (
+            client.patch(
+                f"/api/v1/profiles/{created['id']}",
+                json={"social_platform": "tiktok, youtube, x"},
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert updated["social_platform"] == "tiktok,youtube,x"
+        assert updated["social_platforms"] == ["tiktok", "youtube", "x"]
+
+        # Agent list_profiles matches any of the profile's selected platforms
+        yt_hits = side_agent.execute_agent_tool("list_profiles", {"platform": "youtube"})["result"]["profiles"]
+        assert any(p["id"] == created["id"] for p in yt_hits)
+        x_hits = side_agent.execute_agent_tool("list_profiles", {"platform": "x"})["result"]["profiles"]
+        assert any(p["id"] == created["id"] for p in x_hits)
+

@@ -114,7 +114,8 @@ class ProfileCreate(ChromiumWindowSettings):
     startup_page: StartupPage = "default"
     startup_urls: Annotated[list[str], AfterValidator(config.validate_startup_urls)] = Field(default_factory=list)
     block_images: bool = False
-    social_platform: str = Field(default="", max_length=32)
+    social_platform: str = Field(default="", max_length=160)
+    social_platforms: list[str] | None = None
     account_username: str = Field(default="", max_length=160)
     account_password: str = Field(default="", max_length=512)
     totp_secret: str = Field(default="", max_length=512)
@@ -134,7 +135,8 @@ class ProfileUpdate(ChromiumWindowSettings):
     startup_page: StartupPage = "default"
     startup_urls: Annotated[list[str], AfterValidator(config.validate_startup_urls)] | None = None
     block_images: bool = False
-    social_platform: str | None = Field(default=None, max_length=32)
+    social_platform: str | None = Field(default=None, max_length=160)
+    social_platforms: list[str] | None = None
     account_username: str | None = Field(default=None, max_length=160)
     account_password: str | None = Field(default=None, max_length=512)
     totp_secret: str | None = Field(default=None, max_length=512)
@@ -444,6 +446,7 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "startup_urls": json.loads(row["startup_urls"] or "[]"),
         "block_images": bool(row["block_images"]),
         "social_platform": row["social_platform"] if "social_platform" in row.keys() else "",
+        "social_platforms": social_accounts.parse_platforms(row["social_platform"] if "social_platform" in row.keys() else ""),
         "account_username": row["account_username"] if "account_username" in row.keys() else "",
         "has_account_password": bool(row["account_password"]) if "account_password" in row.keys() else False,
         "has_totp": bool(row["totp_secret"]) if "totp_secret" in row.keys() else False,
@@ -1452,7 +1455,8 @@ def create_profile(payload: NewProfile):
                     "code": "PROFILE_LIMIT", "message": f"环境数量已达上限（{limit}），可在设置中调整",
                 })
             try:
-                norm_plat = social_accounts.normalize_platform(effective.social_platform)
+                raw_sp = effective.social_platforms if effective.social_platforms is not None else effective.social_platform
+                norm_plat = social_accounts.normalize_platform(raw_sp)
                 clean_totp = ""
                 if effective.totp_secret and effective.totp_secret.strip():
                     social_accounts.parse_totp_input(effective.totp_secret)
@@ -1546,9 +1550,12 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             if key in ("group_id", "proxy_id") and value == "":
                 value = None
             fields[key] = value
-    if "social_platform" in provided and provided["social_platform"] is not None:
+    if ("social_platforms" in provided and provided["social_platforms"] is not None) or (
+        "social_platform" in provided and provided["social_platform"] is not None
+    ):
         try:
-            fields["social_platform"] = social_accounts.normalize_platform(provided["social_platform"])
+            raw_sp = provided["social_platforms"] if provided.get("social_platforms") is not None else provided["social_platform"]
+            fields["social_platform"] = social_accounts.normalize_platform(raw_sp)
         except ValueError as exc:
             raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
     if "account_username" in provided and provided["account_username"] is not None:

@@ -514,22 +514,37 @@
     };
     if (profile.social_platform || profile.account_username || profile.has_totp) {
       element("socialAccountCard").hidden = false;
-      const meta = PLATFORM_META[profile.social_platform] || { label: "账号托管", short: "ACC", color: "#2563eb", url: "" };
+      const platKeys = String(profile.social_platform || "").split(",").map((x) => x.trim()).filter((x) => PLATFORM_META[x]);
+      const primaryMeta = PLATFORM_META[platKeys[0]] || { label: "账号托管", short: "ACC", color: "#2563eb", url: "" };
       const badge = element("socialBadge");
-      const svgPath = BRAND_SVG_PATHS[profile.social_platform];
-      if (svgPath) {
-        badge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${svgPath}"/></svg>`;
-        badge.style.width = "26px";
+      if (platKeys.length > 1) {
+        badge.style.background = "transparent";
+        badge.style.width = "auto";
         badge.style.paddingInline = "0";
+        badge.style.display = "inline-flex";
+        badge.style.gap = "4px";
+        badge.innerHTML = platKeys.map((k) => {
+          const m = PLATFORM_META[k];
+          const svg = BRAND_SVG_PATHS[k];
+          return `<span style="width:24px;height:24px;border-radius:6px;display:inline-grid;place-items:center;color:#fff;background:${m.color}">${svg ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${svg}"/></svg>` : m.short}</span>`;
+        }).join("");
+        show("socialHeading", platKeys.map((k) => PLATFORM_META[k].label).join(" / ") + " · 账号与 2FA 验证");
       } else {
-        badge.textContent = meta.short;
+        const svgPath = BRAND_SVG_PATHS[platKeys[0]];
+        if (svgPath) {
+          badge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${svgPath}"/></svg>`;
+          badge.style.width = "26px";
+          badge.style.paddingInline = "0";
+        } else {
+          badge.textContent = primaryMeta.short;
+        }
+        badge.style.background = primaryMeta.color;
+        show("socialHeading", primaryMeta.label + " · 账号与 2FA 验证");
       }
-      badge.style.background = meta.color;
-      show("socialHeading", meta.label + " · 账号与 2FA 验证");
-      if (meta.url) {
+      if (primaryMeta.url) {
         const link = element("openPlatformBtn");
-        link.href = meta.url;
-        link.textContent = "打开 " + meta.label + " ↗";
+        link.href = primaryMeta.url;
+        link.textContent = "打开 " + primaryMeta.label + " ↗";
         link.hidden = false;
       }
       if (profile.account_username) {
