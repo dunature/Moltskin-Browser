@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="140" y1="100" x2="884" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1D48"/>
+      <stop offset="52%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="34%" cy="24%" r="68%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0B1D48" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="220" y1="260" x2="810" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="170" y1="620" x2="854" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.35"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#67E8F9" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+
+  <!-- macOS HIG squircle (824x824 centered in 1024x1024) -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="6"/>
+
+  <!-- Globe core -->
+  <circle cx="512" cy="512" r="236" fill="#0EA5E9" fill-opacity="0.16" stroke="url(#ring)" stroke-width="30"/>
+
+  <!-- Latitude & meridian lines -->
+  <ellipse cx="512" cy="512" rx="118" ry="236" fill="none" stroke="#E0F2FE" stroke-opacity="0.88" stroke-width="22"/>
+  <path d="M292 430 Q512 472 732 430" fill="none" stroke="#BAE6FD" stroke-opacity="0.78" stroke-width="18" stroke-linecap="round"/>
+  <path d="M292 594 Q512 552 732 594" fill="none" stroke="#BAE6FD" stroke-opacity="0.78" stroke-width="18" stroke-linecap="round"/>
+
+  <!-- Dynamic tilted orbital arc -->
+  <g transform="rotate(-24 512 512)">
+    <path d="M188 512 A324 116 0 1 0 836 512" fill="none" stroke="url(#orbit)" stroke-width="32" stroke-linecap="round"/>
+    <path d="M836 512 A324 116 0 0 0 760 437" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="20" stroke-linecap="round"/>
+    <circle cx="792" cy="456" r="28" fill="#FFFFFF"/>
+    <circle cx="792" cy="456" r="13" fill="#0284C7"/>
+  </g>
+
+  <!-- Center shield node -->
+  <circle cx="512" cy="512" r="46" fill="#FFFFFF"/>
+  <circle cx="512" cy="512" r="22" fill="#1D4ED8"/>
+</svg>

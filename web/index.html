@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f6f7fa">
 <title>Moltskin · 指纹浏览器</title>
-<link rel="icon" href="/logo-128.webp" type="image/webp">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -119,8 +118,8 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   background: #60a5fa; box-shadow: .34em 0 #93c5fd, .68em 0 #bfdbfe;
 }
 .window-emblem .camo-print { display: none; }
-.window-emblem img { display: block; width: 2.15em; height: 2.15em; filter: drop-shadow(0 1px 2px rgb(30 64 175 / 22%)); }
-.brand img { flex: none; width: 30px; height: 30px; object-fit: contain; display: block; filter: drop-shadow(0 2px 6px rgb(30 64 175 / 22%)); }
+.window-emblem img { display: block; width: 2.6em; height: auto; }
+.brand img { flex: none; width: 28px; height: 28px; object-fit: contain; display: block; }
 .brand-name { font: 700 19px/1 "Inter", "Moltskin Sans", system-ui, sans-serif; color: var(--text);
   letter-spacing: -.035em; }
 .brand-ver { margin-left: auto; color: var(--accent-strong); background: var(--accent-soft);
@@ -463,7 +462,7 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 #empty .window-canvas { position: relative; isolation: isolate; display: grid; place-items: center; height: calc(100% - 15px);
   background: linear-gradient(123deg, #ffffff, #f4f6fb); }
 #empty .window-canvas .camo-print { z-index: -1; inset: 0; mask-image: linear-gradient(115deg, transparent 12%, #000 100%); }
-#empty .window-canvas img { width: 44px; height: 44px; filter: drop-shadow(0 4px 10px rgb(30 64 175 / 22%)); }
+#empty .window-canvas img { width: 52px; height: 38px; }
 @media (forced-colors: active), print { .camo-print { display: none; } }
 @media (max-height: 650px) {
   #empty { min-height: 194px; padding-block: 12px 18px; }
@@ -614,6 +613,34 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .mini-row .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-row .sub { color: var(--dim); font-size: 11.5px; margin-top: 1px; }
 .panel-empty { padding: 28px 16px; text-align: center; color: var(--dim); font-size: 12.5px; }
+/* Product illustrations (WebP, white background blended away with multiply) */
+.empty-illus { display: block; width: auto; height: 150px; max-width: 100%; margin: 0 auto 10px; mix-blend-mode: multiply;
+  user-select: none; pointer-events: none; -webkit-user-drag: none; }
+.empty-illus.sm { height: 96px; margin-bottom: 6px; }
+.panel-empty.with-illus { padding: 20px 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.panel-empty.with-illus strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.panel-empty.with-illus .btn { margin-top: 10px; }
+.home-hero {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 188px; margin-bottom: 16px; padding: 26px 18px 26px 30px; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: radial-gradient(120% 140% at 100% 0%, #e8f0ff 0%, #f4f8ff 42%, #ffffff 72%);
+}
+.home-hero::after {
+  content: ""; position: absolute; inset: auto -40px -60px auto; width: 320px; height: 220px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(23 98 81 / 10%), transparent); pointer-events: none;
+}
+.home-hero-copy { position: relative; z-index: 1; max-width: 520px; }
+.home-hero-eyebrow { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--accent-border); color: var(--accent-strong); font-size: 11.5px; font-weight: 600; }
+.home-hero-eyebrow img { width: 16px; height: 12px; }
+.home-hero h2 { margin: 12px 0 6px; font-size: clamp(19px, 1.7vw, 23px); font-weight: 680; letter-spacing: -.025em; color: var(--text); }
+.home-hero p { margin: 0; max-width: 460px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.home-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.home-hero-actions .btn { height: 34px; }
+.home-hero-art { position: relative; z-index: 1; height: 172px; width: auto; margin: -6px 0; mix-blend-mode: multiply;
+  user-select: none; pointer-events: none; }
+@media (max-width: 860px) { .home-hero-art { display: none; } .home-hero { grid-template-columns: 1fr; } }
+.agent-hero-art { width: 100%; max-width: 220px; height: auto; margin: 0 0 2px -6px; mix-blend-mode: multiply; user-select: none; pointer-events: none; }
 
 /* card view */
 .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
@@ -1065,7 +1092,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   .shell { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .side { padding: 0 var(--page-gutter); border-right: 0; border-bottom: 1px solid var(--border); }
   .brand { justify-content: flex-start; gap: 7px; padding: 9px 0; }
-  .brand img { width: 28px; height: 28px; }
+  .brand img { width: 29px; height: 27px; }
   .brand-name { display: block; font-size: 23px; }
   .brand-ver, .side .nav, .side-foot { display: none; }
   .mobile-nav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-left: auto;
@@ -1783,7 +1810,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <aside class="side" aria-label="主导航">
     <div class="brand camo-header">
       <span class="camo-print" aria-hidden="true"></span>
-      <img src="/logo-128.webp" width="30" height="30" alt="Moltskin" decoding="async">
+      <img src="/logo.svg" width="30" height="30" alt="">
       <div class="brand-name">Moltskin</div>
       <span class="brand-ver">v0.9.0</span>
       <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-controls="mobileNavDrawer"
@@ -1836,7 +1863,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   <dialog class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="主导航">
     <div class="mobile-nav-head camo-header">
       <span class="camo-print" aria-hidden="true"></span>
-      <div class="brand"><img src="/logo-128.webp" width="28" height="28" alt="Moltskin" decoding="async"><span class="brand-name">Moltskin</span></div>
+      <div class="brand"><img src="/logo.svg" width="29" height="27" alt=""><span class="brand-name">Moltskin</span></div>
       <button class="icon-btn" id="mobileNavClose" type="button" aria-label="关闭导航" autofocus><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
   </dialog>
@@ -1859,9 +1886,21 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
         </div>
       </header>
       <div class="scroll">
+        <section class="home-hero" aria-labelledby="homeHeroTitle">
+          <div class="home-hero-copy">
+            <span class="home-hero-eyebrow"><img src="/logo.svg" alt="">Moltskin Chromium 158 · 本地优先</span>
+            <h2 id="homeHeroTitle">每个账号，一层独立的皮肤</h2>
+            <p>为每个浏览器窗口生成自洽的硬件指纹、独立代理与登录态；配合 AI 中控，用一句话同时调度多个窗口。</p>
+            <div class="home-hero-actions">
+              <button class="btn primary" data-action="create"><svg class="i"><use href="#i-plus"/></svg>创建浏览器窗口</button>
+              <button class="btn" type="button" id="homeHeroAgentBtn"><svg class="i"><use href="#i-sparkle"/></svg>打开 AI 中控</button>
+            </div>
+          </div>
+          <img class="home-hero-art" src="/illustrations/home-hero.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
+        </section>
         <div class="kpis" id="kpis"></div>
         <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
-          <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo-128.webp" width="36" height="36" alt="" decoding="async"></span>
+          <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo.svg" width="48" height="34" alt=""></span>
           <div>
             <h2 id="homeMeasurementTitle">浏览器实测</h2>
             <p id="homeMeasurementHint">正在读取环境…</p>
@@ -1984,10 +2023,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
           </table>
           <div class="cards-grid" id="cards" style="display:none"></div>
           <div class="empty" id="empty" hidden>
-            <div class="window-art" aria-hidden="true">
-              <span class="window-sheet back"></span><span class="window-sheet mid"></span>
-              <div class="window-front"><div class="window-bar"></div><div class="window-canvas"><span class="camo-print" aria-hidden="true"></span><img src="/logo-128.webp" width="44" height="44" alt="" decoding="async"></div></div>
-            </div>
+            <img class="empty-illus" src="/illustrations/empty-windows.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <div class="empty-title" id="windowEmptyTitle">还没有浏览器环境</div>
             <p id="windowEmptyHint">为第一个 Moltskin Chromium 环境命名，或一键生成自洽指纹画像。</p>
             <div class="empty-actions">
@@ -2122,7 +2158,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <tbody id="proxyRows"></tbody>
           </table>
           <div class="empty proxy-empty" id="proxyEmpty" hidden>
-            <div class="proxy-empty-mark" aria-hidden="true"><svg class="i"><use href="#i-globe"/></svg></div>
+            <img class="empty-illus" src="/illustrations/empty-proxies.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <h3>代理池还没有记录</h3><p>支持直接粘贴购买的 curl 命令一键识别，或批量导入 TXT / CSV 代理列表。</p>
             <div class="empty-actions">
               <button class="btn primary" id="emptyProxyAdd"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>粘贴 / 添加代理</button>
@@ -2153,7 +2189,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
       <div class="scroll">
         <div class="ext-grid" id="extGrid"></div>
         <div class="empty" id="extEmpty" style="display:none">
-          <div class="empty-ico"><svg class="i"><use href="#i-puzzle"/></svg></div>
+          <img class="empty-illus" src="/illustrations/empty-extensions.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
           <div class="empty-title">还没有扩展</div>
           <p>支持 Chromium 扩展（.crx / MV2·MV3 .zip），上传后在环境详情里勾选启用。</p>
           <button class="btn primary" id="emptyExtAdd"><svg class="i"><use href="#i-plus"/></svg>上传扩展</button>
@@ -2199,7 +2235,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
             <tbody id="scheduleRows"></tbody>
           </table>
           <div class="empty" id="scheduleEmpty" style="display:none">
-            <div class="empty-ico"><svg class="i"><use href="#i-calendar"/></svg></div>
+            <img class="empty-illus" src="/illustrations/empty-schedules.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
             <div class="empty-title">还没有定时任务</div>
             <p>例如每天早上 9:00 自动打开某组环境。</p>
             <button class="btn primary" id="emptyScheduleAdd"><svg class="i"><use href="#i-plus"/></svg>新建任务</button>
@@ -2241,7 +2277,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
               <tbody id="logRows"></tbody>
             </table>
             <div class="empty" id="logEmpty" style="display:none">
-              <div class="empty-ico"><svg class="i"><use href="#i-log"/></svg></div>
+              <img class="empty-illus" src="/illustrations/empty-logs.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
               <div class="empty-title">暂无日志</div>
               <p>创建、打开或修改环境后，这里会记录操作。</p>
             </div>
@@ -2501,7 +2537,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     <div class="agent-scroll" id="agentChatScroll">
       <div class="agent-welcome" id="agentWelcome">
         <div class="agent-hero">
-          <div class="agent-hero-mark" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></div>
+          <img class="agent-hero-art" src="/illustrations/agent-hero.webp" alt="" aria-hidden="true" decoding="async" loading="lazy">
           <h3>今天要处理哪些账号？</h3>
           <p>用一句话同时调度多个浏览器窗口。每个窗口拥有独立记忆，涉及账号与发布的操作都会先请你确认。</p>
           <div class="agent-capabilities">
@@ -2574,7 +2610,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 <dialog class="mask" id="profileMask" aria-labelledby="profileModalTitle">
   <div class="modal profile-editor">
     <div class="head">
-      <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo-128.webp" width="22" height="22" alt="" decoding="async"></span>
+      <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo.svg" width="30" height="21" alt=""></span>
       <span id="profileModalTitle">创建窗口</span>
       <button class="x" data-close="profileMask" aria-label="关闭窗口设置"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
@@ -5994,7 +6030,7 @@ function renderGroups() {
         <td class="muted">—</td>
         <td><div class="action-cell"><button class="btn small" data-group-open="__none__">查看</button></div></td>
       </tr>`
-    : `<tr><td colspan="5"><div class="panel-empty">还没有分组，点右上角「新建分组」</div></td></tr>`;
+    : `<tr><td colspan="5"><div class="panel-empty with-illus"><img class="empty-illus" src="/illustrations/empty-groups.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有分组</strong><span>按业务线、平台或团队把窗口归类，支持批量移动。</span></div></td></tr>`;
 }
 
 $("newGroupBtn").onclick = async () => {
@@ -7133,7 +7169,7 @@ function renderHome() {
         </div>
         <button class="btn small" data-action="stop" data-id="${p.id}">关闭</button>
       </div>`).join("")
-    : '<div class="panel-empty">当前没有运行中的环境</div>';
+    : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-windows.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>当前没有运行中的环境</strong><span>打开任意窗口后会在这里实时显示。</span></div>';
 
   loadHomeLogs();
 }
@@ -7154,7 +7190,7 @@ async function loadHomeLogs() {
           </div>
           <span class="dim" style="font-size:11px;white-space:nowrap">${esc(relTime(l.created_at))}</span>
         </div>`).join("")
-      : '<div class="panel-empty">还没有操作记录</div>';
+      : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-logs.webp" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有操作记录</strong><span>创建、打开或修改环境后会记录在这里。</span></div>';
   } catch (_) {
     $("homeLogs").innerHTML = '<div class="panel-empty">日志加载失败</div>';
   } finally {
@@ -8667,6 +8703,7 @@ function toggleSideAgent(forceOpen) {
 }
 
 $("openSideAgentBtn").onclick = () => toggleSideAgent();
+if ($("homeHeroAgentBtn")) $("homeHeroAgentBtn").onclick = () => toggleSideAgent(true);
 $("agentEdgeHandle").onclick = () => toggleSideAgent(true);
 $("agentCollapseBtn").onclick = () => toggleSideAgent(false);
 $("agentWideBtn").onclick = () => {

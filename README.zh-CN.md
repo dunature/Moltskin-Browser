@@ -1,11 +1,6 @@
 # Moltskin
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-wordmark-dark.webp">
-    <img src="docs/logo-wordmark-light.webp" width="360" alt="Moltskin">
-  </picture>
-</p>
+<p align="center"><img src="docs/logo-wordmark.svg" width="320" alt="Moltskin"></p>
 
 [English](README.md) · [更新记录](CHANGELOG.md) · [Chromium 内核构建与补丁说明](chromium/README.md) · [逐项指纹能力对照](chromium/fingerprint-coverage.md) · [API 文档](docs/API.md)
 

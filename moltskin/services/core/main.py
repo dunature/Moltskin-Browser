@@ -796,23 +796,16 @@ def favicon():
     return FileResponse(config.WEB_DIR / "favicon-32.png", media_type="image/png")
 
 
-BRAND_WEBP_ASSETS = frozenset({
-    "logo.webp", "logo-128.webp", "logo-panel.webp", "logo-browser.webp",
-    "browser-mark.webp", "browser-mark-128.webp",
-})
+@app.get("/logo.svg")
+def logo():
+    return FileResponse(config.WEB_DIR / "logo.svg", media_type="image/svg+xml")
 
 
-@app.get("/logo.webp")
-@app.get("/logo-128.webp")
-@app.get("/logo-panel.webp")
-@app.get("/logo-browser.webp")
-@app.get("/browser-mark.webp")
-@app.get("/browser-mark-128.webp")
-def brand_webp(request: Request):
+@app.get("/browser-favicon.svg")
+@app.get("/browser-icon.svg")
+def browser_svg(request: Request):
     name = request.url.path.rsplit("/", 1)[-1]
-    if name not in BRAND_WEBP_ASSETS:
-        raise HTTPException(404)
-    return FileResponse(config.WEB_DIR / name, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(config.WEB_DIR / name, media_type="image/svg+xml")
 
 
 @app.get("/logo.png")
@@ -829,6 +822,20 @@ def logo_browser_png():
 @app.get("/chameleon-scales.webp")
 def workspace_image(request: Request):
     return FileResponse(config.WEB_DIR / request.url.path.rsplit("/", 1)[-1], media_type="image/webp")
+
+
+ILLUSTRATIONS = frozenset({
+    "home-hero", "empty-windows", "empty-proxies", "empty-extensions",
+    "empty-schedules", "empty-logs", "empty-groups", "agent-hero",
+})
+
+
+@app.get("/illustrations/{name}.webp")
+def illustration(name: str):
+    if name not in ILLUSTRATIONS:
+        raise HTTPException(404)
+    return FileResponse(config.WEB_DIR / "illustrations" / f"{name}.webp", media_type="image/webp",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/apple-touch-icon.png")

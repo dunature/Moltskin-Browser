@@ -771,6 +771,7 @@ def test_workbench_reads_only_the_current_session(client, monkeypatch):
                 "id": profile["id"], "name": profile["name"], "group_name": "研发组" if profile == first else "",
                 "remark": profile["remark"], "engine": "chromium", "started_at": session["started_at"],
                 "browser_version": version, "session_id": session_id, "proxy_label": "系统网络",
+                "social_platform": "", "account_username": "", "has_totp": 0,
             }
         crossed = paths[0].rsplit("/", 1)[0] + "/" + paths[1].rsplit("/", 1)[1]
         unknown_id = "ss_000000000000"
