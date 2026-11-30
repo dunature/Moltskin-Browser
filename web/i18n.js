@@ -325,6 +325,19 @@
     "新建任务": ["New Task", "新規タスク", "Nueva tarea"],
     "创建自定义任务": ["Create Custom Task", "カスタムタスク作成", "Crear tarea personalizada"],
     "调度计划列表": ["Scheduled Tasks", "スケジュール一覧", "Tareas programadas"],
+    "快捷模板": ["Quick Presets", "クイックテンプレート", "Plantillas rápidas"],
+    "早间开窗": ["Morning Launch", "朝の起動", "Apertura matutina"],
+    "静默养号": ["Silent Warm-up", "自動育成", "Calentamiento"],
+    "夜间休眠": ["Night Sleep", "夜間休止", "Suspensión nocturna"],
+    "还没有安装扩展": ["No extensions installed", "拡張機能は未インストールです", "Sin extensiones instaladas"],
+    "上传 .crx 或 .zip 扩展包后，可按分组或单窗口独立挂载，数据物理隔离": [
+      "Upload a .crx or .zip package to assign per group or window with isolated storage",
+      ".crx / .zip をアップロードするとグループ・ウィンドウ別に独立マウントできます",
+      "Sube un paquete .crx o .zip para asignarlo por grupo o ventana con almacenamiento aislado",
+    ],
+    "AI 中控执行": ["AI Agent Action", "AI 中枢実行", "Acción del Agente IA"],
+    "排列运行窗口": ["Arrange Windows", "ウィンドウ整列", "Organizar ventanas"],
+    "随机生成指纹": ["Randomize Fingerprint", "指紋ランダム生成", "Huella aleatoria"],
     "全部日志": ["All Logs", "すべてのログ", "Todos los registros"],
 
     // Profile Editor & Fingerprint Settings

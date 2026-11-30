@@ -249,6 +249,52 @@
 .usage-row-sub { color: var(--dim); font-size: 11px; }
 .usage-empty { font-size: 12px; color: var(--dim); padding: 6px 2px; }
 
+/* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
+.proxy-flag-badge {
+  position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
+  display: inline-grid; place-items: center; background: var(--panel-2);
+  border: 1px solid var(--border-soft); font-size: 16px; line-height: 1;
+}
+.proxy-flag-badge.is-code {
+  font-size: 10px; font-weight: 700; letter-spacing: .02em; color: var(--muted);
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+.proxy-flag-dot {
+  position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px;
+  border-radius: 999px; border: 2px solid var(--panel); background: #94a3b8;
+}
+.proxy-flag-dot.ok { background: #16a34a; }
+.proxy-flag-dot.slow { background: #d97706; }
+.proxy-flag-dot.failed { background: #dc2626; }
+
+.sch-preset-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 8px 12px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--border-soft);
+}
+.sch-preset-bar-label {
+  font-size: 12px; font-weight: 600; color: var(--dim); margin-right: 4px;
+}
+.sch-preset-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: border-color .14s, background .14s, color .14s;
+}
+.sch-preset-chip:hover {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
+}
+.sch-preset-chip .i { width: 13px; height: 13px; color: var(--muted); }
+.sch-preset-chip:hover .i { color: var(--accent); }
+.sch-preset-chip small {
+  color: var(--dim); font-size: 11px; font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+.log-repeat-badge {
+  display: inline-flex; align-items: center; height: 16px; padding: 0 5px; margin-left: 6px;
+  border-radius: 999px; background: var(--raised); color: var(--dim);
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
 /* Linear / macOS-style Appearance Preference Rows */
 .pref-list { display: flex; flex-direction: column; }
 .pref-row {
@@ -3322,22 +3368,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </div>
         <div class="ext-grid" id="extGrid"></div>
         <div id="extEmpty" style="display:none">
-          <div class="ext-guide-grid" aria-label="常见扩展使用场景">
-            <div class="ext-guide-card">
-              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-globe"/></svg></span><strong>跨境电商选品与翻译</strong></div>
-              <div class="ext-guide-tags"><span>Keepa</span><span>Helium 10</span><span>沉浸式翻译</span></div>
-              <p>一次上传后可按分组一键挂载至全部店铺窗口，各店插件登录态与配置随窗口目录独立保存。</p>
-            </div>
-            <div class="ext-guide-card">
-              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-bolt"/></svg></span><strong>社媒矩阵效率与净化</strong></div>
-              <div class="ext-guide-tags"><span>uBlock Origin</span><span>2FA 助手</span><span>网页剪藏</span></div>
-              <p>拦截冗余追踪脚本与弹窗广告，提升多窗口同屏流畅度并显著降低住宅代理流量消耗。</p>
-            </div>
-            <div class="ext-guide-card">
-              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-lock"/></svg></span><strong>Web3 独立钱包环境</strong></div>
-              <div class="ext-guide-tags"><span>MetaMask</span><span>OKX Wallet</span><span>Phantom</span></div>
-              <p>每个 Moltskin Chromium 窗口拥有完全独立的 IndexedDB 存储区，助记词与链上账户互不串号。</p>
-            </div>
+          <div class="panel-empty-clean" style="padding:36px 20px;border:1px solid var(--border-soft);border-radius:12px;background:var(--panel)">
+            <span class="empty-badge"><svg class="i"><use href="#i-puzzle"/></svg></span>
+            <strong>还没有安装扩展</strong>
+            <span>上传 .crx 或 .zip 扩展包后，可按分组或单窗口独立挂载，数据物理隔离</span>
           </div>
         </div>
       </div>
@@ -3357,28 +3391,17 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </header>
       <div class="scroll" style="padding-bottom:28px">
         <section class="quota in-scroll" id="schedulesQuota" aria-label="定时调度概览"></section>
-        <div class="sch-presets" id="schedulePresets">
-          <div class="sch-preset-card">
-            <div class="sch-preset-top">
-              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-play"/></svg></span><strong>早间矩阵预热开窗</strong></div>
-            </div>
-            <p>工作日早晨自动在后台静默拉起主力分组窗口，进入工作台即可直接接管操作。</p>
-            <div class="sch-preset-foot"><span class="sch-preset-meta">09:00 · 工作日</span><button class="btn small" type="button" data-sch-preset="morning_launch">套用模板</button></div>
-          </div>
-          <div class="sch-preset-card">
-            <div class="sch-preset-top">
-              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-cookie"/></svg></span><strong>跨时区静默养号</strong></div>
-            </div>
-            <p>在北美/欧洲白天活跃时段无头运行 Cookie Robot 浏览热门站点，持续积累真实信任权重。</p>
-            <div class="sch-preset-foot"><span class="sch-preset-meta">03:00 · 每天</span><button class="btn small" type="button" data-sch-preset="night_warmup">套用模板</button></div>
-          </div>
-          <div class="sch-preset-card">
-            <div class="sch-preset-top">
-              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-stop"/></svg></span><strong>夜间自动休眠回收</strong></div>
-            </div>
-            <p>每日深夜自动安全关闭所有运行中的浏览器进程并落盘会话，释放本机内存与代理并发。</p>
-            <div class="sch-preset-foot"><span class="sch-preset-meta">23:30 · 每天</span><button class="btn small" type="button" data-sch-preset="night_stop">套用模板</button></div>
-          </div>
+        <div class="sch-preset-bar" id="schedulePresets">
+          <span class="sch-preset-bar-label">快捷模板</span>
+          <button class="sch-preset-chip" type="button" data-sch-preset="morning_launch">
+            <svg class="i"><use href="#i-play"/></svg><span>早间开窗</span><small>09:00</small>
+          </button>
+          <button class="sch-preset-chip" type="button" data-sch-preset="night_warmup">
+            <svg class="i"><use href="#i-cookie"/></svg><span>静默养号</span><small>03:00</small>
+          </button>
+          <button class="sch-preset-chip" type="button" data-sch-preset="night_stop">
+            <svg class="i"><use href="#i-stop"/></svg><span>夜间休眠</span><small>23:30</small>
+          </button>
         </div>
         <div class="card schedule-card">
           <div class="schedule-toolbar">
@@ -4988,6 +5011,19 @@ const ACTION_LABEL = {
   "group.create": "新建分组",
   "group.update": "重命名分组",
   "group.delete": "删除分组",
+  "agent.tool": "AI 中控执行",
+  "agent.chat": "AI 对话指令",
+  "windows.arrange": "排列运行窗口",
+  "profile.randomize": "随机生成指纹",
+  "profile.reset_fingerprint": "重置指纹画像",
+  "extension.install": "安装扩展",
+  "extension.delete": "卸载扩展",
+  "schedule.create": "创建定时任务",
+  "schedule.run": "执行定时任务",
+  "cookie.warmup": "Cookie 预热养号",
+  "sync.start": "开启多窗口同步",
+  "sync.stop": "关闭多窗口同步",
+  "settings.update": "更新系统设置",
 };
 
 function actionLabel(action) {
@@ -7633,8 +7669,11 @@ function renderProxies() {
     const endpoint = `${p.protocol}://${p.host}:${p.port}`;
     const usedCnt = Number(p.used_by || 0);
     const countryTxt = p.country ? `${flagOf(p.country)} ${countryNameZh(p.country)}` : "";
+    const flagChar = p.country ? flagOf(p.country) : "";
+    const protoBadge = (p.protocol || "HTTP").toUpperCase().slice(0, 4);
+    const badgeHtml = `<span class="proxy-flag-badge${flagChar ? "" : " is-code"}" title="${esc(countryTxt || protoBadge)}">${flagChar || esc(protoBadge)}<span class="proxy-flag-dot ${esc(p.status || "unchecked")}"></span></span>`;
     return `<tr>
-    <td class="proxy-id-cell"><div class="proxy-identity">${icon("globe")}<div class="proxy-lines"><strong title="${esc(p.name)}">${esc(p.name)}</strong>
+    <td class="proxy-id-cell"><div class="proxy-identity">${badgeHtml}<div class="proxy-lines"><strong title="${esc(p.name)}">${esc(p.name)}</strong>
       <span class="mono proxy-detail" title="${esc(endpoint)}">${esc(endpoint)}</span></div></div></td>
     <td class="proxy-exit-cell" data-label="出口 IP / 地区"><div class="proxy-lines"><span class="mono">${esc(p.exit_ip || "—")}</span>
       ${countryTxt ? `<span class="proxy-detail">${countryTxt}</span>` : ""}</div></td>
@@ -8714,10 +8753,15 @@ function resolveLogTargetLabel(l) {
 
 function logActionIcon(action) {
   const a = String(action || "");
+  if (a.startsWith("agent.")) return { ico: "bolt", cls: "ok" };
+  if (a.startsWith("windows.")) return { ico: "window", cls: "" };
   if (a.includes("launch") || a.includes("start")) return { ico: "play", cls: "ok" };
   if (a.includes("stop") || a.includes("end")) return { ico: "stop", cls: "" };
   if (a.includes("proxy")) return { ico: "globe", cls: "" };
   if (a.includes("group")) return { ico: "folder", cls: "" };
+  if (a.includes("extension")) return { ico: "puzzle", cls: "" };
+  if (a.includes("schedule")) return { ico: "calendar", cls: "" };
+  if (a.includes("cookie")) return { ico: "cookie", cls: "" };
   if (a.includes("create")) return { ico: "plus", cls: "ok" };
   return { ico: "sliders", cls: "" };
 }
@@ -8799,17 +8843,28 @@ async function loadHomeLogs() {
   if (homeLogsLoading) return;
   homeLogsLoading = true;
   try {
-    const res = await fetch("/api/v1/logs?page_size=7", { headers: { Authorization: "Bearer " + TOKEN } });
+    const res = await fetch("/api/v1/logs?page_size=20", { headers: { Authorization: "Bearer " + TOKEN } });
     const body = await res.json();
-    const rows = body?.data || [];
-    $("homeLogs").innerHTML = rows.length
-      ? rows.map((l) => {
+    const rawRows = body?.data || [];
+    const grouped = [];
+    for (const l of rawRows) {
+      const target = resolveLogTargetLabel(l);
+      const prev = grouped[grouped.length - 1];
+      if (prev && prev.log.action === l.action && prev.target === target) {
+        prev.count += 1;
+      } else {
+        grouped.push({ log: l, target, count: 1 });
+      }
+      if (grouped.length >= 7) break;
+    }
+    $("homeLogs").innerHTML = grouped.length
+      ? grouped.map(({ log: l, target, count }) => {
           const meta = logActionIcon(l.action);
           return `<div class="mini-row">
             <span class="log-ico ${meta.cls}">${icon(meta.ico)}</span>
             <div class="grow">
-              <div class="nm">${esc(actionLabel(l.action))}</div>
-              <div class="sub">${esc(resolveLogTargetLabel(l))}</div>
+              <div class="nm">${esc(actionLabel(l.action))}${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</div>
+              <div class="sub">${esc(target)}</div>
             </div>
             <span class="log-time">${esc(relTime(l.created_at))}</span>
           </div>`;
