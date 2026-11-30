@@ -234,7 +234,7 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   transition: width .25s ease;
 }
-.usage-bar-row > * { position: relative; z-index: 1; }
+.usage-bar-row > :not(.usage-bar-bg) { position: relative; z-index: 1; }
 .usage-row-name {
   color: var(--text); font-weight: 500; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
