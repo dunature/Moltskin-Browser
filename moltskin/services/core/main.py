@@ -265,6 +265,7 @@ class ScheduleCreate(BaseModel):
     action: str = "launch"
     mode: str = "daily"
     interval_minutes: int = 60
+    warmup_preset: str = "social_global"
     time_of_day: str = "09:00"
     weekdays: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5, 6, 7])
     target_type: str = "all"
@@ -277,6 +278,7 @@ class ScheduleUpdate(BaseModel):
     action: str | None = None
     mode: str | None = None
     interval_minutes: int | None = None
+    warmup_preset: str | None = None
     time_of_day: str | None = None
     weekdays: list[int] | None = None
     target_type: str | None = None
@@ -2681,7 +2683,16 @@ def list_extensions():
             "SELECT e.*, (SELECT COUNT(*) FROM profile_extensions pe WHERE pe.ext_id = e.id) AS profiles "
             "FROM extensions e ORDER BY e.created_at DESC"
         ).fetchall()
-    return {"data": [_serialize_extension(row) for row in rows]}
+        pe_rows = conn.execute("SELECT ext_id, profile_id FROM profile_extensions").fetchall()
+    by_ext: dict[str, list[str]] = {}
+    for pr in pe_rows:
+        by_ext.setdefault(pr["ext_id"], []).append(pr["profile_id"])
+    return {
+        "data": [
+            {**_serialize_extension(row), "profile_ids": by_ext.get(row["id"], [])}
+            for row in rows
+        ]
+    }
 
 
 @app.post("/api/v1/extensions", status_code=201)
@@ -2734,6 +2745,50 @@ def delete_extension(ext_id: str):
         conn.execute("DELETE FROM extensions WHERE id=?", (ext_id,))
     db.log("extension.delete", ext_id, {})
     return {"data": {"id": ext_id, "deleted": True}}
+
+
+@app.put("/api/v1/extensions/{ext_id}/profiles")
+def assign_extension_profiles(ext_id: str, payload: dict[str, Any]):
+    """Non-destructively set which browser profiles mount `ext_id`, preserving other extensions."""
+    raw_ids = [str(x).strip() for x in (payload.get("profile_ids") or []) if str(x).strip()]
+    with db.session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        ext_row = conn.execute("SELECT id, name FROM extensions WHERE id=?", (ext_id,)).fetchone()
+        if ext_row is None:
+            raise HTTPException(404, detail={"code": "EXTENSION_NOT_FOUND", "message": "扩展不存在"})
+        prev_ids = {
+            r["profile_id"]
+            for r in conn.execute("SELECT profile_id FROM profile_extensions WHERE ext_id=?", (ext_id,)).fetchall()
+        }
+        valid_rows = (
+            conn.execute(
+                f"SELECT id, status FROM profiles WHERE id IN ({','.join('?' for _ in raw_ids)})", raw_ids
+            ).fetchall()
+            if raw_ids
+            else []
+        )
+        valid_ids = {r["id"] for r in valid_rows}
+        changed_ids = prev_ids ^ valid_ids
+        running_affected = 0
+        if changed_ids:
+            running_affected = conn.execute(
+                f"SELECT COUNT(*) FROM profiles WHERE status='running' AND id IN ({','.join('?' for _ in changed_ids)})",
+                tuple(changed_ids),
+            ).fetchone()[0]
+        conn.execute("DELETE FROM profile_extensions WHERE ext_id=?", (ext_id,))
+        for pid in sorted(valid_ids):
+            conn.execute(
+                "INSERT INTO profile_extensions(profile_id, ext_id) VALUES (?, ?)",
+                (pid, ext_id),
+            )
+    db.log("extension.assign", ext_id, {"count": len(valid_ids)})
+    return {
+        "data": {
+            "ext_id": ext_id,
+            "profile_ids": sorted(valid_ids),
+            "running_affected": int(running_affected),
+        }
+    }
 
 
 @app.get("/api/v1/profiles/{profile_id}/extensions")
@@ -2833,6 +2888,7 @@ def _serialize_schedule(row: sqlite3.Row) -> dict[str, Any]:
     data["target_ids"] = json.loads(data.get("target_ids") or "[]")
     data.setdefault("mode", "daily")
     data.setdefault("interval_minutes", 60)
+    data["warmup_preset"] = data.get("warmup_preset") or "social_global"
     data["enabled"] = bool(data["enabled"])
     try:
         data["last_result"] = json.loads(data["last_result"]) if data.get("last_result") else None
@@ -2843,8 +2899,10 @@ def _serialize_schedule(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def _validate_schedule(fields: dict[str, Any]) -> None:
-    if "action" in fields and fields["action"] not in ("launch", "stop"):
-        raise HTTPException(422, detail={"code": "INVALID_ACTION", "message": "动作必须是 launch 或 stop"})
+    if "action" in fields and fields["action"] not in ("launch", "stop", "warmup"):
+        raise HTTPException(422, detail={"code": "INVALID_ACTION", "message": "动作必须是 launch、stop 或 warmup"})
+    if "warmup_preset" in fields and fields["warmup_preset"] not in bookmarks_warmup.WARMUP_PRESETS:
+        raise HTTPException(422, detail={"code": "INVALID_WARMUP_PRESET", "message": "无效的养号预设"})
     if "time_of_day" in fields:
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(fields["time_of_day"])):
             raise HTTPException(422, detail={"code": "INVALID_TIME", "message": "时间格式应为 HH:MM"})
@@ -2876,15 +2934,16 @@ def create_schedule(payload: ScheduleCreate):
     ts = db.now()
     with db.session() as conn:
         conn.execute(
-            "INSERT INTO schedules(id, name, action, mode, interval_minutes, time_of_day, weekdays, "
+            "INSERT INTO schedules(id, name, action, mode, interval_minutes, warmup_preset, time_of_day, weekdays, "
             "target_type, target_ids, enabled, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 schedule_id,
                 fields["name"],
                 fields["action"],
                 fields.get("mode", "daily"),
                 int(fields.get("interval_minutes", 60)),
+                fields.get("warmup_preset") or "social_global",
                 fields["time_of_day"],
                 json.dumps(sorted(set(fields["weekdays"] or [1, 2, 3, 4, 5, 6, 7]))),
                 fields["target_type"],

@@ -7,7 +7,7 @@ import threading
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import db, launcher
+from . import bookmarks_warmup, config, db, launcher
 
 CHECK_INTERVAL = 20  # 秒
 GRACE_MINUTES = 10  # 服务重启后，错过不久的任务仍然补跑
@@ -76,7 +76,7 @@ def resolve_profiles(schedule: dict[str, Any]) -> list[dict[str, Any]]:
                 return []
             placeholders = ",".join("?" for _ in ids)
             rows = conn.execute(
-                f"SELECT id, name, status FROM profiles WHERE id IN ({placeholders})", ids
+                f"SELECT id, name, status, headless, user_data_dir FROM profiles WHERE id IN ({placeholders})", ids
             ).fetchall()
         elif schedule["target_type"] == "group":
             ids = schedule.get("target_ids") or []
@@ -84,17 +84,61 @@ def resolve_profiles(schedule: dict[str, Any]) -> list[dict[str, Any]]:
                 return []
             placeholders = ",".join("?" for _ in ids)
             rows = conn.execute(
-                f"SELECT id, name, status FROM profiles WHERE group_id IN ({placeholders})",
+                f"SELECT id, name, status, headless, user_data_dir FROM profiles WHERE group_id IN ({placeholders})",
                 ids,
             ).fetchall()
         else:
-            rows = conn.execute("SELECT id, name, status FROM profiles").fetchall()
+            rows = conn.execute("SELECT id, name, status, headless, user_data_dir FROM profiles").fetchall()
     return [dict(row) for row in rows]
+
+
+def _warmup_scheduled_profile(profile: dict[str, Any], urls: list[str]) -> None:
+    pid = profile["id"]
+    was_running = profile.get("status") == "running"
+    orig_headless = int(profile.get("headless") or 0)
+    launched_temp = False
+    try:
+        if not was_running:
+            if not orig_headless:
+                with db.session() as conn:
+                    conn.execute("UPDATE profiles SET headless=1 WHERE id=?", (pid,))
+            launcher.launch(pid, background=True)
+            launched_temp = True
+        with db.session() as conn:
+            row = conn.execute("SELECT user_data_dir FROM profiles WHERE id=?", (pid,)).fetchone()
+        raw_dir = row["user_data_dir"] if row else profile.get("user_data_dir")
+        directory = config.stored_profile_directory(pid, raw_dir)
+        report = bookmarks_warmup.run_cookie_robot_on_directory(
+            directory,
+            urls,
+            dwell_seconds=1.8,
+            scroll_rounds=2,
+        )
+    finally:
+        if launched_temp:
+            try:
+                launcher.stop_profile(pid)
+            except Exception:  # noqa: BLE001
+                pass
+            if not orig_headless:
+                with db.session() as conn:
+                    conn.execute("UPDATE profiles SET headless=0 WHERE id=?", (pid,))
+    warmed_at = db.now()
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE profiles SET cookie_robot_warmed_at=?, updated_at=? WHERE id=?",
+            (warmed_at, warmed_at, pid),
+        )
+    db.log("profile.warmup", pid, {"visited": report["visited_total"], "ok": report["succeeded"], "source": "schedule"})
 
 
 def run_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
     profiles = resolve_profiles(schedule)
     action = schedule["action"]
+    preset_key = str(schedule.get("warmup_preset") or "social_global")
+    warmup_urls = list(
+        bookmarks_warmup.WARMUP_PRESETS.get(preset_key, bookmarks_warmup.WARMUP_PRESETS["social_global"])
+    )
     ok, failed, skipped = 0, 0, 0
     errors: list[str] = []
     for profile in profiles:
@@ -103,7 +147,9 @@ def run_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
                 if profile["status"] == "running":
                     skipped += 1
                     continue
-                launcher.launch(profile["id"])
+                launcher.launch(profile["id"], background=True)
+            elif action == "warmup":
+                _warmup_scheduled_profile(profile, warmup_urls)
             else:
                 if profile["status"] != "running":
                     skipped += 1

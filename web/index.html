@@ -1176,35 +1176,151 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .settings-grid .panel-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 
-/* extensions */
-.ext-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
-.ext-card { display: flex; gap: 12px; padding: 13px; border: 1px solid var(--border);
-  border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-sm); }
-.ext-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--panel-2);
-  display: grid; place-items: center; flex: none; overflow: hidden; color: var(--dim); }
+/* extensions — studio repository & dropzone */
+.ext-dropzone {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 14px 18px; margin-bottom: 14px; border-radius: 10px;
+  border: 1.5px dashed #cbd5e1; background: var(--panel); cursor: pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.ext-dropzone:hover, .ext-dropzone.dragover {
+  border-color: var(--accent); background: #f8faff;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 8%);
+}
+.ext-drop-lead { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.ext-drop-ico {
+  width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #18181b;
+}
+.ext-dropzone.dragover .ext-drop-ico { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.ext-drop-ico .i { width: 17px; height: 17px; stroke-width: 1.75; }
+.ext-drop-copy { min-width: 0; }
+.ext-drop-copy strong { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.ext-drop-copy span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.ext-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+.ext-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--panel); box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.ext-card.disabled { opacity: .68; background: #fafbfc; }
+.ext-card-top { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.ext-icon {
+  width: 38px; height: 38px; border-radius: 9px; background: #f4f5f7; border: 1px solid #e4e7ec;
+  display: grid; place-items: center; flex: none; overflow: hidden; color: #475569;
+}
 .ext-icon img { width: 100%; height: 100%; object-fit: cover; }
-.ext-body { flex: 1; min-width: 0; }
-.ext-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ext-meta { color: var(--dim); font-size: 11.5px; margin-top: 2px; }
-.ext-actions { display: flex; gap: 4px; margin-top: 8px; }
+.ext-head-main { flex: 1; min-width: 0; }
+.ext-name { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-badges { display: flex; align-items: center; gap: 5px; margin-top: 3px; flex-wrap: wrap; }
+.ext-badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px;
+  background: #f1f5f9; color: #475569; font-size: 10.5px; font-weight: 560; font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+.ext-desc { color: var(--muted); font-size: 12px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 18px; }
+.ext-card-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 9px; border-top: 1px solid var(--border-soft); margin-top: auto;
+}
+.ext-mount-info { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ext-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.ext-guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 2px; }
+@media (max-width: 920px) { .ext-guide-grid { grid-template-columns: 1fr; } }
+.ext-guide-card {
+  padding: 15px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%); display: flex; flex-direction: column; gap: 6px;
+}
+.ext-guide-head { display: flex; align-items: center; gap: 8px; }
+.ext-guide-ico {
+  width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #334155;
+}
+.ext-guide-ico .i { width: 13.5px; height: 13.5px; }
+.ext-guide-head strong { font-size: 13px; font-weight: 600; color: var(--text); }
+.ext-guide-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 1px; }
+.ext-guide-tags span {
+  font-size: 11px; font-weight: 530; color: #334155; background: #f4f5f7; border: 1px solid #e6e8ee;
+  border-radius: 4px; padding: 1px 6px;
+}
+.ext-guide-card p { margin: 2px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
 .ext-picker { display: flex; flex-direction: column; gap: 6px; }
 .ext-option { display: flex; align-items: center; gap: 8px; padding: 6px 8px;
   border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; }
 .ext-option .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-assign-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ext-assign-list {
+  display: flex; flex-direction: column; max-height: 300px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff;
+}
+.ext-assign-row {
+  display: flex; align-items: center; gap: 9px; padding: 8.5px 12px; cursor: pointer;
+  border-bottom: 1px solid var(--border-soft); font-size: 12.5px;
+}
+.ext-assign-row:last-child { border-bottom: 0; }
+.ext-assign-row:hover { background: #fafbfc; }
+.ext-assign-row .seq { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px; color: #64748b; flex: none; }
+.ext-assign-row .nm { font-weight: 560; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-assign-row .grp { margin-left: auto; font-size: 11px; color: var(--muted); background: #f4f5f7; padding: 1px 6px; border-radius: 4px; flex: none; }
 
-/* schedules */
+/* schedules — studio automation ledger & quick templates */
+.sch-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+@media (max-width: 920px) { .sch-presets { grid-template-columns: 1fr; } }
+.sch-preset-card {
+  padding: 13px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%); display: flex; flex-direction: column; gap: 6px;
+  transition: border-color .14s, box-shadow .14s;
+}
+.sch-preset-card:hover { border-color: #cbd5e1; box-shadow: 0 3px 10px -3px rgb(15 23 42 / 6%); }
+.sch-preset-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sch-preset-lead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sch-preset-ico {
+  width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #334155;
+}
+.sch-preset-ico .i { width: 13.5px; height: 13.5px; }
+.sch-preset-lead strong { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sch-preset-meta { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px; color: #64748b; background: #f4f5f7; padding: 1px 6px; border-radius: 4px; flex: none; }
+.sch-preset-card p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.sch-preset-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 6px; }
+.schedule-card { overflow: hidden; border-radius: 10px; border-color: var(--border); box-shadow: 0 1px 2px rgb(15 23 42 / 3%); }
+.schedule-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.schedule-toolbar h2 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+.schedule-toolbar .sub-count { font-size: 11.5px; color: var(--muted); margin-right: auto; }
+.schedule-table.grid { min-width: 0; table-layout: fixed; }
+.schedule-table.grid th {
+  position: static; background: #fafbfc; border-color: var(--border-soft); color: var(--muted);
+  font-size: 11px; font-weight: 540; padding: 8.5px 8px; box-shadow: none;
+}
+.schedule-table.grid td { padding: 11px 8px; font-variant-numeric: tabular-nums; }
+.schedule-table.grid :is(th, td):first-child { padding-left: 16px; width: auto; }
+.schedule-table.grid :is(th, td):last-child { padding-right: 16px; width: 158px; text-align: right; position: static; box-shadow: none; }
+.schedule-table.grid thead th:last-child { background: #fafbfc; }
+.schedule-table.grid tbody td:last-child { background: var(--panel); }
+.schedule-table.grid tbody tr:hover td:last-child { background: var(--bg); }
+.schedule-table th:nth-child(2) { width: 102px; }
+.schedule-table th:nth-child(3) { width: 128px; }
+.schedule-table th:nth-child(4) { width: 122px; }
+.sch-act-pill {
+  display: inline-flex; align-items: center; gap: 4.5px; height: 21px; padding: 0 7.5px; border-radius: 999px;
+  font-size: 11px; font-weight: 550; white-space: nowrap;
+  background: #f4f5f7; border: 1px solid #e5e7eb; color: #475569;
+}
+.sch-act-pill.launch { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.sch-act-pill.warmup { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
 .weekdays { display: flex; gap: 6px; flex-wrap: wrap; }
 .weekdays label { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px;
   border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; cursor: pointer; }
 .weekdays label:has(input:checked) { border-color: var(--accent); color: var(--accent-strong);
   background: var(--accent-soft); }
-.switch { position: relative; display: inline-flex; width: 32px; height: 18px; }
+.switch { position: relative; display: inline-flex; width: 32px; height: 18px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch span { position: absolute; inset: 0; background: #dcdcdc; border-radius: 999px;
   cursor: pointer; transition: background .15s; }
 .switch span::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%;
   background: #fff; top: 2px; left: 2px; transition: transform .15s; }
-.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span { background: #18181b; }
 .switch input:checked + span::after { transform: translateX(14px); }
 
 /* job progress */
@@ -2791,26 +2907,43 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>扩展中心</h1>
-          <p>上传浏览器扩展（.crx / .zip / .xpi），按环境分配，启动时自动挂载</p>
+          <p>上传 Chromium 扩展包（.crx / MV2·MV3 .zip），按窗口独立分配挂载并隔离本地存储数据</p>
         </div>
         <div class="head-actions">
           <button class="btn icon" id="refreshExtensions" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
           <button class="btn primary" id="uploadExtBtn"><svg class="i"><use href="#i-plus"/></svg>上传扩展</button>
         </div>
       </header>
-      <div class="scroll">
-        <div class="ext-grid" id="extGrid"></div>
-        <div class="empty" id="extEmpty" style="display:none">
-          <img class="empty-illus" src="/illustrations/empty-extensions.webp" width="560" height="494" alt="" aria-hidden="true" decoding="async" loading="lazy">
-          <div class="empty-title">还没有扩展</div>
-          <p>支持 Chromium 扩展（.crx / MV2·MV3 .zip），上传后在环境详情里勾选启用。</p>
-          <button class="btn primary" id="emptyExtAdd"><svg class="i"><use href="#i-plus"/></svg>上传扩展</button>
+      <div class="scroll" style="padding-bottom:28px">
+        <section class="quota in-scroll" id="extQuota" aria-label="扩展仓库概览"></section>
+        <div class="ext-dropzone" id="extDropzone" role="button" tabindex="0" aria-label="拖拽或点击上传扩展包">
+          <div class="ext-drop-lead">
+            <span class="ext-drop-ico" aria-hidden="true"><svg class="i"><use href="#i-puzzle"/></svg></span>
+            <div class="ext-drop-copy">
+              <strong>拖拽 .crx 或 .zip 扩展包到此处，或点击选择本地文件</strong>
+              <span>自动校验 CRX3 签名与 Manifest 并解压至本地，各窗口扩展缓存与钱包数据彼此物理隔离</span>
+            </div>
+          </div>
+          <button class="btn" type="button" id="emptyExtAdd" style="flex:none">选择文件</button>
         </div>
-        <div class="panel" style="margin-top:12px">
-          <div class="panel-head">说明</div>
-          <div class="panel-body" style="padding:12px 16px;color:var(--muted);font-size:12.5px;line-height:1.7">
-            扩展存储在本机 <span class="mono">data/extensions/</span>，不会上传到任何服务。<br>
-            每个 Moltskin Chromium 环境均可独立挂载扩展，扩展本地设置（如钱包状态、翻译配置）随环境目录持久化；修改分配后需重启该窗口生效。
+        <div class="ext-grid" id="extGrid"></div>
+        <div id="extEmpty" style="display:none">
+          <div class="ext-guide-grid" aria-label="常见扩展使用场景">
+            <div class="ext-guide-card">
+              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-globe"/></svg></span><strong>跨境电商选品与翻译</strong></div>
+              <div class="ext-guide-tags"><span>Keepa</span><span>Helium 10</span><span>沉浸式翻译</span></div>
+              <p>一次上传后可按分组一键挂载至全部店铺窗口，各店插件登录态与配置随窗口目录独立保存。</p>
+            </div>
+            <div class="ext-guide-card">
+              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-bolt"/></svg></span><strong>社媒矩阵效率与净化</strong></div>
+              <div class="ext-guide-tags"><span>uBlock Origin</span><span>2FA 助手</span><span>网页剪藏</span></div>
+              <p>拦截冗余追踪脚本与弹窗广告，提升多窗口同屏流畅度并显著降低住宅代理流量消耗。</p>
+            </div>
+            <div class="ext-guide-card">
+              <div class="ext-guide-head"><span class="ext-guide-ico"><svg class="i"><use href="#i-lock"/></svg></span><strong>Web3 独立钱包环境</strong></div>
+              <div class="ext-guide-tags"><span>MetaMask</span><span>OKX Wallet</span><span>Phantom</span></div>
+              <p>每个 Moltskin Chromium 窗口拥有完全独立的 IndexedDB 存储区，助记词与链上账户互不串号。</p>
+            </div>
           </div>
         </div>
       </div>
@@ -2821,36 +2954,62 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>定时任务</h1>
-          <p>每天固定时间自动打开或关闭环境</p>
+          <p>跨时区无人值守调度：支持定时批量开窗、夜间休眠回收与静默 Cookie Robot 自动养号</p>
         </div>
         <div class="head-actions">
           <button class="btn icon" id="refreshSchedules" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
           <button class="btn primary" id="newScheduleBtn"><svg class="i"><use href="#i-plus"/></svg>新建任务</button>
         </div>
       </header>
-      <div class="scroll" style="padding-bottom:24px">
-        <div class="card">
-          <table class="grid" style="min-width:940px">
+      <div class="scroll" style="padding-bottom:28px">
+        <section class="quota in-scroll" id="schedulesQuota" aria-label="定时调度概览"></section>
+        <div class="sch-presets" id="schedulePresets">
+          <div class="sch-preset-card">
+            <div class="sch-preset-top">
+              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-play"/></svg></span><strong>早间矩阵预热开窗</strong></div>
+            </div>
+            <p>工作日早晨自动在后台静默拉起主力分组窗口，进入工作台即可直接接管操作。</p>
+            <div class="sch-preset-foot"><span class="sch-preset-meta">09:00 · 工作日</span><button class="btn small" type="button" data-sch-preset="morning_launch">套用模板</button></div>
+          </div>
+          <div class="sch-preset-card">
+            <div class="sch-preset-top">
+              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-cookie"/></svg></span><strong>跨时区静默养号</strong></div>
+            </div>
+            <p>在北美/欧洲白天活跃时段无头运行 Cookie Robot 浏览热门站点，持续积累真实信任权重。</p>
+            <div class="sch-preset-foot"><span class="sch-preset-meta">03:00 · 每天</span><button class="btn small" type="button" data-sch-preset="night_warmup">套用模板</button></div>
+          </div>
+          <div class="sch-preset-card">
+            <div class="sch-preset-top">
+              <div class="sch-preset-lead"><span class="sch-preset-ico"><svg class="i"><use href="#i-stop"/></svg></span><strong>夜间自动休眠回收</strong></div>
+            </div>
+            <p>每日深夜自动安全关闭所有运行中的浏览器进程并落盘会话，释放本机内存与代理并发。</p>
+            <div class="sch-preset-foot"><span class="sch-preset-meta">23:30 · 每天</span><button class="btn small" type="button" data-sch-preset="night_stop">套用模板</button></div>
+          </div>
+        </div>
+        <div class="card schedule-card">
+          <div class="schedule-toolbar">
+            <h2>调度计划列表</h2>
+            <span class="sub-count" id="scheduleResultCount"></span>
+          </div>
+          <table class="grid schedule-table" aria-label="定时任务列表">
             <thead>
               <tr>
-                <th style="width:200px">名称</th>
-                <th style="width:110px">动作</th>
-                <th style="width:90px">时间</th>
-                <th style="width:150px">星期</th>
-                <th style="width:150px">目标</th>
-                <th style="width:150px">下次运行</th>
-                <th style="width:120px">上次结果</th>
-                <th style="width:70px">启用</th>
-                <th class="col-actions" style="width:150px">操作</th>
+                <th>任务名称 / 作用范围</th>
+                <th>动作类型</th>
+                <th>触发周期</th>
+                <th>下次触发 / 最近结果</th>
+                <th>启用与操作</th>
               </tr>
             </thead>
             <tbody id="scheduleRows"></tbody>
           </table>
-          <div class="empty" id="scheduleEmpty" style="display:none">
-            <img class="empty-illus" src="/illustrations/empty-schedules.webp" width="560" height="490" alt="" aria-hidden="true" decoding="async" loading="lazy">
-            <div class="empty-title">还没有定时任务</div>
-            <p>例如每天早上 9:00 自动打开某组环境。</p>
-            <button class="btn primary" id="emptyScheduleAdd"><svg class="i"><use href="#i-plus"/></svg>新建任务</button>
+          <div id="scheduleEmpty" style="display:none">
+            <div class="panel-empty-clean" style="padding:40px 20px">
+              <span class="empty-badge"><svg class="i"><use href="#i-clock"/></svg></span>
+              <strong>当前还没有定时调度计划</strong>
+              <span>可直接点击上方常用场景「套用模板」，或右上角新建自定义计划</span>
+              <button class="btn" type="button" id="emptyScheduleAdd" style="margin-top:8px"><svg class="i"><use href="#i-plus"/></svg>创建自定义任务</button>
+            </div>
           </div>
         </div>
       </div>
@@ -3665,6 +3824,23 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
+<!-- 扩展批量分配窗口 -->
+<dialog class="mask" id="extAssignMask" aria-labelledby="extAssignTitle">
+  <div class="modal" style="width:540px">
+    <div class="head"><span id="extAssignTitle">分配挂载窗口</span><button class="x" data-close="extAssignMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="body single">
+      <div class="muted" id="extAssignSub" style="font-size:12px;margin-bottom:10px">勾选需要自动挂载该扩展的浏览器窗口（不会覆盖窗口已有的其他扩展）</div>
+      <div class="ext-assign-bar" id="extAssignGroupBar"></div>
+      <div class="ext-assign-list" id="extAssignList"></div>
+    </div>
+    <div class="foot">
+      <span class="muted" id="extAssignCount" style="margin-right:auto;font-size:12px">已选 0 个窗口</span>
+      <button class="btn" data-close="extAssignMask">取消</button>
+      <button class="btn primary" id="saveExtAssignBtn">保存分配</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- 新建 / 编辑定时任务 -->
 <dialog class="mask" id="scheduleMask" aria-labelledby="scheduleModalTitle">
   <div class="modal" style="width:560px">
@@ -3672,7 +3848,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="body">
       <div class="field full"><label for="scName">名称</label><input class="input" id="scName" placeholder="例如：早班自动开机"></div>
       <div class="field"><label for="scAction">动作</label>
-        <select class="select" id="scAction"><option value="launch">打开环境</option><option value="stop">关闭环境</option></select>
+        <select class="select" id="scAction">
+          <option value="launch">打开环境（后台静默）</option>
+          <option value="warmup">自动 Cookie 养号（无头浏览）</option>
+          <option value="stop">关闭环境（释放内存）</option>
+        </select>
+      </div>
+      <div class="field" id="scWarmupWrap" style="display:none"><label for="scWarmupPreset">养号站点轨迹</label>
+        <select class="select" id="scWarmupPreset">
+          <option value="social_global">全球社媒活跃轨迹</option>
+          <option value="ecommerce_us">北美跨境电商轨迹</option>
+          <option value="tech_creator">科技与开发者社区轨迹</option>
+        </select>
       </div>
       <div class="field"><label for="scMode">触发方式</label>
         <select class="select" id="scMode">
@@ -8075,18 +8262,70 @@ async function loadExtensions() {
 
 function renderExtensions() {
   const list = state.extensions || [];
+  const enabledCnt = list.filter((e) => e.enabled !== false).length;
+  const totalMounts = list.reduce((acc, e) => acc + Number(e.profiles || 0), 0);
+  const coveredSet = new Set();
+  list.forEach((e) => (e.profile_ids || []).forEach((pid) => coveredSet.add(pid)));
+  const totalProfs = (state.profiles || []).length;
+
+  if ($("extQuota")) {
+    $("extQuota").innerHTML = `
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">已安装扩展</span><span class="quota-meta">本地离线库</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${list.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">个扩展包</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? 100 : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">启用状态</span><span class="quota-meta">${list.length ? Math.round((enabledCnt / list.length) * 100) + "%" : "—"}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${enabledCnt.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${list.length.toLocaleString("zh-CN")} 已启用</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? ((enabledCnt / list.length) * 100).toFixed(1) : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">窗口挂载</span><span class="quota-meta">覆盖 ${coveredSet.size} / ${totalProfs} 窗</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${totalMounts.toLocaleString("zh-CN")}</strong><span class="quota-limit">次分配</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${totalProfs ? Math.min(100, (coveredSet.size / totalProfs) * 100).toFixed(1) : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">存储隔离</span><span class="quota-meta">CRX3 / MV3</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>独立</strong><span class="quota-limit">随窗口持久化</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:100%"></span></div>
+      </div>`;
+  }
+
   $("extEmpty").style.display = list.length ? "none" : "block";
   $("extGrid").innerHTML = list.map((e) => {
     const size = e.size > 1024 * 1024 ? `${(e.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(e.size / 1024))} KB`;
-    return `<article class="ext-card">
-      <div class="ext-icon">${e.icon ? `<img src="${e.icon}" alt="">` : icon("puzzle")}</div>
-      <div class="ext-body">
-        <div class="ext-name" title="${esc(e.name)}">${esc(e.name)}</div>
-        <div class="ext-meta">${e.version ? `v${esc(e.version)} · ` : ""}${e.manifest_version ? `MV${esc(e.manifest_version)} · ` : ""}${size} · ${e.profiles} 个环境在用</div>
-        ${e.description ? `<div class="ext-meta ellipsis" title="${esc(e.description)}">${esc(e.description)}</div>` : ""}
+    const pids = Array.isArray(e.profile_ids) ? e.profile_ids : [];
+    const mountedProfs = pids.map((pid) => state.profiles.find((p) => p.id === pid)).filter(Boolean);
+    const avatarsHtml = mountedProfs.length && typeof agentAvatar === "function"
+      ? `<span class="group-avatar-stack">${mountedProfs.slice(0, 4).map((m) => agentAvatar(m, true)).join("")}${mountedProfs.length > 4 ? `<span class="group-avatar-more">+${mountedProfs.length - 4}</span>` : ""}</span>`
+      : "";
+    const mountCnt = Number(e.profiles ?? pids.length);
+    return `<article class="ext-card ${e.enabled === false ? "disabled" : ""}">
+      <div class="ext-card-top">
+        <div class="ext-icon">${e.icon ? `<img src="${e.icon}" alt="">` : icon("puzzle")}</div>
+        <div class="ext-head-main">
+          <div class="ext-name" title="${esc(e.name)}">${esc(e.name)}</div>
+          <div class="ext-badges">
+            ${e.version ? `<span class="ext-badge">v${esc(e.version)}</span>` : ""}
+            ${e.manifest_version ? `<span class="ext-badge">MV${esc(e.manifest_version)}</span>` : ""}
+            <span class="ext-badge">${size}</span>
+          </div>
+        </div>
+        <label class="switch" title="${e.enabled === false ? "已全局停用" : "已启用"}">
+          <input type="checkbox" data-ext-enable="${esc(e.id)}" ${e.enabled === false ? "" : "checked"}>
+          <span></span>
+        </label>
+      </div>
+      <div class="ext-desc" title="${esc(e.description || "")}">${esc(e.description || "本地解包 Chromium 扩展，分配窗口后在启动时自动加载。")}</div>
+      <div class="ext-card-foot">
+        <div class="ext-mount-info">
+          ${avatarsHtml}
+          <span class="proxy-use-pill ${mountCnt ? "" : "zero"}">${mountCnt ? `${mountCnt} 窗口挂载` : "暂未分配"}</span>
+        </div>
         <div class="ext-actions">
-          <button class="btn small" data-ext-assign="${e.id}">分配环境</button>
-          <button class="btn small danger" data-ext-del="${e.id}">删除</button>
+          <button class="btn small" type="button" data-ext-assign="${esc(e.id)}">分配窗口</button>
+          <button class="icon-btn danger" type="button" data-ext-del="${esc(e.id)}" aria-label="删除扩展">${icon("trash")}</button>
         </div>
       </div>
     </article>`;
@@ -8102,32 +8341,145 @@ function readFileBase64(file) {
   });
 }
 
-$("uploadExtBtn").onclick = () => $("extFile").click();
-$("emptyExtAdd").onclick = () => $("extFile").click();
-$("extFile").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
+async function uploadExtensionFile(file) {
   if (!file) return;
+  if (!/\.(crx|zip)$/i.test(file.name)) {
+    return toast("请选择 .crx 或 .zip 格式的 Chromium 扩展包", true);
+  }
   const btn = $("uploadExtBtn");
   btn.disabled = true;
-  btn.textContent = "上传中…";
+  btn.textContent = "解析上传中…";
   try {
     const content = await readFileBase64(file);
     const created = await api("/extensions", {
       method: "POST",
       body: JSON.stringify({ filename: file.name, content }),
     });
-    toast(`已上传：${created.name}`);
+    toast(`已添加扩展：${created.name}`);
     await loadExtensions();
   } catch (err) {
     toast(err.message, true);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `${'<svg class="i"><use href="#i-plus"/></svg>'}上传扩展`;
-    e.target.value = "";
+    btn.innerHTML = `<svg class="i"><use href="#i-plus"/></svg>上传扩展`;
+    $("extFile").value = "";
   }
-});
+}
+
+$("uploadExtBtn").onclick = () => $("extFile").click();
+$("emptyExtAdd").onclick = (e) => { e.stopPropagation(); $("extFile").click(); };
+if ($("extDropzone")) {
+  const dz = $("extDropzone");
+  dz.addEventListener("click", (e) => {
+    if (!e.target.closest("button")) $("extFile").click();
+  });
+  dz.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("extFile").click(); }
+  });
+  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dz.classList.add("dragover");
+  }));
+  ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dz.classList.remove("dragover");
+  }));
+  dz.addEventListener("drop", (e) => {
+    const f = e.dataTransfer?.files?.[0];
+    if (f) uploadExtensionFile(f);
+  });
+}
+$("extFile").addEventListener("change", (e) => uploadExtensionFile(e.target.files[0]));
 
 $("refreshExtensions").onclick = () => loadExtensions();
+
+let assigningExtId = null;
+function openExtAssignModal(ext) {
+  if (!ext) return;
+  if (!state.profiles.length) return toast("当前还没有创建浏览器窗口", true);
+  assigningExtId = ext.id;
+  $("extAssignTitle").textContent = `分配扩展 · ${ext.name}`;
+  const selected = new Set(ext.profile_ids || []);
+  const ordered = [...state.profiles].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+  const groups = state.groups || [];
+
+  $("extAssignGroupBar").innerHTML = `
+    <button type="button" class="btn small" data-ext-sel="all">全选</button>
+    <button type="button" class="btn small" data-ext-sel="none">清空</button>
+    ${groups.map((g) => `<button type="button" class="btn small ghost" data-ext-grp="${esc(g.id)}">+ ${esc(g.name)}</button>`).join("")}
+  `;
+
+  $("extAssignList").innerHTML = ordered.map((p) => `
+    <label class="ext-assign-row">
+      <input type="checkbox" data-ext-pid="${esc(p.id)}" data-grp-id="${esc(p.group?.id || "")}" ${selected.has(p.id) ? "checked" : ""}>
+      ${typeof agentAvatar === "function" ? agentAvatar(p, true) : ""}
+      <span class="seq">#${profileSeq(p.id)}</span>
+      <span class="nm">${esc(p.name)}</span>
+      ${p.status === "running" ? `<span class="muted" style="font-size:11px;flex:none">运行中·重启生效</span>` : ""}
+      <span class="grp">${esc(p.group?.name || "未归组")}</span>
+    </label>
+  `).join("");
+
+  const syncCount = () => {
+    const cnt = $("extAssignList").querySelectorAll("input:checked").length;
+    $("extAssignCount").textContent = `已选 ${cnt} / ${ordered.length} 个窗口`;
+  };
+  syncCount();
+  $("extAssignList").onchange = syncCount;
+  $("extAssignGroupBar").onclick = (ev) => {
+    const selBtn = ev.target.closest("[data-ext-sel]");
+    const grpBtn = ev.target.closest("[data-ext-grp]");
+    if (selBtn) {
+      const check = selBtn.dataset.extSel === "all";
+      $("extAssignList").querySelectorAll("input[type='checkbox']").forEach((cb) => { cb.checked = check; });
+      syncCount();
+    } else if (grpBtn) {
+      const gid = grpBtn.dataset.extGrp;
+      $("extAssignList").querySelectorAll(`input[data-grp-id="${CSS.escape(gid)}"]`).forEach((cb) => { cb.checked = true; });
+      syncCount();
+    }
+  };
+  openModal("extAssignMask");
+}
+
+if ($("saveExtAssignBtn")) {
+  $("saveExtAssignBtn").onclick = async () => {
+    if (!assigningExtId) return;
+    const pids = [...$("extAssignList").querySelectorAll("input:checked")].map((cb) => cb.dataset.extPid);
+    const btn = $("saveExtAssignBtn");
+    btn.disabled = true;
+    try {
+      const res = await api(`/extensions/${encodeURIComponent(assigningExtId)}/profiles`, {
+        method: "PUT",
+        body: JSON.stringify({ profile_ids: pids }),
+      });
+      closeModal("extAssignMask");
+      const note = res.running_affected ? `（${res.running_affected} 个运行中窗口将在下次重启后生效）` : "";
+      toast(`已分配至 ${res.profile_ids.length} 个窗口${note}`);
+      await loadExtensions();
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+$("extGrid").addEventListener("change", async (e) => {
+  const toggle = e.target.closest("[data-ext-enable]");
+  if (!toggle) return;
+  try {
+    await api(`/extensions/${encodeURIComponent(toggle.dataset.extEnable)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled: toggle.checked }),
+    });
+    await loadExtensions();
+  } catch (err) {
+    toast(err.message, true);
+    toggle.checked = !toggle.checked;
+  }
+});
 
 $("extGrid").addEventListener("click", async (e) => {
   const del = e.target.closest("[data-ext-del]");
@@ -8150,21 +8502,7 @@ $("extGrid").addEventListener("click", async (e) => {
   }
   if (assign) {
     const ext = state.extensions.find((x) => x.id === assign.dataset.extAssign);
-    const res = await askChoose({
-      title: "分配到环境",
-      label: "选择环境（会覆盖该环境原有的扩展选择）",
-      options: [{ value: "", label: "不分配" }, ...state.profiles.map((p) => ({ value: p.id, label: `${p.name} · ${engineName(p)}` }))],
-    });
-    if (!res || !res.value) return;
-    try {
-      await api(`/profiles/${res.value}/extensions`, {
-        method: "PUT",
-        body: JSON.stringify({ ids: [ext.id] }),
-      });
-      toast("已分配");
-      await loadExtensions();
-      await refresh();
-    } catch (err) { toast(err.message, true); }
+    openExtAssignModal(ext);
   }
 });
 
@@ -8403,29 +8741,81 @@ function scheduleTargetLabel(s) {
   return names.length ? `${names.length} 个环境` : "环境：已删除";
 }
 
+const WARMUP_PRESET_LABELS = {
+  social_global: "社媒轨迹",
+  ecommerce_us: "电商轨迹",
+  tech_creator: "极客轨迹",
+};
+
 function renderSchedules() {
   const list = state.schedules || [];
+  const enabledList = list.filter((s) => s.enabled);
+  const nextCandidates = enabledList.map((s) => s.next_run_at).filter(Boolean).sort();
+  const nearestNext = nextCandidates[0] ? fmtTime(nextCandidates[0]) : "暂无计划";
+  let lastOkSum = 0;
+  let lastFailSum = 0;
+  list.forEach((s) => {
+    if (s.last_result) {
+      lastOkSum += Number(s.last_result.ok || 0);
+      lastFailSum += Number(s.last_result.failed || 0);
+    }
+  });
+
+  if ($("schedulesQuota")) {
+    $("schedulesQuota").innerHTML = `
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">计划总数</span><span class="quota-meta">自动调度</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${list.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">条任务</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? 100 : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">启用中计划</span><span class="quota-meta">${list.length ? Math.round((enabledList.length / list.length) * 100) + "%" : "0%"}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${enabledList.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${list.length.toLocaleString("zh-CN")}</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? ((enabledList.length / list.length) * 100).toFixed(1) : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">最近批次结果</span><span class="quota-meta">${lastFailSum ? `异常 ${lastFailSum}` : "零报错"}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${lastOkSum.toLocaleString("zh-CN")}</strong><span class="quota-limit">窗口成功</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${lastOkSum ? 100 : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">最近下次触发</span><span class="quota-meta">本地时区</span></div>
+        <div class="quota-main"><div class="quota-value"><strong style="font-size:16px">${esc(nearestNext)}</strong></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${enabledList.length ? 100 : 0}%"></span></div>
+      </div>`;
+  }
+
+  if ($("scheduleResultCount")) {
+    $("scheduleResultCount").textContent = list.length ? `共 ${list.length} 条计划` : "暂无计划";
+  }
   $("scheduleEmpty").style.display = list.length ? "none" : "block";
   $("scheduleRows").innerHTML = list.map((s) => {
     const days = s.mode === "interval"
-      ? "—"
-      : (s.weekdays.length === 7 ? "每天" : s.weekdays.map((d) => WEEK_NAMES[d]).join(" "));
+      ? "循环间隔"
+      : (s.weekdays.length === 7
+        ? "每天"
+        : (JSON.stringify([...s.weekdays].sort()) === "[1,2,3,4,5]" ? "周一至周五" : "周" + s.weekdays.map((d) => WEEK_NAMES[d]).join("、")));
     const result = s.last_result
-      ? `成功 ${s.last_result.ok}${s.last_result.failed ? ` / 失败 ${s.last_result.failed}` : ""}`
-      : "—";
+      ? `上次成功 ${s.last_result.ok}${s.last_result.failed ? ` · 失败 ${s.last_result.failed}` : ""}`
+      : "尚未执行";
+    const actMap = {
+      launch: { label: "打开窗口", cls: "launch" },
+      warmup: { label: "自动养号", cls: "warmup" },
+      stop: { label: "关闭窗口", cls: "" },
+    };
+    const actInfo = actMap[s.action] || actMap.stop;
+    const presetSub = s.action === "warmup" ? `<span class="proxy-detail">${esc(WARMUP_PRESET_LABELS[s.warmup_preset] || "社媒轨迹")}</span>` : "";
+    const tgt = scheduleTargetLabel(s);
     return `<tr>
-      <td><div class="cell-name"><span class="txt" data-sch-edit="${s.id}">${esc(s.name)}</span></div></td>
-      <td><span class="st ${s.action === "launch" ? "ok" : ""}">${s.action === "launch" ? "打开" : "关闭"}</span></td>
-      <td class="mono">${s.mode === "interval" ? `每 ${s.interval_minutes} 分钟` : esc(s.time_of_day)}</td>
-      <td class="muted">${esc(days)}</td>
-      <td class="muted ellipsis" title="${esc(scheduleTargetLabel(s))}">${esc(scheduleTargetLabel(s))}</td>
-      <td class="muted nowrap">${s.enabled && s.next_run_at ? fmtTime(s.next_run_at) : "—"}</td>
-      <td class="muted nowrap">${esc(result)}</td>
-      <td><label class="switch"><input type="checkbox" data-sch-toggle="${s.id}" ${s.enabled ? "checked" : ""}><span></span></label></td>
-      <td><div class="action-cell">
-        <button class="btn small" data-sch-run="${s.id}">执行</button>
-        <button class="icon-btn" data-sch-edit="${s.id}" aria-label="编辑">${icon("edit")}</button>
-        <button class="icon-btn danger" data-sch-del="${s.id}" aria-label="删除">${icon("trash")}</button>
+      <td><div class="proxy-lines"><button type="button" class="group-name-btn" data-sch-edit="${s.id}" title="${esc(s.name)}">${esc(s.name)}</button><span class="proxy-detail" title="${esc(tgt)}">${esc(tgt)}</span></div></td>
+      <td><div class="proxy-lines"><span class="sch-act-pill ${actInfo.cls}">${actInfo.label}</span>${presetSub}</div></td>
+      <td><div class="proxy-lines"><span class="mono">${s.mode === "interval" ? `每 ${s.interval_minutes} 分钟` : esc(s.time_of_day)}</span><span class="proxy-detail">${esc(days)}</span></div></td>
+      <td><div class="proxy-lines"><span class="mono">${s.enabled && s.next_run_at ? esc(fmtTime(s.next_run_at)) : "已暂停"}</span><span class="proxy-detail">${esc(result)}</span></div></td>
+      <td><div class="action-cell" style="gap:7px">
+        <label class="switch" title="${s.enabled ? "已启用" : "已暂停"}"><input type="checkbox" data-sch-toggle="${s.id}" ${s.enabled ? "checked" : ""}><span></span></label>
+        <button class="btn small" type="button" data-sch-run="${s.id}">运行</button>
+        <button class="icon-btn" type="button" data-sch-edit="${s.id}" aria-label="编辑">${icon("edit")}</button>
+        <button class="icon-btn danger" type="button" data-sch-del="${s.id}" aria-label="删除">${icon("trash")}</button>
       </div></td>
     </tr>`;
   }).join("");
@@ -8433,10 +8823,11 @@ function renderSchedules() {
 
 let editingSchedule = null;
 function openScheduleModal(schedule = null) {
-  editingSchedule = schedule ? schedule.id : null;
-  $("scheduleModalTitle").textContent = schedule ? "编辑定时任务" : "新建定时任务";
+  editingSchedule = schedule && schedule.id ? schedule.id : null;
+  $("scheduleModalTitle").textContent = editingSchedule ? "编辑定时任务" : "新建定时任务";
   $("scName").value = schedule?.name || "";
   $("scAction").value = schedule?.action || "launch";
+  if ($("scWarmupPreset")) $("scWarmupPreset").value = schedule?.warmup_preset || "social_global";
   $("scMode").value = schedule?.mode || "daily";
   $("scInterval").value = schedule?.interval_minutes || 60;
   $("scTime").value = schedule?.time_of_day || "09:00";
@@ -8475,8 +8866,50 @@ function toggleScheduleMode() {
   $("scTimeWrap").style.display = interval ? "none" : "";
   $("scWeekWrap").style.display = interval ? "none" : "";
   $("scIntervalWrap").style.display = interval ? "" : "none";
+  if ($("scWarmupWrap")) $("scWarmupWrap").style.display = $("scAction").value === "warmup" ? "" : "none";
 }
 $("scMode").addEventListener("change", toggleScheduleMode);
+$("scAction").addEventListener("change", toggleScheduleMode);
+
+if ($("schedulePresets")) {
+  $("schedulePresets").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sch-preset]");
+    if (!btn) return;
+    const key = btn.dataset.schPreset;
+    const firstGrp = state.groups?.[0]?.id ? [state.groups[0].id] : [];
+    const presets = {
+      morning_launch: {
+        name: "早间主力矩阵预热开窗",
+        action: "launch",
+        mode: "daily",
+        time_of_day: "09:00",
+        weekdays: [1, 2, 3, 4, 5],
+        target_type: firstGrp.length ? "group" : "all",
+        target_ids: firstGrp,
+      },
+      night_warmup: {
+        name: "跨时区每日静默 Cookie 养号",
+        action: "warmup",
+        warmup_preset: "social_global",
+        mode: "daily",
+        time_of_day: "03:00",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        target_type: "all",
+        target_ids: [],
+      },
+      night_stop: {
+        name: "夜间自动休眠回收内存",
+        action: "stop",
+        mode: "daily",
+        time_of_day: "23:30",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        target_type: "all",
+        target_ids: [],
+      },
+    };
+    if (presets[key]) openScheduleModal(presets[key]);
+  });
+}
 
 $("newScheduleBtn").onclick = () => openScheduleModal();
 $("emptyScheduleAdd").onclick = () => openScheduleModal();
@@ -8498,6 +8931,7 @@ $("saveSchedule").onclick = async () => {
   const payload = {
     name,
     action: $("scAction").value,
+    warmup_preset: $("scWarmupPreset") ? $("scWarmupPreset").value : "social_global",
     mode: $("scMode").value,
     interval_minutes: Number($("scInterval").value) || 60,
     time_of_day: $("scTime").value,

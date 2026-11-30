@@ -172,20 +172,21 @@ CREATE TABLE IF NOT EXISTS profile_extensions (
 );
 
 CREATE TABLE IF NOT EXISTS schedules (
-  id          TEXT PRIMARY KEY,
-  name        TEXT NOT NULL,
-  action      TEXT NOT NULL CHECK (action IN ('launch','stop')),
-  mode        TEXT NOT NULL DEFAULT 'daily',
+  id               TEXT PRIMARY KEY,
+  name             TEXT NOT NULL,
+  action           TEXT NOT NULL CHECK (action IN ('launch','stop','warmup')),
+  mode             TEXT NOT NULL DEFAULT 'daily',
   interval_minutes INTEGER NOT NULL DEFAULT 60,
-  time_of_day TEXT NOT NULL,
-  weekdays    TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
-  target_type TEXT NOT NULL DEFAULT 'all',
-  target_ids  TEXT NOT NULL DEFAULT '[]',
-  enabled     INTEGER NOT NULL DEFAULT 1,
-  last_run_at TEXT,
-  last_result TEXT,
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
+  warmup_preset    TEXT NOT NULL DEFAULT 'social_global',
+  time_of_day      TEXT NOT NULL,
+  weekdays         TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+  target_type      TEXT NOT NULL DEFAULT 'all',
+  target_ids       TEXT NOT NULL DEFAULT '[]',
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  last_run_at      TEXT,
+  last_result      TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS bookmarks (
@@ -509,10 +510,51 @@ def _migrate(conn: sqlite3.Connection) -> None:
     schedule_additions = {
         "mode": "TEXT NOT NULL DEFAULT 'daily'",
         "interval_minutes": "INTEGER NOT NULL DEFAULT 60",
+        "warmup_preset": "TEXT NOT NULL DEFAULT 'social_global'",
     }
     for name, ddl in schedule_additions.items():
         if schedule_columns and name not in schedule_columns:
             conn.execute(f"ALTER TABLE schedules ADD COLUMN {name} {ddl}")
+
+    sch_master = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='schedules'"
+    ).fetchone()
+    if sch_master and sch_master["sql"] and "'warmup'" not in sch_master["sql"]:
+        conn.execute("DROP TABLE IF EXISTS schedules__new")
+        conn.execute(
+            """
+            CREATE TABLE schedules__new (
+              id               TEXT PRIMARY KEY,
+              name             TEXT NOT NULL,
+              action           TEXT NOT NULL CHECK (action IN ('launch','stop','warmup')),
+              mode             TEXT NOT NULL DEFAULT 'daily',
+              interval_minutes INTEGER NOT NULL DEFAULT 60,
+              warmup_preset    TEXT NOT NULL DEFAULT 'social_global',
+              time_of_day      TEXT NOT NULL,
+              weekdays         TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+              target_type      TEXT NOT NULL DEFAULT 'all',
+              target_ids       TEXT NOT NULL DEFAULT '[]',
+              enabled          INTEGER NOT NULL DEFAULT 1,
+              last_run_at      TEXT,
+              last_result      TEXT,
+              created_at       TEXT NOT NULL,
+              updated_at       TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO schedules__new (
+              id, name, action, mode, interval_minutes, warmup_preset, time_of_day, weekdays,
+              target_type, target_ids, enabled, last_run_at, last_result, created_at, updated_at
+            )
+            SELECT id, name, action, mode, interval_minutes, warmup_preset, time_of_day, weekdays,
+                   target_type, target_ids, enabled, last_run_at, last_result, created_at, updated_at
+            FROM schedules
+            """
+        )
+        conn.execute("DROP TABLE schedules")
+        conn.execute("ALTER TABLE schedules__new RENAME TO schedules")
 
     mem_columns = {row["name"] for row in conn.execute("PRAGMA table_info(agent_window_memories)")}
     mem_additions = {

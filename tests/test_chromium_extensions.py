@@ -327,3 +327,72 @@ chrome.storage.local.get(["visits"], (res) => {
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_batch_extension_assignment_preserves_other_extensions_and_scheduled_warmup(data_dir, monkeypatch):
+    from moltskin.services.core import main, scheduler
+    from moltskin.services.core.main import get_token
+
+    ext_a_bytes = make_zip({"manifest.json": json.dumps({"manifest_version": 3, "name": "Keepa Helper", "version": "1.2.0"})})
+    ext_b_bytes = make_zip({"manifest.json": json.dumps({"manifest_version": 3, "name": "OKX Wallet", "version": "2.4.1"})})
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        ext_a = client.post(
+            "/api/v1/extensions",
+            json={"filename": "keepa.zip", "content": base64.b64encode(ext_a_bytes).decode("ascii")},
+        ).raise_for_status().json()["data"]
+        ext_b = client.post(
+            "/api/v1/extensions",
+            json={"filename": "okx.zip", "content": base64.b64encode(ext_b_bytes).decode("ascii")},
+        ).raise_for_status().json()["data"]
+
+        p1 = client.post("/api/v1/profiles", json={"name": "Store #1"}).raise_for_status().json()["data"]["id"]
+        p2 = client.post("/api/v1/profiles", json={"name": "Store #2"}).raise_for_status().json()["data"]["id"]
+
+        # Mount ext_a on p1 first
+        client.put(f"/api/v1/profiles/{p1}/extensions", json={"ids": [ext_a["id"]]}).raise_for_status()
+
+        # Batch-assign ext_b across BOTH p1 and p2 -> p1 MUST keep ext_a as well!
+        res = client.put(
+            f"/api/v1/extensions/{ext_b['id']}/profiles",
+            json={"profile_ids": [p1, p2]},
+        ).raise_for_status().json()["data"]
+        assert set(res["profile_ids"]) == {p1, p2}
+
+        p1_exts = set(client.get(f"/api/v1/profiles/{p1}/extensions").raise_for_status().json()["data"]["ids"])
+        p2_exts = set(client.get(f"/api/v1/profiles/{p2}/extensions").raise_for_status().json()["data"]["ids"])
+        assert p1_exts == {ext_a["id"], ext_b["id"]}
+        assert p2_exts == {ext_b["id"]}
+
+        listed = {x["id"]: x for x in client.get("/api/v1/extensions").raise_for_status().json()["data"]}
+        assert set(listed[ext_b["id"]]["profile_ids"]) == {p1, p2}
+        assert listed[ext_b["id"]]["profiles"] == 2
+
+        # Create and execute a scheduled Cookie Robot warmup task
+        warmed_calls: list[tuple[str, list[str]]] = []
+
+        def fake_warmup(profile, urls):
+            warmed_calls.append((profile["id"], urls))
+
+        monkeypatch.setattr(scheduler, "_warmup_scheduled_profile", fake_warmup)
+        sch = client.post(
+            "/api/v1/schedules",
+            json={
+                "name": "跨时区静默养号",
+                "action": "warmup",
+                "warmup_preset": "ecommerce_us",
+                "mode": "daily",
+                "time_of_day": "03:00",
+                "weekdays": [1, 2, 3, 4, 5, 6, 7],
+                "target_type": "ids",
+                "target_ids": [p1, p2],
+            },
+        ).raise_for_status().json()["data"]
+        assert sch["action"] == "warmup"
+        assert sch["warmup_preset"] == "ecommerce_us"
+
+        run_out = client.post(f"/api/v1/schedules/{sch['id']}/run").raise_for_status().json()["data"]
+        assert run_out["ok"] == 2 and run_out["failed"] == 0
+        assert {pid for pid, _ in warmed_calls} == {p1, p2}
+        assert any("amazon.com" in u for u in warmed_calls[0][1])
+
