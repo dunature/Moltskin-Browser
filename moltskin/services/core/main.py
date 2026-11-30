@@ -4161,6 +4161,7 @@ def get_usage_summary():
                    COALESCE(p.name, s.profile_id) AS name,
                    COUNT(*) AS total_launches,
                    SUM(CASE WHEN s.started_at >= ? THEN 1 ELSE 0 END) AS today_launches,
+                   MAX(CASE WHEN s.state IN ('starting', 'running') THEN 1 ELSE 0 END) AS is_running,
                    MAX(s.started_at) AS last_started_at
             FROM sessions s
             LEFT JOIN profiles p ON p.id = s.profile_id
@@ -4184,6 +4185,7 @@ def get_usage_summary():
                         "name": r["name"],
                         "total_launches": int(r["total_launches"] or 0),
                         "today_launches": int(r["today_launches"] or 0),
+                        "is_running": bool(r["is_running"]),
                         "last_started_at": r["last_started_at"] or "",
                     }
                     for r in rows

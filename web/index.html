@@ -176,67 +176,155 @@
 :root[data-font-size="sm"] body { zoom: 0.93; }
 :root[data-font-size="lg"] body { zoom: 1.07; }
 
-/* Codex / macOS-style Visual Usage Panel (clean + immediately intuitive) */
+/* Refined Visual Usage Panel (KPI Cards + Sleek Ranked Progress Rows + Structured Empty States) */
+.usage-head-left {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.usage-live-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 500; color: var(--dim);
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+}
+.usage-head-actions {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.usage-action-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 10px; border-radius: 8px;
+  font-size: 12px; font-weight: 500; color: var(--muted);
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.usage-action-btn:hover {
+  background: var(--raised); color: var(--text); border-color: var(--border);
+}
+.usage-action-btn.danger:hover {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 30%, var(--border));
+  background: color-mix(in srgb, #dc2626 7%, var(--panel-2));
+}
+.usage-action-btn svg { width: 13px; height: 13px; flex: none; }
+.usage-action-btn.spinning svg { animation: usageSpin .55s linear infinite; }
+@keyframes usageSpin { to { transform: rotate(360deg); } }
+
 .usage-meters {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;
-  padding-bottom: 16px; border-bottom: 1px solid var(--border-soft);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+  margin-bottom: 18px;
 }
-@media (max-width: 780px) { .usage-meters { grid-template-columns: 1fr; gap: 16px; } }
-.usage-meter { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+@media (max-width: 780px) { .usage-meters { grid-template-columns: 1fr; gap: 12px; } }
+.usage-meter {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  padding: 16px 18px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  transition: border-color .15s ease;
+}
+.usage-meter:hover { border-color: var(--border); }
 .usage-meter-top {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
-.usage-meter-label { font-size: 12px; font-weight: 600; color: var(--text); }
+.usage-meter-title {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+}
+.usage-meter-ico {
+  width: 26px; height: 26px; border-radius: 8px; flex: none;
+  display: inline-grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.usage-meter-ico.win {
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  color: #10b981;
+}
+.usage-meter-ico svg { width: 14px; height: 14px; }
+.usage-meter-label { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .usage-meter-meta {
-  font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 500; color: var(--muted);
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--border-soft);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.usage-meter-meta.live {
+  color: #059669;
+  background: color-mix(in srgb, #10b981 10%, var(--panel));
+  border-color: color-mix(in srgb, #10b981 24%, transparent);
+}
+.usage-live-dot {
+  width: 6px; height: 6px; border-radius: 999px; background: #10b981;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #10b981 25%, transparent);
+  flex: none;
 }
 .usage-meter-num {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  padding-top: 2px;
 }
 .usage-meter-big {
-  font-size: 22px; font-weight: 680; letter-spacing: -.03em; color: var(--text);
-  font-variant-numeric: tabular-nums; line-height: 1.15;
+  font-size: 28px; font-weight: 700; letter-spacing: -.03em; color: var(--text);
+  font-variant-numeric: tabular-nums; line-height: 1.1;
 }
 .usage-meter-sub {
   font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+  padding: 2px 7px; border-radius: 6px;
+  background: color-mix(in srgb, var(--raised) 70%, transparent);
 }
 .usage-track {
-  height: 8px; border-radius: 999px; background: var(--raised); overflow: hidden;
-  display: flex; width: 100%;
+  height: 6px; border-radius: 999px; background: var(--raised); overflow: hidden;
+  display: flex; width: 100%; gap: 1px;
 }
-.usage-seg-in { background: var(--accent); height: 100%; transition: width .25s ease; }
-.usage-seg-out { background: #10b981; height: 100%; transition: width .25s ease; }
+.usage-seg-in { background: var(--accent); height: 100%; border-radius: 999px; transition: width .28s ease; }
+.usage-seg-out { background: #10b981; height: 100%; border-radius: 999px; transition: width .28s ease; }
 .usage-meter-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums;
+  font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums;
 }
-.usage-dot-wrap { display: inline-flex; align-items: center; gap: 10px; }
+.usage-dot-wrap { display: inline-flex; align-items: center; gap: 12px; }
 .usage-dot-item { display: inline-flex; align-items: center; gap: 5px; }
 .usage-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 
 .usage-split {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;
-  padding-top: 14px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
 }
-@media (max-width: 780px) { .usage-split { grid-template-columns: 1fr; gap: 16px; } }
+@media (max-width: 780px) { .usage-split { grid-template-columns: 1fr; gap: 14px; } }
+.usage-col {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 14px 16px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+}
 .usage-col-head {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 11.5px; font-weight: 600; color: var(--dim); margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 12px;
 }
-.usage-rows { display: flex; flex-direction: column; gap: 5px; }
-.usage-bar-row {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  height: 30px; padding: 0 10px; border-radius: 7px; overflow: hidden;
-  background: var(--panel-2); font-size: 12px;
+.usage-col-badge {
+  font-size: 11px; font-weight: 500; color: var(--dim);
+  font-variant-numeric: tabular-nums;
 }
-.usage-bar-bg {
-  position: absolute; inset: 0 auto 0 0; border-radius: 7px; pointer-events: none;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  transition: width .25s ease;
+.usage-rows { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.usage-rank-row {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 9px 11px; border-radius: 9px;
+  background: var(--panel); border: 1px solid var(--border-soft);
+  transition: border-color .15s ease, transform .12s ease;
 }
-.usage-bar-row > :not(.usage-bar-bg) { position: relative; z-index: 1; }
+.usage-rank-row:hover { border-color: var(--border); }
+.usage-rank-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0;
+}
+.usage-rank-left {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+}
+.usage-rank-num {
+  width: 20px; height: 20px; border-radius: 6px; flex: none;
+  display: inline-grid; place-items: center;
+  font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
+  background: var(--panel-2); color: var(--dim);
+}
+.usage-rank-num.top1 {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
 .usage-row-name {
-  color: var(--text); font-weight: 500; min-width: 0;
+  color: var(--text); font-size: 12.5px; font-weight: 550; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .usage-row-meta {
@@ -244,9 +332,47 @@
   font-variant-numeric: tabular-nums; font-size: 11.5px;
 }
 .usage-row-num {
-  color: var(--text); font-weight: 600; font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  color: var(--text); font-weight: 650; font-family: "SF Mono", ui-monospace, Menlo, monospace;
 }
 .usage-row-sub { color: var(--dim); font-size: 11px; }
+.usage-row-track {
+  height: 4px; width: 100%; border-radius: 999px;
+  background: var(--raised); overflow: hidden;
+}
+.usage-row-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 68%, #60a5fa));
+  transition: width .28s ease;
+}
+.usage-empty-card {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 8px; padding: 26px 18px; border-radius: 10px;
+  border: 1px dashed var(--border); background: color-mix(in srgb, var(--panel) 70%, transparent);
+  min-height: 184px;
+}
+.usage-empty-ico {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: inline-grid; place-items: center;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  color: var(--dim);
+}
+.usage-empty-ico svg { width: 16px; height: 16px; }
+.usage-empty-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.usage-empty-desc {
+  font-size: 11.5px; color: var(--dim); max-width: 260px; line-height: 1.5;
+}
+.usage-empty-cta {
+  margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; padding: 0 10px; border-radius: 7px;
+  font-size: 11.5px; font-weight: 500; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  text-decoration: none; cursor: pointer;
+  transition: background .15s ease;
+}
+.usage-empty-cta:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
 .usage-empty { font-size: 12px; color: var(--dim); padding: 6px 2px; }
 
 /* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
@@ -3683,17 +3809,31 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
           <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-              <span>用量统计</span>
-              <div style="display:flex;align-items:center;gap:4px">
-                <button type="button" class="btn small ghost" id="usageRefreshBtn">刷新</button>
-                <button type="button" class="btn small ghost" id="usageResetTokensBtn">重置 Token</button>
+              <div class="usage-head-left">
+                <span>用量统计</span>
+                <span class="usage-live-pill">实时统计</span>
+              </div>
+              <div class="usage-head-actions">
+                <button type="button" class="usage-action-btn" id="usageRefreshBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                  <span>刷新</span>
+                </button>
+                <button type="button" class="usage-action-btn danger" id="usageResetTokensBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                  <span>重置 Token</span>
+                </button>
               </div>
             </div>
             <div class="panel-body">
               <div class="usage-meters">
                 <div class="usage-meter">
                   <div class="usage-meter-top">
-                    <span class="usage-meter-label">模型 Token 用量</span>
+                    <span class="usage-meter-title">
+                      <span class="usage-meter-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
+                      </span>
+                      <span class="usage-meter-label">模型 Token 用量</span>
+                    </span>
                     <span class="usage-meter-meta" id="usageTokensCalls" data-no-i18n>0 次调用</span>
                   </div>
                   <div class="usage-meter-num">
@@ -3709,12 +3849,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                       <span class="usage-dot-item"><span class="usage-dot" style="background:var(--accent)"></span><span id="usageTokensIn" data-no-i18n>输入 0</span></span>
                       <span class="usage-dot-item"><span class="usage-dot" style="background:#10b981"></span><span id="usageTokensOut" data-no-i18n>输出 0</span></span>
                     </span>
+                    <span id="usageTokensRatio" data-no-i18n>—</span>
                   </div>
                 </div>
 
                 <div class="usage-meter">
                   <div class="usage-meter-top">
-                    <span class="usage-meter-label">窗口使用次数</span>
+                    <span class="usage-meter-title">
+                      <span class="usage-meter-ico win" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+                      </span>
+                      <span class="usage-meter-label">窗口使用次数</span>
+                    </span>
                     <span class="usage-meter-meta" id="usageWinRunning" data-no-i18n>当前运行中 0</span>
                   </div>
                   <div class="usage-meter-num">
@@ -3732,14 +3878,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               </div>
 
               <div class="usage-split">
-                <div>
-                  <div class="usage-col-head"><span>模型明细</span></div>
+                <div class="usage-col">
+                  <div class="usage-col-head">
+                    <span>模型明细</span>
+                    <span class="usage-col-badge" id="usageModelCount" data-no-i18n>0 个模型</span>
+                  </div>
                   <div class="usage-rows" id="usageModelList">
                     <div class="usage-empty">暂无模型调用记录</div>
                   </div>
                 </div>
-                <div>
-                  <div class="usage-col-head"><span>窗口排行</span></div>
+                <div class="usage-col">
+                  <div class="usage-col-head">
+                    <span>窗口排行</span>
+                    <span class="usage-col-badge" id="usageProfileCount" data-no-i18n>Top 5</span>
+                  </div>
                   <div class="usage-rows" id="usageProfileList">
                     <div class="usage-empty">暂无窗口启动记录</div>
                   </div>

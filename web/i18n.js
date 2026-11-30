@@ -94,6 +94,7 @@
     "小": ["Small", "小", "Pequeño"],
     "大": ["Large", "大", "Grande"],
     "用量统计": ["Usage & Limits", "使用量・統計", "Uso y límites"],
+    "实时统计": ["Live", "リアルタイム", "En vivo"],
     "重置 Token": ["Reset Tokens", "トークン初期化", "Reiniciar tokens"],
     "模型 Token 用量": ["Model Token Usage", "モデル Token 使用量", "Uso de tokens"],
     "窗口使用次数": ["Window Launches", "ウィンドウ起動数", "Aperturas de ventana"],
@@ -512,6 +513,7 @@
       "界面语言": "Idioma da interface",
       "仅影响控制面板显示，不影响浏览器窗口指纹": "Apenas interface do painel; não afeta as impressões digitais",
       "用量统计": "Uso e limites",
+      "实时统计": "Ao vivo",
       "刷新": "Atualizar",
       "重置 Token": "Zerar tokens",
       "模型 Token 用量": "Uso de tokens de IA",
@@ -606,6 +608,7 @@
       "界面语言": "Langue de l'interface",
       "仅影响控制面板显示，不影响浏览器窗口指纹": "Interface du panneau uniquement ; sans impact sur l'empreinte",
       "用量统计": "Utilisation et quotas",
+      "实时统计": "En direct",
       "刷新": "Actualiser",
       "重置 Token": "Réinitialiser",
       "模型 Token 用量": "Tokens IA utilisés",
@@ -965,21 +968,155 @@
 
   function usageLabels() {
     if (currentLang === "en") {
-      return { today: "Today", input: "Input", output: "Output", calls: "calls", running: "Active", launches: "runs", emptyM: "No model calls yet", emptyW: "No window launches yet" };
+      return {
+        today: "Today", input: "Input", output: "Output", calls: "calls", running: "Active", launches: "runs",
+        idle: "Idle", modelsUnit: "models", topLabel: "Top",
+        emptyM: "No model calls yet",
+        emptyMDesc: "Use the AI Assistant or automation tasks to track token usage by model here.",
+        emptyMCta: "Open AI Assistant",
+        emptyW: "No window launches yet",
+        emptyWDesc: "Launch any browser profile to see your most active environments ranked here.",
+        emptyWCta: "Go to Profiles",
+      };
     }
     if (currentLang === "ja") {
-      return { today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回", emptyM: "モデル呼び出し履歴なし", emptyW: "ウィンドウ起動履歴なし" };
+      return {
+        today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回",
+        idle: "待機中", modelsUnit: "モデル", topLabel: "上位",
+        emptyM: "モデル呼び出し履歴なし",
+        emptyMDesc: "AI アシスタントや自動化でモデルを呼び出すと、ここに消費量が表示されます。",
+        emptyMCta: "AI アシスタントへ",
+        emptyW: "ウィンドウ起動履歴なし",
+        emptyWDesc: "プロファイルを起動すると、利用頻度の高いウィンドウがランキング表示されます。",
+        emptyWCta: "プロファイル一覧へ",
+      };
     }
     if (currentLang === "es") {
-      return { today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "usos", emptyM: "Sin llamadas registradas", emptyW: "Sin aperturas registradas" };
+      return {
+        today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "usos",
+        idle: "Sin uso", modelsUnit: "modelos", topLabel: "Top",
+        emptyM: "Sin llamadas registradas",
+        emptyMDesc: "Usa el asistente IA o tareas automáticas para ver el consumo por modelo aquí.",
+        emptyMCta: "Abrir asistente IA",
+        emptyW: "Sin aperturas registradas",
+        emptyWDesc: "Inicia un perfil para ver aquí los entornos más utilizados.",
+        emptyWCta: "Ir a perfiles",
+      };
     }
     if (currentLang === "pt") {
-      return { today: "Hoje", input: "Entrada", output: "Saída", calls: "chamadas", running: "Ativas", launches: "usos", emptyM: "Sem chamadas de modelo", emptyW: "Sem aberturas registradas" };
+      return {
+        today: "Hoje", input: "Entrada", output: "Saída", calls: "chamadas", running: "Ativas", launches: "usos",
+        idle: "Ocioso", modelsUnit: "modelos", topLabel: "Top",
+        emptyM: "Sem chamadas de modelo",
+        emptyMDesc: "Use o assistente IA ou automações para acompanhar o consumo por modelo aqui.",
+        emptyMCta: "Abrir assistente IA",
+        emptyW: "Sem aberturas registradas",
+        emptyWDesc: "Inicie um perfil para ver aqui os ambientes mais utilizados.",
+        emptyWCta: "Ir para perfis",
+      };
     }
     if (currentLang === "fr") {
-      return { today: "Aujourd'hui", input: "Entrée", output: "Sortie", calls: "appels", running: "Actives", launches: "fois", emptyM: "Aucun appel de modèle", emptyW: "Aucun lancement enregistré" };
+      return {
+        today: "Aujourd'hui", input: "Entrée", output: "Sortie", calls: "appels", running: "Actives", launches: "fois",
+        idle: "Inactif", modelsUnit: "modèles", topLabel: "Top",
+        emptyM: "Aucun appel de modèle",
+        emptyMDesc: "Utilisez l'assistant IA ou des tâches auto pour suivre la consommation ici.",
+        emptyMCta: "Ouvrir l'assistant IA",
+        emptyW: "Aucun lancement enregistré",
+        emptyWDesc: "Lancez un profil pour afficher ici le classement de vos fenêtres.",
+        emptyWCta: "Voir les profils",
+      };
     }
-    return { today: "今日", input: "输入", output: "输出", calls: "次调用", running: "当前运行中", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
+    return {
+      today: "今日", input: "输入", output: "输出", calls: "次调用", running: "当前运行中", launches: "次",
+      idle: "待调用", modelsUnit: "个模型", topLabel: "Top",
+      emptyM: "暂无模型调用记录",
+      emptyMDesc: "在 AI 助手或自动化任务中调用模型后，这里会自动按模型统计 Token 消耗与占比。",
+      emptyMCta: "前往 AI 助手",
+      emptyW: "暂无窗口启动记录",
+      emptyWDesc: "启动任意浏览器窗口后，这里会自动统计各环境的启动频次与占比排行。",
+      emptyWCta: "前往窗口列表",
+    };
+  }
+
+  function makeUsageEmptyCard(iconKind, title, desc, ctaLabel, ctaHash) {
+    const card = document.createElement("div");
+    card.className = "usage-empty-card";
+    const ico = document.createElement("div");
+    ico.className = "usage-empty-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.innerHTML = iconKind === "model"
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
+    const t = document.createElement("div");
+    t.className = "usage-empty-title";
+    t.textContent = title;
+    const d = document.createElement("div");
+    d.className = "usage-empty-desc";
+    d.textContent = desc;
+    card.append(ico, t, d);
+    if (ctaLabel && ctaHash) {
+      const a = document.createElement("a");
+      a.className = "usage-empty-cta";
+      a.href = ctaHash;
+      a.textContent = `${ctaLabel} →`;
+      card.appendChild(a);
+    }
+    return card;
+  }
+
+  function makeUsageRankRow({ rank, name, subText, countText, barPct, isRunning }) {
+    const row = document.createElement("div");
+    row.className = "usage-rank-row";
+
+    const top = document.createElement("div");
+    top.className = "usage-rank-top";
+
+    const left = document.createElement("div");
+    left.className = "usage-rank-left";
+
+    const badge = document.createElement("span");
+    badge.className = `usage-rank-num${rank === 1 ? " top1" : ""}`;
+    badge.textContent = String(rank);
+    left.appendChild(badge);
+
+    if (isRunning) {
+      const dot = document.createElement("span");
+      dot.className = "usage-live-dot";
+      dot.title = "Running";
+      left.appendChild(dot);
+    }
+
+    const nm = document.createElement("span");
+    nm.className = "usage-row-name";
+    nm.textContent = name;
+    nm.title = name;
+    left.appendChild(nm);
+
+    const meta = document.createElement("span");
+    meta.className = "usage-row-meta";
+    if (subText) {
+      const sub = document.createElement("span");
+      sub.className = "usage-row-sub";
+      sub.textContent = subText;
+      meta.appendChild(sub);
+    }
+    const num = document.createElement("span");
+    num.className = "usage-row-num";
+    num.textContent = countText;
+    meta.appendChild(num);
+
+    top.append(left, meta);
+
+    const track = document.createElement("div");
+    track.className = "usage-row-track";
+    const fill = document.createElement("div");
+    fill.className = "usage-row-fill";
+    fill.style.width = `${Math.max(4, Math.min(100, Math.round(barPct)))}%`;
+    track.appendChild(fill);
+
+    row.append(top, track);
+    return row;
   }
 
   let lastUsageData = null;
@@ -1003,40 +1140,31 @@
     const barOut = document.getElementById("usageBarOut");
     if (barIn && barOut) {
       const denom = Math.max(1, tot.input + tot.output);
-      barIn.style.width = tot.total ? `${Math.round((tot.input / denom) * 100)}%` : "0%";
-      barOut.style.width = tot.total ? `${Math.round((tot.output / denom) * 100)}%` : "0%";
+      const inPct = tot.total ? Math.round((tot.input / denom) * 100) : 0;
+      const outPct = tot.total ? Math.max(0, 100 - inPct) : 0;
+      barIn.style.width = `${inPct}%`;
+      barOut.style.width = `${outPct}%`;
+      setEl("usageTokensRatio", tot.total ? `${inPct}% / ${outPct}%` : L.idle);
     }
 
+    setEl("usageModelCount", `${models.length} ${L.modelsUnit}`);
     const mList = document.getElementById("usageModelList");
     if (mList) {
       mList.textContent = "";
       if (!models.length) {
-        const div = document.createElement("div");
-        div.className = "usage-empty";
-        div.textContent = L.emptyM;
-        mList.appendChild(div);
+        mList.appendChild(makeUsageEmptyCard("model", L.emptyM, L.emptyMDesc, L.emptyMCta, "#/agent"));
       } else {
-        const maxT = Math.max(1, ...models.map((m) => m.total || 0));
-        models.slice(0, 5).forEach((m) => {
-          const row = document.createElement("div");
-          row.className = "usage-bar-row";
-          const bg = document.createElement("div");
-          bg.className = "usage-bar-bg";
-          bg.style.width = `${Math.max(8, Math.round(((m.total || 0) / maxT) * 100))}%`;
-          const nm = document.createElement("span");
-          nm.className = "usage-row-name";
-          nm.textContent = m.model || m.provider || "Unknown";
-          const meta = document.createElement("span");
-          meta.className = "usage-row-meta";
-          const sub = document.createElement("span");
-          sub.className = "usage-row-sub";
-          sub.textContent = `${m.calls} ${L.calls}`;
-          const num = document.createElement("span");
-          num.className = "usage-row-num";
-          num.textContent = fmtNum(m.total);
-          meta.append(sub, num);
-          row.append(bg, nm, meta);
-          mList.appendChild(row);
+        const sumT = Math.max(1, models.reduce((acc, m) => acc + Number(m.total || 0), 0));
+        models.slice(0, 5).forEach((m, idx) => {
+          const share = Math.round(((m.total || 0) / sumT) * 100);
+          mList.appendChild(makeUsageRankRow({
+            rank: idx + 1,
+            name: m.model || m.provider || "Unknown",
+            subText: `${m.calls} ${L.calls} · ${share}%`,
+            countText: fmtNum(m.total),
+            barPct: share,
+            isRunning: false,
+          }));
         });
       }
     }
@@ -1050,46 +1178,49 @@
 
     setEl("usageWinTotal", fmtNum(wTotal));
     setEl("usageWinToday", `${L.today} ${fmtNum(wToday)} / ${fmtNum(wLimit)}`);
-    setEl("usageWinRunning", `${L.running} ${wRun}`);
+    const runEl = document.getElementById("usageWinRunning");
+    if (runEl) {
+      runEl.textContent = "";
+      runEl.classList.toggle("live", wRun > 0);
+      if (wRun > 0) {
+        const dot = document.createElement("span");
+        dot.className = "usage-live-dot";
+        runEl.appendChild(dot);
+      }
+      runEl.appendChild(document.createTextNode(`${L.running} ${wRun}`));
+    }
     setEl("usageWinPct", `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`);
     const wBar = document.getElementById("usageWinBar");
     if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(3, pct) : 0}%`;
 
+    const profs = win.by_profile || [];
+    setEl("usageProfileCount", profs.length ? `${L.topLabel} ${Math.min(5, profs.length)}` : "0");
     const pList = document.getElementById("usageProfileList");
     if (pList) {
       pList.textContent = "";
-      const profs = win.by_profile || [];
       if (!profs.length) {
-        const div = document.createElement("div");
-        div.className = "usage-empty";
-        div.textContent = L.emptyW;
-        pList.appendChild(div);
+        pList.appendChild(makeUsageEmptyCard("window", L.emptyW, L.emptyWDesc, L.emptyWCta, "#/profiles"));
       } else {
-        const maxL = Math.max(1, ...profs.map((p) => p.total_launches || 0));
-        profs.slice(0, 5).forEach((p) => {
-          const row = document.createElement("div");
-          row.className = "usage-bar-row";
-          const bg = document.createElement("div");
-          bg.className = "usage-bar-bg";
-          bg.style.width = `${Math.max(10, Math.round(((p.total_launches || 0) / maxL) * 100))}%`;
-          const nm = document.createElement("span");
-          nm.className = "usage-row-name";
-          nm.textContent = p.name || p.profile_id;
-          const meta = document.createElement("span");
-          meta.className = "usage-row-meta";
-          const num = document.createElement("span");
-          num.className = "usage-row-num";
-          num.textContent = `${fmtNum(p.total_launches)} ${L.launches}`;
-          meta.append(num);
-          row.append(bg, nm, meta);
-          pList.appendChild(row);
-        });
+        const sumL = Math.max(1, wTotal || profs.reduce((acc, p) => acc + Number(p.total_launches || 0), 0));
+        pList.append(...profs.slice(0, 5).map((p, idx) => {
+          const share = Math.round(((p.total_launches || 0) / sumL) * 100);
+          return makeUsageRankRow({
+            rank: idx + 1,
+            name: p.name || p.profile_id,
+            subText: `${share}%`,
+            countText: `${fmtNum(p.total_launches)} ${L.launches}`,
+            barPct: Math.max(6, share * 2.2),
+            isRunning: Boolean(p.is_running),
+          });
+        }));
       }
     }
   }
 
   async function loadUsageSummary() {
     const token = window.__MOLTSKIN_API_TOKEN__ || "";
+    const btn = document.getElementById("usageRefreshBtn");
+    if (btn) btn.classList.add("spinning");
     try {
       const resp = await fetch("/api/v1/usage/summary", {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1097,7 +1228,10 @@
       if (!resp.ok) return;
       const body = await resp.json();
       if (body && body.data) renderUsageSummary(body.data);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (btn) setTimeout(() => btn.classList.remove("spinning"), 320);
+    }
   }
 
   async function resetUsageTokens() {
