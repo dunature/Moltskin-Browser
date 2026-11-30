@@ -644,38 +644,82 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 .pop .scroll-list { max-height: 260px; overflow: auto; }
 input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
 
-/* ---------------- KPI / home ---------------- */
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg);
-  padding: 14px 16px; box-shadow: var(--shadow-sm); min-width: 0; }
-.kpi .k { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
-.kpi .k .i { width: 14px; height: 14px; color: var(--dim); }
-.kpi .v { font-size: 26px; font-weight: 600; letter-spacing: -.6px; margin-top: 6px;
-  font-variant-numeric: tabular-nums; line-height: 1.1; }
-.kpi .v small { font-size: 13px; font-weight: 400; color: var(--dim); margin-left: 3px; }
-.kpi .s { color: var(--dim); font-size: 11.5px; margin-top: 4px; }
-.home-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; }
-#page-home .scroll { padding-inline: var(--page-gutter); }
-.home-measurements { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px 16px; margin-bottom: 16px; padding: 16px; }
-.home-measurements .window-emblem { font-size: 16px; --print-scale: .4; }
-.home-measurements h2 { margin: 0; font-size: 16px; }
-.home-measurements p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
-.measurement-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; min-width: 0; }
-.measurement-controls select { width: clamp(120px, 16vw, 220px); }
+/* ---------------- KPI / home (Architectural Studio Overview) ---------------- */
+.quota.in-scroll { margin: 0 0 14px; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 960px) { .home-grid { grid-template-columns: 1fr; } }
+#page-home .scroll { padding-inline: var(--page-gutter); padding-bottom: 28px; }
+.home-measurements {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 10px 16px; margin-bottom: 14px; padding: 11px 16px; border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.home-meas-lead { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1 1 260px; }
+.home-meas-ico {
+  width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #18181b;
+}
+.home-meas-ico .i { width: 15.5px; height: 15.5px; stroke-width: 1.8; }
+.home-meas-copy { min-width: 0; }
+.home-measurements h2 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; color: var(--text); line-height: 1.3; }
+.home-measurements p { margin: 2px 0 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.measurement-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-left: auto; min-width: 0; }
+.measurement-controls select { width: clamp(160px, 19vw, 236px); height: 31px; border-radius: 7px; font-size: 12.5px; }
+.measurement-controls .btn { height: 31px; border-radius: 7px; font-size: 12.5px; padding: 0 11px; }
 .measurement-controls [hidden] { display: none; }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm); overflow: hidden; }
-.panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px;
-  border-bottom: 1px solid var(--border-soft); font-weight: 500; font-size: 13px; }
-.panel-head .btn { margin-left: auto; }
-.panel-body { padding: 6px 0; }
-.mini-row { display: flex; align-items: center; gap: 10px; padding: 9px 16px; }
+.panel {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%); overflow: hidden;
+}
+.panel-head {
+  display: flex; align-items: center; gap: 8px; padding: 11px 16px;
+  border-bottom: 1px solid var(--border-soft); font-weight: 600; font-size: 13px; color: var(--text);
+}
+.panel-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px;
+  padding: 0 6px; border-radius: 999px; background: #f1f3f6; color: #475569;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.panel-head .btn { margin-left: auto; font-weight: 500; font-size: 12px; height: 24px; padding: 0 8px; }
+.panel-body { padding: 0; }
+.mini-row {
+  display: flex; align-items: center; gap: 11px; padding: 10px 16px;
+  transition: background .12s;
+}
+.mini-row:hover { background: #fafbfc; }
 .mini-row + .mini-row { border-top: 1px solid var(--border-soft); }
 .mini-row .grow { flex: 1; min-width: 0; }
-.mini-row .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-row .sub { color: var(--dim); font-size: 11.5px; margin-top: 1px; }
-.panel-empty { padding: 28px 16px; text-align: center; color: var(--dim); font-size: 12.5px; }
+.mini-row .nm-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mini-row .home-seq {
+  font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 560;
+  color: #64748b; font-variant-numeric: tabular-nums; flex: none;
+}
+.mini-row .nm { font-size: 13px; font-weight: 580; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-row .home-acct {
+  font-size: 11px; color: #64748b; background: #f4f5f7; border-radius: 4px; padding: 0.5px 5px;
+  max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none;
+}
+.mini-row .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-row .sub .mono { font-size: 11px; color: #475569; }
+.mini-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.log-ico {
+  width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e6e8ee; color: #475569;
+}
+.log-ico .i { width: 13px; height: 13px; stroke-width: 1.8; }
+.log-ico.ok { background: #f0fdf4; border-color: #dcfce7; color: #15803d; }
+.log-time { font-size: 11px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.panel-empty { padding: 34px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
+.panel-empty-clean {
+  padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+}
+.panel-empty-clean .empty-badge {
+  width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; margin-bottom: 6px;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #64748b;
+}
+.panel-empty-clean .empty-badge .i { width: 17px; height: 17px; }
+.panel-empty-clean strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.panel-empty-clean span { color: var(--muted); font-size: 12px; }
 /* Product illustrations (WebP, white background blended away with multiply) */
 .empty-illus { display: block; width: auto; height: 150px; max-width: 100%; margin: 0 auto 10px; mix-blend-mode: multiply;
   user-select: none; pointer-events: none; -webkit-user-drag: none; }
@@ -683,24 +727,6 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .panel-empty.with-illus { padding: 20px 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .panel-empty.with-illus strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .panel-empty.with-illus .btn { margin-top: 10px; }
-.home-hero {
-  position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  min-height: 188px; margin-bottom: 16px; padding: 26px 18px 26px 30px; border: 1px solid var(--border); border-radius: var(--r-lg);
-  background: var(--panel); isolation: isolate;
-}
-.home-hero::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 0 0 38%; pointer-events: none;
-  background: url("/chameleon-scales.webp") center / cover no-repeat; opacity: .07; filter: saturate(.4);
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
-}
-.home-hero-copy { position: relative; z-index: 1; max-width: 520px; }
-.home-hero h2 { margin: 0 0 8px; font-size: clamp(19px, 1.7vw, 23px); font-weight: 680; letter-spacing: -.025em; color: var(--text); }
-.home-hero p { margin: 0; max-width: 460px; color: var(--muted); font-size: 13px; line-height: 1.65; }
-.home-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.home-hero-actions .btn { height: 34px; }
-.home-hero-art { position: relative; z-index: 1; height: 172px; width: auto; margin: -6px 0; mix-blend-mode: multiply;
-  user-select: none; pointer-events: none; }
-@media (max-width: 860px) { .home-hero-art { display: none; } .home-hero { grid-template-columns: 1fr; } }
 .help-card-head { display: flex; align-items: center; gap: 9px; }
 .help-card-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); flex: none; }
 .help-card-ico .i { width: 15px; height: 15px; }
@@ -986,70 +1012,149 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* proxy page — unified modern SaaS palette & layout */
+/* proxy page — architectural monochrome network ledger */
 #page-proxies {
   --proxy-line: var(--border); --proxy-muted: var(--muted);
   background: var(--bg);
 }
-#page-proxies .proxy-workspace { padding: 0 var(--page-gutter) 24px; }
+#page-proxies .proxy-workspace { padding: 0 var(--page-gutter) 28px; }
 .proxy-hero.page-head { position: relative; isolation: isolate; overflow: hidden;
-  padding: 22px 0 16px; flex-direction: row; align-items: center; justify-content: space-between;
+  padding: 20px 0 14px; flex-direction: row; align-items: center; justify-content: space-between;
   gap: 16px; border: 0; border-radius: 0; background: transparent; margin-bottom: 0; }
 .proxy-hero-image { position: absolute; z-index: -1; right: 0; top: 0; width: 1px; height: 1px; pointer-events: none; opacity: 0; }
+.proxy-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 12px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.proxy-summary > div { position: relative; padding: 11px 16px 10px; background: transparent; }
+.proxy-summary > div + div::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; border-inline-start: 1px solid var(--border-soft); }
+.proxy-summary dt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; font-weight: 520; }
+.proxy-summary dd { margin: 7px 0 0; color: var(--text); font-size: 20px; font-weight: 650;
+  line-height: 1.08; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.proxy-indicator { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; flex: none; }
+.proxy-indicator.available { background: #16a34a; }
+.proxy-indicator.failed { background: #cbd5e1; }
+.proxy-indicator.failed.has-err { background: #dc2626; }
+.proxy-total { background: transparent; }
+.proxy-total dd { color: var(--text); }
 .proxy-direct-bar {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
-  padding: 11px 16px; margin-bottom: 14px; border-radius: 11px;
-  background: linear-gradient(90deg, #fff7ed, #ffffff 68%); border: 1px solid #fed7aa; box-shadow: var(--shadow-sm);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 12px;
+  padding: 9px 14px; margin-bottom: 12px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
 }
-.proxy-direct-bar .direct-main { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); min-width: 0; }
+.proxy-direct-bar .direct-main { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text); min-width: 0; flex: 1; }
 .proxy-direct-bar .direct-pill {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
-  background: #f97316; color: #fff; font-size: 11.5px; font-weight: 700; flex: none;
+  display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 5px;
+  background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; flex: none; white-space: nowrap;
 }
-.proxy-direct-bar .direct-sub { color: var(--muted); font-size: 12px; }
-.proxy-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 16px; overflow: hidden;
-  border: 1px solid var(--border); border-radius: 11px; background: var(--panel); box-shadow: var(--shadow-sm); }
-.proxy-summary > div { position: relative; padding: 14px clamp(14px, 1.8vw, 24px); }
-.proxy-summary > div + div::after { content: ""; position: absolute; top: 14px; bottom: 14px; left: 0; border-inline-start: 1px solid var(--border-soft); }
-.proxy-summary dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.proxy-summary dd { margin: 6px 0 0; color: var(--text); font-size: clamp(21px, 2vw, 26px); font-weight: 600;
-  line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.proxy-indicator { display: none; }
-.proxy-total { background: var(--accent-soft); }
-.proxy-total dd { color: var(--accent-strong); }
-.proxy-inventory { overflow: hidden; border-color: var(--border); }
-.proxy-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--border-soft); }
+.proxy-direct-bar .direct-copy { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; }
+.proxy-direct-bar #proxyPageDirectIp {
+  font-weight: 580; color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.proxy-direct-bar .direct-sub { color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proxy-direct-bar #proxyPageRefreshDirect { flex: none; height: 27px; border-radius: 6px; }
+@media (max-width: 720px) {
+  .proxy-direct-bar { flex-wrap: wrap; }
+  .proxy-direct-bar .direct-copy { flex-direction: column; gap: 2px; }
+}
+.proxy-inventory { overflow: hidden; border-color: var(--border); border-radius: 10px; box-shadow: 0 1px 2px rgb(15 23 42 / 3%); }
+.proxy-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--border-soft); }
 .proxy-list-title { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
-.proxy-list-title h2 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; }
+.proxy-list-title h2 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
 #proxyResultCount { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-.proxy-toolbar .window-search { flex: 0 1 220px; min-width: 140px; }
-.proxy-toolbar :is(.input,.select,.btn) { height: 33px; }
+.proxy-toolbar .window-search { flex: 0 1 224px; min-width: 140px; }
+.proxy-toolbar :is(.input,.select,.btn) { height: 31px; border-radius: 7px; font-size: 12.5px; }
+.proxy-toolbar .btn.icon { width: 31px; padding: 0; }
 .proxy-list-actions { display: flex; gap: 6px; padding-left: 8px; border-left: 1px solid var(--border-soft); }
 .proxy-table.grid { min-width: 0; table-layout: fixed; }
-.proxy-table.grid th { position: static; background: var(--panel-2); border-color: var(--border); color: var(--muted);
-  font-size: 11px; text-transform: none; letter-spacing: 0; }
-.proxy-table th:first-child { width: 30%; }
-.proxy-table th:nth-child(2) { width: 20%; }
-.proxy-table th:nth-child(3) { width: 13%; }
-.proxy-table th:nth-child(4) { width: 10%; }
-.proxy-table th:last-child { width: 108px; text-align: right; }
+.proxy-table.grid th { position: static; background: #fafbfc; border-color: var(--border-soft); color: var(--muted);
+  font-size: 11px; font-weight: 540; text-transform: none; letter-spacing: 0; padding-block: 8.5px; }
+.proxy-table th:first-child { width: auto; }
+.proxy-table th:nth-child(2) { width: 138px; }
+.proxy-table th:nth-child(3) { width: 92px; }
+.proxy-table th:nth-child(4) { width: 72px; }
+.proxy-table th:nth-child(5) { width: 108px; }
+.proxy-table th:last-child { width: 96px; text-align: right; }
 .proxy-table.grid :is(th,td):first-child { padding-left: 16px; }
 .proxy-table.grid :is(th,td):last-child { padding-right: 16px; }
-.proxy-table.grid td { padding-block: 12px; font-variant-numeric: tabular-nums; }
+.proxy-table.grid td { padding: 11px 8px; font-variant-numeric: tabular-nums; }
 .proxy-table .action-cell { justify-content: flex-end; }
-.proxy-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.proxy-identity > .i { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px;
-  border: 1px solid var(--accent-border); color: var(--accent-strong); background: var(--accent-soft); }
-.proxy-lines { display: grid; justify-items: start; min-width: 0; gap: 3px; }
-.proxy-lines > * { max-width: 100%; overflow-wrap: anywhere; }
-.proxy-lines strong { font-size: 13px; font-weight: 600; }
-.proxy-detail { color: var(--muted); font-size: 11px; }
-.proxy-status { display: inline-flex; gap: 5px; align-items: center; padding: 2px 7px; border-radius: 999px;
-  background: var(--panel-2); color: var(--muted); font-size: 11px; font-weight: 500; }
+.proxy-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.proxy-identity > .i {
+  box-sizing: border-box; width: 26px; height: 26px; padding: 5.5px; border-radius: 7px; flex: none;
+  border: 1px solid #e4e7ec; color: #475569; background: #f4f5f7;
+}
+.proxy-lines { display: grid; justify-items: start; min-width: 0; gap: 2px; flex: 1; }
+.proxy-lines > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proxy-lines strong { font-size: 13px; font-weight: 590; color: var(--text); }
+.proxy-detail { color: var(--muted); font-size: 11px; letter-spacing: -.01em; }
+.proxy-state-inline { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.proxy-status { display: inline-flex; gap: 5px; align-items: center; padding: 2px 7.5px; border-radius: 999px;
+  background: #f4f5f7; border: 1px solid #e5e7eb; color: var(--muted); font-size: 11px; font-weight: 540; white-space: nowrap; }
 .proxy-status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.proxy-status.ok { background: #dcfce7; color: #15803d; }
-.proxy-status.slow { background: #fef3c7; color: #b45309; }
-.proxy-status.failed { background: #fee2e2; color: #dc2626; }
+.proxy-status.ok { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.proxy-status.slow { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+.proxy-status.failed { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+.proxy-use-pill {
+  display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 5px;
+  background: #f4f5f7; border: 1px solid #e5e7eb; color: #334155; font-size: 11.5px; font-weight: 550; white-space: nowrap;
+}
+.proxy-use-pill.zero { background: transparent; border-color: transparent; color: var(--dim); padding: 0 2px; font-weight: 450; }
+.proxy-time-cell { white-space: nowrap; color: var(--muted); font-size: 12px; }
+
+/* groups page — architectural matrix organizer */
+.group-card { overflow: hidden; border-radius: 10px; border-color: var(--border); box-shadow: 0 1px 2px rgb(15 23 42 / 3%); }
+.group-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 11px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.group-toolbar h2 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+.group-toolbar .sub-count { font-size: 11.5px; color: var(--muted); margin-right: auto; }
+.group-toolbar .window-search { flex: 0 1 224px; min-width: 140px; }
+.group-toolbar :is(.input, .btn) { height: 31px; border-radius: 7px; font-size: 12.5px; }
+.group-table.grid { min-width: 0; table-layout: fixed; }
+.group-table.grid th {
+  position: static; background: #fafbfc; border-color: var(--border-soft); color: var(--muted);
+  font-size: 11px; font-weight: 540; padding: 8.5px 8px; box-shadow: none;
+}
+.group-table.grid td { padding: 11px 8px; font-variant-numeric: tabular-nums; }
+.group-table.grid :is(th, td):first-child { padding-left: 16px; width: 46px; }
+.group-table.grid :is(th, td):last-child { padding-right: 16px; width: 158px; text-align: right; position: static; box-shadow: none; }
+.group-table.grid thead th:last-child { background: #fafbfc; }
+.group-table.grid tbody td:last-child { background: var(--panel); }
+.group-table.grid tbody tr:hover td:last-child { background: var(--bg); }
+.group-table.grid tbody tr.group-ungrouped-row td { background: #fcfcfd; }
+.group-table.grid tbody tr.group-ungrouped-row:hover td { background: var(--bg); }
+.group-table th:nth-child(2) { width: auto; }
+.group-table th:nth-child(3) { width: 176px; }
+.group-table th:nth-child(4) { width: 76px; }
+.group-table th:nth-child(5) { width: 108px; }
+.group-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.group-ico {
+  width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
+  background: #f4f5f7; border: 1px solid #e4e7ec; color: #475569;
+}
+.group-ico.dashed { background: transparent; border-style: dashed; color: #94a3b8; }
+.group-ico .i { width: 14px; height: 14px; stroke-width: 1.75; }
+.group-name-btn {
+  border: 0; background: transparent; padding: 0; font-size: 13.5px; font-weight: 590; color: var(--text);
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+}
+.group-name-btn:hover { color: var(--accent); }
+.group-members { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+.group-avatar-stack { display: inline-flex; align-items: center; flex: none; }
+.group-avatar-stack .agent-avatar.sm { box-shadow: 0 0 0 1.5px #ffffff; }
+.group-avatar-stack .agent-avatar.sm + .agent-avatar.sm { margin-left: -3px; }
+.group-avatar-more {
+  display: inline-grid; place-items: center; height: 17px; padding: 0 4.5px; border-radius: 4px; margin-left: 3px;
+  background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 600;
+}
+.group-run-pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6.5px; border-radius: 999px; flex: none;
+  background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-size: 11px; font-weight: 540; white-space: nowrap;
+}
+.group-run-pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .proxy-empty { padding: clamp(40px, 6vw, 68px) 20px; }
 .proxy-empty h3 { margin: 14px 0 6px; font-size: 16px; font-weight: 600; }
 .proxy-empty-mark { width: 52px; height: 52px; margin-inline: auto; display: grid; place-items: center; border: 1px solid var(--accent-border);
@@ -1238,6 +1343,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   .proxy-table.grid tbody tr td { display: block; padding: 0; border: 0; background: transparent; }
   .proxy-table.grid tbody tr > td:first-child,.proxy-table.grid tbody tr > td:last-child { padding-inline: 0; }
   .proxy-id-cell { grid-area: identity; }
+  .proxy-lines > * { white-space: normal; overflow-wrap: anywhere; }
   .proxy-state-cell { grid-area: status; }
   .proxy-exit-cell { grid-area: exit; }
   .proxy-use-cell { grid-area: usage; }
@@ -2380,49 +2486,42 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>首页</h1>
-          <p>环境、代理与最近活动概览</p>
+          <p>工作区运行态势、内核指纹实测与最近审计轨迹</p>
         </div>
         <div class="head-actions">
-          <button class="btn" data-goto="logs">查看日志</button>
-          <button class="btn primary" data-action="create"><svg class="i"><use href="#i-plus"/></svg>创建窗口</button>
+          <button class="btn" type="button" data-goto="logs">查看日志</button>
+          <button class="btn agent-trigger" type="button" id="homeHeroAgentBtn" title="打开 AI 中控 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg><span>AI 中控</span><kbd>⌘J</kbd></button>
+          <button class="btn primary" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
         </div>
       </header>
       <div class="scroll">
-        <section class="home-hero" aria-labelledby="homeHeroTitle">
-          <div class="home-hero-copy">
-            <h2 id="homeHeroTitle">从第一个浏览器窗口开始</h2>
-            <p id="homeHeroText">每个窗口都有自己的硬件指纹、代理和登录状态，互不关联。创建后可以在这里直接打开，或交给 AI 中控批量操作。</p>
-            <div class="home-hero-actions">
-              <button class="btn primary" data-action="create"><svg class="i"><use href="#i-plus"/></svg>创建浏览器窗口</button>
-              <button class="btn" type="button" id="homeHeroAgentBtn"><svg class="i"><use href="#i-panel-open"/></svg>打开 AI 中控</button>
-            </div>
-          </div>
-          <img class="home-hero-art" src="/illustrations/home-hero.webp" width="649" height="579" alt="" aria-hidden="true" decoding="async" loading="lazy">
-        </section>
-        <div class="kpis" id="kpis"></div>
+        <section class="quota in-scroll" id="kpis" aria-label="工作区指标概览"></section>
         <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
-          <span class="window-emblem" aria-hidden="true"><span class="camo-print"></span><img src="/logo.svg" width="48" height="34" alt=""></span>
-          <div>
-            <h2 id="homeMeasurementTitle">浏览器实测</h2>
-            <p id="homeMeasurementHint">正在读取环境…</p>
+          <div class="home-meas-lead">
+            <span class="home-meas-ico" aria-hidden="true"><svg class="i"><use href="#i-sliders"/></svg></span>
+            <div class="home-meas-copy">
+              <h2 id="homeMeasurementTitle">内核指纹实测</h2>
+              <p id="homeMeasurementHint">正在读取环境…</p>
+            </div>
           </div>
           <div class="measurement-controls">
             <select class="select" id="homeMeasurementProfile" aria-label="选择要查看实测结果的浏览器环境" hidden></select>
-            <button class="btn primary" id="homeMeasurementOpen" type="button" aria-haspopup="dialog" hidden>查看实测</button>
+            <button class="btn" id="homeMeasurementOpen" type="button" aria-haspopup="dialog" hidden>查看实测</button>
             <button class="btn" id="homeMeasurementCreate" data-action="create" aria-haspopup="dialog" hidden>创建浏览器环境</button>
           </div>
         </section>
         <div class="home-grid">
           <div class="panel">
             <div class="panel-head">
-              正在运行
-              <button class="btn small ghost" data-goto="windows" data-filter="running">全部环境</button>
+              <span>运行中环境</span>
+              <span class="panel-count" id="homeRunningCount">0</span>
+              <button class="btn small ghost" data-goto="windows" data-filter="running">全部窗口</button>
             </div>
             <div class="panel-body" id="homeRunning"></div>
           </div>
           <div class="panel">
             <div class="panel-head">
-              最近操作
+              <span>最近活动</span>
               <button class="btn small ghost" data-goto="logs">全部日志</button>
             </div>
             <div class="panel-body" id="homeLogs"></div>
@@ -2548,22 +2647,32 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>分组管理</h1>
-          <p>按业务线或团队组织环境，支持批量移动</p>
+          <p>按业务线、平台赛道或团队矩阵归类浏览器环境，支持一键筛选与批量迁移</p>
         </div>
         <div class="head-actions">
           <button class="btn primary" id="newGroupBtn"><svg class="i"><use href="#i-plus"/></svg>新建分组</button>
         </div>
       </header>
-      <div class="scroll" style="padding-bottom:24px">
-        <div class="card">
-          <table class="grid" style="min-width:720px">
+      <div class="scroll" style="padding-bottom:28px">
+        <section class="quota in-scroll" id="groupsQuota" aria-label="分组统计概览"></section>
+        <div class="card group-card">
+          <div class="group-toolbar">
+            <h2>分组列表</h2>
+            <span class="sub-count" id="groupResultCount"></span>
+            <label class="window-search">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" class="input" id="groupSearch" aria-label="搜索分组名称" placeholder="搜索分组名称…">
+            </label>
+          </div>
+          <table class="grid group-table" aria-label="分组列表">
             <thead>
               <tr>
-                <th style="width:52px">#</th>
+                <th>序号</th>
                 <th>分组名称</th>
-                <th style="width:120px">环境数</th>
-                <th style="width:170px">创建时间</th>
-                <th class="col-actions" style="width:160px">操作</th>
+                <th>成员预览</th>
+                <th>窗口数</th>
+                <th>创建时间</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody id="groupRows"></tbody>
@@ -2586,22 +2695,22 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button class="btn primary" id="toggleProxyForm" aria-controls="proxyForm" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加 / 粘贴代理</button>
           </div>
         </header>
-        <div class="proxy-direct-bar" id="proxyPageDirectBar">
-          <div class="direct-main">
-            <span class="direct-pill">直</span>
-            <div>
-              <strong id="proxyPageDirectIp">本机直连出口：正在检测…</strong>
-              <span class="direct-sub">（未绑定代理的浏览器窗口将默认跟随此出口 IP）</span>
-            </div>
-          </div>
-          <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新本机 IP</button>
-        </div>
         <dl class="proxy-summary" aria-label="代理池概况">
           <div class="proxy-total"><dt>代理总数</dt><dd id="proxyTotal">—</dd></div>
           <div><dt><i class="proxy-indicator available" aria-hidden="true"></i>可连接</dt><dd id="proxyAvailable">—</dd></div>
           <div><dt><i class="proxy-indicator failed" aria-hidden="true"></i>不可用</dt><dd id="proxyFailed">—</dd></div>
           <div><dt><i class="proxy-indicator" aria-hidden="true"></i>未检测</dt><dd id="proxyUnchecked">—</dd></div>
         </dl>
+        <div class="proxy-direct-bar" id="proxyPageDirectBar">
+          <div class="direct-main">
+            <span class="direct-pill">本机直连</span>
+            <div class="direct-copy">
+              <strong id="proxyPageDirectIp">正在检测出口 IP…</strong>
+              <span class="direct-sub">未绑定代理的窗口默认跟随此出口</span>
+            </div>
+          </div>
+          <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+        </div>
         <form class="proxy-form" id="proxyForm" aria-label="添加代理" hidden>
           <div class="field" style="grid-column:1/-1">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
@@ -6605,29 +6714,91 @@ $("selfTestBtn").onclick = async () => {
 
 /* ---------------- 分组 ---------------- */
 function renderGroups() {
-  const rows = state.groups || [];
-  const ungrouped = state.profiles.filter((p) => !p.group).length;
-  $("groupRows").innerHTML = rows.length
-    ? rows.map((g, i) => `<tr>
-        <td class="dim">${i + 1}</td>
-        <td><div class="cell-name">${icon("folder")}<span class="txt" data-group-open="${g.id}">${esc(g.name)}</span></div></td>
-        <td class="muted">${g.profile_count ?? 0}</td>
-        <td class="muted nowrap">${fmtTime(g.created_at)}</td>
-        <td>
-          <div class="action-cell">
-            <button class="btn small" data-group-rename="${g.id}">重命名</button>
-            <button class="icon-btn danger" data-group-del="${g.id}" aria-label="删除分组">${icon("trash")}</button>
-          </div>
-        </td>
-      </tr>`).join("") + `<tr>
-        <td class="dim">—</td>
-        <td><div class="cell-name"><span class="muted">未分组</span></div></td>
-        <td class="muted">${ungrouped}</td>
-        <td class="muted">—</td>
-        <td><div class="action-cell"><button class="btn small" data-group-open="__none__">查看</button></div></td>
-      </tr>`
-    : `<tr><td colspan="5"><div class="panel-empty with-illus"><img class="empty-illus" src="/illustrations/empty-groups.webp" width="560" height="457" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有分组</strong><span>按业务线、平台或团队把窗口归类，支持批量移动。</span></div></td></tr>`;
+  const allGroups = state.groups || [];
+  const allProfiles = state.profiles || [];
+  const ungroupedProfs = allProfiles.filter((p) => !p.group);
+  const groupedCnt = allProfiles.length - ungroupedProfs.length;
+  const runningCnt = allProfiles.filter((p) => p.status === "running").length;
+  const totalProfs = allProfiles.length;
+  const groupedPct = totalProfs > 0 ? Math.min(100, (groupedCnt / totalProfs) * 100) : 0;
+
+  if ($("groupsQuota")) {
+    $("groupsQuota").innerHTML = `
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">分组总数</span><span class="quota-meta">矩阵目录</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${allGroups.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">个分组</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${allGroups.length ? 100 : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">已归组窗口</span><span class="quota-meta">${totalProfs ? Math.round(groupedPct) + "%" : "0%"}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${groupedCnt.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${totalProfs.toLocaleString("zh-CN")}</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${groupedPct.toFixed(1)}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">运行中环境</span><span class="quota-meta">在线活跃</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${runningCnt.toLocaleString("zh-CN")}</strong><span class="quota-limit">个实例</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${totalProfs ? Math.min(100, (runningCnt / totalProfs) * 100).toFixed(1) : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">未归组窗口</span><span class="quota-meta">${ungroupedProfs.length ? "待归类" : "全部已归组"}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${ungroupedProfs.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">个环境</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${totalProfs ? Math.min(100, (ungroupedProfs.length / totalProfs) * 100).toFixed(1) : 0}%"></span></div>
+      </div>`;
+  }
+
+  const q = ($("groupSearch")?.value || "").trim().toLowerCase();
+  const rows = q ? allGroups.filter((g) => (g.name || "").toLowerCase().includes(q)) : allGroups;
+  if ($("groupResultCount")) {
+    $("groupResultCount").textContent = q ? `匹配 ${rows.length} / ${allGroups.length} 个分组` : `共 ${allGroups.length} 个分组`;
+  }
+
+  const renderMemberStack = (members) => {
+    if (!members.length) return `<span class="dim" style="font-size:12px">暂无窗口</span>`;
+    const runInGrp = members.filter((m) => m.status === "running").length;
+    const shown = members.slice(0, 5);
+    const avatars = typeof agentAvatar === "function"
+      ? `<span class="group-avatar-stack">${shown.map((m) => agentAvatar(m, true)).join("")}${members.length > 5 ? `<span class="group-avatar-more">+${members.length - 5}</span>` : ""}</span>`
+      : "";
+    const runBadge = runInGrp ? `<span class="group-run-pill">${runInGrp} 运行中</span>` : "";
+    return `<div class="group-members">${avatars}${runBadge}</div>`;
+  };
+
+  if (!allGroups.length) {
+    $("groupRows").innerHTML = `<tr><td colspan="6"><div class="panel-empty-clean"><span class="empty-badge">${icon("folder")}</span><strong>还没有创建分组</strong><span>按业务线、社媒赛道或店铺团队归类浏览器环境</span></div></td></tr>`;
+    return;
+  }
+
+  const groupRowsHtml = rows.map((g, i) => {
+    const members = allProfiles.filter((p) => p.group?.id === g.id);
+    const cnt = g.profile_count ?? members.length;
+    return `<tr>
+      <td class="dim mono">${String(i + 1).padStart(2, "0")}</td>
+      <td><div class="group-identity"><span class="group-ico">${icon("folder")}</span><button type="button" class="group-name-btn" data-group-open="${esc(g.id)}">${esc(g.name)}</button></div></td>
+      <td>${renderMemberStack(members)}</td>
+      <td><span class="proxy-use-pill ${cnt ? "" : "zero"}">${cnt ? `${cnt} 窗口` : "0"}</span></td>
+      <td class="muted mono nowrap" style="font-size:12px">${esc(fmtTime(g.created_at))}</td>
+      <td>
+        <div class="action-cell">
+          <button class="btn small" type="button" data-group-open="${esc(g.id)}">查看</button>
+          <button class="btn small" type="button" data-group-rename="${esc(g.id)}">重命名</button>
+          <button class="icon-btn danger" type="button" data-group-del="${esc(g.id)}" aria-label="删除分组">${icon("trash")}</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join("");
+
+  const ungroupedHtml = !q ? `<tr class="group-ungrouped-row">
+      <td class="dim mono">—</td>
+      <td><div class="group-identity"><span class="group-ico dashed">${icon("folder")}</span><button type="button" class="group-name-btn muted" data-group-open="__none__">未归组环境</button></div></td>
+      <td>${renderMemberStack(ungroupedProfs)}</td>
+      <td><span class="proxy-use-pill ${ungroupedProfs.length ? "" : "zero"}">${ungroupedProfs.length ? `${ungroupedProfs.length} 窗口` : "0"}</span></td>
+      <td class="dim mono nowrap" style="font-size:12px">—</td>
+      <td><div class="action-cell"><button class="btn small" type="button" data-group-open="__none__">查看</button></div></td>
+    </tr>` : "";
+
+  $("groupRows").innerHTML = (groupRowsHtml + ungroupedHtml) || `<tr><td colspan="6"><div class="panel-empty">没有匹配「${esc(q)}」的分组</div></td></tr>`;
 }
+if ($("groupSearch")) $("groupSearch").oninput = renderGroups;
 
 $("newGroupBtn").onclick = async () => {
   const name = await askText({ title: "新建分组", label: "分组名称" });
@@ -6688,26 +6859,34 @@ function renderProxies() {
     (!query || [p.name, `${p.protocol}://${p.host}:${p.port}`, p.exit_ip].some(v => v?.toLowerCase().includes(query))));
   $("proxyTotal").textContent = list.length;
   $("proxyAvailable").textContent = list.filter(p => p.status === "ok" || p.status === "slow").length;
-  $("proxyFailed").textContent = list.filter(p => p.status === "failed").length;
+  const failedCnt = list.filter(p => p.status === "failed").length;
+  $("proxyFailed").textContent = failedCnt;
+  const failDot = document.querySelector("#page-proxies .proxy-indicator.failed");
+  if (failDot) failDot.classList.toggle("has-err", failedCnt > 0);
   $("proxyUnchecked").textContent = list.filter(p => p.status === "unchecked").length;
   $("proxyResultCount").textContent = query || status !== "all" ? `匹配 ${matched.length} 条` : "";
   $("proxyEmpty").hidden = list.length > 0;
   $("proxyNoMatches").hidden = list.length === 0 || matched.length > 0;
   $("checkAllProxies").disabled = !list.length || $("checkAllProxies").getAttribute("aria-busy") === "true";
-  $("proxyRows").innerHTML = matched.map(p => `<tr>
-    <td class="proxy-id-cell"><div class="proxy-identity">${icon("globe")}<div class="proxy-lines"><strong>${esc(p.name)}</strong>
-      <span class="mono proxy-detail">${esc(p.protocol)}://${esc(p.host)}:${esc(p.port)}</span></div></div></td>
+  $("proxyRows").innerHTML = matched.map(p => {
+    const endpoint = `${p.protocol}://${p.host}:${p.port}`;
+    const usedCnt = Number(p.used_by || 0);
+    const countryTxt = p.country ? `${flagOf(p.country)} ${countryNameZh(p.country)}` : "";
+    return `<tr>
+    <td class="proxy-id-cell"><div class="proxy-identity">${icon("globe")}<div class="proxy-lines"><strong title="${esc(p.name)}">${esc(p.name)}</strong>
+      <span class="mono proxy-detail" title="${esc(endpoint)}">${esc(endpoint)}</span></div></div></td>
     <td class="proxy-exit-cell" data-label="出口 IP / 地区"><div class="proxy-lines"><span class="mono">${esc(p.exit_ip || "—")}</span>
-      ${p.country ? `<span class="proxy-detail">${flagOf(p.country)} ${esc(p.country)}</span>` : ""}</div></td>
-    <td class="proxy-state-cell"><div class="proxy-lines"><span class="proxy-status ${esc(p.status)}">${esc(PROXY_STATUS[p.status] || p.status)}</span>
+      ${countryTxt ? `<span class="proxy-detail">${countryTxt}</span>` : ""}</div></td>
+    <td class="proxy-state-cell"><div class="proxy-lines"><div class="proxy-state-inline"><span class="proxy-status ${esc(p.status)}">${esc(PROXY_STATUS[p.status] || p.status)}</span></div>
       ${p.latency_ms != null ? `<span class="mono proxy-detail">${esc(p.latency_ms)} ms</span>` : ""}</div></td>
-    <td class="proxy-use-cell" data-label="绑定环境">${esc(p.used_by || 0)}</td>
-    <td class="proxy-time-cell" data-label="最近检测">${esc(fmtTime(p.last_checked_at))}</td>
+    <td class="proxy-use-cell" data-label="绑定环境"><span class="proxy-use-pill ${usedCnt ? "" : "zero"}">${usedCnt ? `${usedCnt} 窗口` : "0"}</span></td>
+    <td class="proxy-time-cell mono" data-label="最近检测">${esc(fmtTime(p.last_checked_at))}</td>
     <td class="proxy-action-cell"><div class="action-cell">
       <button class="btn small" data-check="${p.id}">检测</button>
       <button class="icon-btn danger" data-proxy-del="${p.id}" aria-label="删除代理">${icon("trash")}</button>
     </div></td>
-  </tr>`).join("");
+  </tr>`;
+  }).join("");
 }
 
 $("proxySearch").oninput = renderProxies;
@@ -6831,8 +7010,8 @@ function renderDirectIpHints() {
   if ($("qpDirectInfo")) $("qpDirectInfo").textContent = text;
   if ($("proxyPageDirectIp")) {
     $("proxyPageDirectIp").textContent = d?.exit_ip
-      ? `本机直连出口：${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}`
-      : "本机直连出口：跟随系统网络";
+      ? `${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}`
+      : "跟随系统默认网络";
   }
   if ($("fDirectIpCard")) {
     $("fDirectIpCard").hidden = Boolean($("fProxy")?.value) || Boolean($("fCustomHost")?.value.trim());
@@ -7725,12 +7904,13 @@ $("restoreFile").addEventListener("change", async (e) => {
 /* ---------------- 首页 ---------------- */
 function renderHomeMeasurements() {
   const select = $("homeMeasurementProfile");
-  const eligible = state.profiles;
+  const eligible = [...state.profiles].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
   const hasProfiles = eligible.length > 0;
+  const optLabel = (p) => `#${profileSeq(p.id)} ${p.name}`;
   if (eligible.length !== select.length || eligible.some((p, i) =>
-    p.id !== select.options[i].value || p.name !== select.options[i].text)) {
+    p.id !== select.options[i].value || optLabel(p) !== select.options[i].text)) {
     const previous = select.value;
-    select.replaceChildren(...eligible.map((p) => new Option(p.name, p.id)));
+    select.replaceChildren(...eligible.map((p) => new Option(optLabel(p), p.id)));
     if (eligible.some((p) => p.id === previous)) select.value = previous;
   }
   select.hidden = !hasProfiles;
@@ -7738,49 +7918,113 @@ function renderHomeMeasurements() {
   $("homeMeasurementCreate").hidden = !state.stats || hasProfiles;
   $("homeMeasurementHint").textContent = !state.stats
     ? (state.loading ? "正在读取环境…" : "环境列表暂时不可用")
-    : hasProfiles ? "对照 Moltskin Chromium 环境的指纹设置与最近一次启动实测值。"
-    : "创建并启动一个浏览器环境，即可查看实测结果。";
+    : hasProfiles ? "对照 Moltskin Chromium 环境的指纹设定与最近一次启动实测值"
+    : "创建并启动一个浏览器环境，即可核对指纹实测结果";
 }
 
 $("homeMeasurementOpen").onclick = () => openDetail($("homeMeasurementProfile").value, $("measurementHeading"));
+
+function resolveLogTargetLabel(l) {
+  let detailObj = null;
+  if (l.detail && typeof l.detail === "object") detailObj = l.detail;
+  else if (typeof l.detail === "string" && l.detail.startsWith("{")) {
+    try { detailObj = JSON.parse(l.detail); } catch (_) { detailObj = null; }
+  }
+  const tid = String(l.target_id || "").trim();
+  if (tid) {
+    const prof = state.profiles.find((p) => p.id === tid);
+    if (prof) return `#${profileSeq(prof.id)} ${prof.name}`;
+    const px = (state.proxies || []).find((x) => x.id === tid);
+    if (px) return px.name || `${px.host}:${px.port}`;
+    const grp = (state.groups || []).find((g) => g.id === tid);
+    if (grp) return `分组 · ${grp.name}`;
+  }
+  if (detailObj?.name) return String(detailObj.name);
+  if (detailObj?.count != null) return `共 ${detailObj.count} 项`;
+  if (!tid) return "系统工作区";
+  if (tid.startsWith("pf_")) return `环境 ${tid.slice(0, 9)}`;
+  if (tid.startsWith("px_")) return `代理 ${tid.slice(0, 9)}`;
+  return tid;
+}
+
+function logActionIcon(action) {
+  const a = String(action || "");
+  if (a.includes("launch") || a.includes("start")) return { ico: "play", cls: "ok" };
+  if (a.includes("stop") || a.includes("end")) return { ico: "stop", cls: "" };
+  if (a.includes("proxy")) return { ico: "globe", cls: "" };
+  if (a.includes("group")) return { ico: "folder", cls: "" };
+  if (a.includes("create")) return { ico: "plus", cls: "ok" };
+  return { ico: "sliders", cls: "" };
+}
 
 function renderHome() {
   renderHomeMeasurements();
   const s = state.stats;
   if (!s) return;
-  const cards = [
-    { k: "环境总数", v: s.profiles_total, s: `上限 ${s.profile_limit || 200}`, ico: "window" },
-    { k: "运行中", v: s.profiles_running, s: `并发上限 ${s.max_concurrent}`, ico: "bolt" },
-    { k: "今日打开", v: s.today_opened, s: `上限 ${s.daily_open_limit || 20000}`, ico: "clock" },
-    { k: "代理可用", v: s.proxies_ok, s: `共 ${s.proxies_total} 个代理`, ico: "globe" },
-  ];
-  const total = s.profiles_total || 0;
-  const runningCount = s.profiles_running || 0;
-  if ($("homeHeroTitle")) {
-    $("homeHeroTitle").textContent = total
-      ? (runningCount ? `${runningCount} 个窗口正在运行` : `${total} 个浏览器窗口已就绪`)
-      : "从第一个浏览器窗口开始";
-    $("homeHeroText").textContent = total
-      ? `共 ${total} 个窗口，每个都有独立的指纹、代理和登录状态。可以直接打开，或交给 AI 中控同时操作多个窗口。`
-      : "每个窗口都有自己的硬件指纹、代理和登录状态，互不关联。创建后可以在这里直接打开，或交给 AI 中控批量操作。";
-  }
-  $("kpis").innerHTML = cards.map((c) => `
-    <div class="kpi">
-      <div class="k">${icon(c.ico)}${c.k}</div>
-      <div class="v">${c.v}</div>
-      <div class="s">${esc(c.s)}</div>
-    </div>`).join("");
+  const pxList = state.proxies || [];
+  const pxTotal = pxList.length || s.proxies_total || 0;
+  const pxAvail = pxList.filter((x) => x.status === "ok" || x.status === "slow" || x.status === "available").length || s.proxies_ok || 0;
+  const countries = new Set(pxList.map((x) => x.country).filter(Boolean)).size;
+  const runCnt = Number(s.profiles_running) || 0;
+  const maxConc = Math.max(1, Number(s.max_concurrent ?? 10));
+  const profCap = Number(s.profile_limit ?? 200);
+  const profUsed = Number(s.profiles_total) || 0;
+  const profPct = profCap > 0 ? Math.min(100, (profUsed / profCap) * 100) : 0;
+  const dayCap = Number(s.daily_open_limit ?? 20000);
+  const dayUsed = Number(s.today_opened) || 0;
+  const dayPct = dayCap > 0 ? Math.min(100, (dayUsed / dayCap) * 100) : 0;
+  const grpCnt = (state.groups || []).length;
 
-  const running = state.profiles.filter((p) => p.status === "running");
+  const slotCount = 10;
+  const activeSlots = Math.min(slotCount, Math.round((runCnt / maxConc) * slotCount));
+  const slotsHtml = Array.from({ length: slotCount }, (_, i) => `<i class="${i < activeSlots ? "on" : ""}"></i>`).join("");
+  const pxPct = pxTotal > 0 ? Math.min(100, (pxAvail / pxTotal) * 100) : 0;
+  const proxyMeta = pxTotal > 0 ? (countries ? `${countries} 国出口` : `${pxTotal} 节点`) : "本机直连";
+
+  $("kpis").innerHTML = `
+    <div class="quota-card">
+      <div class="quota-top"><span class="quota-label">环境规模</span><span class="quota-meta">${grpCnt ? `${grpCnt} 个分组` : `余量 ${Math.max(0, profCap - profUsed)}`}</span></div>
+      <div class="quota-main"><div class="quota-value"><strong>${profUsed.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${profCap <= 0 ? "不限" : profCap.toLocaleString("zh-CN")}</span></div><span class="quota-meta">余量 ${Math.max(0, profCap - profUsed)}</span></div>
+      <div class="quota-track" aria-hidden="true"><span style="width:${Math.max(profUsed > 0 ? 4 : 0, profPct).toFixed(1)}%"></span></div>
+    </div>
+    <div class="quota-card">
+      <div class="quota-top"><span class="quota-label">并发实例</span><span class="quota-meta">${Math.round((runCnt / maxConc) * 100)}% 负载</span></div>
+      <div class="quota-main"><div class="quota-value"><strong>${runCnt.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${maxConc.toLocaleString("zh-CN")}</span></div><span class="quota-meta">独立进程</span></div>
+      <div class="quota-slots" aria-hidden="true">${slotsHtml}</div>
+    </div>
+    <div class="quota-card">
+      <div class="quota-top"><span class="quota-label">代理通道</span><span class="quota-meta">${esc(proxyMeta)}</span></div>
+      <div class="quota-main"><div class="quota-value"><strong>${pxAvail.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${pxTotal.toLocaleString("zh-CN")} 可用</span></div></div>
+      <div class="quota-track" aria-hidden="true"><span style="width:${pxPct.toFixed(1)}%"></span></div>
+    </div>
+    <div class="quota-card">
+      <div class="quota-top"><span class="quota-label">今日启动</span><span class="quota-meta">${dayCap > 0 ? (dayPct < 1 && dayUsed > 0 ? "< 1%" : Math.round(dayPct) + "%") : "不限"}</span></div>
+      <div class="quota-main"><div class="quota-value"><strong>${dayUsed.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${dayCap <= 0 ? "不限" : dayCap.toLocaleString("zh-CN")}</span></div></div>
+      <div class="quota-track" aria-hidden="true"><span style="width:${Math.max(dayUsed > 0 ? 3 : 0, dayPct).toFixed(1)}%"></span></div>
+    </div>`;
+
+  const running = [...state.profiles].filter((p) => p.status === "running").sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+  if ($("homeRunningCount")) $("homeRunningCount").textContent = String(running.length);
   $("homeRunning").innerHTML = running.length
-    ? running.map((p) => `<div class="mini-row">
-        <div class="grow">
-          <div class="nm">${esc(p.name)}</div>
-          <div class="sub">${esc(p.group?.name || "未分组")} · ${esc(proxyLabel(p).text)} · ${esc(relTime(p.last_opened_at))}</div>
-        </div>
-        <button class="btn small" data-action="stop" data-id="${p.id}">关闭</button>
-      </div>`).join("")
-    : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-windows.webp" width="560" height="542" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>当前没有运行中的环境</strong><span>打开任意窗口后会在这里实时显示。</span></div>';
+    ? running.map((p) => {
+        const px = proxyLabel(p);
+        const subParts = [p.account_username || p.group?.name || "未分组", px.text, relTime(p.last_opened_at)].filter(Boolean);
+        return `<div class="mini-row">
+          ${typeof agentAvatar === "function" ? agentAvatar(p) : ""}
+          <div class="grow">
+            <div class="nm-line">
+              <span class="home-seq">#${profileSeq(p.id)}</span>
+              <span class="nm" title="${esc(p.name)}">${esc(p.name)}</span>
+            </div>
+            <div class="sub">${esc(subParts[0])} · <span class="mono">${esc(px.text)}</span> · ${esc(relTime(p.last_opened_at))}</div>
+          </div>
+          <div class="mini-row-actions">
+            <button class="btn small" type="button" data-action="live" data-id="${esc(p.id)}">操控</button>
+            <button class="btn small" type="button" data-action="stop" data-id="${esc(p.id)}">关闭</button>
+          </div>
+        </div>`;
+      }).join("")
+    : `<div class="panel-empty-clean"><span class="empty-badge">${icon("window")}</span><strong>当前没有运行中的窗口</strong><span>在窗口列表中打开环境后会在此实时呈现</span></div>`;
 
   loadHomeLogs();
 }
@@ -7790,18 +8034,22 @@ async function loadHomeLogs() {
   if (homeLogsLoading) return;
   homeLogsLoading = true;
   try {
-    const res = await fetch("/api/v1/logs?page_size=8", { headers: { Authorization: "Bearer " + TOKEN } });
+    const res = await fetch("/api/v1/logs?page_size=7", { headers: { Authorization: "Bearer " + TOKEN } });
     const body = await res.json();
     const rows = body?.data || [];
     $("homeLogs").innerHTML = rows.length
-      ? rows.map((l) => `<div class="mini-row">
-          <div class="grow">
-            <div class="nm">${esc(actionLabel(l.action))}</div>
-            <div class="sub">${esc(l.target_id || "")}</div>
-          </div>
-          <span class="dim" style="font-size:11px;white-space:nowrap">${esc(relTime(l.created_at))}</span>
-        </div>`).join("")
-      : '<div class="panel-empty with-illus"><img class="empty-illus sm" src="/illustrations/empty-logs.webp" width="560" height="822" alt="" aria-hidden="true" decoding="async" loading="lazy"><strong>还没有操作记录</strong><span>创建、打开或修改环境后会记录在这里。</span></div>';
+      ? rows.map((l) => {
+          const meta = logActionIcon(l.action);
+          return `<div class="mini-row">
+            <span class="log-ico ${meta.cls}">${icon(meta.ico)}</span>
+            <div class="grow">
+              <div class="nm">${esc(actionLabel(l.action))}</div>
+              <div class="sub">${esc(resolveLogTargetLabel(l))}</div>
+            </div>
+            <span class="log-time">${esc(relTime(l.created_at))}</span>
+          </div>`;
+        }).join("")
+      : `<div class="panel-empty-clean"><span class="empty-badge">${icon("clock")}</span><strong>暂无操作记录</strong><span>启动、关闭或变更窗口配置后会在此留痕</span></div>`;
   } catch (_) {
     $("homeLogs").innerHTML = '<div class="panel-empty">日志加载失败</div>';
   } finally {
@@ -7813,6 +8061,7 @@ $("homeRunning").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
   if (!btn) return;
   if (btn.dataset.action === "stop") stopProfile(btn.dataset.id);
+  if (btn.dataset.action === "live" && typeof openLiveViewport === "function") openLiveViewport(btn.dataset.id);
 });
 
 /* ---------------- 扩展中心 ---------------- */
