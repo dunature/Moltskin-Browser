@@ -1940,75 +1940,114 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   color: #b91c1c; font-size: 12.5px; line-height: 1.5;
 }
 
-/* Unified Composer (Codex / Claude / Antigravity style) */
+/* Unified Composer (Cursor / Antigravity 3-tier tactile card) */
 .agent-foot {
-  padding: 8px 14px 12px; background: var(--ag-bg);
+  padding: 6px 14px 14px; background: var(--ag-bg);
   display: flex; flex-direction: column; gap: 6px; flex: none;
 }
 .agent-composer {
-  display: flex; flex-direction: column; border: 1px solid #d4d4d8; border-radius: 13px; background: #fff;
-  box-shadow: 0 2px 8px rgb(9 9 11 / 4%); transition: border-color .14s, box-shadow .14s;
+  display: flex; flex-direction: column;
+  border: 1px solid #dfe2e8; border-radius: 15px; background: #fafbfc;
+  box-shadow: 0 2px 8px -2px rgb(15 23 42 / 5%), 0 1px 2px rgb(15 23 42 / 3%);
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
-.agent-composer:focus-within { border-color: #a1a1aa; box-shadow: 0 3px 14px rgb(9 9 11 / 7%); }
-.agent-pin-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 8px 10px 0; }
-.agent-pin-bar:empty { display: none; }
+.agent-composer:focus-within, .agent-composer.has-text {
+  background: #ffffff; border-color: #c5cbd6;
+  box-shadow: 0 8px 24px -8px rgb(15 23 42 / 10%), 0 2px 6px rgb(15 23 42 / 4%);
+}
+.agent-context-row {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 9px 10px 2px; min-width: 0;
+}
+.agent-pin-add {
+  height: 24px; padding: 0 8px; border-radius: 7px;
+  border: 1px dashed #d0d5dd; background: transparent; color: #64748b;
+  font-size: 11.5px; font-weight: 520; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex-shrink: 0; white-space: nowrap;
+  transition: background .14s, border-color .14s, color .14s;
+}
+.agent-pin-add:hover { background: #ffffff; border-style: solid; border-color: #cbd5e1; color: #0f172a; }
+.agent-pin-add .i { width: 12.5px; height: 12.5px; }
+.agent-pin-add.compact {
+  width: 24px; padding: 0; border-style: solid; border-color: #e2e5ec; background: #ffffff; color: #475569;
+  box-shadow: 0 1px 1.5px rgb(15 23 42 / 3%);
+}
+.agent-pin-add.compact span { display: none; }
+.agent-pin-add.compact:hover { border-color: #cbd5e1; background: #f8fafc; color: #0f172a; }
+.agent-pin-bar { display: contents; }
 .agent-pin-chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 3px 0 6px;
-  border-radius: 5px; background: var(--ag-muted-bg); border: 1px solid var(--ag-line);
-  color: var(--ag-text-2); font-size: 11.5px; font-weight: 540; max-width: 100%;
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 5px;
+  border-radius: 7px; background: #ffffff; border: 1px solid #e2e5ec;
+  box-shadow: 0 1px 1.5px rgb(15 23 42 / 3%);
+  color: #18181b; font-size: 11.5px; font-weight: 540; max-width: 100%;
+  transition: border-color .12s, box-shadow .12s;
 }
-.agent-pin-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-pin-chip:hover { border-color: #cbd5e1; }
+.agent-pin-chip .agent-avatar.sm { width: 15px; height: 15px; border-radius: 4px; }
+.agent-pin-chip .agent-avatar.sm svg.brand-ico { width: 9.5px; height: 9.5px; }
+.agent-pin-chip .pin-seq {
+  font-style: normal; font-size: 11px; font-weight: 560; color: #64748b;
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+.agent-pin-chip .pin-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 156px; }
 .agent-pin-chip button {
-  width: 16px; height: 16px; display: grid; place-items: center; border: 0; border-radius: 3px; background: transparent;
-  color: var(--ag-text-3); cursor: pointer; padding: 0; font-size: 12px; line-height: 1;
+  width: 16px; height: 16px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent;
+  color: #94a3b8; cursor: pointer; padding: 0; flex-shrink: 0; transition: background .12s, color .12s;
 }
-.agent-pin-chip button:hover { background: #e4e4e7; color: var(--ag-text); }
+.agent-pin-chip button .i { width: 11px; height: 11px; }
+.agent-pin-chip button:hover { background: #f1f5f9; color: #0f172a; }
 .agent-composer textarea {
   border: 0; outline: none; background: transparent; resize: none; width: 100%;
-  min-height: 44px; max-height: 144px; font-size: 13.5px; line-height: 1.55; padding: 10px 12px 4px; color: var(--ag-text);
+  min-height: 46px; max-height: 152px; font-size: 13.5px; line-height: 1.56;
+  padding: 7px 12px 6px; color: #0f172a;
 }
-.agent-composer textarea::placeholder { color: var(--ag-text-4); }
-.agent-composer-bar { display: flex; align-items: center; gap: 3px; padding: 5px 8px 7px; flex-wrap: nowrap; min-width: 0; }
-.agent-tool-btn {
-  height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--ag-text-3); font-size: 11.5px; font-weight: 520; cursor: pointer; display: inline-flex; align-items: center; gap: 3.5px;
-  flex-shrink: 0; white-space: nowrap; transition: background .12s, color .12s;
+.agent-composer textarea::placeholder { color: #94a3b8; }
+.agent-composer-bar {
+  display: flex; align-items: center; gap: 6px; padding: 4px 9px 8px;
+  flex-wrap: nowrap; min-width: 0;
 }
-.agent-tool-btn:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
-.agent-tool-btn .i { width: 13px; height: 13px; }
 .agent-model-select {
-  height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ag-text-3);
-  font-size: 11.5px; font-weight: 520; padding: 0 15px 0 5px; cursor: pointer; appearance: none; -webkit-appearance: none;
-  flex: 0 1 138px; width: 138px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 2px center; background-size: 12px;
+  height: 26px; border: 0; border-radius: 7px; background: transparent; color: #475569;
+  font-size: 11.5px; font-weight: 540; padding: 0 18px 0 7px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  flex: 0 1 144px; width: 144px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 4px center; background-size: 12px;
+  transition: background-color .12s, color .12s;
 }
-.agent-model-select:hover { background-color: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-model-select:hover { background-color: #f1f5f9; color: #0f172a; }
 .agent-model-select:focus { outline: none; box-shadow: var(--ag-ring); }
+.agent-bar-sep { width: 1px; height: 12px; background: #e2e5ec; flex-shrink: 0; }
 .agent-modes {
-  display: inline-flex; align-items: center; gap: 1px; padding: 2px;
-  border-radius: 6px; background: var(--ag-muted-bg); flex-shrink: 0;
+  display: inline-flex; align-items: center; height: 26px; gap: 1px; padding: 2px;
+  border-radius: 8px; background: #f1f3f6; border: 1px solid rgba(15, 23, 42, .04); flex-shrink: 0;
 }
 .agent-modes button {
-  height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--ag-text-3);
-  font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; padding: 0 5.5px;
-  transition: color .12s, background .12s;
+  height: 20px; border: 0; border-radius: 6px; background: transparent; color: #64748b;
+  font-size: 11px; font-weight: 520; cursor: pointer; white-space: nowrap; padding: 0 7px;
+  transition: color .14s, background .14s, box-shadow .14s;
 }
-.agent-modes button:hover { color: var(--ag-text); }
+.agent-modes button:hover { color: #0f172a; }
 .agent-modes button.active {
-  background: #fff; color: var(--ag-text); font-weight: 580; box-shadow: 0 1px 2px rgb(9 9 11 / 8%);
+  background: #ffffff; color: #0f172a; font-weight: 590;
+  box-shadow: 0 1px 2.5px rgb(15 23 42 / 8%), 0 0 0 0.5px rgb(15 23 42 / 5%);
 }
 .agent-composer-spacer { flex: 1 1 0; min-width: 2px; }
 .agent-send-btn, .agent-stop-btn {
   width: 28px; height: 28px; border: 0; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
   flex-shrink: 0; margin-left: auto;
-  background: #18181b; color: #fff; transition: background .12s, opacity .12s;
+  background: #e4e7ec; color: #94a3b8;
+  transition: background .15s ease, color .15s ease, transform .12s ease, box-shadow .15s ease;
 }
+.agent-composer.has-text .agent-send-btn, .agent-send-btn:hover {
+  background: #18181b; color: #ffffff;
+  box-shadow: 0 2px 6px rgb(9 9 11 / 18%);
+}
+.agent-composer.has-text .agent-send-btn:hover { background: #27272a; transform: translateY(-0.5px); }
 .agent-send-btn[hidden], .agent-stop-btn[hidden] { display: none !important; }
-.agent-send-btn:hover { background: #27272a; }
 .agent-send-btn .i, .agent-stop-btn .i { width: 14px; height: 14px; }
-.agent-stop-btn { background: #f4f4f5; color: var(--ag-text); border: 1px solid var(--ag-line); }
-.agent-stop-btn:hover { background: #e4e4e7; }
+.agent-stop-btn { background: #18181b; color: #ffffff; border: 0; }
+.agent-stop-btn:hover { background: #27272a; }
 .agent-mode-hint { display: none; }
 
 @media (max-width: 980px) {
@@ -3026,15 +3065,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     </div>
 
     <div class="agent-foot">
-      <div class="agent-composer">
-        <div class="agent-pin-bar" id="agentPinnedChips"></div>
+      <div class="agent-composer" id="agentComposerBox">
+        <div class="agent-context-row">
+          <button type="button" class="agent-pin-add" id="agentPinAddBtn" title="引用指定浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-at"/></svg><span>引用窗口</span></button>
+          <div class="agent-pin-bar" id="agentPinnedChips"></div>
+        </div>
         <textarea id="agentInput" rows="2" aria-label="输入指令" placeholder="交代一声，或输入 @ 点选哪一扇窗…"></textarea>
         <div class="agent-composer-bar" id="agentPinBar">
-          <button type="button" class="agent-tool-btn" id="agentPinAddBtn" title="引用指定浏览器窗口"><svg class="i" aria-hidden="true"><use href="#i-at"/></svg>窗口</button>
           <select class="agent-model-select" id="agentModelSelect" aria-label="选择模型">
             <option value="deepseek-chat">DeepSeek V4.1 Flash</option>
             <option value="deepseek-reasoner">DeepSeek R1</option>
           </select>
+          <span class="agent-bar-sep" aria-hidden="true"></span>
           <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全执行模式">
             <button type="button" data-agent-mode="confirm_account" class="active" title="操作账号与最终发布前均需人工审批">审批模式</button>
             <button type="button" data-agent-mode="confirm_publish" title="开窗与拟稿自动执行，仅在最终发布前确认">自动模式</button>
@@ -9037,11 +9079,15 @@ function syncAgentModeUI() {
 
 function renderPinnedWindowChips() {
   const box = $("agentPinnedChips");
+  const addBtn = $("agentPinAddBtn");
   if (!box) return;
+  if (addBtn) addBtn.classList.toggle("compact", agentState.pinnedIds.length > 0);
   box.innerHTML = agentState.pinnedIds.map((pid) => {
     const p = state.profiles.find((x) => x.id === pid);
-    const label = p ? `#${profileSeq(pid)} ${p.name}` : pid;
-    return `<span class="agent-pin-chip" title="${esc(label)}">${agentAvatar(p || { name: pid }, true)}<span>${esc(label)}</span><button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定">×</button></span>`;
+    const seq = p ? `#${profileSeq(pid)}` : "";
+    const name = p ? p.name : pid;
+    const full = seq ? `${seq} ${name}` : name;
+    return `<span class="agent-pin-chip" title="${esc(full)}">${agentAvatar(p || { name: pid }, true)}${seq ? `<em class="pin-seq">${esc(seq)}</em>` : ""}<span class="pin-name">${esc(name)}</span><button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></span>`;
   }).join("");
   box.querySelectorAll("[data-unpin]").forEach((btn) => {
     btn.onclick = () => {
@@ -9053,11 +9099,12 @@ function renderPinnedWindowChips() {
 
 function openPinWindowPopover(anchor) {
   if (!state.profiles.length) return toast("当前还没有创建浏览器窗口", true);
-  const itemsHtml = `<div class="pop-title">勾选绑定到本轮对话的窗口</div><div class="scroll-list">` +
-    state.profiles.map((p, i) => {
+  const ordered = [...state.profiles].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+  const itemsHtml = `<div class="pop-title">引用窗口至当前对话</div><div class="scroll-list">` +
+    ordered.map((p) => {
       const checked = agentState.pinnedIds.includes(p.id) ? "checked" : "";
-      const plat = p.social_platform ? `[${p.social_platform.toUpperCase()}] ` : "";
-      return `<label class="opt"><input type="checkbox" data-pin-opt="${esc(p.id)}" ${checked}>#${profileSeq(p.id)} ${esc(plat + p.name)}</label>`;
+      const st = p.status === "running" ? `<small style="margin-left:auto;font-size:10.5px;color:#15803d;font-weight:550">运行中</small>` : "";
+      return `<label class="opt" style="gap:7px"><input type="checkbox" data-pin-opt="${esc(p.id)}" ${checked}>${agentAvatar(p, true)}<span style="color:#64748b;font-size:11.5px;font-variant-numeric:tabular-nums">#${profileSeq(p.id)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>${st}</label>`;
     }).join("") + `</div>`;
   openPop(anchor, itemsHtml);
   pop.querySelectorAll("[data-pin-opt]").forEach((cb) => {
@@ -10659,11 +10706,23 @@ async function consumeAgentSSE(path, payload, botContainer) {
   }
 }
 
+function syncAgentComposerInputState() {
+  const inp = $("agentInput");
+  const box = $("agentComposerBox");
+  if (!inp || !box) return;
+  box.classList.toggle("has-text", Boolean(inp.value.trim()));
+  inp.style.height = "auto";
+  inp.style.height = Math.min(152, Math.max(46, inp.scrollHeight)) + "px";
+}
+
 async function sendAgentPrompt(customText) {
   if (agentState.streaming) return;
   const text = (typeof customText === "string" ? customText : $("agentInput").value).trim();
   if (!text) return;
-  if (typeof customText !== "string") $("agentInput").value = "";
+  if (typeof customText !== "string") {
+    $("agentInput").value = "";
+    syncAgentComposerInputState();
+  }
   agentState.awaitingConfirmPids.clear();
   $("agentWelcome").hidden = true;
 
@@ -10704,6 +10763,7 @@ async function sendAgentPrompt(customText) {
 
 $("agentSendBtn").onclick = () => sendAgentPrompt();
 $("agentInput").addEventListener("input", (e) => {
+  syncAgentComposerInputState();
   if (e.target.value.endsWith("@")) {
     openPinWindowPopover($("agentPinAddBtn"));
   }
