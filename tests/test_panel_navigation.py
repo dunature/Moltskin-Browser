@@ -85,6 +85,163 @@ def test_agent_snapshot_evidence_live_and_in_history(panel, request_fields):
     expect(panel.locator("#agentTimeline .agent-step").first).to_contain_text("截图 4/4 · 未记录逐窗页面读取状态")
 
 
+@pytest.fixture
+def agent_history(panel):
+    panel.clock.set_fixed_time("2025-04-20T12:00:00+08:00")
+    dates = panel.evaluate("""() => [0, 1].map(daysAgo => {
+        const day = new Date();
+        day.setDate(day.getDate() - daysAgo);
+        return day.toISOString();
+    })""")
+    profile_ids = []
+    for name in ("华南测试窗", "东区单据复核窗口"):
+        profile = panel.evaluate("""name => api('/profiles', {
+            method: 'POST', body: JSON.stringify({name})
+        })""", name)
+        profile_ids.append(profile["id"])
+    panel.evaluate("refresh()")
+    threads = {
+        "shipping": {"id": "shipping", "title": "核对发货", "scope_profiles": profile_ids,
+                     "created_at": dates[0], "updated_at": dates[0]},
+        "inventory": {"id": "inventory", "title": "核对库存", "scope_profiles": [],
+                      "created_at": dates[1], "updated_at": dates[1]},
+    }
+    panel.route("**/api/v1/agent/threads", lambda route: route.fulfill(
+        json={"data": list(threads.values())},
+    ))
+    deletes = []
+
+    def thread_detail(route):
+        thread_id = urlsplit(route.request.url).path.rsplit("/", 1)[-1]
+        if route.request.method == "DELETE":
+            deletes.append(thread_id)
+            del threads[thread_id]
+            route.fulfill(json={"data": {"deleted": True}})
+        elif route.request.method == "GET":
+            thread = threads[thread_id]
+            route.fulfill(json={"data": {**thread, "ui_events": [
+                {"type": "user", "text": f"此前的问题：{thread['title']}"},
+                {"type": "bot_text", "text": f"已记录：{thread['title']}"},
+            ]}})
+        else:
+            route.fulfill(status=405)
+
+    panel.route("**/api/v1/agent/threads/*", thread_detail)
+    panel.evaluate("toggleSideAgent(true)")
+    return deletes
+
+
+def test_agent_history_search_switch_keyboard_and_narrow_viewport(panel, agent_history):
+    panel.set_viewport_size({"width": 360, "height": 720})
+    toggle = panel.locator("#agentThreadsBtn")
+    dialog = panel.get_by_role("dialog", name="历史对话")
+    toggle.click()
+    expect(panel.locator("#agentThreadHistory:popover-open")).to_be_visible()
+    expect(dialog.get_by_role("heading", name="历史对话")).to_be_visible()
+    expect(dialog.get_by_text("今天", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("昨天", exact=True)).to_be_visible()
+    bounds = dialog.bounding_box()
+    assert bounds is not None and 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= 360.5
+    search = dialog.get_by_role("searchbox", name="搜索最近对话")
+    search.fill("不存在的窗口")
+    expect(dialog.get_by_text("没有匹配的对话", exact=True)).to_be_visible()
+    expect(dialog.locator("[data-load-thread]")).to_have_count(0)
+    search.fill("单据复核")
+    shipping = dialog.locator('[data-load-thread="shipping"]')
+    expect(shipping).to_be_visible()
+    expect(dialog.locator('[data-load-thread="inventory"]')).to_have_count(0)
+    shipping.click()
+    expect(dialog).to_be_hidden()
+    timeline = panel.locator("#agentTimeline")
+    expect(timeline).to_contain_text("此前的问题：核对发货")
+    expect(timeline).to_contain_text("已记录：核对发货")
+
+    toggle.click()
+    expect(shipping).to_have_attribute("aria-current", "true")
+    search.fill("库存")
+    expect(dialog.locator("[data-load-thread]")).to_have_count(1)
+    inventory = dialog.locator('[data-load-thread="inventory"]')
+    inventory.click()
+    expect(timeline).to_contain_text("此前的问题：核对库存")
+    expect(timeline).not_to_contain_text("核对发货")
+
+    toggle.click()
+    expect(inventory).to_have_attribute("aria-current", "true")
+    search.focus()
+    search.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(toggle).to_be_focused()
+    toggle.click()
+    expect(dialog).to_be_visible()
+    toggle.click()
+    expect(dialog).to_be_hidden()
+
+
+def test_agent_history_inline_delete_cancel_and_confirm(panel, agent_history):
+    panel.locator("#agentThreadsBtn").click()
+    dialog = panel.locator("#agentThreadHistory:popover-open")
+    search = dialog.locator("#agentHistorySearch")
+    search.fill("核对")
+    delete = dialog.locator('[data-del-thread="shipping"]')
+    expect(delete).to_have_accessible_name(re.compile("核对发货"))
+    delete.click()
+    cancel = dialog.get_by_role("button", name="取消", exact=True)
+    expect(cancel).to_be_focused()
+    panel.keyboard.press("Tab")
+    expect(dialog.get_by_role("button", name="删除对话", exact=True)).to_be_focused()
+    panel.keyboard.press("Shift+Tab")
+    expect(cancel).to_be_focused()
+    panel.keyboard.press("Enter")
+    expect(delete).to_be_focused()
+    expect(search).to_have_value("核对")
+    expect(dialog.locator("[data-load-thread]")).to_have_count(2)
+    assert agent_history == []
+
+    search.fill("发货")
+    expect(dialog.locator("[data-load-thread]")).to_have_count(1)
+    delete.click()
+    dialog.get_by_role("button", name="删除对话", exact=True).click()
+    expect(dialog.locator('[data-load-thread="shipping"]')).to_have_count(0)
+    expect(dialog).to_be_visible()
+    assert agent_history == ["shipping"]
+    search.fill("")
+    expect(dialog.locator('[data-load-thread="inventory"]')).to_be_visible()
+    expect(dialog.locator("[data-load-thread]")).to_have_count(1)
+
+
+def test_agent_history_scope_disclosure_and_arrow_navigation(panel, agent_history):
+    panel.locator("#agentThreadsBtn").click()
+    dialog = panel.locator("#agentThreadHistory:popover-open")
+    search = dialog.locator("#agentHistorySearch")
+    shipping = dialog.locator('[data-load-thread="shipping"]')
+    inventory = dialog.locator('[data-load-thread="inventory"]')
+    row = dialog.locator('.thread-history-row:has([data-load-thread="shipping"])')
+    scope = row.locator("button[data-history-scope]")
+    expect(scope).to_have_text("2 个窗口")
+    for control in (row, shipping, scope):
+        assert control.get_attribute("title") is None
+    for name in ("华南测试窗", "东区单据复核窗口"):
+        expect(row.get_by_text(name, exact=False)).to_be_hidden()
+    scope.click()
+    expect(scope).to_have_attribute("aria-expanded", "true")
+    for name in ("华南测试窗", "东区单据复核窗口"):
+        expect(row.get_by_text(name, exact=False)).to_be_visible()
+    scope.click()
+    expect(scope).to_have_attribute("aria-expanded", "false")
+    expect(row.get_by_text("东区单据复核窗口", exact=False)).to_be_hidden()
+
+    search.focus()
+    panel.keyboard.press("ArrowDown")
+    expect(shipping).to_be_focused()
+    panel.keyboard.press("ArrowDown")
+    expect(inventory).to_be_focused()
+    panel.keyboard.press("ArrowUp")
+    expect(shipping).to_be_focused()
+    panel.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(panel.locator("#agentTimeline")).to_contain_text("此前的问题：核对发货")
+
+
 def test_totp_button_appears_after_saving_a_key_for_that_window(panel):
     import base64
     import secrets

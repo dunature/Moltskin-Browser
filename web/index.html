@@ -1663,6 +1663,80 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-icon-btn .i { width: 15px; height: 15px; }
 .agent-head-sep { width: 1px; height: 14px; background: var(--ag-line); margin: 0 3px; }
 
+/* Conversation history */
+.thread-history {
+  --history-ink: #253348; --history-muted: #57677e; --history-blue: #4168a2;
+  --history-time-width: 42px; --history-rail: 9px; --history-gap: 8px; --history-pad: 10px;
+  position: fixed; inset: var(--history-top, 54px) var(--history-right, 8px) auto auto; margin: 0;
+  width: min(444px, var(--history-width, 94vw)); max-height: min(570px, calc(100dvh - var(--history-top, 54px) - 10px));
+  padding: 0; overflow: hidden; background: #fff; color: var(--history-ink); border: 1px solid #d8dfe9;
+  border-radius: 15px; box-shadow: 0 5px 12px -6px #13203930, 0 20px 54px -13px #13203942;
+}
+.thread-history:popover-open { display: flex; flex-direction: column; }
+.thread-history-head { flex: none; padding: 14px 17px 13px; color: #f7f9ff; background: linear-gradient(114deg, #212c40, #303f5a 72%, #3d4c67); }
+.thread-history-heading { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; }
+.thread-history-heading h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: .02em; }
+.thread-history-emblem { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; color: #e6efff; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff26; }
+.thread-history-heading .agent-icon-btn { margin-left: auto; color: #c0cbdd; border-radius: 50%; }
+.thread-history-heading .agent-icon-btn:hover { background: #ffffff1c; color: #fff; }
+.thread-history-search { display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: 7px; color: #c1cde0; background: #ffffff0d; border: 1px solid #ffffff30; }
+.thread-history-search:focus-within { background: #ffffff14; border-color: #ffffff62; }
+.thread-history-search input { width: 100%; min-width: 0; height: 32px; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 12px; color: white; color-scheme: dark; }
+.thread-history-search input::placeholder { color: #cbd5e5; opacity: 1; }
+.thread-history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px 9px 9px; }
+.thread-history-group { display: flex; align-items: center; gap: 10px; margin: 12px var(--history-pad) 5px; font-size: 11.5px; font-weight: 600; color: var(--history-muted); }
+.thread-history-group::after { content: ""; height: 1px; background: #e9edf3; flex: 1; }
+.thread-history-row { position: relative; border-radius: 8px; }
+.thread-history-row::before {
+  content: ""; position: absolute; pointer-events: none; top: 0; bottom: 0;
+  left: calc(var(--history-pad) + var(--history-time-width) + var(--history-gap) + 4px); width: 1px; background: #e1e6ef;
+}
+.thread-history-group + .thread-history-row::before { top: 18px; }
+.thread-history-row:last-child::before { bottom: auto; height: 18px; }
+.thread-history-group + .thread-history-row:last-child::before { display: none; }
+.thread-history-row:is(:hover,:focus-within) { background: #f5f7fa; }
+.thread-history-row:has([aria-current="true"]) { background: #eef3fb; }
+.thread-history-open {
+  display: grid; grid-template-columns: var(--history-time-width) var(--history-rail) minmax(0, 1fr);
+  gap: var(--history-gap); align-items: start; width: 100%; padding: 9px 31px 9px var(--history-pad);
+  border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.thread-history-open:focus-visible { outline: 2px solid #7290b9; outline-offset: -2px; }
+.thread-history-time { color: var(--history-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
+.thread-history-dot { z-index: 1; justify-self: center; width: 7px; height: 7px; margin-top: 6px; border: 1.5px solid #a7b5c7; border-radius: 50%; background: #fff; }
+.thread-history-open[aria-current="true"] .thread-history-dot { border-color: var(--history-blue); background: var(--history-blue); box-shadow: 0 0 0 3px #dce7f7; }
+.thread-history-open[aria-current="true"] .thread-history-time { color: #365b92; }
+.thread-history-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere;
+  font-size: 13px; font-weight: 500; line-height: 20px; }
+.thread-history-info, .thread-history-scopes, .thread-history-confirm { margin-left: calc(var(--history-pad) + var(--history-time-width) + var(--history-rail) + 2 * var(--history-gap)); }
+.thread-history-info { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 0 8px 9px 0; }
+.thread-history-row:has(.thread-history-info) .thread-history-open { padding-bottom: 3px; }
+.thread-history-scope { display: inline-flex; align-items: center; gap: 4px; min-height: 23px; padding: 1px 6px; border: 1px solid #dfe5ed; border-radius: 5px; background: #f8fafc; color: var(--history-muted); cursor: pointer; font: inherit; font-size: 11px; }
+.thread-history-scope:is(:hover,[aria-expanded="true"]) { color: #294c7a; background: #edf3fc; border-color: #cbd8e9; }
+.thread-history-scope .i { width: 12px; height: 12px; }
+.thread-history-scope .i:last-child { width: 10px; height: 10px; }
+.thread-history-scope[aria-expanded="true"] .i:last-child { transform: rotate(180deg); }
+.thread-history-current { color: #365b92; font-size: 11px; font-weight: 550; }
+.thread-history-scopes { list-style: none; margin-top: -2px; margin-right: 13px; margin-bottom: 0; padding: 0 0 10px; }
+.thread-history-scopes li { padding: 2px 0 2px 8px; border-left: 2px solid #dce4ef; color: var(--history-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.thread-history-remove { position: absolute; top: 4px; right: 2px; opacity: 0; }
+.thread-history-row:is(:hover,:focus-within) .thread-history-remove { opacity: 1; }
+.thread-history-remove:is(:hover,:focus-visible) { background: #fceceb; color: var(--err); }
+.thread-history-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 1px 7px 9px 0; }
+.thread-history-confirm span { margin-right: auto; font-size: 12px; color: var(--history-muted); }
+.thread-history-state { margin: 0; padding: 22px 8px; text-align: center; color: var(--history-muted); font-size: 12px; }
+.thread-history-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 17px; background: #f8fafc; border-top: 1px solid #e7ecf2; color: var(--history-muted); font-size: 11px; }
+.thread-history-keys { display: inline-flex; align-items: center; gap: 3px; }
+.thread-history-keys kbd { min-width: 16px; height: 16px; padding: 0 3px; border: 1px solid #d8dfe9; border-bottom-width: 2px; border-radius: 4px; background: white; font: 11px/14px system-ui,sans-serif; text-align: center; }
+.thread-history-keys kbd:not(:first-child) { margin-left: 1px; }
+.thread-history-keys .key-enter { margin-left: 7px; }
+@media (hover: none) {
+  .thread-history-remove { opacity: 1; }
+  .thread-history-scope { min-height: 27px; }
+  .thread-history-keys { display: none; }
+}
+#agentThreadsBtn[aria-expanded="true"] { background: var(--ag-muted-bg); color: var(--ag-text); }
+
 /* Model settings */
 .agent-panel {
   padding: 13px 15px; background: var(--ag-subtle); border-bottom: 1px solid var(--ag-line);
@@ -3210,7 +3284,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <strong id="agentTitleText" hidden></strong>
       </div>
       <div class="agent-head-actions">
-        <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录"><svg class="i"><use href="#i-history"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录" aria-expanded="false" aria-haspopup="dialog" aria-controls="agentThreadHistory" popovertarget="agentThreadHistory"><svg class="i"><use href="#i-history"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏视图" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="模型与 API 设置" aria-label="配置模型与 API"><svg class="i"><use href="#i-sliders"/></svg></button>
         <span class="agent-head-sep" aria-hidden="true"></span>
@@ -3219,6 +3293,23 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </div>
 
+    <section class="thread-history" id="agentThreadHistory" popover="auto" role="dialog" aria-labelledby="agentHistoryHeading">
+      <header class="thread-history-head">
+        <div class="thread-history-heading">
+          <span class="thread-history-emblem" aria-hidden="true"><svg class="i"><use href="#i-history"/></svg></span>
+          <h2 id="agentHistoryHeading">历史对话</h2>
+          <button class="agent-icon-btn" type="button" aria-label="关闭历史对话" popovertarget="agentThreadHistory" popovertargetaction="hide"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <label class="thread-history-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="agentHistorySearch" aria-label="搜索最近对话" placeholder="搜索标题或窗口" autocomplete="off" autofocus>
+        </label>
+      </header>
+      <div class="thread-history-list" id="agentHistoryList"></div>
+      <footer class="thread-history-foot">
+        <span id="agentHistoryCount" role="status"></span>
+        <span class="thread-history-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd class="key-enter">↵</kbd> 打开</span>
+      </footer>
+    </section>
     <div class="agent-panel agent-quick-cfg" id="agentQuickCfg" hidden>
       <div class="agent-panel-head">
         <div>
@@ -10534,49 +10625,178 @@ $("agentMonitorRefreshBtn").onclick = async () => {
 };
 
 /* ---------------- 历史对话列表切换 ---------------- */
-$("agentThreadsBtn").onclick = async (e) => {
-  const anchor = e.currentTarget;
-  try {
-    const threads = await api("/agent/threads");
-    if (!threads.length) {
-      openPop(anchor, `<div class="pop-title">历史对话</div><div style="padding:10px 12px;font-size:12px" class="muted">暂无保存的对话记录</div>`, { align: "right" });
-      return;
+const threadHistory = $("agentThreadHistory");
+const historySearch = $("agentHistorySearch");
+const historyList = $("agentHistoryList");
+let historyItems = null;
+let historyRequest = 0;
+let historySelection = 0;
+
+function placeThreadHistory() {
+  const bar = $("agentThreadsBtn").closest(".agent-head").getBoundingClientRect();
+  threadHistory.style.setProperty("--history-top", `${bar.bottom + 4}px`);
+  threadHistory.style.setProperty("--history-right", `${Math.max(8, document.documentElement.clientWidth - bar.right + 8)}px`);
+  threadHistory.style.setProperty("--history-width", `${bar.width - 16}px`);
+}
+new ResizeObserver(() => {
+  if (threadHistory.matches(":popover-open")) placeThreadHistory();
+}).observe($("agentDock"));
+
+function renderThreadHistory() {
+  if (!historyItems) return;
+  const query = historySearch.value.trim().toLocaleLowerCase();
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const groups = new Map();
+  let matches = 0;
+  for (const thread of historyItems) {
+    const title = thread.title || "新对话";
+    const windows = (thread.scope_profiles || []).map(id => {
+      const p = state.profiles.find(profile => profile.id === id);
+      return p ? `#${profileSeq(id)} ${p.name}` : "已移除窗口";
+    });
+    if (query && ![title, ...windows].some(s => s.toLocaleLowerCase().includes(query))) continue;
+    matches++;
+    const date = new Date(thread.updated_at || thread.created_at || "");
+    const dated = Number.isFinite(date.getTime());
+    let group = "日期未知";
+    if (dated) {
+      if (date.toDateString() === today.toDateString()) group = "今天";
+      else if (date.toDateString() === yesterday.toDateString()) group = "昨天";
+      else group = date.toLocaleDateString("zh-CN", {year: date.getFullYear() === today.getFullYear() ? undefined : "numeric", month: "long", day: "numeric"});
     }
-    const html = `<div class="pop-title">切换历史对话</div><div class="scroll-list">` +
-      threads.map((t) => `
-        <div style="display:flex;align-items:center;gap:4px">
-          <button type="button" data-load-thread="${esc(t.id)}" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-            ${t.id === agentState.sessionId ? "● " : ""}${esc(t.title || "新对话")}
-          </button>
-          <button type="button" class="danger" data-del-thread="${esc(t.id)}" style="width:28px;justify-content:center" aria-label="删除会话">×</button>
-        </div>`).join("") + `</div>`;
-    openPop(anchor, html, { align: "right" });
-    pop.querySelectorAll("[data-load-thread]").forEach((btn) => {
-      btn.onclick = async () => {
-        closePop();
-        await loadSavedAgentThread(btn.dataset.loadThread);
-      };
-    });
-    pop.querySelectorAll("[data-del-thread]").forEach((btn) => {
-      btn.onclick = async (ev) => {
-        ev.stopPropagation();
-        closePop();
-        const ok = await askConfirm({ title: "删除对话", text: "删除后这段对话记录无法恢复。", okText: "删除对话", danger: true });
-        if (!ok) return;
-        await api(`/agent/threads/${encodeURIComponent(btn.dataset.delThread)}`, { method: "DELETE" });
-        if (btn.dataset.delThread === agentState.sessionId) $("agentResetBtn").click();
-        closePop();
-        toast("会话已删除");
-      };
-    });
-  } catch (err) {
-    toast(err.message, true);
+    if (!groups.has(group)) groups.set(group, []);
+    const time = dated ? date.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"}) : "";
+    const current = thread.id === agentState.sessionId;
+    const scopeId = `history-windows-${encodeURIComponent(thread.id)}`;
+    groups.get(group).push(`<div class="thread-history-row">
+      <button type="button" class="thread-history-open" data-load-thread="${esc(thread.id)}" ${current ? 'aria-current="true"' : ''}>
+        ${time ? `<time class="thread-history-time" datetime="${esc(thread.updated_at || thread.created_at)}">${esc(time)}</time>` : '<span class="thread-history-time"></span>'}
+        <span class="thread-history-dot" aria-hidden="true"></span>
+        <span class="thread-history-title">${esc(title)}</span>
+      </button>
+      ${windows.length || current ? `<div class="thread-history-info">
+        ${windows.length ? `<button type="button" class="thread-history-scope" data-history-scope aria-expanded="false" aria-controls="${esc(scopeId)}">${icon("window")}${windows.length} 个窗口${icon("chev")}</button>` : ""}
+        ${current ? '<span class="thread-history-current">当前对话</span>' : ""}
+      </div>` : ""}
+      ${windows.length ? `<ul class="thread-history-scopes" id="${esc(scopeId)}" aria-label="关联窗口" hidden>${windows.map(name => `<li>${esc(name)}</li>`).join("")}</ul>` : ""}
+      <button type="button" class="agent-icon-btn thread-history-remove" data-del-thread="${esc(thread.id)}" aria-label="删除对话：${esc(title)}">${icon("trash")}</button>
+    </div>`);
   }
-};
+  historyList.innerHTML = Array.from(groups, ([label, rows]) =>
+    `<section><h3 class="thread-history-group">${esc(label)}</h3>${rows.join("")}</section>`).join("") ||
+    `<p class="thread-history-state" role="status">${query ? "没有匹配的对话" : "暂无历史对话"}</p>`;
+  $("agentHistoryCount").textContent = query ? `匹配 ${matches} / ${historyItems.length} 段对话` : `${matches} 段对话`;
+}
+
+async function fetchThreadHistory() {
+  const request = ++historyRequest;
+  historyItems = null;
+  $("agentHistoryCount").textContent = "";
+  historyList.innerHTML = '<p class="thread-history-state" role="status">正在加载对话…</p>';
+  try {
+    const data = await api("/agent/threads");
+    if (request !== historyRequest) return;
+    historyItems = data;
+    renderThreadHistory();
+  } catch (err) {
+    if (request !== historyRequest) return;
+    historyList.innerHTML = `<p class="thread-history-state" role="status">未能加载历史对话 <button type="button" class="btn small" data-history-retry>重试</button></p>`;
+  }
+}
+
+threadHistory.addEventListener("beforetoggle", event => {
+  const open = event.newState === "open";
+  $("agentThreadsBtn").setAttribute("aria-expanded", String(open));
+  if (open) {
+    placeThreadHistory();
+    historySearch.value = "";
+    fetchThreadHistory();
+  } else {
+    ++historyRequest;
+  }
+});
+historySearch.addEventListener("input", renderThreadHistory);
+threadHistory.addEventListener("keydown", event => {
+  if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+  const inSearch = event.target === historySearch;
+  if (!inSearch && !event.target.matches("[data-load-thread]")) return;
+  const entries = [...historyList.querySelectorAll("[data-load-thread]")];
+  if (!entries.length) return;
+  const index = entries.indexOf(event.target);
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    entries[Math.min(index + 1, entries.length - 1)].focus();
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    (inSearch ? entries.at(-1) : entries[index - 1] || historySearch).focus();
+  } else if (event.key === "Enter" && inSearch) {
+    event.preventDefault();
+    entries[0].click();
+  }
+});
+historyList.addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.hasAttribute("data-history-retry")) { fetchThreadHistory(); return; }
+  const row = button.closest(".thread-history-row");
+  if (!row) return;
+  if (button.hasAttribute("data-history-scope")) {
+    const details = $(button.getAttribute("aria-controls"));
+    details.hidden = !details.hidden;
+    button.setAttribute("aria-expanded", String(!details.hidden));
+    return;
+  }
+  const remove = row.querySelector("[data-del-thread]");
+  const id = remove.dataset.delThread;
+  if (button.hasAttribute("data-load-thread")) {
+    if (agentState.streaming && id !== agentState.sessionId) return toast("请先停止当前回复，再切换对话。", true);
+    threadHistory.hidePopover();
+    if (id !== agentState.sessionId) await loadSavedAgentThread(id);
+    return;
+  }
+  if (button.hasAttribute("data-history-cancel")) {
+    button.parentElement.remove();
+    remove.focus();
+    return;
+  }
+  if (button === remove) {
+    if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
+    historyList.querySelector(".thread-history-confirm")?.remove();
+    row.insertAdjacentHTML("beforeend", `<div class="thread-history-confirm">
+      <span>删除后无法恢复</span><button type="button" class="btn small" data-history-cancel>取消</button>
+      <button type="button" class="btn small danger" data-history-delete>删除对话</button></div>`);
+    row.querySelector("[data-history-cancel]").focus();
+    return;
+  }
+  if (!button.hasAttribute("data-history-delete")) return;
+  if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
+  button.disabled = true;
+  try {
+    await api(`/agent/threads/${encodeURIComponent(id)}`, {method:"DELETE"});
+    if (id === agentState.sessionId) await $("agentResetBtn").onclick();
+    if (historyItems) historyItems = historyItems.filter(item => item.id !== id);
+    if (threadHistory.matches(":popover-open")) {
+      renderThreadHistory();
+      if (!threadHistory.contains(document.activeElement)) historySearch.focus();
+    }
+    toast("对话已删除");
+  } catch (err) {
+    button.disabled = false;
+    const message = row.querySelector(".thread-history-confirm span");
+    if (message) {
+      message.setAttribute("role", "alert");
+      message.textContent = err.message || "删除失败，请重试";
+    }
+  }
+});
 
 async function loadSavedAgentThread(threadId) {
+  const selection = ++historySelection;
   try {
     const data = await api(`/agent/threads/${encodeURIComponent(threadId)}`);
+    if (selection !== historySelection || agentState.streaming) return;
     agentState.sessionId = data.id;
     agentState.title = data.title || "新对话";
     agentState.pinnedIds = Array.isArray(data.scope_profiles) ? data.scope_profiles : [];
@@ -10629,7 +10849,7 @@ async function loadSavedAgentThread(threadId) {
     syncAgentModeUI();
     scrollAgentBottom();
   } catch (err) {
-    toast(err.message, true);
+    if (selection === historySelection) toast(err.message, true);
   }
 }
 
@@ -10653,6 +10873,7 @@ async function loadAgentConfig() {
 
 function toggleSideAgent(forceOpen, opts = {}) {
   const next = typeof forceOpen === "boolean" ? forceOpen : !agentState.open;
+  if (!next && threadHistory.matches(":popover-open")) threadHistory.hidePopover();
   agentState.open = next;
   if (opts.userInitiated && location.hostname !== "panel.test") {
     try { localStorage.setItem("moltskin.agentClosed", next ? "0" : "1"); } catch (_) {}
@@ -10886,6 +11107,7 @@ $("sSaveDeepseekBtn").onclick = () => saveAgentProviderFrom("settings");
 $("sTestDeepseekBtn").onclick = (e) => testAgentProviderFrom("settings", e.currentTarget);
 
 $("agentResetBtn").onclick = async () => {
+  ++historySelection;
   if (agentState.streaming) await stopAgentStream();
   try {
     const res = await api("/agent/reset", { method: "POST", body: JSON.stringify({ session_id: agentState.sessionId }) });
