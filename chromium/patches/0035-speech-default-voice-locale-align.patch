@@ -1,0 +1,139 @@
+From: Moltskin <dev@moltskin.local>
+Subject: [PATCH 35/35] Align native host default SpeechSynthesis voice with --moltskin-locale
+
+When --moltskin-locale is set without --moltskin-speech-voices (e.g. native macOS
+profiles), keep genuine host Apple voices but select the locale-matching Apple
+voice as default so en-US / ja-JP / de-DE profiles do not leak host zh-CN default.
+---
+diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
+index 7f1a50b..6dc48ab 100644
+--- a/third_party/blink/renderer/modules/speech/speech_synthesis.cc
++++ b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
+@@ -96,6 +96,117 @@ std::optional<std::string> GetMoltskinSpeechLanguage() {
+   return language;
+ }
+ 
++std::optional<std::string> GetMoltskinLocaleLanguage() {
++  const base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
++  if (!command_line->HasSwitch(switches::kMoltskinLocale)) {
++    return std::nullopt;
++  }
++  std::string locale =
++      command_line->GetSwitchValueASCII(switches::kMoltskinLocale);
++  if (locale.empty()) {
++    return std::nullopt;
++  }
++  return locale;
++}
++
++std::string NormalizeLangTag(const std::string& raw) {
++  std::string out;
++  out.reserve(raw.size());
++  for (char c : raw) {
++    if (c == '_') {
++      out.push_back('-');
++    } else if (c >= 'A' && c <= 'Z') {
++      out.push_back(static_cast<char>(c - 'A' + 'a'));
++    } else {
++      out.push_back(c);
++    }
++  }
++  return out;
++}
++
++const char* PreferredHostVoiceNameForLocale(const std::string& norm_locale) {
++  if (norm_locale == "en-us") return "samantha";
++  if (norm_locale == "en-gb") return "daniel";
++  if (norm_locale == "en-au") return "karen";
++  if (norm_locale == "ja-jp") return "kyoko";
++  if (norm_locale == "de-de") return "anna";
++  if (norm_locale == "fr-fr") return "thomas";
++  if (norm_locale == "zh-cn") return "tingting";
++  if (norm_locale == "zh-tw") return "meijia";
++  if (norm_locale == "zh-hk") return "sinji";
++  if (norm_locale == "ko-kr") return "yuna";
++  if (norm_locale == "es-es") return "mónica";
++  if (norm_locale == "es-mx") return "paulina";
++  if (norm_locale == "pt-br") return "luciana";
++  if (norm_locale == "it-it") return "alice";
++  if (norm_locale == "ru-ru") return "milena";
++  return nullptr;
++}
++
++void AlignHostDefaultVoiceToLocale(
++    const std::string& locale,
++    Vector<mojom::blink::SpeechSynthesisVoicePtr>* voices) {
++  if (!voices || voices->empty()) {
++    return;
++  }
++  const std::string target = NormalizeLangTag(locale);
++  const size_t dash = target.find('-');
++  const std::string primary =
++      dash == std::string::npos ? target : target.substr(0, dash);
++  const char* preferred_name = PreferredHostVoiceNameForLocale(target);
++
++  std::optional<wtf_size_t> exact_preferred;
++  std::optional<wtf_size_t> exact_local;
++  std::optional<wtf_size_t> exact_any;
++  std::optional<wtf_size_t> primary_local;
++  std::optional<wtf_size_t> primary_any;
++
++  for (wtf_size_t i = 0; i < voices->size(); ++i) {
++    const auto& v = (*voices)[i];
++    const std::string vlang = NormalizeLangTag(v->lang.Utf8());
++    const size_t vdash = vlang.find('-');
++    const std::string vprimary =
++        vdash == std::string::npos ? vlang : vlang.substr(0, vdash);
++
++    if (vlang == target) {
++      if (preferred_name && !exact_preferred.has_value()) {
++        std::string vname = NormalizeLangTag(v->name.Utf8());
++        if (vname == preferred_name ||
++            vname.find(preferred_name) != std::string::npos) {
++          exact_preferred = i;
++        }
++      }
++      if (v->is_local_service && !exact_local.has_value()) {
++        exact_local = i;
++      }
++      if (!exact_any.has_value()) {
++        exact_any = i;
++      }
++    } else if (!primary.empty() && vprimary == primary) {
++      if (v->is_local_service && !primary_local.has_value()) {
++        primary_local = i;
++      }
++      if (!primary_any.has_value()) {
++        primary_any = i;
++      }
++    }
++  }
++
++  const std::optional<wtf_size_t> chosen =
++      exact_preferred ? exact_preferred
++                      : (exact_local ? exact_local
++                                     : (exact_any ? exact_any
++                                                  : (primary_local
++                                                         ? primary_local
++                                                         : primary_any)));
++  if (!chosen.has_value()) {
++    return;
++  }
++  for (wtf_size_t i = 0; i < voices->size(); ++i) {
++    (*voices)[i]->is_default = (i == *chosen);
++  }
++}
++
+ template <size_t N>
+ void AppendMoltskinSpeechVoices(
+     const MoltskinVoiceSpec (&specs)[N],
+@@ -178,6 +289,9 @@ void SpeechSynthesis::OnSetVoiceList(
+     if (!replacement.empty()) {
+       mojom_voices = std::move(replacement);
+     }
++  } else if (const std::optional<std::string> locale =
++                 GetMoltskinLocaleLanguage()) {
++    AlignHostDefaultVoiceToLocale(*locale, &mojom_voices);
+   }
+   voice_list_.clear();
+   for (auto& mojom_voice : mojom_voices) {

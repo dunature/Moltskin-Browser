@@ -1663,7 +1663,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-icon-btn .i { width: 15px; height: 15px; }
 .agent-head-sep { width: 1px; height: 14px; background: var(--ag-line); margin: 0 3px; }
 
-/* Settings & Memory Drawers */
+/* Model settings */
 .agent-panel {
   padding: 13px 15px; background: var(--ag-subtle); border-bottom: 1px solid var(--ag-line);
   display: flex; flex-direction: column; gap: 10px; flex: none; max-height: 54vh; overflow-y: auto;
@@ -1681,11 +1681,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-pill.gate { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; font-weight: 600; }
 .agent-pill.gate .i { width: 11px; height: 11px; stroke-width: 2; }
 .agent-pill.violet, .agent-pill.blue { background: var(--ag-muted-bg); color: var(--ag-text-2); border-color: var(--ag-line); }
-.agent-field { display: flex; flex-direction: column; gap: 5px; }
-.agent-field > label, .agent-field-head label { font-size: 11.5px; font-weight: 550; color: var(--ag-text-2); }
-.agent-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-field-head small { font-size: 10.5px; color: var(--ag-text-4); font-variant-numeric: tabular-nums; }
-.agent-dock .agent-panel textarea.agent-sop-input { min-height: 76px; font-size: 11.8px; line-height: 1.56; }
 .agent-mem-sop-pre {
   margin: 0; padding: 7px 9px; border-radius: 6px; background: var(--ag-subtle); border: 1px solid var(--ag-line-soft);
   font-family: inherit; font-size: 12px; line-height: 1.55; color: var(--ag-text-2); white-space: pre-wrap; word-break: break-word;
@@ -1698,14 +1693,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-input-wrap:focus-within { border-color: #a1a1aa; box-shadow: var(--ag-ring); }
 .agent-input-wrap .i { color: var(--ag-text-4); width: 13.5px; height: 13.5px; }
 .agent-input-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12px; height: 100%; }
-.agent-dock .agent-panel .input, .agent-dock .agent-panel .select, .agent-dock .agent-panel textarea.input {
+.agent-dock .agent-panel .input, .agent-dock .agent-panel .select {
   border-radius: 7px; border-color: var(--ag-line); font-size: 12px; background: #fff;
 }
 .agent-dock .agent-panel .input, .agent-dock .agent-panel .select { height: 30px; }
-.agent-dock .agent-panel textarea.input { padding: 7px 9px; line-height: 1.55; resize: vertical; min-height: 60px; }
 .agent-note { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ag-text-3); line-height: 1.45; }
 .agent-note .i { width: 12.5px; height: 12.5px; color: var(--ag-text-4); flex: none; }
-.agent-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
 .agent-mem-facts { display: flex; flex-wrap: wrap; gap: 5px; }
 .agent-mem-fact {
   display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 4px 0 8px; border-radius: 5px;
@@ -1713,20 +1706,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 .agent-mem-fact b { font-weight: 600; color: var(--ag-text); }
 .agent-mem-fact span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-mem-fact button {
-  width: 17px; height: 17px; display: grid; place-items: center; border: 0; border-radius: 4px;
-  background: transparent; color: var(--ag-text-4); cursor: pointer; padding: 0; font-size: 12px; line-height: 1;
-}
-.agent-mem-fact button:hover { background: var(--ag-muted-bg); color: var(--ag-err); }
-.agent-mem-empty { font-size: 11.5px; color: var(--ag-text-4); }
-.agent-mem-trail {
-  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
-  font-size: 11.5px; color: var(--ag-text-3); max-height: 108px; overflow-y: auto;
-  border: 1px solid var(--ag-line); border-radius: 7px; background: #fff;
-}
-.agent-mem-trail li { padding: 5px 9px; border-bottom: 1px solid var(--ag-line-soft); line-height: 1.45; }
-.agent-mem-trail li:last-child { border-bottom: 0; }
-
 /* Live Viewport Monitor & Animated AI Control Chrome */
 @property --ai-angle {
   syntax: "<angle>";
@@ -2482,7 +2461,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3"/></symbol>
   <symbol id="i-panel-open" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="m10 15-3-3 3-3"/></symbol>
   <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h4"/></symbol>
   <symbol id="i-brain" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h4"/></symbol>
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
@@ -3232,7 +3210,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <strong id="agentTitleText" hidden></strong>
       </div>
       <div class="agent-head-actions">
-        <button class="agent-icon-btn" type="button" id="agentMemoryBtn" title="窗口记忆" aria-label="窗口独立记忆库"><svg class="i"><use href="#i-book"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录"><svg class="i"><use href="#i-history"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏视图" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="模型与 API 设置" aria-label="配置模型与 API"><svg class="i"><use href="#i-sliders"/></svg></button>
@@ -3272,49 +3249,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <button class="btn small primary" type="button" id="agentQuickSaveBtn">保存</button>
       </div>
       <div class="agent-note" id="agentQuickHint"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span id="agentQuickHintText">各服务商密钥经 Fernet 独立加密保存在本机</span></div>
-    </div>
-
-    <!-- 每窗口独立记忆与上下文管理抽屉 -->
-    <div class="agent-panel agent-memory-drawer" id="agentMemoryDrawer" hidden>
-      <div class="agent-panel-head">
-        <div>
-          <strong>窗口记忆与 SOP 流程</strong>
-          <small>按窗口隔离账号定位与标准作业流程（SOP），执行任务后低频自动沉淀，也可手动微调。</small>
-        </div>
-        <button type="button" class="agent-icon-btn" id="agentMemCloseBtn" aria-label="收起窗口记忆" style="width:24px;height:24px"><svg class="i"><use href="#i-x"/></svg></button>
-      </div>
-      <div class="agent-row">
-        <select class="select" id="agentMemProfileSelect" aria-label="选择要管理记忆的窗口" style="flex:1;min-width:0"></select>
-        <button type="button" class="btn small" id="agentMemPinThisBtn" title="引用该窗口到当前对话"><svg class="i" aria-hidden="true"><use href="#i-at"/></svg>引用</button>
-      </div>
-      <div class="agent-field">
-        <label for="agentMemPersona">账号定位与语气</label>
-        <textarea class="input" id="agentMemPersona" rows="2" placeholder="例如：美区科技评测账号，英文克制表达，不带外链"></textarea>
-      </div>
-      <div class="agent-field">
-        <div class="agent-field-head">
-          <label for="agentMemSop">标准操作流程 SOP</label>
-          <small id="agentMemSopMeta">AI 跑通后自动沉淀</small>
-        </div>
-        <textarea class="input agent-sop-input" id="agentMemSop" rows="3" placeholder="常用入口：https://...&#10;标准步骤：1. 打开后台 -> 2. 点击编辑框 -> 3. 填入内容&#10;元素与注意：发布前需等待按钮就绪"></textarea>
-      </div>
-      <div class="agent-field">
-        <label>固定规则</label>
-        <div class="agent-mem-facts" id="agentMemFactsBox"></div>
-        <div class="agent-row">
-          <input class="input" id="agentMemFactKey" aria-label="规则名" style="width:112px;flex:none" placeholder="规则名，如 标签">
-          <input class="input" id="agentMemFactVal" aria-label="规则内容" style="flex:1;min-width:0" placeholder="内容，如 #AIAgent">
-          <button type="button" class="btn small" id="agentMemAddFactBtn">添加</button>
-        </div>
-      </div>
-      <div class="agent-field" id="agentMemTrailWrap" hidden>
-        <label>最近记录</label>
-        <ul class="agent-mem-trail" id="agentMemTrailList"></ul>
-      </div>
-      <div class="agent-panel-foot">
-        <button type="button" class="btn small ghost" id="agentMemClearBtn" style="color:var(--ag-err)">清空记忆</button>
-        <button type="button" class="btn small primary" id="agentMemSaveBtn">保存</button>
-      </div>
     </div>
 
     <!-- 多窗口可切换 / 同屏宫格实时监视器 -->
@@ -3488,7 +3422,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                 <button type="button" class="btn primary small" id="fGenerateChromiumPreset"><svg class="i" aria-hidden="true"><use href="#i-shuffle"/></svg><span>一键生成 / 换一套</span></button>
               </div>
             </div>
-            <div class="field"><label for="fBrowserLanguage">网站首选语言</label><select class="select" id="fBrowserLanguage" aria-describedby="fLanguageHint"><option value="">浏览器默认</option></select><span class="hint" id="fLanguageHint">用于网页读取的语言和 HTTP 请求头。</span></div>
+            <div class="field"><label for="fBrowserLanguage">网站首选语言</label><select class="select" id="fBrowserLanguage" aria-describedby="fLanguageHint"><option value="">浏览器默认</option></select><span class="hint" id="fLanguageHint">同步网页语言、HTTP 请求头、Intl 区域及默认朗读声音（speechSynthesis），避免语言与默认语音冲突。</span></div>
             <div class="field"><label for="fBrowserTimezone">时区</label><select class="select" id="fBrowserTimezone"><option value="">跟随系统</option></select></div>
             <div class="field"><label for="fBrowserWindowSize">启动窗口大小</label><select class="select" id="fBrowserWindowSize" aria-describedby="fWindowSizeHint"><option value="">浏览器默认</option></select><span class="hint" id="fWindowSizeHint">窗口外框尺寸，打开后可拖动调整。</span></div>
             <div class="field"><label for="fChromiumScreen">屏幕分辨率与像素比</label><select class="select" id="fChromiumScreen" aria-describedby="fChromiumScreenHint"><option value="">跟随系统</option></select><span class="hint" id="fChromiumScreenHint">网页读取的 screen、devicePixelRatio 和 device-width 媒体查询会保持一致。</span></div>
@@ -5893,7 +5827,11 @@ async function applyGeneratedChromiumPreset(osFamily = null) {
   try {
     const preset = await api("/chromium/fingerprint-preset", {
       method: "POST",
-      body: JSON.stringify({ os_family: family, chromium_version: $("fChromiumVersion").value || "" }),
+      body: JSON.stringify({
+        os_family: family,
+        chromium_version: $("fChromiumVersion").value || "",
+        proxy_id: $("fProxy")?.value || null,
+      }),
     });
     $("fUserAgent").value = preset.chromium_user_agent || "";
     validateUserAgent("f");
@@ -5901,6 +5839,12 @@ async function applyGeneratedChromiumPreset(osFamily = null) {
     if (!$("fChromiumWebgl").disabled) $("fChromiumWebgl").value = preset.chromium_webgl || "";
     if (!$("fChromiumScreen").disabled) $("fChromiumScreen").value = preset.chromium_screen || "";
     if (!$("fBrowserWindowSize").disabled) $("fBrowserWindowSize").value = preset.browser_window_size || "";
+    if (!$("fBrowserLanguage").disabled && preset.browser_language) {
+      $("fBrowserLanguage").value = preset.browser_language;
+    }
+    if (!$("fBrowserTimezone").disabled && preset.browser_timezone) {
+      $("fBrowserTimezone").value = preset.browser_timezone;
+    }
     if (!$("fHardwareConcurrency").disabled) $("fHardwareConcurrency").value = String(preset.chromium_hardware_concurrency || 0);
     if (!$("fDeviceMemory").disabled) $("fDeviceMemory").value = String(preset.chromium_device_memory || 0);
     if (!$("fCanvasNoise").disabled) $("fCanvasNoise").checked = Boolean(preset.chromium_canvas_noise);
@@ -6678,7 +6622,11 @@ $("confirmBatch").onclick = async () => {
       if (autoChromium) {
         const preset = await api("/chromium/fingerprint-preset", {
           method: "POST",
-          body: JSON.stringify({ os_family: "auto", chromium_version: base.chromium_version || "" }),
+          body: JSON.stringify({
+            os_family: "auto",
+            chromium_version: base.chromium_version || "",
+            proxy_id: base.proxy_id || null,
+          }),
         });
         const canGeoAuto = !$("bGeolocation").disabled && !$("bGeolocation").querySelector('[value="auto"]')?.disabled;
         const canWebrtcProxy = !$("bWebrtcPolicy").disabled && !$("bWebrtcPolicy").querySelector('[value="proxy"]')?.disabled;
@@ -6689,6 +6637,8 @@ $("confirmBatch").onclick = async () => {
           chromium_webgl: rowPayload.chromium_webgl || ($("bChromiumWebgl").disabled ? "" : preset.chromium_webgl),
           chromium_screen: rowPayload.chromium_screen || ($("bChromiumScreen").disabled ? "" : preset.chromium_screen),
           browser_window_size: rowPayload.browser_window_size || ($("bBrowserWindowSize").disabled ? "" : preset.browser_window_size),
+          browser_language: rowPayload.browser_language || ($("bBrowserLanguage").disabled ? "" : preset.browser_language),
+          browser_timezone: rowPayload.browser_timezone || ($("bBrowserTimezone").disabled ? "" : preset.browser_timezone),
           chromium_hardware_concurrency: rowPayload.chromium_hardware_concurrency || ($("bHardwareConcurrency").disabled ? 0 : preset.chromium_hardware_concurrency),
           chromium_device_memory: rowPayload.chromium_device_memory || ($("bDeviceMemory").disabled ? 0 : preset.chromium_device_memory),
           chromium_canvas_noise: rowPayload.chromium_canvas_noise || (!$("bCanvasNoise").disabled && Boolean(preset.chromium_canvas_noise)),
@@ -9748,7 +9698,6 @@ const agentState = {
   aiHoldUntil: new Map(),   // profile_id -> timestamp ms
   aiHoldTimers: new Map(),  // profile_id -> timeout id
   awaitingConfirmPids: new Set(),
-  memoriesCache: [],
 };
 
 function getAgentProviders() {
@@ -10584,144 +10533,6 @@ $("agentMonitorRefreshBtn").onclick = async () => {
   }
 };
 
-/* ---------------- 每窗口独立记忆管理抽屉 ---------------- */
-let editingMemFacts = [];
-
-async function openWindowMemoryDrawer(preferProfileId = "") {
-  $("agentMemoryDrawer").hidden = false;
-  try {
-    agentState.memoriesCache = await api("/agent/memories");
-  } catch (err) {
-    return toast(err.message, true);
-  }
-  const sel = $("agentMemProfileSelect");
-  if (!agentState.memoriesCache.length) {
-    sel.innerHTML = `<option value="">暂无浏览器窗口</option>`;
-    return;
-  }
-  sel.innerHTML = agentState.memoriesCache.map((m) => {
-    const p = m.profile || {};
-    const badge = m.sop_playbook ? " · 已存 SOP" : (m.has_memory ? " · 已存记忆" : "");
-    return `<option value="${esc(m.profile_id)}">#${p.seq || "?"} ${esc(p.name || m.profile_id)}${p.account_username ? " (" + esc(p.account_username) + ")" : ""}${badge}</option>`;
-  }).join("");
-  const targetPid = preferProfileId || agentState.pinnedIds[0] || agentState.activeMonitorPid || agentState.memoriesCache[0].profile_id;
-  if ([...sel.options].some((o) => o.value === targetPid)) sel.value = targetPid;
-  renderSelectedWindowMemory();
-}
-
-function renderSelectedWindowMemory() {
-  const pid = $("agentMemProfileSelect").value;
-  const item = agentState.memoriesCache.find((x) => x.profile_id === pid);
-  $("agentMemPersona").value = item?.persona || "";
-  if ($("agentMemSop")) $("agentMemSop").value = item?.sop_playbook || "";
-  if ($("agentMemSopMeta")) {
-    if (item?.sop_playbook) {
-      let tsLabel = "已沉淀 SOP";
-      if (item.sop_updated_at) {
-        const d = new Date(item.sop_updated_at);
-        if (!Number.isNaN(d.getTime())) {
-          const mm = String(d.getMonth() + 1).padStart(2, "0");
-          const dd = String(d.getDate()).padStart(2, "0");
-          const hh = String(d.getHours()).padStart(2, "0");
-          const mi = String(d.getMinutes()).padStart(2, "0");
-          tsLabel = `更新于 ${mm}-${dd} ${hh}:${mi}`;
-        }
-      }
-      $("agentMemSopMeta").textContent = tsLabel;
-    } else {
-      $("agentMemSopMeta").textContent = "AI 跑通后自动沉淀";
-    }
-  }
-  editingMemFacts = Array.isArray(item?.facts) ? item.facts.map((f) => ({ ...f })) : [];
-  renderEditingMemFacts();
-  const recent = item?.recent || [];
-  $("agentMemTrailWrap").hidden = !recent.length;
-  $("agentMemTrailList").innerHTML = recent.slice().reverse().map((r) => `<li>${esc(r)}</li>`).join("");
-}
-
-function renderEditingMemFacts() {
-  $("agentMemFactsBox").innerHTML = editingMemFacts.length
-    ? editingMemFacts.map((f, idx) =>
-        `<span class="agent-mem-fact" title="${esc(f.key)}：${esc(f.value)}"><span><b>${esc(f.key)}</b> · ${esc(f.value)}</span><button type="button" data-del-fact="${idx}" aria-label="删除规则">×</button></span>`
-      ).join("")
-    : `<span class="agent-mem-empty">暂无规则，可在下方添加</span>`;
-  $("agentMemFactsBox").querySelectorAll("[data-del-fact]").forEach((btn) => {
-    btn.onclick = () => {
-      editingMemFacts.splice(Number(btn.dataset.delFact), 1);
-      renderEditingMemFacts();
-    };
-  });
-}
-
-$("agentMemoryBtn").onclick = () => {
-  if (!$("agentMemoryDrawer").hidden) {
-    $("agentMemoryDrawer").hidden = true;
-  } else {
-    openWindowMemoryDrawer();
-  }
-};
-$("agentMemCloseBtn").onclick = () => { $("agentMemoryDrawer").hidden = true; };
-$("agentMemProfileSelect").onchange = renderSelectedWindowMemory;
-$("agentMemPinThisBtn").onclick = () => {
-  const pid = $("agentMemProfileSelect").value;
-  if (pid && !agentState.pinnedIds.includes(pid)) {
-    agentState.pinnedIds.push(pid);
-    renderPinnedWindowChips();
-    toast("已将该窗口绑定到当前对话");
-  }
-};
-$("agentMemAddFactBtn").onclick = () => {
-  const k = $("agentMemFactKey").value.trim();
-  const v = $("agentMemFactVal").value.trim();
-  if (!k || !v) return toast("请填写记忆键名和内容", true);
-  const exist = editingMemFacts.find((x) => x.key.toLowerCase() === k.toLowerCase());
-  if (exist) exist.value = v;
-  else editingMemFacts.push({ key: k, value: v });
-  $("agentMemFactKey").value = "";
-  $("agentMemFactVal").value = "";
-  renderEditingMemFacts();
-};
-$("agentMemSaveBtn").onclick = async () => {
-  const pid = $("agentMemProfileSelect").value;
-  if (!pid) return;
-  // Also include unsaved inline key/val if user typed them without clicking 添加
-  const pendingK = $("agentMemFactKey").value.trim();
-  const pendingV = $("agentMemFactVal").value.trim();
-  if (pendingK && pendingV) {
-    editingMemFacts.push({ key: pendingK, value: pendingV });
-    $("agentMemFactKey").value = "";
-    $("agentMemFactVal").value = "";
-  }
-  try {
-    await api(`/agent/memories/${encodeURIComponent(pid)}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        persona: $("agentMemPersona").value,
-        sop_playbook: $("agentMemSop") ? $("agentMemSop").value : "",
-        facts: editingMemFacts,
-      }),
-    });
-    toast("已保存该窗口的记忆与 SOP");
-    await openWindowMemoryDrawer(pid);
-  } catch (err) {
-    toast(err.message, true);
-  }
-};
-$("agentMemClearBtn").onclick = async () => {
-  const pid = $("agentMemProfileSelect").value;
-  if (!pid) return;
-  const label = $("agentMemProfileSelect").selectedOptions[0]?.textContent || "该窗口";
-  const ok = await askConfirm({ title: "清空窗口记忆", text: `将删除「${esc(label)}」的人设、运营规则和操作记录，AI 之后不会再参考这些内容。此操作无法撤销。`, okText: "清空记忆", danger: true });
-  if (!ok) return;
-  try {
-    await api(`/agent/memories/${encodeURIComponent(pid)}`, { method: "DELETE" });
-    toast("已清空该窗口记忆");
-    await openWindowMemoryDrawer(pid);
-  } catch (err) {
-    toast(err.message, true);
-  }
-};
-
 /* ---------------- 历史对话列表切换 ---------------- */
 $("agentThreadsBtn").onclick = async (e) => {
   const anchor = e.currentTarget;
@@ -10822,11 +10633,10 @@ async function loadSavedAgentThread(threadId) {
   }
 }
 
-/* Keep header toggle buttons in sync with their panels */
+/* Reflect the model settings panel state in its toolbar button. */
 new MutationObserver(() => {
-  $("agentMemoryBtn").classList.toggle("active", !$("agentMemoryDrawer").hidden);
   $("agentCfgToggleBtn").classList.toggle("active", !$("agentQuickCfg").hidden);
-}).observe($("agentDock"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+}).observe($("agentQuickCfg"), { attributes: true, attributeFilter: ["hidden"] });
 
 /* ---------------- 侧栏开关、宽屏切换与拖拽调宽 ---------------- */
 async function loadAgentConfig() {
@@ -11273,15 +11083,12 @@ function renderStructuredCard(card) {
       `<span class="agent-mem-fact" title="${esc(f.key)}：${esc(f.value)}"><span><b>${esc(f.key)}</b> · ${esc(f.value)}</span></span>`
     ).join("");
     el.innerHTML = `
-      ${agentCardHead("已更新窗口记忆", `#${p.seq || "?"} ${p.name || ""}${p.account_username ? " · " + p.account_username : ""}`,
-        `<button type="button" class="btn small ghost" data-open-mem="${esc(p.id || "")}">编辑</button>`)}
+      ${agentCardHead("已更新窗口记忆", `#${p.seq || "?"} ${p.name || ""}${p.account_username ? " · " + p.account_username : ""}`)}
       ${(card.persona || card.sop_playbook || factsHtml) ? `<div class="agent-card-body">
         ${card.persona ? `<div><div class="agent-sub-label" style="margin-bottom:3px">定位与语气</div><div class="agent-mem-persona">${esc(card.persona)}</div></div>` : ""}
         ${card.sop_playbook ? `<div><div class="agent-sub-label" style="margin-bottom:4px">标准操作流程 SOP</div><pre class="agent-mem-sop-pre">${esc(card.sop_playbook)}</pre></div>` : ""}
         ${factsHtml ? `<div><div class="agent-sub-label" style="margin-bottom:5px">规则</div><div class="agent-mem-facts">${factsHtml}</div></div>` : ""}
       </div>` : ""}`;
-    const btn = el.querySelector("[data-open-mem]");
-    if (btn) btn.onclick = () => openWindowMemoryDrawer(btn.dataset.openMem);
     return el;
   }
 

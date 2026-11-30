@@ -130,3 +130,24 @@ def test_native_locale_alone_keeps_host_voices():
             browser.close()
 
     assert not any(voice["name"].startswith("Microsoft ") for voice in voices)
+    defaults = [voice for voice in voices if voice["default"]]
+    assert len(defaults) == 1
+    assert defaults[0]["lang"].lower().startswith("en")
+
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(
+            executable_path=str(binary),
+            headless=True,
+            args=["--moltskin-locale=ja-JP"],
+        )
+        try:
+            page = browser.new_page()
+            page.set_content("<html><body>speech probe ja</body></html>")
+            ja_voices = page.evaluate(VOICES)
+        finally:
+            browser.close()
+
+    assert not any(voice["name"].startswith("Microsoft ") for voice in ja_voices)
+    ja_defaults = [voice for voice in ja_voices if voice["default"]]
+    assert len(ja_defaults) == 1
+    assert ja_defaults[0]["lang"].lower().startswith("ja")

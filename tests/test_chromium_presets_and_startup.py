@@ -56,6 +56,31 @@ def test_chromium_preset_generator_consistency_across_os_families(api):
             assert preset["chromium_audio_noise"] is True
             assert preset["geolocation"] == "auto"
             assert preset["webrtc_policy"] == "proxy"
+            assert preset["browser_language"] in {
+                "en-US", "en-GB", "ja-JP", "de-DE", "fr-FR",
+            }
+            assert "/" in preset["browser_timezone"]
+
+    # When bound to a proxy with known country/timezone, one-click preset aligns to it.
+    proxy_resp = api.post(
+        "/api/v1/proxies",
+        json={"name": "jp-proxy", "protocol": "http", "host": "127.0.0.1", "port": 18080},
+    )
+    assert proxy_resp.status_code == 201, proxy_resp.text
+    proxy_id = proxy_resp.json()["data"]["id"]
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE proxies SET country = ?, timezone = ? WHERE id = ?",
+            ("JP", "Asia/Tokyo", proxy_id),
+        )
+    proxy_preset_resp = api.post(
+        "/api/v1/chromium/fingerprint-preset",
+        json={"os_family": "macos", "seed": 7, "proxy_id": proxy_id},
+    )
+    assert proxy_preset_resp.status_code == 200, proxy_preset_resp.text
+    proxy_preset = proxy_preset_resp.json()["data"]
+    assert proxy_preset["browser_language"] == "ja-JP"
+    assert proxy_preset["browser_timezone"] == "Asia/Tokyo"
 
     # Creating and randomizing an existing stopped Chromium profile via API.
     created = api.post("/api/v1/profiles", json={"name": "preset-target", "engine": "chromium"})
@@ -72,6 +97,8 @@ def test_chromium_preset_generator_consistency_across_os_families(api):
     assert "Windows NT 10.0" in updated["chromium_user_agent"]
     assert updated["geolocation"] == "auto"
     assert updated["webrtc_policy"] == "proxy"
+    assert updated["browser_language"] in {"en-US", "en-GB", "ja-JP", "de-DE", "fr-FR"}
+    assert "/" in updated["browser_timezone"]
 
 
 def test_prepare_launch_startup_urls_and_restore_flags(tmp_path, monkeypatch):

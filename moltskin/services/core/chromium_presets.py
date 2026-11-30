@@ -9,7 +9,7 @@ from typing import Any
 from chromium import native as chromium_native
 from platforms import current as host_platform
 
-from . import config
+from . import config, geoip
 
 # Curated real-world hardware templates verified against official vendor spec
 # sheets (Apple Silicon CPU core counts & Retina HiDPI @2 scales; Windows D3D11
@@ -178,6 +178,20 @@ _LINUX_TEMPLATES: tuple[dict[str, Any], ...] = (
     },
 )
 
+# Coherent (website language, IANA timezone) pairs used when generating a
+# random profile without a checked proxy. Every language here is supported by
+# config.CHROMIUM_BROWSER_LANGUAGES and aligns Chromium's default SpeechSynthesis
+# voice automatically via --moltskin-locale.
+_LOCALE_TIMEZONE_PAIRS: tuple[tuple[str, str], ...] = (
+    ("en-US", "America/New_York"),
+    ("en-US", "America/Los_Angeles"),
+    ("en-US", "America/Chicago"),
+    ("en-GB", "Europe/London"),
+    ("ja-JP", "Asia/Tokyo"),
+    ("de-DE", "Europe/Berlin"),
+    ("fr-FR", "Europe/Paris"),
+)
+
 
 def _installed_major_version(chromium_version: str = "") -> str:
     try:
@@ -219,6 +233,8 @@ def generate_chromium_preset(
     *,
     chromium_version: str = "",
     seed: int | None = None,
+    proxy_country: str = "",
+    proxy_timezone: str = "",
 ) -> dict[str, Any]:
     """Generate a complete, spec-verified Chromium fingerprint bundle."""
     target_os = resolve_os_family(os_family)
@@ -238,10 +254,26 @@ def generate_chromium_preset(
     memory = rng.choice(chosen["memory_choices"])
     major = _installed_major_version(chromium_version)
     ua = config.validate_chromium_user_agent(_reduced_user_agent(target_os, major))
+
+    # Align website language (and therefore Chromium's default SpeechSynthesis voice)
+    # plus timezone to the bound proxy when available, or pick a coherent regional pair.
+    px_country = (proxy_country or "").strip().upper()
+    px_tz = (proxy_timezone or "").strip()
+    if px_country or px_tz:
+        derived_lang = geoip.locale_for_country(px_country) or "en-US"
+        if derived_lang not in config.CHROMIUM_BROWSER_LANGUAGES:
+            derived_lang = "en-US"
+        derived_tz = px_tz if (px_tz and config.valid_browser_timezone(px_tz)) else ""
+        if not derived_tz:
+            derived_tz = next((tz for lg, tz in _LOCALE_TIMEZONE_PAIRS if lg == derived_lang), "America/New_York")
+        browser_language, browser_timezone = derived_lang, derived_tz
+    else:
+        browser_language, browser_timezone = rng.choice(_LOCALE_TIMEZONE_PAIRS)
+
     fidelity_note = (
         "跨系统兼容模拟（底层光栅化与字体度量仍受宿主系统影响，高风控平台建议使用同系统原生画像）"
         if cross_os
-        else "原生同宿主画像（GPU 着色器、字体度量与真机硬件规格一致）"
+        else "原生同宿主画像（GPU 着色器、字体度量、默认朗读声音与真机硬件规格一致）"
     )
 
     return {
@@ -255,6 +287,8 @@ def generate_chromium_preset(
         "chromium_webgl": chosen["chromium_webgl"],
         "chromium_screen": screen,
         "browser_window_size": window_size,
+        "browser_language": browser_language,
+        "browser_timezone": browser_timezone,
         "chromium_hardware_concurrency": concurrency,
         "chromium_device_memory": memory,
         "chromium_canvas_noise": True,

@@ -167,6 +167,7 @@ class ChromiumPresetRequest(BaseModel):
     os_family: Literal["auto", "macos", "windows", "linux"] = "auto"
     chromium_version: str = Field(default="", pattern=rf"^(?:{chromium_native.VERSION_PATTERN})?$")
     seed: int | None = None
+    proxy_id: str | None = None
 
 
 class ProxyCreate(BaseModel):
@@ -1393,11 +1394,21 @@ def preview_profile_preset(payload: PresetPreviewRequest):
 
 @app.post("/api/v1/chromium/fingerprint-preset")
 def create_chromium_fingerprint_preset(payload: ChromiumPresetRequest = Body(default_factory=ChromiumPresetRequest)):
+    px_country = ""
+    px_timezone = ""
+    if payload.proxy_id:
+        with db.session() as conn:
+            p_geo = conn.execute("SELECT country, timezone FROM proxies WHERE id=?", (payload.proxy_id,)).fetchone()
+        if p_geo is not None:
+            px_country = p_geo["country"] or ""
+            px_timezone = p_geo["timezone"] or ""
     try:
         preset = chromium_presets.generate_chromium_preset(
             payload.os_family,
             chromium_version=payload.chromium_version,
             seed=payload.seed,
+            proxy_country=px_country,
+            proxy_timezone=px_timezone,
         )
     except ValueError as exc:
         raise HTTPException(422, detail={"code": "INVALID_PRESET_REQUEST", "message": str(exc)}) from exc
@@ -1488,11 +1499,16 @@ def create_profile(payload: NewProfile):
             locale_auto_val = 0 if has_manual_locale else 1
             eff_lang = effective.browser_language
             eff_tz = effective.browser_timezone
-            if locale_auto_val == 1 and effective.proxy_id:
+            if effective.proxy_id:
                 p_geo = conn.execute("SELECT timezone, country FROM proxies WHERE id=?", (effective.proxy_id,)).fetchone()
                 if p_geo is not None:
-                    eff_tz = p_geo["timezone"] or ""
-                    eff_lang = geoip.locale_for_country(p_geo["country"]) or ""
+                    px_tz = p_geo["timezone"] or ""
+                    px_lang = geoip.locale_for_country(p_geo["country"]) or ""
+                    if locale_auto_val == 1:
+                        eff_tz = px_tz
+                        eff_lang = px_lang
+                    elif (not eff_tz or eff_tz == px_tz) and (not eff_lang or eff_lang == px_lang):
+                        locale_auto_val = 1
             try:
                 conn.execute(
                     "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
@@ -1670,11 +1686,22 @@ def randomize_chromium_profile(
     payload: ChromiumPresetRequest = Body(default_factory=ChromiumPresetRequest),
 ):
     row = get_profile_row(profile_id)
+    px_country = ""
+    px_timezone = ""
+    bound_proxy_id = payload.proxy_id or row["proxy_id"]
+    if bound_proxy_id:
+        with db.session() as conn:
+            p_geo = conn.execute("SELECT country, timezone FROM proxies WHERE id=?", (bound_proxy_id,)).fetchone()
+        if p_geo is not None:
+            px_country = p_geo["country"] or ""
+            px_timezone = p_geo["timezone"] or ""
     try:
         preset = chromium_presets.generate_chromium_preset(
             payload.os_family,
             chromium_version=row["chromium_version"],
             seed=payload.seed,
+            proxy_country=px_country,
+            proxy_timezone=px_timezone,
         )
     except ValueError as exc:
         raise HTTPException(422, detail={"code": "INVALID_PRESET_REQUEST", "message": str(exc)}) from exc
@@ -1682,17 +1709,21 @@ def randomize_chromium_profile(
         conn.execute("BEGIN IMMEDIATE")
         if row["status"] == "running" or launcher._active_session(conn, profile_id):
             raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭环境再重新生成画像"})
+        next_locale_auto = 1 if (px_country or px_timezone) else 0
         conn.execute(
             "UPDATE profiles SET chromium_platform=?, chromium_user_agent=?, chromium_webgl=?, "
-            "chromium_screen=?, browser_window_size=?, chromium_hardware_concurrency=?, "
-            "chromium_device_memory=?, chromium_canvas_noise=?, chromium_audio_noise=?, "
-            "geolocation=?, webrtc_policy=?, updated_at=? WHERE id=?",
+            "chromium_screen=?, browser_window_size=?, browser_language=?, browser_timezone=?, locale_auto=?, "
+            "chromium_hardware_concurrency=?, chromium_device_memory=?, chromium_canvas_noise=?, "
+            "chromium_audio_noise=?, geolocation=?, webrtc_policy=?, updated_at=? WHERE id=?",
             (
                 preset["chromium_platform"],
                 preset["chromium_user_agent"],
                 preset["chromium_webgl"],
                 preset["chromium_screen"],
                 preset["browser_window_size"],
+                preset["browser_language"],
+                preset["browser_timezone"],
+                next_locale_auto,
                 preset["chromium_hardware_concurrency"],
                 preset["chromium_device_memory"],
                 int(preset["chromium_canvas_noise"]),
