@@ -1073,7 +1073,6 @@ def _store_import_profile(item: ImportedProfile) -> str:
 
             if proxy_id:
                 _check_chromium_proxy(conn, proxy_id)
-            effective_webrtc = "proxy" if (proxy_id and item.webrtc_policy == "standard") else item.webrtc_policy
             conn.execute(
                 "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, fingerprint, "
                 "user_data_dir, headless, status, created_at, updated_at, engine, chromium_version, local_fonts, media_capture, "
@@ -1086,7 +1085,7 @@ def _store_import_profile(item: ImportedProfile) -> str:
                 (profile_id, name, group_id, proxy_id, json.dumps(item.tags, ensure_ascii=False), item.remark,
                  "native", json.dumps(item.fingerprint, ensure_ascii=False), str(user_data_dir),
                  int(item.headless), ts, ts, "chromium", item.chromium_version, item.local_fonts, item.media_capture, item.geolocation,
-                 item.geolocation_latitude, item.geolocation_longitude, float(item.geolocation_accuracy or 0), effective_webrtc,
+                 item.geolocation_latitude, item.geolocation_longitude, float(item.geolocation_accuracy or 0), item.webrtc_policy,
                  item.startup_page, json.dumps(item.startup_urls, ensure_ascii=False), int(item.block_images), item.chromium_js_heap_mb, int(item.chromium_mute_audio),
                  item.chromium_renderer_limit, item.chromium_hardware_concurrency, item.chromium_device_memory,
                  item.browser_language, item.browser_timezone, item.browser_window_size,
@@ -1472,7 +1471,28 @@ def create_profile(payload: NewProfile):
             except (ValueError, social_accounts.TOTPError) as exc:
                 raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
             enc_acc_pwd = encrypt(effective.account_password) or "" if effective.account_password else ""
-            effective_webrtc = "proxy" if (effective.proxy_id and effective.webrtc_policy == "standard") else effective.webrtc_policy
+            can_auto_webrtc_ip = True
+            try:
+                cat_builds, cat_def, _ = chromium_native.build_catalog()
+                sel_build = cat_builds.get(effective.chromium_version or cat_def or "")
+                if sel_build is not None and chromium_native.WEBRTC_IP_CAPABILITY not in sel_build.capabilities:
+                    can_auto_webrtc_ip = False
+            except Exception:  # noqa: BLE001
+                pass
+            effective_webrtc = (
+                "proxy"
+                if (effective.proxy_id and effective.webrtc_policy == "standard" and can_auto_webrtc_ip)
+                else effective.webrtc_policy
+            )
+            has_manual_locale = bool((effective.browser_timezone or "").strip() or (effective.browser_language or "").strip())
+            locale_auto_val = 0 if has_manual_locale else 1
+            eff_lang = effective.browser_language
+            eff_tz = effective.browser_timezone
+            if locale_auto_val == 1 and effective.proxy_id:
+                p_geo = conn.execute("SELECT timezone, country FROM proxies WHERE id=?", (effective.proxy_id,)).fetchone()
+                if p_geo is not None:
+                    eff_tz = p_geo["timezone"] or ""
+                    eff_lang = geoip.locale_for_country(p_geo["country"]) or ""
             try:
                 conn.execute(
                     "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
@@ -1483,9 +1503,9 @@ def create_profile(payload: NewProfile):
                     "social_platform, account_username, account_password, totp_secret, "
                     "chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit, "
                     "chromium_hardware_concurrency, chromium_device_memory, "
-                    "browser_language, browser_timezone, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
+                    "browser_language, browser_timezone, locale_auto, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
                     "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (profile_id, effective.name.strip(), effective.group_id or None, effective.proxy_id or None,
                      json.dumps(effective.tags, ensure_ascii=False), effective.remark,
                      "native",
@@ -1497,8 +1517,8 @@ def create_profile(payload: NewProfile):
                      effective.chromium_js_heap_mb,
                      int(effective.chromium_mute_audio), effective.chromium_renderer_limit,
                      effective.chromium_hardware_concurrency, effective.chromium_device_memory,
-                     effective.browser_language,
-                     effective.browser_timezone, effective.browser_window_size, effective.chromium_screen, effective.chromium_platform, effective.chromium_webgl, int(effective.chromium_canvas_noise), int(effective.chromium_audio_noise), effective.chromium_user_agent,
+                     eff_lang,
+                     eff_tz, locale_auto_val, effective.browser_window_size, effective.chromium_screen, effective.chromium_platform, effective.chromium_webgl, int(effective.chromium_canvas_noise), int(effective.chromium_audio_noise), effective.chromium_user_agent,
                      effective.preview_platform, effective.preview_platform_version, effective.preview_architecture,
                      effective.canvas_readback, effective.webgl_debug_info, effective.hardware_reporting),
                 )
@@ -1561,6 +1581,21 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             fields[key] = value
     if fields.get("proxy_id") and "webrtc_policy" not in provided and row["webrtc_policy"] == "standard":
         fields["webrtc_policy"] = "proxy"
+    row_locale_auto = int(row["locale_auto"]) if "locale_auto" in row.keys() and row["locale_auto"] is not None else 1
+    if "browser_timezone" in fields or "browser_language" in fields:
+        next_tz = fields.get("browser_timezone", row["browser_timezone"]) or ""
+        next_lang = fields.get("browser_language", row["browser_language"]) or ""
+        fields["locale_auto"] = 1 if (not next_tz and not next_lang) else 0
+    elif "proxy_id" in fields and fields["proxy_id"] != row["proxy_id"] and row_locale_auto == 1:
+        if fields["proxy_id"]:
+            with db.session() as conn:
+                p_geo = conn.execute("SELECT timezone, country FROM proxies WHERE id=?", (fields["proxy_id"],)).fetchone()
+            if p_geo is not None:
+                fields["browser_timezone"] = p_geo["timezone"] or ""
+                fields["browser_language"] = geoip.locale_for_country(p_geo["country"]) or ""
+        else:
+            fields["browser_timezone"] = ""
+            fields["browser_language"] = ""
     if ("social_platforms" in provided and provided["social_platforms"] is not None) or (
         "social_platform" in provided and provided["social_platform"] is not None
     ):
@@ -2460,7 +2495,7 @@ def align_profile_proxy(profile_id: str):
         })
     with db.session() as conn:
         conn.execute(
-            "UPDATE profiles SET browser_timezone=?, browser_language=?, updated_at=? WHERE id=?",
+            "UPDATE profiles SET browser_timezone=?, browser_language=?, locale_auto=1, updated_at=? WHERE id=?",
             (timezone_val, language, db.now(), profile_id),
         )
     db.log("profile.align_proxy", profile_id,

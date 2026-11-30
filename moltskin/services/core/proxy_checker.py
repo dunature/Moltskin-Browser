@@ -337,12 +337,24 @@ def check_and_save(proxy: dict[str, Any], *, channel: str | None = None) -> dict
                 proxy["id"],
             ),
         )
-        # Fill only blank fields so an explicit operator choice is preserved.
-        conn.execute(
-            "UPDATE profiles SET browser_timezone=?, browser_language=?, updated_at=? "
-            "WHERE proxy_id=? AND engine='chromium' AND "
-            "COALESCE(browser_timezone, '')='' AND COALESCE(browser_language, '')=''",
-            (result["timezone"] or "", language, db.now(), proxy["id"]),
-        )
+        # Keep auto-following profiles (`locale_auto = 1`) synchronized whenever the proxy's
+        # exit region changes (e.g. rotating residential or switched upstream node), while
+        # preserving explicit operator overrides (`locale_auto = 0`).
+        if result["status"] in ("ok", "slow") and (result.get("timezone") or language):
+            conn.execute(
+                "UPDATE profiles SET "
+                "browser_timezone = CASE WHEN ? != '' THEN ? ELSE browser_timezone END, "
+                "browser_language = CASE WHEN ? != '' THEN ? ELSE browser_language END, "
+                "updated_at = ? "
+                "WHERE proxy_id = ? AND engine = 'chromium' AND COALESCE(locale_auto, 1) = 1",
+                (
+                    result.get("timezone") or "",
+                    result.get("timezone") or "",
+                    language or "",
+                    language or "",
+                    db.now(),
+                    proxy["id"],
+                ),
+            )
     result["id"] = proxy["id"]
     return result

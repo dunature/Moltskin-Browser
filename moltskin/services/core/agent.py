@@ -2237,7 +2237,13 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         mode_val = str(args.get("mode") or "direct")
         if mode_val == "direct":
             with db.session() as conn:
-                conn.execute("UPDATE profiles SET proxy_id=NULL, updated_at=? WHERE id=?", (db.now(), pid))
+                conn.execute(
+                    "UPDATE profiles SET proxy_id=NULL, "
+                    "browser_timezone=CASE WHEN COALESCE(locale_auto, 1)=1 THEN '' ELSE browser_timezone END, "
+                    "browser_language=CASE WHEN COALESCE(locale_auto, 1)=1 THEN '' ELSE browser_language END, "
+                    "updated_at=? WHERE id=?",
+                    (db.now(), pid),
+                )
             upsert_window_memory(pid, append_recent="切换代理为直连模式")
             return {
                 "result": {"mode": "direct", "profile_id": pid},
@@ -2274,8 +2280,10 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             tz_val = probe.get("timezone") or ""
             loc_val = geoip.locale_for_country(probe.get("country")) or ""
             conn.execute(
-                "UPDATE profiles SET proxy_id=?, browser_timezone=CASE WHEN browser_timezone='' THEN ? ELSE browser_timezone END, "
-                "browser_language=CASE WHEN browser_language='' THEN ? ELSE browser_language END, updated_at=? WHERE id=?",
+                "UPDATE profiles SET proxy_id=?, "
+                "browser_timezone=CASE WHEN COALESCE(locale_auto, 1)=1 OR browser_timezone='' THEN ? ELSE browser_timezone END, "
+                "browser_language=CASE WHEN COALESCE(locale_auto, 1)=1 OR browser_language='' THEN ? ELSE browser_language END, "
+                "updated_at=? WHERE id=?",
                 (px_id, tz_val, loc_val, ts, pid),
             )
         upsert_window_memory(pid, append_recent=f"绑定代理 {probe.get('exit_ip') or parsed['host']} ({probe.get('country') or ''})")

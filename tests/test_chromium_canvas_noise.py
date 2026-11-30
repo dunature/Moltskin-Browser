@@ -42,11 +42,18 @@ def test_editor_exposes_canvas_noise_field():
     assert 'p.chromium_canvas_noise' in html
 
 
-def test_profile_canvas_noise_persists_and_exports(data_dir):
+def test_profile_canvas_noise_persists_and_exports(data_dir, monkeypatch):
     from fastapi.testclient import TestClient
 
+    from chromium import native as chromium_native
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token
+
+    if not default_binary().exists():
+        fake = chromium_native.InstalledBuild(
+            data_dir / "Chromium", "158.0.8127.88", chromium_native.DESKTOP_CAPABILITIES
+        )
+        monkeypatch.setattr(chromium_native, "build_catalog", lambda: ({fake.version: fake}, fake.version, None))
 
     headers = {"Authorization": f"Bearer {get_token()}"}
     with TestClient(main.app) as client:

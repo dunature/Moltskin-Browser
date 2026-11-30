@@ -20,7 +20,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 from pathlib import Path
 import secrets
 import socket

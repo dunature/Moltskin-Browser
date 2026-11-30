@@ -41,7 +41,7 @@
 
 ## 真机实测 — 5 窗海外独立环境并发巡检
 
-下方为未剪辑的桌面真机实录：**DeepSeek V4.1 Flash** 同时调度绑定美国（`48.45.79.140` · `America/New_York`）与新加坡（`144.225.200.9` · `Asia/Singapore`）静态 ISP 代理的 **5 个独立指纹浏览器进程**——右侧 2×2 实时投屏墙内 **4 枚独立 AI 鼠标指针同步落点点击** CreepJS Workers 模块，全部窗口 `0% headless`、`0% stealth`、主线程与 Worker 指纹一致、WebRTC 公网候选 IP 零本机泄露。
+下方为未剪辑的桌面真机实录：**DeepSeek V4.1 Flash** 同时调度绑定美国（`48.45.79.140` · `America/New_York`）与新加坡（`144.225.200.9` · `Asia/Singapore`）静态 ISP 代理的 **5 个独立指纹浏览器进程**——右侧 2×2 实时投屏墙内 **4 枚独立 AI 鼠标指针同步落点点击** CreepJS Workers 模块，静态自动化探针组显示 `0% headless` / `0% stealth`、主线程与 Worker 读数一致、WebRTC IPv4 公网候选地址与代理出口对齐。
 
 <p align="center">
   <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="5 窗口并发 AI 拟人操控与 CreepJS 真机实测演示">
@@ -118,14 +118,14 @@ flowchart TB
 
 | 补丁能力域 | 补丁编号 | C++ 根级实现机制 |
 | :--- | :--- | :--- |
-| **跨系统平台画像与高熵 UA-CH** | `0006` `0011` `0027` `0033` | 一键生成逻辑自洽的 `macOS` / `Windows` / `Linux` 真实机型参数；完整构造 `Sec-CH-UA` 品牌序列与高熵头，彻底规避上游 `kUACHOverrideBlank` 置空漏洞，无头模式零 `HeadlessChrome` 痕迹。 |
-| **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块与探针保持逐字节原样）；跨系统 Windows 自动启用 ANGLE D3D11 HLSL 着色器源码翻译与 WebGPU 适配器画像。 |
-| **保静音 Audio 微噪与硬件防关联** | `0005` `0014` `0017` `0026` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的听感不可闻确定性微扰（静音帧严格保持零值）；CPU 核数、内存容量与磁盘配额（Storage Quota）全链路一致防关联。 |
-| **区域语言、字体白名单与媒体隐私** | `0001` `0002` `0018` `0024` | 按窗口同步 `Accept-Language`、Blink ICU 默认区域与匹配系统的语音合成列表；跨系统字体族白名单过滤、限制本机字体枚举与虚拟化音视频设备标签。 |
-| **代理经纬度拟真与 WebRTC IP 对齐** | `0003` `0004` `0031` | 按代理出口经纬度自动注入每窗口固定微抖动并同步 `Permissions` 为 `granted`；阻断非代理 UDP，并将 WebRTC ICE 公网候选地址直接重写为代理出口 IP（`--moltskin-webrtc-public-ip`）。 |
-| **无痕反爬隐身与 macOS 双应用分离** | `0009` `0030` `0032` | Blink 根级剥离 `AutomationControlled`（主线程与 Worker `navigator.webdriver` 恒为 `false`）；将控制台 `Moltskin.app` 与指纹实例 `Moltskin Browser.app` 彻底分离并支持原生 Dock 序号角标。 |
+| **真机规格平台画像与高熵 UA-CH** | `0006` `0011` `0027` `0033` | 严格校准 Apple Silicon 真机核数与 Retina `@2` 缩放规格；完整构造 `Sec-CH-UA` 品牌序列与高熵头，规避上游 `kUACHOverrideBlank` 置空漏洞，无头模式剥离 `HeadlessChrome` 标识。 |
+| **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块与已知像素保持原样）；同步 WebGPU 适配器信息，跨系统模式按输入 GLSL 动态生成保留符号的 D3D11 HLSL 调试源码。 |
+| **保静音 Audio 微噪与硬件防关联** | `0005` `0014` `0017` `0026` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的确定性微扰（静音帧严格保持精确零值）；CPU 核数、内存档位与磁盘配额微抖动一致。 |
+| **动态时区跟随、字体过滤与媒体隐私** | `0001` `0002` `0018` `0024` | 按窗口同步 `Accept-Language` 与 Blink ICU 区域；代理切换出口国家时自动跟随刷新窗口时区与语言（手动锁定除外）；跨系统字体族白名单过滤与虚拟音视频设备清单。 |
+| **代理经纬度微抖动与 WebRTC IPv4 对齐** | `0003` `0004` `0031` | 按代理出口经纬度注入每窗口固定微抖动并同步 `Permissions`；禁用非代理 UDP，并将 WebRTC STUN/SDP 中的 IPv4 公网候选地址重写为代理出口 IP（`--moltskin-webrtc-public-ip`）。 |
+| **无痕反爬隐身与 macOS 双应用分离** | `0009` `0030` `0032` | Blink 根级关闭 `AutomationControlled`（主线程与 Worker `navigator.webdriver` 为 `false`）；将控制台 `Moltskin.app` 与指纹实例 `Moltskin Browser.app` 分离并支持原生 Dock 序号角标。 |
 
-完整内核构建与逐项测试说明见：[chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
+> **同宿主原生画像与跨系统边界说明**：默认与推荐方案为**同宿主原生系统画像**（macOS 宿主使用 Apple Silicon 原生画像、Windows 宿主使用 Windows 原生画像），此时 GPU 底层光栅化、原生着色器后端与系统字形度量完全自洽。跨系统预设属于接口层兼容模拟（对齐 UA-CH、WebGL 参数/扩展白名单、动态着色器符号与 CSS 字体族列表），不改变宿主底层图形驱动像素输出与共用字体文件度量。逐项实测范围与已知边界见：[chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
 
 ### 2. 零跳前 60fps 内嵌二进制实时视口（`live_view.py`）
 - **后台静默保帧不抢焦点**：启动或由 AI 操控多个浏览器窗口时，外部窗口全程静默留在后台（`panel_dock_shim.m` + `--disable-backgrounding-occluded-windows` 保持遮挡窗口合成器 60fps 满帧渲染），绝不弹窗打断你当前的工作。

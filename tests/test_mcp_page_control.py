@@ -234,19 +234,40 @@ def test_native_build_reports_cdp_stealth_and_windows_debug_shaders_hlsl():
                   const canvas = document.createElement('canvas');
                   const gl = canvas.getContext('webgl2');
                   const ext = gl.getExtension('WEBGL_debug_shaders');
-                  const vs = gl.createShader(gl.VERTEX_SHADER);
-                  gl.shaderSource(vs, 'void main() { gl_Position = vec4(0.0); }');
-                  gl.compileShader(vs);
+                  const vs1 = gl.createShader(gl.VERTEX_SHADER);
+                  gl.shaderSource(vs1, `#version 300 es
+                    uniform float u_probeAlpha;
+                    uniform float u_deadUnused;
+                    in vec3 a_customPos;
+                    out vec2 v_texCoord;
+                    void main() {
+                      v_texCoord = a_customPos.xy * u_probeAlpha;
+                      gl_Position = vec4(a_customPos, 1.0);
+                    }`);
+                  gl.compileShader(vs1);
+                  const vs2 = gl.createShader(gl.VERTEX_SHADER);
+                  gl.shaderSource(vs2, `#version 300 es
+                    uniform mat4 u_viewProjMatrix;
+                    void main() {
+                      gl_Position = u_viewProjMatrix * vec4(1.0);
+                    }`);
+                  gl.compileShader(vs2);
                   return {
                     webdriver: navigator.webdriver,
-                    hlsl: ext ? ext.getTranslatedShaderSource(vs) : '',
+                    hlsl1: ext ? ext.getTranslatedShaderSource(vs1) : '',
+                    hlsl2: ext ? ext.getTranslatedShaderSource(vs2) : '',
                   };
                 }"""
             )
             assert info["webdriver"] is False
-            assert "metal_stdlib" not in info["hlsl"]
-            assert "cbuffer DriverConstants" in info["hlsl"]
-            assert "SV_Position" in info["hlsl"]
+            assert "metal_stdlib" not in info["hlsl1"]
+            assert "cbuffer DriverConstants" in info["hlsl1"]
+            assert "SV_Position" in info["hlsl1"]
+            assert "_u_probeAlpha" in info["hlsl1"]
+            assert "_a_customPos" in info["hlsl1"]
+            assert "u_deadUnused" not in info["hlsl1"]
+            assert "_u_viewProjMatrix" in info["hlsl2"]
+            assert info["hlsl1"] != info["hlsl2"]
         finally:
             browser.close()
 

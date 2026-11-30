@@ -1,7 +1,8 @@
+diff --git a/components/embedder_support/user_agent_utils.cc b/components/embedder_support/user_agent_utils.cc
+index dc3ce1e..3d1868b 100644
 --- a/components/embedder_support/user_agent_utils.cc
 +++ b/components/embedder_support/user_agent_utils.cc
 @@ -452,7 +452,9 @@ std::string GetUserAgentInternal() {
-   if (const std::optional<blink::MoltskinBrand> brand =
            blink::GetMoltskinBrand()) {
      product = "Chrome/" + brand->version;
    }

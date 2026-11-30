@@ -1,21 +1,23 @@
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index d4f09a2..9f24089 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -467,6 +467,9 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
- #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+@@ -468,6 +468,9 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
        puts("moltskin-panel");
        puts("moltskin-toolbar");
        puts("moltskin-workbench-button");
- #endif
++#endif
 +#if BUILDFLAG(IS_MAC)
 +      puts("moltskin-dock-badge");
-+#endif
+ #endif
      }
    }
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 0476742..38ec9d4 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -7,9 +7,11 @@
+@@ -6,9 +6,11 @@
+ 
  #include <AvailabilityVersions.h>
  
 +#include "base/command_line.h"
@@ -26,7 +28,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
  #include "build/branding_buildflags.h"
  #include "chrome/app/chrome_command_ids.h"
  #include "chrome/browser/browser_features.h"
-@@ -614,6 +616,31 @@ NSMenu* BuildMainMenu(NSApplication* nsapp,
+@@ -616,6 +618,31 @@
                        const std::u16string& product_name,
                        bool is_pwa,
                        bool is_rtl) {
@@ -58,7 +60,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
    AcceleratorsCocoa::CreateForPWA(is_pwa);
  
    NSMenu* main_menu = [[NSMenu alloc] initWithTitle:@""];
-@@ -629,7 +656,8 @@ NSMenu* BuildMainMenu(NSApplication* nsapp,
+@@ -631,7 +658,8 @@
             &BuildWindowMenu,
             &BuildHelpMenu,
         }) {
@@ -69,9 +71,10 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
        [main_menu addItem:item];
      }
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 3eb29c5..2dfd900 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-@@ -200,39 +200,36 @@ namespace {
+@@ -201,41 +201,38 @@ namespace {
  
  #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
  const gfx::VectorIcon& MoltskinToolbarIcon() {
@@ -107,9 +110,6 @@ diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui
 +      CUBIC_TO, 131, 160, 160, 131, 160, 96,
 +      CUBIC_TO, 160, 61, 131, 32, 96, 32, CLOSE,
 +      // Horizontal equator bar
-+      NEW_PATH,
-+      MOVE_TO, 28, 89, LINE_TO, 164, 89, LINE_TO, 164, 103, LINE_TO, 28, 103, CLOSE,
-+      // Vertical meridian ellipse
        NEW_PATH,
 -      MOVE_TO, 61, 124,
 -      R_CUBIC_TO, 4, -14, -1, -32, 10, -48,
@@ -121,7 +121,9 @@ diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui
 -      R_CUBIC_TO, -11, 10, -24, 16, -38, 17,
 -      R_CUBIC_TO, -15, 1, -22, -3, -27, -6, CLOSE,
 -      CIRCLE, 154, 66, 7,
--      NEW_PATH,
++      MOVE_TO, 28, 89, LINE_TO, 164, 89, LINE_TO, 164, 103, LINE_TO, 28, 103, CLOSE,
++      // Vertical meridian ellipse
+       NEW_PATH,
 -      MOVE_TO, 130, 99, R_LINE_TO, 5, 18, R_LINE_TO, 13, -1,
 -      R_LINE_TO, -4, 6, R_LINE_TO, -15, 2, R_QUADRATIC_TO, -4, 0, -6, -4,
 -      R_LINE_TO, -7, -12, CLOSE,

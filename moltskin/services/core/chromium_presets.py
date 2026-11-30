@@ -6,64 +6,113 @@ import os
 import random
 from typing import Any
 
-from platforms import current as host_platform
 from chromium import native as chromium_native
+from platforms import current as host_platform
 
 from . import config
 
-# Curated real-world hardware templates where OS, CPU architecture, GPU ANGLE
-# backend, CPU core count, Web-capped deviceMemory, screen resolution, and
-# outer window size are 100% mutually consistent.
+# Curated real-world hardware templates verified against official vendor spec
+# sheets (Apple Silicon CPU core counts & Retina HiDPI @2 scales; Windows D3D11
+# GPU + CPU pairings). Same-host native OS templates provide full Metal/D3D11 +
+# host font rasterization consistency; cross-OS templates are explicitly flagged
+# as compatibility simulations.
 _MACOS_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
-        "label": "MacBook Air (Apple M1 · 8核 / 8GB)",
+        "label": "MacBook Air 13\" (Apple M1 · 8核 / 8GB)",
         "chromium_platform": "macos:14.6.0:arm64",
         "chromium_webgl": "Apple M1|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
         "concurrency_choices": (8,),
         "memory_choices": (8,),
         "screen_window_pairs": (
-            ("1440x900x24@1", "1280x800"),
-            ("1920x1080x24@1", "1440x900"),
+            ("1440x900x24@2", "1280x800"),
+            ("1920x1080x24@2", "1440x900"),
             ("2560x1440x24@1", "1440x900"),
         ),
     },
     {
-        "label": "MacBook Air (Apple M2 · 8核 / 8GB)",
+        "label": "MacBook Air 13.6\" (Apple M2 · 8核 / 8-16GB)",
         "chromium_platform": "macos:14.6.0:arm64",
         "chromium_webgl": "Apple M2|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
         "concurrency_choices": (8,),
         "memory_choices": (8,),
         "screen_window_pairs": (
-            ("1440x900x24@1", "1280x800"),
-            ("1920x1080x24@1", "1440x900"),
-            ("2560x1440x24@1", "1440x900"),
+            ("1470x956x24@2", "1280x800"),
+            ("1440x900x24@2", "1280x800"),
+            ("2560x1440x24@2", "1440x900"),
         ),
     },
     {
-        "label": "MacBook Pro (Apple M1 Pro · 8-12核 / 16GB+)",
+        "label": "MacBook Pro 14\"/16\" (Apple M1 Pro · 8/10核 / 16GB+)",
         "chromium_platform": "macos:14.6.0:arm64",
         "chromium_webgl": "Apple M1 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
-        "concurrency_choices": (8, 12),
+        "concurrency_choices": (8, 10),
         "memory_choices": (8,),
         "screen_window_pairs": (
-            ("1920x1080x24@1", "1440x900"),
-            ("2560x1440x24@1", "1440x900"),
-            ("2560x1440x24@1.25", "1920x1080"),
+            ("1512x982x24@2", "1280x800"),
+            ("1728x1117x24@2", "1440x900"),
+            ("2560x1440x24@2", "1920x1080"),
         ),
     },
     {
-        "label": "MacBook Pro (Apple M3 · 8-12核 / 16GB+)",
+        "label": "MacBook Pro 14\"/16\" (Apple M2 Pro · 10/12核 / 16GB+)",
         "chromium_platform": "macos:14.6.0:arm64",
-        "chromium_webgl": "Apple M3|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
-        "concurrency_choices": (8, 12),
+        "chromium_webgl": "Apple M2 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "concurrency_choices": (10, 12),
         "memory_choices": (8,),
         "screen_window_pairs": (
-            ("1440x900x24@1", "1280x800"),
-            ("1920x1080x24@1", "1440x900"),
-            ("2560x1440x24@1", "1920x1080"),
+            ("1512x982x24@2", "1280x800"),
+            ("1728x1117x24@2", "1440x900"),
+            ("2560x1440x24@2", "1920x1080"),
+        ),
+    },
+    {
+        "label": "MacBook Air / Pro (Apple M3 · 8核 / 8-16GB)",
+        "chromium_platform": "macos:14.6.0:arm64",
+        "chromium_webgl": "Apple M3|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "concurrency_choices": (8,),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("1470x956x24@2", "1280x800"),
+            ("1512x982x24@2", "1280x800"),
+            ("1920x1080x24@2", "1440x900"),
+        ),
+    },
+    {
+        "label": "MacBook Pro 14\"/16\" (Apple M3 Pro · 11/12核 / 18GB+)",
+        "chromium_platform": "macos:14.6.0:arm64",
+        "chromium_webgl": "Apple M3 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+        "concurrency_choices": (11, 12),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("1512x982x24@2", "1280x800"),
+            ("1728x1117x24@2", "1440x900"),
+            ("2560x1440x24@2", "1920x1080"),
+        ),
+    },
+    {
+        "label": "MacBook Pro / Mac mini (Apple M4 · 10核 / 16GB+)",
+        "chromium_platform": "macos:14.6.0:arm64",
+        "chromium_webgl": "Apple M4|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+        "concurrency_choices": (10,),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("1512x982x24@2", "1280x800"),
+            ("1920x1080x24@2", "1440x900"),
+            ("2560x1440x24@2", "1920x1080"),
         ),
     },
 )
+
+# Valid CPU logical core sets per Apple Silicon GPU model (for spec validation).
+APPLE_SILICON_VALID_CORES: dict[str, tuple[int, ...]] = {
+    "Apple M1": (8,),
+    "Apple M2": (8,),
+    "Apple M1 Pro": (8, 10),
+    "Apple M2 Pro": (10, 12),
+    "Apple M3": (8,),
+    "Apple M3 Pro": (11, 12),
+    "Apple M4": (8, 10),
+}
 
 _WINDOWS_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
@@ -79,7 +128,7 @@ _WINDOWS_TEMPLATES: tuple[dict[str, Any], ...] = (
         ),
     },
     {
-        "label": "Windows Laptop (Intel Iris Xe · 8-12核 / 16GB)",
+        "label": "Windows Laptop (Intel Iris Xe · 8/12核 / 16GB)",
         "chromium_platform": "windows:10.0.0:x86_64",
         "chromium_webgl": "Intel Iris Xe|Google Inc. (Intel)|ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
         "concurrency_choices": (8, 12),
@@ -91,7 +140,7 @@ _WINDOWS_TEMPLATES: tuple[dict[str, Any], ...] = (
         ),
     },
     {
-        "label": "Windows Desktop (NVIDIA RTX 3060 · 12-16核 / 16GB+)",
+        "label": "Windows Desktop (NVIDIA RTX 3060 · 12/16核 / 16GB+)",
         "chromium_platform": "windows:10.0.0:x86_64",
         "chromium_webgl": "NVIDIA GeForce RTX 3060|Google Inc. (NVIDIA)|ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)",
         "concurrency_choices": (12, 16),
@@ -103,7 +152,7 @@ _WINDOWS_TEMPLATES: tuple[dict[str, Any], ...] = (
         ),
     },
     {
-        "label": "Windows Desktop (AMD Radeon RX 6600 · 12-16核 / 16GB+)",
+        "label": "Windows Desktop (AMD Radeon RX 6600 · 12/16核 / 16GB+)",
         "chromium_platform": "windows:10.0.0:x86_64",
         "chromium_webgl": "AMD Radeon RX 6600|Google Inc. (AMD)|ANGLE (AMD, AMD Radeon RX 6600 (0x00000073) Direct3D11 vs_5_0 ps_5_0, D3D11)",
         "concurrency_choices": (12, 16),
@@ -117,7 +166,7 @@ _WINDOWS_TEMPLATES: tuple[dict[str, Any], ...] = (
 
 _LINUX_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
-        "label": "Linux Workstation (8-12核 / 8GB)",
+        "label": "Linux Workstation (8/12核 / 8GB)",
         "chromium_platform": "linux:6.8.0:x86_64",
         "chromium_webgl": "",
         "concurrency_choices": (8, 12),
@@ -171,8 +220,10 @@ def generate_chromium_preset(
     chromium_version: str = "",
     seed: int | None = None,
 ) -> dict[str, Any]:
-    """Generate a complete, internally consistent Chromium fingerprint bundle."""
+    """Generate a complete, spec-verified Chromium fingerprint bundle."""
     target_os = resolve_os_family(os_family)
+    host_os = host_platform.family
+    cross_os = bool(host_os in ("macos", "windows", "linux") and target_os != host_os)
     rng = random.Random(seed if seed is not None else int.from_bytes(os.urandom(8), "big"))
     templates = (
         _MACOS_TEMPLATES
@@ -187,9 +238,17 @@ def generate_chromium_preset(
     memory = rng.choice(chosen["memory_choices"])
     major = _installed_major_version(chromium_version)
     ua = config.validate_chromium_user_agent(_reduced_user_agent(target_os, major))
+    fidelity_note = (
+        "跨系统兼容模拟（底层光栅化与字体度量仍受宿主系统影响，高风控平台建议使用同系统原生画像）"
+        if cross_os
+        else "原生同宿主画像（GPU 着色器、字体度量与真机硬件规格一致）"
+    )
 
     return {
         "os_family": target_os,
+        "host_os_family": host_os,
+        "cross_os_simulated": cross_os,
+        "fidelity_note": fidelity_note,
         "template_label": chosen["label"],
         "chromium_platform": chosen["chromium_platform"],
         "chromium_user_agent": ua,

@@ -69,12 +69,16 @@ def test_profile_model_and_export_field_sets_match(api):
     created = api.post("/api/v1/profiles", json={"name": "field inventory", "engine": "chromium"})
     assert created.status_code == 201
     profile = created.json()["data"]
-    # Relationships are represented by group/proxy objects in the export.
-    exportable = profile_fields - {"group_id", "proxy_id"}
+    # Relationships are represented by group/proxy objects in the export; secret inputs are write-only.
+    write_only = {"account_password", "totp_secret"}
+    exportable = profile_fields - {"group_id", "proxy_id"} - write_only
     assert (exportable - {"fingerprint"}) <= set(profile)
+    assert write_only.isdisjoint(profile)
 
     exported = api.get("/api/v1/export/profiles").raise_for_status().json()["profiles"][0]
-    assert exportable <= set(exported)
+    vault_only = {"social_platform", "social_platforms", "account_username"}
+    assert (exportable - vault_only) <= set(exported)
+    assert (write_only | vault_only).isdisjoint(exported)
 
 
 def test_all_settings_survive_duplicate_export_and_import(api):

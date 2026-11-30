@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   chromium_device_memory INTEGER NOT NULL DEFAULT 0,
   browser_language TEXT NOT NULL DEFAULT '',
   browser_timezone TEXT NOT NULL DEFAULT '',
+  locale_auto      INTEGER NOT NULL DEFAULT 1 CHECK (locale_auto IN (0,1)),
   browser_window_size TEXT NOT NULL DEFAULT '',
   chromium_screen TEXT NOT NULL DEFAULT '',
   chromium_platform TEXT NOT NULL DEFAULT '',
@@ -376,6 +377,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "chromium_audio_noise": "INTEGER NOT NULL DEFAULT 0 CHECK (chromium_audio_noise IN (0,1))",
         "browser_language": "TEXT NOT NULL DEFAULT ''",
         "browser_timezone": "TEXT NOT NULL DEFAULT ''",
+        "locale_auto": "INTEGER NOT NULL DEFAULT 1 CHECK (locale_auto IN (0,1))",
         "browser_window_size": "TEXT NOT NULL DEFAULT ''",
         "startup_page": "TEXT NOT NULL DEFAULT 'default' CHECK (startup_page IN ('default','dashboard','blank','restore','custom'))",
         "startup_urls": "TEXT NOT NULL DEFAULT '[]'",
@@ -443,6 +445,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   chromium_device_memory INTEGER NOT NULL DEFAULT 0,
                   browser_language TEXT NOT NULL DEFAULT '',
                   browser_timezone TEXT NOT NULL DEFAULT '',
+                  locale_auto      INTEGER NOT NULL DEFAULT 1 CHECK (locale_auto IN (0,1)),
                   browser_window_size TEXT NOT NULL DEFAULT '',
                   chromium_screen TEXT NOT NULL DEFAULT '',
                   chromium_platform TEXT NOT NULL DEFAULT '',
@@ -565,6 +568,34 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for name, ddl in mem_additions.items():
         if mem_columns and name not in mem_columns:
             conn.execute(f"ALTER TABLE agent_window_memories ADD COLUMN {name} {ddl}")
+
+    if "locale_auto" not in columns:
+        # Preserve manual overrides on pre-existing profiles whose timezone was set without matching their proxy.
+        conn.execute(
+            """
+            UPDATE profiles
+               SET locale_auto = 0
+             WHERE COALESCE(browser_timezone, '') != ''
+               AND (
+                     proxy_id IS NULL
+                     OR browser_timezone != COALESCE((SELECT timezone FROM proxies WHERE proxies.id = profiles.proxy_id), '')
+                   )
+            """
+        )
+
+    # Normalize any legacy impossible Apple Silicon core counts or Windows-only @1.25 scales on macOS profiles.
+    conn.execute(
+        "UPDATE profiles SET chromium_hardware_concurrency = 10 "
+        "WHERE chromium_webgl LIKE 'Apple M1 Pro|%' AND chromium_hardware_concurrency = 12"
+    )
+    conn.execute(
+        "UPDATE profiles SET chromium_hardware_concurrency = 8 "
+        "WHERE chromium_webgl LIKE 'Apple M3|%' AND chromium_hardware_concurrency = 12"
+    )
+    conn.execute(
+        "UPDATE profiles SET chromium_screen = '2560x1440x24@2' "
+        "WHERE chromium_platform LIKE 'macos:%' AND chromium_screen = '2560x1440x24@1.25'"
+    )
 
 
 def get_setting(key: str, default: Any = None) -> Any:

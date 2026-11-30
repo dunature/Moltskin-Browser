@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
-index 841ddf500a..7f1a50b8a0 100644
+index 841ddf5..7f1a50b 100644
 --- a/third_party/blink/renderer/modules/speech/speech_synthesis.cc
 +++ b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
 @@ -89,8 +89,6 @@ std::optional<std::string> GetMoltskinSpeechLanguage() {
@@ -12,155 +12,148 @@ index 841ddf500a..7f1a50b8a0 100644
    if (language.empty()) {
      return std::nullopt;
 diff --git a/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h b/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h
-deleted file mode 100644
-index f6729916b8..0000000000
+index f672991..e55f048 100644
 --- a/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h
-+++ /dev/null
-@@ -1,142 +0,0 @@
--// Copyright 2026 The Chromium Authors
--// Use of this source code is governed by a BSD-style license that can be
--// found in the LICENSE file.
--
--#ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_WEBGL_MOLTSKIN_WEBGL_PARAMS_H_
--#define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBGL_MOLTSKIN_WEBGL_PARAMS_H_
--
--#include <array>
--#include <optional>
--
--#include "base/command_line.h"
--#include "third_party/angle/include/GLES2/gl2.h"
--#include "third_party/angle/include/GLES2/gl2ext.h"
--#include "third_party/angle/include/GLES3/gl3.h"
--#include "third_party/blink/public/common/moltskin_switches.h"
--#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
--
--namespace blink {
--
--inline bool IsMoltskinWebglProfileEnabled() {
--  return base::CommandLine::ForCurrentProcess()->HasSwitch(
--      switches::kMoltskinWebglProfile);
--}
--
--inline std::optional<int> GetMoltskinWebglIntParameter(GLenum pname) {
--  if (!IsMoltskinWebglProfileEnabled()) {
--    return std::nullopt;
--  }
--  switch (pname) {
--    case GL_MAX_TEXTURE_SIZE:
--      return 16384;
--    case GL_MAX_CUBE_MAP_TEXTURE_SIZE:
--      return 16384;
--    case GL_MAX_RENDERBUFFER_SIZE:
--      return 16384;
--    case GL_MAX_VERTEX_ATTRIBS:
--      return 16;
--    case GL_MAX_VERTEX_UNIFORM_VECTORS:
--      return 4096;
--    case GL_MAX_VARYING_VECTORS:
++++ b/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h
+@@ -38,15 +38,15 @@ inline std::optional<int> GetMoltskinWebglIntParameter(GLenum pname) {
+     case GL_MAX_VERTEX_UNIFORM_VECTORS:
+       return 4096;
+     case GL_MAX_VARYING_VECTORS:
 -      return 31;
--    case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
++      return 30;
+     case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
+       return 32;
+     case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS:
 -      return 32;
--    case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS:
--      return 32;
--    case GL_MAX_TEXTURE_IMAGE_UNITS:
--      return 16;
--    case GL_MAX_FRAGMENT_UNIFORM_VECTORS:
++      return 16;
+     case GL_MAX_TEXTURE_IMAGE_UNITS:
+       return 16;
+     case GL_MAX_FRAGMENT_UNIFORM_VECTORS:
 -      return 4096;
--    case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT:
--      return 16;
--    // WebGL2 limits on Windows ANGLE/D3D11.
--    case GL_MAX_3D_TEXTURE_SIZE:
--      return 2048;
--    case GL_MAX_ARRAY_TEXTURE_LAYERS:
--      return 2048;
--    case GL_MAX_COLOR_ATTACHMENTS:
--      return 8;
--    case GL_MAX_DRAW_BUFFERS:
--      return 8;
--    case GL_MAX_SAMPLES:
--      return 4;
--    case GL_MAX_UNIFORM_BUFFER_BINDINGS:
++      return 1024;
+     case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT:
+       return 16;
+     // WebGL2 limits on Windows ANGLE/D3D11.
+@@ -61,23 +61,41 @@ inline std::optional<int> GetMoltskinWebglIntParameter(GLenum pname) {
+     case GL_MAX_SAMPLES:
+       return 4;
+     case GL_MAX_UNIFORM_BUFFER_BINDINGS:
 -      return 72;
--    case GL_MAX_VERTEX_UNIFORM_BLOCKS:
--      return 12;
--    case GL_MAX_FRAGMENT_UNIFORM_BLOCKS:
--      return 12;
--    case GL_MAX_COMBINED_UNIFORM_BLOCKS:
++      return 24;
+     case GL_MAX_VERTEX_UNIFORM_BLOCKS:
+       return 12;
+     case GL_MAX_FRAGMENT_UNIFORM_BLOCKS:
+       return 12;
+     case GL_MAX_COMBINED_UNIFORM_BLOCKS:
 -      return 36;
--    case GL_MAX_VERTEX_UNIFORM_COMPONENTS:
++      return 24;
++    case GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT:
++      return 256;
+     case GL_MAX_VERTEX_UNIFORM_COMPONENTS:
+       return 16384;
+     case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
 -      return 16384;
--    case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
--      return 16384;
--    case GL_MAX_VARYING_COMPONENTS:
++      return 4096;
+     case GL_MAX_VARYING_COMPONENTS:
 -      return 124;
--    case GL_MAX_VERTEX_OUTPUT_COMPONENTS:
++      return 120;
+     case GL_MAX_VERTEX_OUTPUT_COMPONENTS:
 -      return 124;
--    case GL_MAX_FRAGMENT_INPUT_COMPONENTS:
++      return 120;
+     case GL_MAX_FRAGMENT_INPUT_COMPONENTS:
 -      return 124;
--    default:
--      return std::nullopt;
--  }
--}
--
--inline std::optional<std::array<int, 2>> GetMoltskinWebglInt2Parameter(
--    GLenum pname) {
--  if (!IsMoltskinWebglProfileEnabled()) {
--    return std::nullopt;
--  }
--  if (pname == GL_MAX_VIEWPORT_DIMS) {
--    return std::array<int, 2>{32767, 32767};
--  }
--  return std::nullopt;
--}
--
--inline std::optional<std::array<float, 2>> GetMoltskinWebglFloat2Parameter(
--    GLenum pname) {
--  if (!IsMoltskinWebglProfileEnabled()) {
--    return std::nullopt;
--  }
--  if (pname == GL_ALIASED_LINE_WIDTH_RANGE) {
--    return std::array<float, 2>{1.0f, 1.0f};
--  }
--  if (pname == GL_ALIASED_POINT_SIZE_RANGE) {
--    return std::array<float, 2>{1.0f, 1024.0f};
--  }
--  return std::nullopt;
--}
--
--inline std::optional<std::array<GLint, 3>> GetMoltskinShaderPrecision(
--    GLenum precision_type) {
--  if (!IsMoltskinWebglProfileEnabled()) {
--    return std::nullopt;
--  }
--  switch (precision_type) {
--    case GL_LOW_FLOAT:
--    case GL_MEDIUM_FLOAT:
--    case GL_HIGH_FLOAT:
--      return std::array<GLint, 3>{127, 127, 23};
--    case GL_LOW_INT:
--    case GL_MEDIUM_INT:
--    case GL_HIGH_INT:
--      return std::array<GLint, 3>{31, 30, 0};
--    default:
--      return std::nullopt;
--  }
--}
--
--inline bool IsMoltskinWebglExtensionAllowed(const String& name) {
--  if (!IsMoltskinWebglProfileEnabled()) {
--    return true;
--  }
++      return 120;
++    default:
++      return std::nullopt;
++  }
++}
++
++inline std::optional<int64_t> GetMoltskinWebglInt64Parameter(GLenum pname) {
++  if (!IsMoltskinWebglProfileEnabled()) {
++    return std::nullopt;
++  }
++  switch (pname) {
++    case GL_MAX_UNIFORM_BLOCK_SIZE:
++      return 65536;
++    case GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS:
++      return 212992;
++    case GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS:
++      return 200704;
+     default:
+       return std::nullopt;
+   }
+@@ -131,10 +149,65 @@ inline bool IsMoltskinWebglExtensionAllowed(const String& name) {
+   if (!IsMoltskinWebglProfileEnabled()) {
+     return true;
+   }
 -  return name != "WEBGL_compressed_texture_astc" &&
 -         name != "WEBGL_compressed_texture_etc" &&
 -         name != "WEBGL_compressed_texture_etc1" &&
 -         name != "WEBGL_compressed_texture_pvrtc";
--}
--
--}  // namespace blink
--
--#endif  // THIRD_PARTY_BLINK_RENDERER_MODULES_WEBGL_MOLTSKIN_WEBGL_PARAMS_H_
++  // Windows ANGLE/D3D11 WebGL1 + WebGL2 extension allowlist; excludes
++  // Metal/mobile-only extensions such as ASTC, ETC, PVRTC and
++  // WEBGL_shader_pixel_local_storage.
++  static constexpr const char* kAllowedExtensions[] = {
++      "ANGLE_instanced_arrays",
++      "EXT_blend_minmax",
++      "EXT_clip_control",
++      "EXT_color_buffer_float",
++      "EXT_color_buffer_half_float",
++      "EXT_conservative_depth",
++      "EXT_depth_clamp",
++      "EXT_disjoint_timer_query",
++      "EXT_disjoint_timer_query_webgl2",
++      "EXT_float_blend",
++      "EXT_frag_depth",
++      "EXT_polygon_offset_clamp",
++      "EXT_render_snorm",
++      "EXT_shader_texture_lod",
++      "EXT_sRGB",
++      "EXT_texture_compression_bptc",
++      "EXT_texture_compression_rgtc",
++      "EXT_texture_filter_anisotropic",
++      "EXT_texture_mirror_clamp_to_edge",
++      "EXT_texture_norm16",
++      "KHR_parallel_shader_compile",
++      "NV_shader_noperspective_interpolation",
++      "OES_draw_buffers_indexed",
++      "OES_element_index_uint",
++      "OES_fbo_render_mipmap",
++      "OES_sample_variables",
++      "OES_shader_multisample_interpolation",
++      "OES_standard_derivatives",
++      "OES_texture_float",
++      "OES_texture_float_linear",
++      "OES_texture_half_float",
++      "OES_texture_half_float_linear",
++      "OES_vertex_array_object",
++      "OVR_multiview2",
++      "WEBGL_blend_func_extended",
++      "WEBGL_clip_cull_distance",
++      "WEBGL_color_buffer_float",
++      "WEBGL_compressed_texture_s3tc",
++      "WEBGL_compressed_texture_s3tc_srgb",
++      "WEBGL_debug_renderer_info",
++      "WEBGL_debug_shaders",
++      "WEBGL_depth_texture",
++      "WEBGL_draw_buffers",
++      "WEBGL_lose_context",
++      "WEBGL_multi_draw",
++      "WEBGL_polygon_mode",
++      "WEBGL_provoking_vertex",
++      "WEBGL_stencil_texturing",
++  };
++  for (const char* allowed : kAllowedExtensions) {
++    if (name == allowed) {
++      return true;
++    }
++  }
++  return false;
+ }
+ 
+ }  // namespace blink
 diff --git a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
-index a63869b752..b4c8303d08 100644
+index a63869b..b4c8303 100644
 --- a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
 @@ -4842,6 +4842,10 @@ ScriptValue WebGL2RenderingContextBase::getParameter(ScriptState* script_state,

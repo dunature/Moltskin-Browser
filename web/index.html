@@ -3479,10 +3479,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <select class="select" id="fPresetOsFamily" aria-label="画像系统模板" style="width:auto;min-width:168px">
-                  <option value="auto">跟随本机系统（推荐）</option>
+                  <option value="auto">跟随本机原生系统（高风控推荐）</option>
                   <option value="macos">macOS Apple Silicon</option>
-                  <option value="windows">Windows 10/11 主流机型</option>
-                  <option value="linux">Linux 桌面机型</option>
+                  <option value="windows">Windows 10/11（跨系统兼容模拟）</option>
+                  <option value="linux">Linux 桌面（跨系统兼容模拟）</option>
                 </select>
                 <button type="button" class="btn primary small" id="fGenerateChromiumPreset"><svg class="i" aria-hidden="true"><use href="#i-shuffle"/></svg><span>一键生成 / 换一套</span></button>
               </div>
@@ -5911,7 +5911,8 @@ async function applyGeneratedChromiumPreset(osFamily = null) {
       $("fWebrtcPolicy").value = preset.webrtc_policy || "proxy";
     }
     if (profileForm) profileForm.generatedBundle = preset;
-    $("fChromiumPresetLabel").textContent = `已套用：${preset.template_label} · 定位跟随代理 · WebRTC 替换出口 IP`;
+    const modeTag = preset.cross_os_simulated ? "跨系统兼容模拟（高风控建议选跟随本机原生系统）" : "原生同宿主真机规格";
+    $("fChromiumPresetLabel").textContent = `已套用：${preset.template_label} · ${modeTag}`;
     renderEditorPreset(preset);
     renderEditorSettings();
   } catch (err) {

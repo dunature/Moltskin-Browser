@@ -4,12 +4,11 @@ import http.server
 import os
 import socketserver
 import threading
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
-from chromium.native import BRAND_CAPABILITY, WEBGPU_CAPABILITY, WEBGL_INFO_CAPABILITY, default_binary, probe_capabilities
+from chromium.native import BRAND_CAPABILITY, WEBGPU_CAPABILITY, default_binary, probe_capabilities
 from moltskin.services.core import chromium
 
 

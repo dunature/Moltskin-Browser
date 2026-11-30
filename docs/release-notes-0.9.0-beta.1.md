@@ -9,7 +9,7 @@
 ## 安装包下载与校验
 
 - **安装包**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip`（193 MB，内置完整自研 `Moltskin Browser.app` 内核包，零外部浏览器依赖）
-- **SHA-256**：`3c6430addc5186949755608f077759754cd39efb224aecdcd0aa274231835174`
+- **SHA-256**：`56a26072ac5400d7284f2c42d080bb7efc0cbd4014e93c672af16aef7b2ddbad`
 - **校验附件**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip.sha256`
 
 ```bash
@@ -49,9 +49,10 @@ xattr -dr com.apple.quarantine "/你的路径/Moltskin-0.9.0-beta.1-macOS-arm64"
 - **三档安全策略与发布前审批拦截卡**：支持一键切换 **`审批模式`**、**`自动模式`** 与 **`Solo模式`**；在自动/审批模式下，最终提交动作前自动并发预落点鼠标并挂起结构化审批拦截卡，单次点击即可批量放行多窗口发布。
 - **每窗口独立 Persona 与 SOP 标准作业流程沉淀**：每个浏览器环境独立存储账号人设（`persona`）、标准操作流程（`sop_playbook`，后台旁路低频自动提炼跑通的操作路径与入口提示，零阻塞正常对话）、固定规则（`facts`）与最近操作轨迹，通过 `@` 窗口芯片精准圈定上下文。
 
-### 3. 自研 Moltskin Chromium `158.0.8127.88`（补丁 `0001`–`0033`）
-- 补齐 `0033-social-uach-and-headless-stealth`：修复自定义 UA 与跨系统平台预设并存时上游 `kUACHOverrideBlank` 置空高熵 Client Hints 的漏洞，并在无头模式下彻底消除 `HeadlessChrome` 痕迹。
-- 完整包含边缘感知 Canvas/WebGL 微噪、保静音 AudioContext 微噪、跨系统 ANGLE D3D11 HLSL 翻译与 WebGPU 画像、代理经纬度自动微抖动与 `--moltskin-webrtc-public-ip` 公网 ICE 候选重写（`0031`）、Blink 根级剥离 `AutomationControlled` 与硬性封禁 `Runtime.enable` 无痕隔离域 CDP（`0030`），以及 `Moltskin.app` / `Moltskin Browser.app` 双应用分离与原生 Dock 序号角标（`0032`）。
+### 3. 自研 Moltskin Chromium `158.0.8127.88`（可复现补丁链 `0001`–`0033`）
+- **完整补丁链闭环校验**：修复 `0029` WebGL 参数头文件引用、`0032` 与 `0033` 补丁上下文格式，全部 33 个补丁可在上游 `158.0.8127.88`（`0cefb18236a23db1ebb6b2bc040fbbaf8cbe759e`）上按序无损 `git apply`，并纳入自动化单测校验。
+- **真机硬件规格校准与同宿主原生画像优先**：严格对齐 Apple Silicon 官方真机核数（`M1/M2/M3: 8核`、`M1 Pro: 8/10核`、`M2 Pro: 10/12核`、`M3 Pro: 11/12核`、`M4: 10核`）及 Retina `@2` 像素比；高风控场景默认推荐同宿主原生画像，跨系统 Windows 兼容模式升级为按输入 GLSL 动态保留符号的 D3D11 HLSL `WEBGL_debug_shaders` 源码生成（底层像素光栅化与共用字体度量仍由宿主系统完成）。
+- **代理地区轮换自动跟随与 WebRTC 说明**：新增 `locale_auto` 状态位，代理切换出口国家或重测时自动同步刷新绑定窗口的时区与语言（手动锁定值除外）；WebRTC 策略通过禁用非代理 UDP 与 `--moltskin-webrtc-public-ip` 重写 IPv4 STUN/SDP 公网候选地址（实网 TURN 中继与原生 IPv6 媒体路径取决于上游代理能力）。
 
 ### 4. 对标商用旗舰的社媒矩阵套件、智能代理解析与全新工作台设计
 - **全站官方品牌矢量图标与多平台绑定**：覆盖 TikTok、X、Instagram、YouTube、Reddit、Discord、Facebook、LinkedIn、Telegram、Pinterest、Amazon，内置 `Fernet` 加密凭证库、实时 6 位 2FA（RFC 6238 TOTP）动态码、一键生物特征填表、无痕多窗口同步器、共享书签栏与 Cookie Robot 预热养号。

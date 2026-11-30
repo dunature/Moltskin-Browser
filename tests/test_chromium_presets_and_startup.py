@@ -166,6 +166,8 @@ def test_live_chromium_custom_startup_urls_and_session_restore(api):
                     pass
                 time.sleep(0.2)
             assert u1 in observed_urls and u2 in observed_urls, observed_urls
+            # Allow Chromium's SessionService debounced writer to flush tab state before SIGTERM
+            time.sleep(2.6)
         finally:
             launcher.stop(launched["session_id"])
 
@@ -195,3 +197,157 @@ def test_live_chromium_custom_startup_urls_and_session_restore(api):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_all_chromium_patches_parse_and_preserve_header_dependencies():
+    import re
+    import subprocess
+
+    patches_dir = Path(__file__).resolve().parents[1] / "chromium" / "patches"
+    patches = sorted(patches_dir.glob("*.patch"))
+    assert len(patches) >= 33
+
+    created_headers: set[str] = set()
+    deleted_headers: set[str] = set()
+    included_headers: list[tuple[str, str]] = []
+
+    for patch_file in patches:
+        res = subprocess.run(
+            ["git", "apply", "--stat", str(patch_file)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"Corrupt patch {patch_file.name}: {res.stderr}"
+
+        text = patch_file.read_text(encoding="utf-8")
+        for m in re.finditer(r"^--- (\S+)\n\+\+\+ (\S+)", text, flags=re.M):
+            old_p, new_p = m.group(1), m.group(2)
+            clean_old = old_p[2:] if old_p.startswith("a/") else old_p
+            clean_new = new_p[2:] if new_p.startswith("b/") else new_p
+            if old_p == "/dev/null" and "moltskin_" in clean_new and clean_new.endswith(".h"):
+                created_headers.add(clean_new)
+                deleted_headers.discard(clean_new)
+            elif new_p == "/dev/null" and "moltskin_" in clean_old and clean_old.endswith(".h"):
+                deleted_headers.add(clean_old)
+
+        for inc in re.findall(r'^\+\s*#include\s+"([^"]*moltskin_[^"]+\.h)"', text, flags=re.M):
+            included_headers.append((patch_file.name, inc))
+            assert inc in created_headers and inc not in deleted_headers, (
+                f"{patch_file.name} includes missing/deleted header {inc}"
+            )
+
+    assert not deleted_headers, f"Moltskin headers unexpectedly deleted in patch series: {deleted_headers}"
+    assert included_headers
+
+
+def test_apple_silicon_presets_strictly_match_official_core_counts_and_hidpi_scales(api):
+    for tmpl in chromium_presets._MACOS_TEMPLATES:
+        gpu_label = tmpl["chromium_webgl"].split("|", 1)[0]
+        allowed_cores = chromium_presets.APPLE_SILICON_VALID_CORES[gpu_label]
+        for c in tmpl["concurrency_choices"]:
+            assert c in allowed_cores, f"{gpu_label} has invalid core count {c} (allowed: {allowed_cores})"
+            assert c in config.CHROMIUM_HARDWARE_CONCURRENCY_VALUES
+        for screen, _win in tmpl["screen_window_pairs"]:
+            assert not screen.endswith("@1.25"), f"macOS template must not use Windows 125% DPI: {screen}"
+            assert screen in config.CHROMIUM_SCREEN_PRESETS
+
+    # Verify DB migration normalizes legacy impossible M1 Pro 12-core and base M3 12-core rows
+    p_m1pro = api.post("/api/v1/profiles", json={"name": "legacy-m1pro"}).raise_for_status().json()["data"]["id"]
+    p_m3 = api.post("/api/v1/profiles", json={"name": "legacy-m3"}).raise_for_status().json()["data"]["id"]
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE profiles SET chromium_webgl=?, chromium_hardware_concurrency=12 WHERE id=?",
+            ("Apple M1 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)", p_m1pro),
+        )
+        conn.execute(
+            "UPDATE profiles SET chromium_webgl=?, chromium_hardware_concurrency=12 WHERE id=?",
+            ("Apple M3|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)", p_m3),
+        )
+    db.init_db()
+    assert api.get(f"/api/v1/profiles/{p_m1pro}").json()["data"]["chromium_hardware_concurrency"] == 10
+    assert api.get(f"/api/v1/profiles/{p_m3}").json()["data"]["chromium_hardware_concurrency"] == 8
+
+
+def test_proxy_region_switch_updates_auto_timezone_while_preserving_manual_lock(api, monkeypatch):
+    from moltskin.services.core import proxy_checker
+
+    px = (
+        api.post(
+            "/api/v1/proxies",
+            json={"name": "Rotating Resi", "protocol": "http", "host": "127.0.0.1", "port": 18080},
+        )
+        .raise_for_status()
+        .json()["data"]
+    )
+    px_id = px["id"]
+
+    auto_pid = (
+        api.post("/api/v1/profiles", json={"name": "auto-geo-win", "proxy_id": px_id})
+        .raise_for_status()
+        .json()["data"]["id"]
+    )
+    manual_pid = (
+        api.post(
+            "/api/v1/profiles",
+            json={
+                "name": "manual-uk-win",
+                "proxy_id": px_id,
+                "browser_timezone": "Europe/London",
+                "browser_language": "en-GB",
+            },
+        )
+        .raise_for_status()
+        .json()["data"]["id"]
+    )
+
+    # 1st check: proxy exits in Los Angeles, US
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *_a, **_kw: {
+            "status": "ok",
+            "exit_ip": "48.45.79.140",
+            "country": "US",
+            "timezone": "America/Los_Angeles",
+            "locale": "en-US",
+            "latitude": 34.05,
+            "longitude": -118.24,
+            "latency_ms": 110,
+        },
+    )
+    with db.session() as conn:
+        px_row = dict(conn.execute("SELECT * FROM proxies WHERE id=?", (px_id,)).fetchone())
+    proxy_checker.check_and_save(px_row)
+
+    p_auto_1 = api.get(f"/api/v1/profiles/{auto_pid}").json()["data"]
+    p_man_1 = api.get(f"/api/v1/profiles/{manual_pid}").json()["data"]
+    assert p_auto_1["browser_timezone"] == "America/Los_Angeles"
+    assert p_auto_1["browser_language"] == "en-US"
+    assert p_man_1["browser_timezone"] == "Europe/London"
+    assert p_man_1["browser_language"] == "en-GB"
+
+    # 2nd check: same proxy rotates exit node to Tokyo, Japan — auto profile MUST follow!
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *_a, **_kw: {
+            "status": "ok",
+            "exit_ip": "203.0.113.88",
+            "country": "JP",
+            "timezone": "Asia/Tokyo",
+            "locale": "ja-JP",
+            "latitude": 35.68,
+            "longitude": 139.69,
+            "latency_ms": 85,
+        },
+    )
+    proxy_checker.check_and_save(px_row)
+
+    p_auto_2 = api.get(f"/api/v1/profiles/{auto_pid}").json()["data"]
+    p_man_2 = api.get(f"/api/v1/profiles/{manual_pid}").json()["data"]
+    assert p_auto_2["browser_timezone"] == "Asia/Tokyo"
+    assert p_auto_2["browser_language"] == "ja-JP"
+    assert p_man_2["browser_timezone"] == "Europe/London"
+    assert p_man_2["browser_language"] == "en-GB"
+

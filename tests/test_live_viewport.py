@@ -159,7 +159,6 @@ def test_binding_proxy_sets_webrtc_policy_to_proxy():
 
 
 def test_live_ws_server_binary_frame_and_fifo_input(tmp_path, monkeypatch):
-    import struct
     from moltskin.services.core import cdp
 
     received_inputs: list[dict] = []

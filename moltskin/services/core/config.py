@@ -26,7 +26,7 @@ MANAGER_URL = os.environ.get("MOLTSKIN_MANAGER_URL", f"http://127.0.0.1:{PORT}")
 
 CHROMIUM_JS_HEAP_LIMITS = (256, 512, 1024)
 CHROMIUM_RENDERER_LIMITS = (2, 4, 8)
-CHROMIUM_HARDWARE_CONCURRENCY_VALUES = (4, 6, 8, 12, 16)
+CHROMIUM_HARDWARE_CONCURRENCY_VALUES = (4, 6, 8, 10, 11, 12, 14, 16)
 CHROMIUM_DEVICE_MEMORY_VALUES = (2, 4, 8)
 PreviewPlatform = Literal["Windows", "macOS", "Linux"]
 PreviewArchitecture = Literal["arm64", "x86_64"]
@@ -38,11 +38,17 @@ CHROMIUM_SCREEN_PRESETS = (
     "1280x720x24@1",
     "1366x768x24@1",
     "1440x900x24@1",
+    "1440x900x24@2",
+    "1470x956x24@2",
+    "1512x982x24@2",
     "1536x864x24@1.25",
+    "1728x1117x24@2",
     "1920x1080x24@1",
     "1920x1080x24@1.25",
+    "1920x1080x24@2",
     "2560x1440x24@1",
     "2560x1440x24@1.25",
+    "2560x1440x24@2",
     "3840x2160x24@1.5",
 )
 # Desktop work areas differ by platform: Windows/Linux taskbar vs. macOS menu
@@ -51,22 +57,34 @@ _CHROMIUM_SCREEN_AVAIL_DESKTOP = {
     "1280x720x24@1": "1280x680",
     "1366x768x24@1": "1366x728",
     "1440x900x24@1": "1440x860",
+    "1440x900x24@2": "1440x860",
+    "1470x956x24@2": "1470x916",
+    "1512x982x24@2": "1512x942",
     "1536x864x24@1.25": "1536x824",
+    "1728x1117x24@2": "1728x1077",
     "1920x1080x24@1": "1920x1040",
     "1920x1080x24@1.25": "1920x1040",
+    "1920x1080x24@2": "1920x1040",
     "2560x1440x24@1": "2560x1400",
     "2560x1440x24@1.25": "2560x1400",
+    "2560x1440x24@2": "2560x1400",
     "3840x2160x24@1.5": "3840x2120",
 }
 _CHROMIUM_SCREEN_AVAIL_MACOS = {
     "1280x720x24@1": "1280x640",
     "1366x768x24@1": "1366x688",
     "1440x900x24@1": "1440x820",
+    "1440x900x24@2": "1440x820",
+    "1470x956x24@2": "1470x876",
+    "1512x982x24@2": "1512x902",
     "1536x864x24@1.25": "1536x784",
+    "1728x1117x24@2": "1728x1037",
     "1920x1080x24@1": "1920x1000",
     "1920x1080x24@1.25": "1920x1000",
+    "1920x1080x24@2": "1920x1000",
     "2560x1440x24@1": "2560x1360",
     "2560x1440x24@1.25": "2560x1360",
+    "2560x1440x24@2": "2560x1360",
     "3840x2160x24@1.5": "3840x2080",
 }
 CHROMIUM_SCREEN_AVAIL = {
@@ -87,7 +105,10 @@ CHROMIUM_WEBGL_PRESETS = (
     "Apple M1|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
     "Apple M1 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
     "Apple M2|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "Apple M2 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
     "Apple M3|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+    "Apple M3 Pro|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+    "Apple M4|Google Inc. (Apple)|ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
     "Intel UHD 630|Google Inc. (Intel)|ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E9B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "Intel Iris Xe|Google Inc. (Intel)|ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "NVIDIA GeForce RTX 3060|Google Inc. (NVIDIA)|ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)",

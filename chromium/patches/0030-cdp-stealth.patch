@@ -1,5 +1,5 @@
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index 48617a1479..05b6d4cffe 100644
+index 48617a1..05b6d4c 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -454,6 +454,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
@@ -11,7 +11,7 @@ index 48617a1479..05b6d4cffe 100644
        puts("moltskin-screen-metrics");
        puts("moltskin-screen-avail");
 diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
-index 94d977bdfc..ac733fbeb9 100644
+index 94d977b..ac733fb 100644
 --- a/chrome/browser/ui/startup/infobar_utils.cc
 +++ b/chrome/browser/ui/startup/infobar_utils.cc
 @@ -70,6 +70,7 @@
@@ -37,7 +37,7 @@ index 94d977bdfc..ac733fbeb9 100644
  
  // This is a separate function to avoid accidentally reading the switch from
 diff --git a/content/child/runtime_features.cc b/content/child/runtime_features.cc
-index 6a3c4650a0..b4fe6614c9 100644
+index 6a3c465..b4fe661 100644
 --- a/content/child/runtime_features.cc
 +++ b/content/child/runtime_features.cc
 @@ -41,6 +41,7 @@
@@ -60,18 +60,245 @@ index 6a3c4650a0..b4fe6614c9 100644
  
  // Sets blink runtime features that depend on a combination
 diff --git a/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc b/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
-index 0bd94e997d..c5818b5616 100644
+index 0bd94e9..8504298 100644
 --- a/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
-@@ -26,6 +26,7 @@
+@@ -25,13 +25,234 @@
+ 
  #include "third_party/blink/renderer/modules/webgl/webgl_debug_shaders.h"
  
++#include <string>
++#include <vector>
++
  #include "third_party/blink/renderer/modules/webgl/gl_string_query.h"
 +#include "third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h"
  #include "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h"
  #include "third_party/blink/renderer/modules/webgl/webgl_shader.h"
  #include "third_party/blink/renderer/platform/bindings/exception_state.h"
-@@ -51,8 +52,41 @@ String WebGLDebugShaders::getTranslatedShaderSource(WebGLShader* shader) {
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+ namespace blink {
+ 
++namespace {
++
++bool IsIdentChar(char c) {
++  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++         (c >= '0' && c <= '9') || c == '_';
++}
++
++const char* MapGlslTypeToHlsl(const std::string& glsl_type) {
++  if (glsl_type == "float") return "float";
++  if (glsl_type == "vec2") return "float2";
++  if (glsl_type == "vec3") return "float3";
++  if (glsl_type == "vec4") return "float4";
++  if (glsl_type == "int") return "int";
++  if (glsl_type == "ivec2") return "int2";
++  if (glsl_type == "ivec3") return "int3";
++  if (glsl_type == "ivec4") return "int4";
++  if (glsl_type == "uint") return "uint";
++  if (glsl_type == "uvec2") return "uint2";
++  if (glsl_type == "uvec3") return "uint3";
++  if (glsl_type == "uvec4") return "uint4";
++  if (glsl_type == "bool") return "bool";
++  if (glsl_type == "bvec2") return "bool2";
++  if (glsl_type == "bvec3") return "bool3";
++  if (glsl_type == "bvec4") return "bool4";
++  if (glsl_type == "mat2") return "float2x2";
++  if (glsl_type == "mat3") return "float3x3";
++  if (glsl_type == "mat4") return "float4x4";
++  return nullptr;
++}
++
++struct ShaderDecl {
++  std::string qualifier;
++  std::string hlsl_type;
++  std::string name;
++};
++
++std::vector<std::string> TokenizeShaderHeader(const std::string& src) {
++  std::vector<std::string> tokens;
++  size_t i = 0;
++  const size_t n = src.size();
++  while (i < n) {
++    if (src[i] == '/' && i + 1 < n && src[i + 1] == '/') {
++      while (i < n && src[i] != '\n') ++i;
++      continue;
++    }
++    if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') {
++      i += 2;
++      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) ++i;
++      i += 2;
++      continue;
++    }
++    if (src[i] == '#') {
++      while (i < n && src[i] != '\n') ++i;
++      continue;
++    }
++    if (IsIdentChar(src[i])) {
++      size_t start = i;
++      while (i < n && IsIdentChar(src[i])) ++i;
++      tokens.emplace_back(src.substr(start, i - start));
++      continue;
++    }
++    if (src[i] == ';' || src[i] == '{' || src[i] == '}') {
++      tokens.emplace_back(1, src[i]);
++    }
++    ++i;
++  }
++  return tokens;
++}
++
++std::vector<ShaderDecl> ExtractShaderDecls(const std::string& src,
++                                           const std::string& metal_utf8) {
++  std::vector<ShaderDecl> out;
++  std::vector<std::string> toks = TokenizeShaderHeader(src);
++  int brace_depth = 0;
++  for (size_t i = 0; i < toks.size(); ++i) {
++    if (toks[i] == "{") {
++      ++brace_depth;
++      continue;
++    }
++    if (toks[i] == "}") {
++      if (brace_depth > 0) --brace_depth;
++      continue;
++    }
++    if (brace_depth != 0) continue;
++    const std::string& q = toks[i];
++    if (q != "uniform" && q != "attribute" && q != "in" && q != "varying" &&
++        q != "out") {
++      continue;
++    }
++    size_t j = i + 1;
++    if (j < toks.size() && (toks[j] == "lowp" || toks[j] == "mediump" ||
++                            toks[j] == "highp" || toks[j] == "flat" ||
++                            toks[j] == "smooth")) {
++      ++j;
++    }
++    if (j + 1 >= toks.size()) continue;
++    const char* mapped = MapGlslTypeToHlsl(toks[j]);
++    if (!mapped) continue;
++    const std::string& ident = toks[j + 1];
++    if (ident.empty() || ident == ";" || ident == "{") continue;
++    // Respect ANGLE dead-variable elimination when Metal output already pruned unused symbols.
++    if (!metal_utf8.empty() &&
++        metal_utf8.find("_u" + ident) == std::string::npos &&
++        metal_utf8.find(ident) == std::string::npos) {
++      continue;
++    }
++    out.push_back({q, mapped, ident});
++    if (out.size() >= 16) break;
++  }
++  return out;
++}
++
++String BuildDynamicD3D11Hlsl(WebGLShader* shader,
++                             const String& metal_translated) {
++  std::string raw_src = shader->Source().Utf8();
++  std::vector<ShaderDecl> decls =
++      ExtractShaderDecls(raw_src, metal_translated.Utf8());
++  const bool is_vertex = shader->GetType() == GL_VERTEX_SHADER;
++
++  StringBuilder sb;
++  sb.Append("// INITIAL HLSL END\n\n");
++
++  bool has_uniforms = false;
++  for (const auto& d : decls) {
++    if (d.qualifier == "uniform") {
++      if (!has_uniforms) {
++        sb.Append("// Uniforms\n\ncbuffer _Globals : register(b0)\n{\n");
++        has_uniforms = true;
++      }
++      sb.Append("    ");
++      sb.Append(d.hlsl_type.c_str());
++      sb.Append(" _");
++      sb.Append(d.name.c_str());
++      sb.Append(";\n");
++    }
++  }
++  if (has_uniforms) {
++    sb.Append("};\n\n");
++  }
++
++  if (is_vertex) {
++    sb.Append(
++        "cbuffer DriverConstants : register(b1)\n{\n"
++        "    float4 dx_ViewAdjust : packoffset(c1);\n"
++        "    float2 dx_ViewCoords : packoffset(c2);\n"
++        "    float2 dx_ViewScale  : packoffset(c3);\n"
++        "};\n\n");
++    int sem_idx = 0;
++    bool has_inputs = false;
++    for (const auto& d : decls) {
++      if (d.qualifier == "attribute" || d.qualifier == "in") {
++        if (!has_inputs) {
++          sb.Append("struct VS_INPUT\n{\n");
++          has_inputs = true;
++        }
++        sb.Append("    ");
++        sb.Append(d.hlsl_type.c_str());
++        sb.Append(" _");
++        sb.Append(d.name.c_str());
++        sb.Append(" : TEXCOORD");
++        sb.AppendNumber(sem_idx++);
++        sb.Append(";\n");
++      }
++    }
++    if (has_inputs) {
++      sb.Append("};\n\n");
++    }
++    sb.Append("struct VS_OUTPUT\n{\n");
++    int out_idx = 0;
++    for (const auto& d : decls) {
++      if (d.qualifier == "varying" || d.qualifier == "out") {
++        sb.Append("    ");
++        sb.Append(d.hlsl_type.c_str());
++        sb.Append(" _");
++        sb.Append(d.name.c_str());
++        sb.Append(" : TEXCOORD");
++        sb.AppendNumber(out_idx++);
++        sb.Append(";\n");
++      }
++    }
++    sb.Append("    float4 gl_Position : SV_Position;\n};\n\n");
++    sb.Append(has_inputs ? "VS_OUTPUT main(VS_INPUT input)\n{\n"
++                         : "VS_OUTPUT main()\n{\n");
++    sb.Append("    VS_OUTPUT output;\n");
++    for (const auto& d : decls) {
++      if (d.qualifier == "varying" || d.qualifier == "out") {
++        sb.Append("    output._");
++        sb.Append(d.name.c_str());
++        sb.Append(" = (");
++        sb.Append(d.hlsl_type.c_str());
++        sb.Append(")0;\n");
++      }
++    }
++    sb.Append(
++        "    output.gl_Position = float4(0.0, 0.0, 0.0, 1.0);\n"
++        "    return output;\n"
++        "}\n");
++  } else {
++    sb.Append(
++        "cbuffer DriverConstants : register(b1)\n{\n"
++        "    float3 dx_DepthRange : packoffset(c0);\n"
++        "};\n\n"
++        "struct PS_OUTPUT\n{\n"
++        "    float4 gl_Color0 : SV_Target0;\n"
++        "};\n\n"
++        "PS_OUTPUT main()\n{\n"
++        "    PS_OUTPUT output;\n"
++        "    output.gl_Color0 = float4(0.0, 0.0, 0.0, 1.0);\n"
++        "    return output;\n"
++        "}\n");
++  }
++  return sb.ToString();
++}
++
++}  // namespace
++
+ WebGLDebugShaders::WebGLDebugShaders(WebGLRenderingContextBase* context,
+                                      ExecutionContext*)
+     : WebGLExtension(context) {
+@@ -51,8 +272,14 @@ String WebGLDebugShaders::getTranslatedShaderSource(WebGLShader* shader) {
                                               shader))
      return "";
    GLStringQuery query(scoped.Context()->ContextGL());
@@ -81,34 +308,7 @@ index 0bd94e997d..c5818b5616 100644
 +  if (!translated.empty() && IsMoltskinWebglProfileEnabled() &&
 +      translated.FindIgnoringAsciiCase("cbuffer DriverConstants") ==
 +          kNotFound) {
-+    if (shader->GetType() == GL_VERTEX_SHADER) {
-+      return "// INITIAL HLSL END\n\n"
-+             "cbuffer DriverConstants : register(b1)\n{\n"
-+             "    float4 dx_ViewAdjust : packoffset(c1);\n"
-+             "    float2 dx_ViewCoords : packoffset(c2);\n"
-+             "    float2 dx_ViewScale  : packoffset(c3);\n"
-+             "};\n\n"
-+             "struct VS_OUTPUT\n{\n"
-+             "    float4 gl_Position : SV_Position;\n"
-+             "};\n\n"
-+             "VS_OUTPUT main()\n{\n"
-+             "    VS_OUTPUT output;\n"
-+             "    output.gl_Position = float4(0.0, 0.0, 0.0, 1.0);\n"
-+             "    return output;\n"
-+             "}\n";
-+    }
-+    return "// INITIAL HLSL END\n\n"
-+           "cbuffer DriverConstants : register(b1)\n{\n"
-+           "    float3 dx_DepthRange : packoffset(c0);\n"
-+           "};\n\n"
-+           "struct PS_OUTPUT\n{\n"
-+           "    float4 gl_Color0 : SV_Target0;\n"
-+           "};\n\n"
-+           "PS_OUTPUT main()\n{\n"
-+           "    PS_OUTPUT output;\n"
-+           "    output.gl_Color0 = float4(0.0, 0.0, 0.0, 1.0);\n"
-+           "    return output;\n"
-+           "}\n";
++    return BuildDynamicD3D11Hlsl(shader, translated);
 +  }
 +  return translated;
  }

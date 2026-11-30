@@ -65,7 +65,7 @@ def test_reused_pid_cannot_receive_stop_signal(session_row, monkeypatch):
 
 
 def test_recover_only_the_owned_chromium_main_with_a_spaced_data_path(session_row, monkeypatch, data_dir):
-    sid = session_row()
+    session_row()
     assert launcher.cleanup_orphans() == 1
     root = data_dir / "data files" / "profiles"
     root.mkdir(parents=True)
