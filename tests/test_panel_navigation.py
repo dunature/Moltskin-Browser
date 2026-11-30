@@ -85,6 +85,49 @@ def test_agent_snapshot_evidence_live_and_in_history(panel, request_fields):
     expect(panel.locator("#agentTimeline .agent-step").first).to_contain_text("截图 4/4 · 未记录逐窗页面读取状态")
 
 
+def test_totp_button_appears_after_saving_a_key_for_that_window(panel):
+    import base64
+    import secrets
+
+    profile = panel.evaluate("""() => api('/profiles', {
+        method: 'POST', body: JSON.stringify({name: 'Authenticator test'})
+    })""")
+    panel.evaluate("refresh()")
+    button = panel.locator(f'[data-action="copy-totp"][data-id="{profile["id"]}"]')
+    expect(button).to_have_count(0)
+    panel.evaluate("id => openProfileModal(id, {section: 'profileSocial'})", profile["id"])
+    panel.locator("#fTotpSecret").fill(base64.b32encode(secrets.token_bytes(20)).decode("ascii"))
+    panel.locator("#confirmProfile").click()
+    expect(button).to_be_visible()
+
+
+def test_saved_memory_card_is_read_only_and_settings_still_toggle(panel):
+    card = {"card_type": "memory_saved", "profile": {"name": "测试窗口"},
+            "sop_playbook": "已保存的流程"}
+    panel.route("**/api/v1/agent/threads/saved-memory", lambda route: route.fulfill(
+        json={"data": {"id": "saved-memory", "ui_events": [
+            {"type": "step", "tool": "save_window_memory", "ok": True, "card": card},
+        ]}},
+    ))
+    panel.evaluate("toggleSideAgent(true)")
+    panel.evaluate("loadSavedAgentThread('saved-memory')")
+    report = panel.locator("#agentTimeline .agent-memory-card")
+    expect(report).to_contain_text("已保存的流程")
+    expect(report.get_by_role("button")).to_have_count(0)
+    expect(panel.locator("#agentMemoryBtn, #agentMemoryDrawer")).to_have_count(0)
+    expect(panel.locator("#agentPinAddBtn")).to_be_visible()
+    settings = panel.locator("#agentQuickCfg")
+    toggle = panel.locator("#agentCfgToggleBtn")
+    if settings.is_visible():
+        toggle.click()
+    toggle.click()
+    expect(settings).to_be_visible()
+    expect(toggle).to_have_class(re.compile(r"\bactive\b"))
+    toggle.click()
+    expect(settings).to_be_hidden()
+    expect(toggle).not_to_have_class(re.compile(r"\bactive\b"))
+
+
 def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):
     from moltskin.services.core import agent
 

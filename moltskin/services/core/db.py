@@ -2,13 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from . import config
+
+# SHA-256 of the retired starter values, keyed by the slot in the seeded profile ID.
+_STARTER_TOTP_DIGESTS = {
+    "01": "8be5d113c0871ce1a122d68a7dff940ab7b09ad8dfcfd9a85aa5c1acc026279e",
+    "02": "815c3a93caaf7cbc9ac8ed6021be7406b223d0430b583f0a785564422b755e84",
+    "03": "9e367822f85a52f630d3b9960506e52c55a2cd27b68672520b2a7115a69c232e",
+    "04": "8d1478bb1b55dc665ed5df4586efc93a089539e0da78f9a0acdbb41aea0b6658",
+    "05": "05204c4279b75b8390a2f2582e9feb9b19105bc2076fc8ec8baa112b241a5383",
+    "07": "ac2670558485d46a702471b5b04b2f8c179b9224d66d5453c7f78e58ee90878d",
+}
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -292,6 +304,7 @@ def init_db() -> None:
     with session() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
+        clear_legacy_starter_totp(conn)
         from .secret_store import encrypt, is_encrypted
         for row in conn.execute(
                 "SELECT id, password FROM proxies WHERE password IS NOT NULL AND password != ''"):
@@ -312,6 +325,63 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
                 (key, json.dumps(value)),
             )
+
+
+def clear_legacy_starter_totp(conn: sqlite3.Connection) -> int:
+    """Remove only original starter credentials, within the caller's write transaction."""
+    from .secret_store import decrypt, is_encrypted, key_path
+
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        return 0
+    user_configured = {row[0] for row in conn.execute(
+        """SELECT target_id FROM logs
+           WHERE action IN ('profile.create', 'profile.duplicate')
+              OR (action='profile.update' AND detail LIKE '%"totp_secret"%')"""
+    )}
+    retry_needed = False
+
+    def is_starter_secret(profile_id, created_at, stored):
+        nonlocal retry_needed
+        if not isinstance(profile_id, str) or not isinstance(created_at, str) or not isinstance(stored, str):
+            return False
+        if not stored or profile_id in user_configured:
+            return False
+        # Only the workspace seeder writes these slot IDs and whole-second UTC timestamps together.
+        if not re.fullmatch(r"pf_[0-9]{2}[0-9a-f]{10}", profile_id):
+            return False
+        digest = _STARTER_TOTP_DIGESTS.get(profile_id[3:5])
+        if not digest or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", created_at):
+            return False
+        try:
+            raw = decrypt(stored, key_path().read_bytes().strip()) if is_encrypted(stored) else stored
+        except (OSError, ValueError):
+            retry_needed = True
+            return False
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest() == digest
+
+    cleared = 0
+    for row in conn.execute("SELECT id, created_at, totp_secret FROM profiles WHERE totp_secret != ''").fetchall():
+        if is_starter_secret(row["id"], row["created_at"], row["totp_secret"]):
+            cleared += conn.execute(
+                "UPDATE profiles SET totp_secret='' WHERE id=? AND totp_secret=?",
+                (row["id"], row["totp_secret"]),
+            ).rowcount
+    for row in conn.execute("SELECT id, profile_json FROM trashed_profiles").fetchall():
+        try:
+            profile = json.loads(row["profile_json"])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(profile, dict) or profile.get("id") != row["id"]:
+            continue
+        if is_starter_secret(row["id"], profile.get("created_at"), profile.get("totp_secret")):
+            cleared += conn.execute(
+                "UPDATE trashed_profiles SET profile_json=json_set(profile_json, '$.totp_secret', '') "
+                "WHERE id=? AND profile_json=?",
+                (row["id"], row["profile_json"]),
+            ).rowcount
+    if not retry_needed:
+        conn.execute("PRAGMA user_version=1")
+    return cleared
 
 
 def _migrate_trashed_profiles_to_chromium(conn: sqlite3.Connection) -> None:

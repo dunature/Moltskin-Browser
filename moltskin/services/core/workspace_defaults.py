@@ -34,7 +34,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "tiktok",
         "username": "@glow_studio_us",
         "has_password": True,
-        "totp_secret": "JBSWY3DPEHPK3PXP",
         "tags": ["美区原生", "AI托管"],
         "startup_url": "https://www.tiktok.com/explore",
         "warmed": False,
@@ -48,7 +47,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "x",
         "username": "@moltskin_dev",
         "has_password": True,
-        "totp_secret": "KRSXG5CTMVRXEZLU",
         "tags": ["美区原生", "AI托管"],
         "startup_url": "https://x.com/explore",
         "warmed": False,
@@ -62,7 +60,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "instagram",
         "username": "@aura.lookbook",
         "has_password": True,
-        "totp_secret": "MFRGGZDFMZTWQ2LK",
         "tags": ["美区原生", "种草"],
         "startup_url": "https://www.instagram.com/",
         "warmed": False,
@@ -76,7 +73,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "youtube",
         "username": "@PixelForgeLab",
         "has_password": True,
-        "totp_secret": "NBSWY3DPFQQFO33S",
         "tags": ["亚太原生", "长视频"],
         "startup_url": "https://www.youtube.com/",
         "warmed": False,
@@ -90,7 +86,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "reddit",
         "username": "u/quant_builder",
         "has_password": True,
-        "totp_secret": "ONSWG4TFOQYTEMZU",
         "tags": ["美区原生", "社区"],
         "startup_url": "https://www.reddit.com/",
         "warmed": False,
@@ -104,7 +99,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "discord",
         "username": "moltskin_mod",
         "has_password": True,
-        "totp_secret": "",
         "tags": ["亚太", "社群"],
         "startup_url": "https://discord.com/login",
         "warmed": False,
@@ -118,7 +112,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "amazon",
         "username": "prime_gear_us",
         "has_password": True,
-        "totp_secret": "PFQW24TFN5XG6ZDP",
         "tags": ["主力店", "独享IP"],
         "startup_url": "https://www.amazon.com/",
         "warmed": True,
@@ -132,7 +125,6 @@ DEFAULT_PROFILES: tuple[dict[str, Any], ...] = (
         "platform": "telegram",
         "username": "@nova_alpha",
         "has_password": False,
-        "totp_secret": "",
         "tags": ["亚太", "播报"],
         "startup_url": "https://web.telegram.org/",
         "warmed": False,
@@ -315,7 +307,6 @@ def provision_workspace(
 
             pts = _iso_at(base_dt + timedelta(seconds=20 + idx * 2))
             enc_pwd = encrypt(f"Molt#{idx:02d}Studio!2026") if spec.get("has_password") else ""
-            enc_totp = encrypt(spec["totp_secret"]) if spec.get("totp_secret") else ""
             warmed_ts = pts if spec.get("warmed") else None
 
             conn.execute(
@@ -333,7 +324,7 @@ def provision_workspace(
                     chromium_canvas_noise, chromium_audio_noise, chromium_user_agent,
                     preview_platform, preview_platform_version, preview_architecture,
                     canvas_readback, webgl_debug_info, hardware_reporting,
-                    social_platform, account_username, account_password, totp_secret,
+                    social_platform, account_username, account_password,
                     cookie_robot_warmed_at
                 ) VALUES (
                     ?, ?, ?, ?, ?, '', 'native', '{}',
@@ -348,7 +339,7 @@ def provision_workspace(
                     ?, ?, ?,
                     '', '', '',
                     'standard', 'standard', 'standard',
-                    ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?
                 )
                 """,
@@ -378,7 +369,6 @@ def provision_workspace(
                     spec["platform"],
                     spec["username"],
                     enc_pwd or "",
-                    enc_totp or "",
                     warmed_ts,
                 ),
             )
