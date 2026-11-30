@@ -70,11 +70,14 @@
     "大": ["Large", "大", "Grande"],
     "用量统计": ["Usage & Limits", "使用量・統計", "Uso y límites"],
     "重置 Token": ["Reset Tokens", "トークン初期化", "Reiniciar tokens"],
-    "AI 模型 Token 用量": ["AI Model Token Usage", "AI モデル Token 使用量", "Uso de tokens de IA"],
-    "窗口使用次数": ["Window Launch Usage", "ウィンドウ起動回数", "Uso de ventanas"],
-    "今日开窗配额": ["Daily Launch Quota", "本日の起動枠", "Cuota diaria de aperturas"],
-    "暂无模型调用记录": ["No model calls recorded yet", "モデル呼び出し履歴はまだありません", "Sin llamadas de modelo registradas"],
-    "暂无窗口启动记录": ["No window launches recorded yet", "ウィンドウ起動履歴はまだありません", "Sin aperturas registradas"],
+    "累计 Token": ["Total Tokens", "累計 Token", "Tokens totales"],
+    "今日 Token": ["Today's Tokens", "本日の Token", "Tokens de hoy"],
+    "窗口使用次数": ["Window Launches", "ウィンドウ起動数", "Aperturas de ventana"],
+    "今日开窗配额": ["Daily Quota", "本日の起動枠", "Cuota diaria"],
+    "模型明细": ["By Model", "モデル別", "Por modelo"],
+    "窗口排行": ["Top Windows", "ウィンドウ別", "Ventanas más usadas"],
+    "暂无模型调用记录": ["No model calls yet", "モデル呼び出し履歴なし", "Sin llamadas registradas"],
+    "暂无窗口启动记录": ["No window launches yet", "ウィンドウ起動履歴なし", "Sin aperturas registradas"],
     "极简蓝": ["Blue", "ブルー", "Azul"],
     "翡翠绿": ["Emerald", "エメラルド", "Esmeralda"],
     "暮光紫": ["Violet", "バイオレット", "Violeta"],
@@ -697,15 +700,15 @@
 
   function usageLabels() {
     if (currentLang === "en") {
-      return { today: "Today", input: "Input", output: "Output", calls: "calls", running: "Running", launches: "launches", emptyM: "No model calls recorded yet", emptyW: "No window launches recorded yet" };
+      return { input: "In", output: "Out", calls: "calls", running: "Active", limit: "Limit", launches: "runs", emptyM: "No model calls yet", emptyW: "No window launches yet" };
     }
     if (currentLang === "ja") {
-      return { today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回", emptyM: "モデル呼び出し履歴はまだありません", emptyW: "ウィンドウ起動履歴はまだありません" };
+      return { input: "入力", output: "出力", calls: "回", running: "起動中", limit: "上限", launches: "回", emptyM: "モデル呼び出し履歴なし", emptyW: "ウィンドウ起動履歴なし" };
     }
     if (currentLang === "es") {
-      return { today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "aperturas", emptyM: "Sin llamadas de modelo registradas", emptyW: "Sin aperturas registradas" };
+      return { input: "Ent", output: "Sal", calls: "llamadas", running: "Activas", limit: "Límite", launches: "usos", emptyM: "Sin llamadas registradas", emptyW: "Sin aperturas registradas" };
     }
-    return { today: "今日", input: "输入", output: "输出", calls: "次调用", running: "运行中", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
+    return { input: "输入", output: "输出", calls: "次调用", running: "当前运行中", limit: "上限", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
   }
 
   let lastUsageData = null;
@@ -720,18 +723,9 @@
 
     const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     setEl("usageTokensTotal", fmtNum(tot.total));
-    setEl("usageTokensToday", `${L.today} ${fmtNum(day.total)}`);
+    setEl("usageTokensSplit", `${L.input} ${fmtNum(tot.input)} · ${L.output} ${fmtNum(tot.output)}`);
+    setEl("usageTokensToday", fmtNum(day.total));
     setEl("usageTokensCalls", `${fmtNum(tot.calls)} ${L.calls}`);
-    setEl("usageTokensIn", `${L.input} ${fmtNum(tot.input)}`);
-    setEl("usageTokensOut", `${L.output} ${fmtNum(tot.output)}`);
-
-    const barIn = document.getElementById("usageBarIn");
-    const barOut = document.getElementById("usageBarOut");
-    if (barIn && barOut) {
-      const denom = Math.max(1, tot.input + tot.output);
-      barIn.style.width = tot.total ? `${Math.round((tot.input / denom) * 100)}%` : "0%";
-      barOut.style.width = tot.total ? `${Math.round((tot.output / denom) * 100)}%` : "0%";
-    }
 
     const mList = document.getElementById("usageModelList");
     if (mList) {
@@ -742,24 +736,23 @@
         div.textContent = L.emptyM;
         mList.appendChild(div);
       } else {
-        const maxT = Math.max(1, ...models.map((m) => m.total || 0));
         models.slice(0, 5).forEach((m) => {
-          const item = document.createElement("div");
-          item.className = "usage-item";
+          const row = document.createElement("div");
+          row.className = "usage-row";
           const nm = document.createElement("span");
-          nm.className = "usage-item-name";
+          nm.className = "usage-row-name";
           nm.textContent = m.model || m.provider || "Unknown";
-          const val = document.createElement("span");
-          val.className = "usage-item-val";
-          val.textContent = `${fmtNum(m.total)} · ${m.calls} ${L.calls}`;
-          const trk = document.createElement("div");
-          trk.className = "usage-item-track";
-          const fill = document.createElement("div");
-          fill.className = "usage-item-fill";
-          fill.style.width = `${Math.max(4, Math.round(((m.total || 0) / maxT) * 100))}%`;
-          trk.appendChild(fill);
-          item.append(nm, val, trk);
-          mList.appendChild(item);
+          const meta = document.createElement("span");
+          meta.className = "usage-row-meta";
+          const sub = document.createElement("span");
+          sub.className = "usage-row-sub";
+          sub.textContent = `${m.calls} ${L.calls}`;
+          const num = document.createElement("span");
+          num.className = "usage-row-num";
+          num.textContent = fmtNum(m.total);
+          meta.append(sub, num);
+          row.append(nm, meta);
+          mList.appendChild(row);
         });
       }
     }
@@ -770,13 +763,14 @@
     const wLimit = Math.max(1, Number(win.daily_limit || 20000));
     const wRun = Number(win.running_count || 0);
     const pct = Math.min(100, (wToday / wLimit) * 100);
+    const pctText = `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`;
 
     setEl("usageWinTotal", fmtNum(wTotal));
-    setEl("usageWinToday", `${L.today} ${fmtNum(wToday)} / ${fmtNum(wLimit)}`);
     setEl("usageWinRunning", `${L.running} ${wRun}`);
-    setEl("usageWinPct", `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`);
+    setEl("usageWinToday", fmtNum(wToday));
+    setEl("usageWinQuotaSub", `${L.limit} ${fmtNum(wLimit)} · ${pctText}`);
     const wBar = document.getElementById("usageWinBar");
-    if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(2, pct) : 0}%`;
+    if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(3, pct) : 0}%`;
 
     const pList = document.getElementById("usageProfileList");
     if (pList) {
@@ -788,24 +782,20 @@
         div.textContent = L.emptyW;
         pList.appendChild(div);
       } else {
-        const maxL = Math.max(1, ...profs.map((p) => p.total_launches || 0));
         profs.slice(0, 5).forEach((p) => {
-          const item = document.createElement("div");
-          item.className = "usage-item";
+          const row = document.createElement("div");
+          row.className = "usage-row";
           const nm = document.createElement("span");
-          nm.className = "usage-item-name";
+          nm.className = "usage-row-name";
           nm.textContent = p.name || p.profile_id;
-          const val = document.createElement("span");
-          val.className = "usage-item-val";
-          val.textContent = `${L.today} ${p.today_launches} · ${fmtNum(p.total_launches)} ${L.launches}`;
-          const trk = document.createElement("div");
-          trk.className = "usage-item-track";
-          const fill = document.createElement("div");
-          fill.className = "usage-item-fill";
-          fill.style.width = `${Math.max(4, Math.round(((p.total_launches || 0) / maxL) * 100))}%`;
-          trk.appendChild(fill);
-          item.append(nm, val, trk);
-          pList.appendChild(item);
+          const meta = document.createElement("span");
+          meta.className = "usage-row-meta";
+          const num = document.createElement("span");
+          num.className = "usage-row-num";
+          num.textContent = `${fmtNum(p.total_launches)} ${L.launches}`;
+          meta.append(num);
+          row.append(nm, meta);
+          pList.appendChild(row);
         });
       }
     }

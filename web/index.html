@@ -176,67 +176,69 @@
 :root[data-font-size="sm"] body { zoom: 0.93; }
 :root[data-font-size="lg"] body { zoom: 1.07; }
 
-/* Codex-style Usage & Quota Panel */
-.usage-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+/* Calm Codex / Linear-style Usage Panel (zero nested boxes) */
+.usage-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  padding-bottom: 14px; border-bottom: 1px solid var(--border-soft);
 }
-@media (max-width: 820px) { .usage-grid { grid-template-columns: 1fr; } }
-.usage-box {
-  border: 1px solid var(--border-soft); border-radius: 10px; padding: 13px 14px;
-  background: var(--panel-2); display: flex; flex-direction: column; gap: 10px;
+@media (max-width: 780px) {
+  .usage-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
 }
-.usage-box-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+.usage-metric {
+  padding: 2px 16px 2px 0; position: relative; min-width: 0;
 }
-.usage-box-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
-.usage-box-badge {
-  font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums;
+.usage-metric + .usage-metric {
+  padding-left: 16px; border-left: 1px solid var(--border-soft);
 }
-.usage-kpi-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+@media (max-width: 780px) {
+  .usage-metric:nth-child(3) { padding-left: 0; border-left: 0; }
 }
-.usage-kpi-main {
-  font-size: 22px; font-weight: 680; letter-spacing: -.03em; color: var(--text);
-  font-variant-numeric: tabular-nums; line-height: 1.1;
+.usage-metric-label {
+  font-size: 11.5px; font-weight: 500; color: var(--dim); line-height: 1.3;
 }
-.usage-kpi-sub {
-  font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+.usage-metric-val {
+  font-size: 22px; font-weight: 660; letter-spacing: -.03em; color: var(--text);
+  font-variant-numeric: tabular-nums; line-height: 1.25; margin-top: 4px;
 }
-.usage-bar {
-  height: 6px; border-radius: 999px; background: var(--raised); overflow: hidden;
-  display: flex; width: 100%;
+.usage-metric-sub {
+  font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+  margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.usage-bar-in { background: var(--accent); height: 100%; transition: width .25s ease; }
-.usage-bar-out { background: #10b981; height: 100%; transition: width .25s ease; }
-.usage-legend {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; flex-wrap: wrap;
+.usage-quota-bar {
+  height: 4px; border-radius: 999px; background: var(--raised); overflow: hidden;
+  margin-top: 7px; width: 100%;
 }
-.usage-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-.usage-legend-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
-.usage-list {
-  display: flex; flex-direction: column; gap: 6px; padding-top: 6px;
-  border-top: 1px solid var(--border-soft);
+.usage-quota-fill {
+  height: 100%; border-radius: 999px; background: var(--accent); transition: width .25s ease;
 }
-.usage-item {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center;
-  font-size: 11.5px;
+.usage-split {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;
+  padding-top: 14px;
 }
-.usage-item-name {
-  color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+@media (max-width: 780px) { .usage-split { grid-template-columns: 1fr; gap: 16px; } }
+.usage-col-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11.5px; font-weight: 600; color: var(--dim); margin-bottom: 8px;
 }
-.usage-item-val {
-  color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 11px;
+.usage-rows { display: flex; flex-direction: column; }
+.usage-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 6px 0; border-bottom: 1px solid var(--border-soft); font-size: 12px;
 }
-.usage-item-track {
-  grid-column: 1 / -1; height: 3px; border-radius: 999px; background: var(--raised); overflow: hidden;
+.usage-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.usage-row-name {
+  color: var(--text); font-weight: 500; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.usage-item-fill {
-  height: 100%; border-radius: 999px; background: var(--accent); opacity: 0.72;
+.usage-row-meta {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  font-variant-numeric: tabular-nums; font-size: 11.5px;
 }
-.usage-empty {
-  font-size: 11.5px; color: var(--dim); padding: 6px 0 2px;
+.usage-row-num {
+  color: var(--text); font-weight: 580; font-family: "SF Mono", ui-monospace, Menlo, monospace;
 }
+.usage-row-sub { color: var(--dim); font-size: 11px; }
+.usage-empty { font-size: 12px; color: var(--dim); padding: 8px 0 2px; }
 
 /* Linear / macOS-style Appearance Preference Rows */
 .pref-list { display: flex; flex-direction: column; }
@@ -3540,52 +3542,48 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
               <span>用量统计</span>
-              <div style="display:flex;align-items:center;gap:6px">
+              <div style="display:flex;align-items:center;gap:4px">
                 <button type="button" class="btn small ghost" id="usageRefreshBtn">刷新</button>
                 <button type="button" class="btn small ghost" id="usageResetTokensBtn">重置 Token</button>
               </div>
             </div>
             <div class="panel-body">
-              <div class="usage-grid">
-                <div class="usage-box" id="usageTokensBox">
-                  <div class="usage-box-head">
-                    <span class="usage-box-title">AI 模型 Token 用量</span>
-                    <span class="usage-box-badge" id="usageTokensCalls" data-no-i18n>0 次调用</span>
+              <div class="usage-metrics">
+                <div class="usage-metric">
+                  <div class="usage-metric-label">累计 Token</div>
+                  <div class="usage-metric-val" id="usageTokensTotal" data-no-i18n>0</div>
+                  <div class="usage-metric-sub" id="usageTokensSplit" data-no-i18n>输入 0 · 输出 0</div>
+                </div>
+                <div class="usage-metric">
+                  <div class="usage-metric-label">今日 Token</div>
+                  <div class="usage-metric-val" id="usageTokensToday" data-no-i18n>0</div>
+                  <div class="usage-metric-sub" id="usageTokensCalls" data-no-i18n>0 次调用</div>
+                </div>
+                <div class="usage-metric">
+                  <div class="usage-metric-label">窗口使用次数</div>
+                  <div class="usage-metric-val" id="usageWinTotal" data-no-i18n>0</div>
+                  <div class="usage-metric-sub" id="usageWinRunning" data-no-i18n>当前运行中 0</div>
+                </div>
+                <div class="usage-metric">
+                  <div class="usage-metric-label">今日开窗配额</div>
+                  <div class="usage-metric-val" id="usageWinToday" data-no-i18n>0</div>
+                  <div class="usage-quota-bar" aria-hidden="true">
+                    <div class="usage-quota-fill" id="usageWinBar" style="width:0%"></div>
                   </div>
-                  <div class="usage-kpi-row">
-                    <span class="usage-kpi-main" id="usageTokensTotal" data-no-i18n>0</span>
-                    <span class="usage-kpi-sub" id="usageTokensToday" data-no-i18n>今日 0</span>
-                  </div>
-                  <div class="usage-bar" aria-hidden="true">
-                    <div class="usage-bar-in" id="usageBarIn" style="width:0%"></div>
-                    <div class="usage-bar-out" id="usageBarOut" style="width:0%"></div>
-                  </div>
-                  <div class="usage-legend">
-                    <span class="usage-legend-item"><span class="usage-legend-dot" style="background:var(--accent)"></span><span id="usageTokensIn" data-no-i18n>输入 0</span></span>
-                    <span class="usage-legend-item"><span class="usage-legend-dot" style="background:#10b981"></span><span id="usageTokensOut" data-no-i18n>输出 0</span></span>
-                  </div>
-                  <div class="usage-list" id="usageModelList">
+                  <div class="usage-metric-sub" id="usageWinQuotaSub" data-no-i18n>上限 20K · 0%</div>
+                </div>
+              </div>
+
+              <div class="usage-split">
+                <div>
+                  <div class="usage-col-head"><span>模型明细</span></div>
+                  <div class="usage-rows" id="usageModelList">
                     <div class="usage-empty">暂无模型调用记录</div>
                   </div>
                 </div>
-
-                <div class="usage-box" id="usageWindowsBox">
-                  <div class="usage-box-head">
-                    <span class="usage-box-title">窗口使用次数</span>
-                    <span class="usage-box-badge" id="usageWinRunning" data-no-i18n>运行中 0</span>
-                  </div>
-                  <div class="usage-kpi-row">
-                    <span class="usage-kpi-main" id="usageWinTotal" data-no-i18n>0</span>
-                    <span class="usage-kpi-sub" id="usageWinToday" data-no-i18n>今日 0 / 20,000</span>
-                  </div>
-                  <div class="usage-bar" aria-hidden="true">
-                    <div class="usage-bar-in" id="usageWinBar" style="width:0%"></div>
-                  </div>
-                  <div class="usage-legend">
-                    <span>今日开窗配额</span>
-                    <span id="usageWinPct" data-no-i18n>0%</span>
-                  </div>
-                  <div class="usage-list" id="usageProfileList">
+                <div>
+                  <div class="usage-col-head"><span>窗口排行</span></div>
+                  <div class="usage-rows" id="usageProfileList">
                     <div class="usage-empty">暂无窗口启动记录</div>
                   </div>
                 </div>
