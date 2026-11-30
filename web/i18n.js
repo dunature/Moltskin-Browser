@@ -70,8 +70,7 @@
     "大": ["Large", "大", "Grande"],
     "用量统计": ["Usage & Limits", "使用量・統計", "Uso y límites"],
     "重置 Token": ["Reset Tokens", "トークン初期化", "Reiniciar tokens"],
-    "累计 Token": ["Total Tokens", "累計 Token", "Tokens totales"],
-    "今日 Token": ["Today's Tokens", "本日の Token", "Tokens de hoy"],
+    "模型 Token 用量": ["Model Token Usage", "モデル Token 使用量", "Uso de tokens"],
     "窗口使用次数": ["Window Launches", "ウィンドウ起動数", "Aperturas de ventana"],
     "今日开窗配额": ["Daily Quota", "本日の起動枠", "Cuota diaria"],
     "模型明细": ["By Model", "モデル別", "Por modelo"],
@@ -700,15 +699,15 @@
 
   function usageLabels() {
     if (currentLang === "en") {
-      return { input: "In", output: "Out", calls: "calls", running: "Active", limit: "Limit", launches: "runs", emptyM: "No model calls yet", emptyW: "No window launches yet" };
+      return { today: "Today", input: "Input", output: "Output", calls: "calls", running: "Active", launches: "runs", emptyM: "No model calls yet", emptyW: "No window launches yet" };
     }
     if (currentLang === "ja") {
-      return { input: "入力", output: "出力", calls: "回", running: "起動中", limit: "上限", launches: "回", emptyM: "モデル呼び出し履歴なし", emptyW: "ウィンドウ起動履歴なし" };
+      return { today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回", emptyM: "モデル呼び出し履歴なし", emptyW: "ウィンドウ起動履歴なし" };
     }
     if (currentLang === "es") {
-      return { input: "Ent", output: "Sal", calls: "llamadas", running: "Activas", limit: "Límite", launches: "usos", emptyM: "Sin llamadas registradas", emptyW: "Sin aperturas registradas" };
+      return { today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "usos", emptyM: "Sin llamadas registradas", emptyW: "Sin aperturas registradas" };
     }
-    return { input: "输入", output: "输出", calls: "次调用", running: "当前运行中", limit: "上限", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
+    return { today: "今日", input: "输入", output: "输出", calls: "次调用", running: "当前运行中", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
   }
 
   let lastUsageData = null;
@@ -723,9 +722,18 @@
 
     const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     setEl("usageTokensTotal", fmtNum(tot.total));
-    setEl("usageTokensSplit", `${L.input} ${fmtNum(tot.input)} · ${L.output} ${fmtNum(tot.output)}`);
-    setEl("usageTokensToday", fmtNum(day.total));
+    setEl("usageTokensToday", `${L.today} ${fmtNum(day.total)}`);
     setEl("usageTokensCalls", `${fmtNum(tot.calls)} ${L.calls}`);
+    setEl("usageTokensIn", `${L.input} ${fmtNum(tot.input)}`);
+    setEl("usageTokensOut", `${L.output} ${fmtNum(tot.output)}`);
+
+    const barIn = document.getElementById("usageBarIn");
+    const barOut = document.getElementById("usageBarOut");
+    if (barIn && barOut) {
+      const denom = Math.max(1, tot.input + tot.output);
+      barIn.style.width = tot.total ? `${Math.round((tot.input / denom) * 100)}%` : "0%";
+      barOut.style.width = tot.total ? `${Math.round((tot.output / denom) * 100)}%` : "0%";
+    }
 
     const mList = document.getElementById("usageModelList");
     if (mList) {
@@ -736,9 +744,13 @@
         div.textContent = L.emptyM;
         mList.appendChild(div);
       } else {
+        const maxT = Math.max(1, ...models.map((m) => m.total || 0));
         models.slice(0, 5).forEach((m) => {
           const row = document.createElement("div");
-          row.className = "usage-row";
+          row.className = "usage-bar-row";
+          const bg = document.createElement("div");
+          bg.className = "usage-bar-bg";
+          bg.style.width = `${Math.max(8, Math.round(((m.total || 0) / maxT) * 100))}%`;
           const nm = document.createElement("span");
           nm.className = "usage-row-name";
           nm.textContent = m.model || m.provider || "Unknown";
@@ -751,7 +763,7 @@
           num.className = "usage-row-num";
           num.textContent = fmtNum(m.total);
           meta.append(sub, num);
-          row.append(nm, meta);
+          row.append(bg, nm, meta);
           mList.appendChild(row);
         });
       }
@@ -763,12 +775,11 @@
     const wLimit = Math.max(1, Number(win.daily_limit || 20000));
     const wRun = Number(win.running_count || 0);
     const pct = Math.min(100, (wToday / wLimit) * 100);
-    const pctText = `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`;
 
     setEl("usageWinTotal", fmtNum(wTotal));
+    setEl("usageWinToday", `${L.today} ${fmtNum(wToday)} / ${fmtNum(wLimit)}`);
     setEl("usageWinRunning", `${L.running} ${wRun}`);
-    setEl("usageWinToday", fmtNum(wToday));
-    setEl("usageWinQuotaSub", `${L.limit} ${fmtNum(wLimit)} · ${pctText}`);
+    setEl("usageWinPct", `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`);
     const wBar = document.getElementById("usageWinBar");
     if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(3, pct) : 0}%`;
 
@@ -782,9 +793,13 @@
         div.textContent = L.emptyW;
         pList.appendChild(div);
       } else {
+        const maxL = Math.max(1, ...profs.map((p) => p.total_launches || 0));
         profs.slice(0, 5).forEach((p) => {
           const row = document.createElement("div");
-          row.className = "usage-row";
+          row.className = "usage-bar-row";
+          const bg = document.createElement("div");
+          bg.className = "usage-bar-bg";
+          bg.style.width = `${Math.max(10, Math.round(((p.total_launches || 0) / maxL) * 100))}%`;
           const nm = document.createElement("span");
           nm.className = "usage-row-name";
           nm.textContent = p.name || p.profile_id;
@@ -794,7 +809,7 @@
           num.className = "usage-row-num";
           num.textContent = `${fmtNum(p.total_launches)} ${L.launches}`;
           meta.append(num);
-          row.append(nm, meta);
+          row.append(bg, nm, meta);
           pList.appendChild(row);
         });
       }
