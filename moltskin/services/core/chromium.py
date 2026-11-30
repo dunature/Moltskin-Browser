@@ -204,7 +204,12 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
     target_family = _platform_family(chromium_platform)
     cross_os = target_family != _host_platform_family()
     if browser_language:
-        args.append(f"--accept-lang={browser_language}")
+        accept_lang = browser_language
+        if "-" in browser_language:
+            base_lang = browser_language.split("-", 1)[0]
+            if base_lang and base_lang != browser_language:
+                accept_lang = f"{browser_language},{base_lang}"
+        args.append(f"--accept-lang={accept_lang}")
         if LOCALE_CAPABILITY in capabilities:
             args.append(f"--{LOCALE_CAPABILITY}={browser_language}")
         if (cross_os and target_family == "windows" and

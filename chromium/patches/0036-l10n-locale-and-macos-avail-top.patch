@@ -1,0 +1,120 @@
+From: Moltskin <dev@moltskin.local>
+Subject: [PATCH 36/36] Align UI/form l10n bundle with --moltskin-locale and set macOS menu bar availTop
+
+1. Honor --moltskin-locale in l10n_util::GetPreferredTag and macOS
+   OverrideLocaleWithCocoaLocale so HTML5 validationMessage and built-in
+   form controls follow the profile website language instead of host macOS.
+2. Set realistic macOS menu bar screen.availTop (37px notched / 25px standard)
+   when --moltskin-screen-metrics specifies an available height smaller than
+   full screen height on macOS profiles (keeping 0 for Windows/Linux).
+---
+diff --git a/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h b/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
+index 31c1047..74b3290 100644
+--- a/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
++++ b/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
+@@ -5,6 +5,7 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_MOLTSKIN_SCREEN_METRICS_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_MOLTSKIN_SCREEN_METRICS_H_
+ 
++#include <algorithm>
+ #include <optional>
+ #include <string>
+ #include <vector>
+@@ -12,6 +13,8 @@
+ #include "base/command_line.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "build/build_config.h"
+ #include "third_party/blink/public/common/moltskin_switches.h"
+ #include "ui/display/screen_info.h"
+ #include "ui/gfx/geometry/rect.h"
+@@ -82,10 +85,35 @@ inline void ApplyMoltskinScreenMetrics(display::ScreenInfo* screen_info) {
+   if (!metrics) {
+     return;
+   }
++  const int avail_w =
++      metrics->avail_width ? metrics->avail_width : metrics->width;
++  const int avail_h =
++      metrics->avail_height ? metrics->avail_height : metrics->height;
++  int avail_top = 0;
++  if (avail_h < metrics->height) {
++    bool is_macos_profile = false;
++    if (const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess()) {
++      const std::string platform =
++          base::ToLowerASCII(cmd->GetSwitchValueASCII(switches::kMoltskinPlatform));
++      if (!platform.empty()) {
++        is_macos_profile = platform.rfind("macos", 0) == 0;
++      } else {
++#if BUILDFLAG(IS_MAC)
++        is_macos_profile = true;
++#endif
++      }
++    }
++    if (is_macos_profile) {
++      const bool is_notched_macbook =
++          (metrics->width == 1512 && metrics->height == 982) ||
++          (metrics->width == 1728 && metrics->height == 1117) ||
++          (metrics->width == 1800 && metrics->height == 1169);
++      const int menu_bar_height = is_notched_macbook ? 37 : 25;
++      avail_top = std::min(menu_bar_height, metrics->height - avail_h);
++    }
++  }
+   screen_info->rect = gfx::Rect(0, 0, metrics->width, metrics->height);
+-  screen_info->available_rect = gfx::Rect(
+-      0, 0, metrics->avail_width ? metrics->avail_width : metrics->width,
+-      metrics->avail_height ? metrics->avail_height : metrics->height);
++  screen_info->available_rect = gfx::Rect(0, avail_top, avail_w, avail_h);
+   screen_info->depth = metrics->depth;
+   screen_info->depth_per_component = 8;
+   screen_info->is_monochrome = false;
+diff --git a/ui/base/l10n/l10n_util.cc b/ui/base/l10n/l10n_util.cc
+index 21bd2cf..50df0ae 100644
+--- a/ui/base/l10n/l10n_util.cc
++++ b/ui/base/l10n/l10n_util.cc
+@@ -167,6 +167,16 @@ std::vector<LanguageTag> GetCandidates() {
+ // Preferred locales are enabled everywhere but Linux systems with GLib. This
+ // function parses `preferred_locale` into a `LanguageTag` if they are enabled.
+ std::optional<LanguageTag> GetPreferredTag(std::string_view preferred_locale) {
++  if (const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess()) {
++    const std::string moltskin_locale =
++        cmd->GetSwitchValueASCII("moltskin-locale");
++    if (!moltskin_locale.empty()) {
++      if (std::optional<LanguageTag> tag =
++              GetLanguageTagFromString(moltskin_locale)) {
++        return tag;
++      }
++    }
++  }
+ #if BUILDFLAG(IS_APPLE)
+   std::string_view locale_override = l10n_util::GetLocaleOverride();
+   return GetLanguageTagFromString(locale_override.empty() ? preferred_locale
+diff --git a/ui/base/l10n/l10n_util_mac.mm b/ui/base/l10n/l10n_util_mac.mm
+index efc4bf2..fc2f524 100644
+--- a/ui/base/l10n/l10n_util_mac.mm
++++ b/ui/base/l10n/l10n_util_mac.mm
+@@ -8,6 +8,7 @@
+ 
+ #import "base/apple/bundle_locations.h"
+ #import "base/check.h"
++#import "base/command_line.h"
+ #import "base/lazy_instance.h"
+ #import "base/strings/sys_string_conversions.h"
+ #import "ui/base/l10n/l10n_util.h"
+@@ -42,6 +43,16 @@ void OverrideLocaleWithCocoaLocale() {
+   // NSBundle really should only be called on the main thread.
+   DCHECK(NSThread.isMainThread);
+ 
++  if (const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess()) {
++    const std::string moltskin_locale =
++        cmd->GetSwitchValueASCII("moltskin-locale");
++    if (!moltskin_locale.empty()) {
++      g_overridden_locale.Get() =
++          l10n_util::CheckAndResolveLocale(moltskin_locale).value_or("en-US");
++      return;
++    }
++  }
++
+   // Chrome really only has one concept of locale, but macOS has locale and
+   // language that can be set independently.  After talking with Chrome UX folks
+   // (Cole), the best path from an experience point of view is to map the macOS

@@ -29,7 +29,7 @@ def test_launcher_passes_speech_language(tmp_path, monkeypatch):
         browser_language="en-US",
         chromium_platform="windows:10.0.0:x86_64",
     )
-    assert "--accept-lang=en-US" in args
+    assert "--accept-lang=en-US,en" in args
     assert "--moltskin-speech-voices=en-US" in args
 
 
@@ -52,7 +52,7 @@ def test_macos_profile_keeps_host_voices(tmp_path, monkeypatch):
         browser_language="en-US",
         chromium_platform="macos:14.6.0:arm64",
     )
-    assert "--accept-lang=en-US" in args
+    assert "--accept-lang=en-US,en" in args
     assert "--moltskin-speech-voices=en-US" not in args
 
 
@@ -126,6 +126,7 @@ def test_native_locale_alone_keeps_host_voices():
             page = browser.new_page()
             page.set_content("<html><body>speech probe</body></html>")
             voices = page.evaluate(VOICES)
+            validation_msg = page.evaluate("() => { const i = document.createElement('input'); i.required = true; return i.validationMessage; }")
         finally:
             browser.close()
 
@@ -133,6 +134,7 @@ def test_native_locale_alone_keeps_host_voices():
     defaults = [voice for voice in voices if voice["default"]]
     assert len(defaults) == 1
     assert defaults[0]["lang"].lower().startswith("en")
+    assert "fill" in validation_msg.lower()
 
     with sync_playwright() as driver:
         browser = driver.chromium.launch(
