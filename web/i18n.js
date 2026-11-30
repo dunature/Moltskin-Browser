@@ -389,6 +389,8 @@
     "空白页": ["Blank Page", "空白ページ", "Página en blanco"],
     "静音播放": ["Mute Audio", "ミュート起動", "Silenciar audio"],
     "本地兼容性预览": ["Local Compatibility Preview", "ローカル互換プレビュー", "Vista previa local"],
+    "Android 手机（移动触控模拟）": ["Android Phone (Mobile Touch)", "Android スマホ（モバイル）", "Teléfono Android (Móvil)"],
+    "iPhone iOS（移动触控模拟）": ["iPhone iOS (Mobile Touch)", "iPhone iOS（モバイル）", "iPhone iOS (Móvil)"],
     "留空使用所选内核的默认 User-Agent": [
       "Leave empty to use default User-Agent",
       "空欄でカーネル既定の User-Agent を使用",

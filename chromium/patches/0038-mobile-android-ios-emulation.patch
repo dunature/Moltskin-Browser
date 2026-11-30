@@ -1,0 +1,205 @@
+From: Moltskin <dev@moltskin.local>
+Subject: [PATCH 38/38] Add Android and iOS mobile platform, Client Hints, touch, and portrait orientation
+
+Extend --moltskin-platform to support android and ios targets with mobile=true,
+device model in UserAgentMetadata, navigator.maxTouchPoints=5, portrait-primary
+screen.orientation.type when height > width, and moltskin-mobile capability flag.
+---
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index a2c1ee1..d031d48 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -466,6 +466,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
+       puts("moltskin-webrtc-public-ip");
+       puts("moltskin-webrtc-ipv6-relay");
+       puts("moltskin-port-scan-protection");
++      puts("moltskin-mobile");
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+       puts("moltskin-panel");
+       puts("moltskin-toolbar");
+diff --git a/components/embedder_support/user_agent_utils.cc b/components/embedder_support/user_agent_utils.cc
+index 3d1868b..9bfcb01 100644
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -472,6 +472,10 @@ std::string GetUserAgentInternal() {
+                 (platform->architecture == "arm64" ? "; ARM64" : "; Win64; x64");
+     } else if (platform->platform == "macos") {
+       os_info = "Macintosh; Intel Mac OS X 10_15_7";
++    } else if (platform->platform == "android") {
++      os_info = "Linux; Android 10; K";
++    } else if (platform->platform == "ios") {
++      os_info = "iPhone; CPU iPhone OS 18_2 like Mac OS X";
+     } else {
+       os_info = platform->architecture == "arm64" ? "X11; Linux aarch64"
+                                                   : "X11; Linux x86_64";
+@@ -689,7 +693,8 @@ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
+                        blink::UserAgentBrandVersionType::kMajorVersion,
+                        moltskin_major_number);
+   }
+-  metadata.mobile = platform_override ? false : GetMobileBitForUAMetadata();
++  metadata.mobile =
++      platform_override ? platform_override->is_mobile() : GetMobileBitForUAMetadata();
+   metadata.platform = platform_override
+                           ? blink::MoltskinUaPlatform(*platform_override)
+                           : GetPlatformForUAMetadata();
+@@ -730,10 +735,13 @@ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
+   metadata.platform_version = GetPlatformVersion();
+   if (platform_override) {
+     metadata.platform_version = platform_override->platform_version;
+-    metadata.architecture =
+-        platform_override->architecture == "arm64" ? "arm" : "x86";
+-    metadata.bitness = "64";
+-    metadata.model = "";
++    metadata.architecture = platform_override->is_mobile()
++                                ? ""
++                                : (platform_override->architecture == "arm64"
++                                       ? "arm"
++                                       : "x86");
++    metadata.bitness = platform_override->is_mobile() ? "" : "64";
++    metadata.model = platform_override->model;
+     metadata.wow64 = false;
+   }
+   return metadata;
+diff --git a/third_party/blink/public/common/moltskin_platform.h b/third_party/blink/public/common/moltskin_platform.h
+index 569a52c..2631b02 100644
+--- a/third_party/blink/public/common/moltskin_platform.h
++++ b/third_party/blink/public/common/moltskin_platform.h
+@@ -16,9 +16,14 @@
+ namespace blink {
+ 
+ struct MoltskinPlatform {
+-  std::string platform;          // windows, macos, linux
+-  std::string platform_version;  // e.g. 10.0.0
++  std::string platform;          // windows, macos, linux, android, ios
++  std::string platform_version;  // e.g. 10.0.0, 14.0.0, 18.2
+   std::string architecture;      // x86_64 or arm64
++  std::string model;             // optional mobile model, e.g. Pixel 9, iPhone
++
++  bool is_mobile() const {
++    return platform == "android" || platform == "ios";
++  }
+ };
+ 
+ inline std::optional<MoltskinPlatform> GetMoltskinPlatform() {
+@@ -30,17 +35,26 @@ inline std::optional<MoltskinPlatform> GetMoltskinPlatform() {
+       command_line->GetSwitchValueASCII(switches::kMoltskinPlatform);
+   const std::vector<std::string> parts =
+       base::SplitString(value, ":", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL);
+-  if (parts.size() != 3) {
++  if (parts.size() != 3 && parts.size() != 4) {
+     return std::nullopt;
+   }
+-  MoltskinPlatform result{parts[0], parts[1], parts[2]};
++  MoltskinPlatform result{
++      parts[0], parts[1], parts[2], parts.size() == 4 ? parts[3] : std::string()};
+   if (result.platform != "windows" && result.platform != "macos" &&
+-      result.platform != "linux") {
++      result.platform != "linux" && result.platform != "android" &&
++      result.platform != "ios") {
+     return std::nullopt;
+   }
+   if (result.architecture != "x86_64" && result.architecture != "arm64") {
+     return std::nullopt;
+   }
++  if (result.model.empty()) {
++    if (result.platform == "android") {
++      result.model = "Pixel 9";
++    } else if (result.platform == "ios") {
++      result.model = "iPhone";
++    }
++  }
+   return result;
+ }
+ 
+@@ -51,6 +65,12 @@ inline std::string MoltskinUaPlatform(const MoltskinPlatform& platform) {
+   if (platform.platform == "macos") {
+     return "macOS";
+   }
++  if (platform.platform == "android") {
++    return "Android";
++  }
++  if (platform.platform == "ios") {
++    return "iOS";
++  }
+   return "Linux";
+ }
+ 
+@@ -61,6 +81,12 @@ inline std::string MoltskinNavigatorPlatform(const MoltskinPlatform& platform) {
+   if (platform.platform == "macos") {
+     return "MacIntel";
+   }
++  if (platform.platform == "android") {
++    return "Linux armv81";
++  }
++  if (platform.platform == "ios") {
++    return "iPhone";
++  }
+   return platform.architecture == "arm64" ? "Linux armv8l" : "Linux x86_64";
+ }
+ 
+diff --git a/third_party/blink/renderer/core/events/navigator_events.cc b/third_party/blink/renderer/core/events/navigator_events.cc
+index a575617..030ae16 100644
+--- a/third_party/blink/renderer/core/events/navigator_events.cc
++++ b/third_party/blink/renderer/core/events/navigator_events.cc
+@@ -30,6 +30,7 @@
+ 
+ #include "third_party/blink/renderer/core/events/navigator_events.h"
+ 
++#include "third_party/blink/public/common/moltskin_platform.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/navigator.h"
+@@ -38,6 +39,11 @@
+ namespace blink {
+ 
+ int32_t NavigatorEvents::maxTouchPoints(Navigator& navigator) {
++  if (const std::optional<MoltskinPlatform> platform = GetMoltskinPlatform()) {
++    if (platform->is_mobile()) {
++      return 5;
++    }
++  }
+   LocalDOMWindow* window = navigator.DomWindow();
+   return window ? window->GetFrame()->GetSettings()->GetMaxTouchPoints() : 0;
+ }
+diff --git a/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h b/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
+index 74b3290..d9ab55c 100644
+--- a/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
++++ b/third_party/blink/renderer/core/frame/moltskin_screen_metrics.h
+@@ -118,6 +118,11 @@ inline void ApplyMoltskinScreenMetrics(display::ScreenInfo* screen_info) {
+   screen_info->depth_per_component = 8;
+   screen_info->is_monochrome = false;
+   screen_info->device_scale_factor = metrics->device_scale_factor;
++  if (metrics->height > metrics->width) {
++    screen_info->orientation_type =
++        display::mojom::ScreenOrientation::kPortraitPrimary;
++    screen_info->orientation_angle = 0;
++  }
+ }
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+index fce1a97..0f02f5f 100644
+--- a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
++++ b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/modules/screen_orientation/screen_orientation.h"
+ 
++#include "third_party/blink/renderer/core/frame/moltskin_screen_metrics.h"
++
+ #include <memory>
+ 
+ #include "base/memory/raw_ptr_exclusion.h"
+@@ -88,6 +90,12 @@ ExecutionContext* ScreenOrientation::GetExecutionContext() const {
+ }
+ 
+ V8OrientationType ScreenOrientation::type() const {
++  if (const std::optional<MoltskinScreenMetrics> metrics =
++          GetMoltskinScreenMetrics()) {
++    if (metrics->height > metrics->width) {
++      return V8OrientationType(V8OrientationType::Enum::kPortraitPrimary);
++    }
++  }
+   return V8OrientationType(OrientationTypeToV8Enum(type_));
+ }
+ 

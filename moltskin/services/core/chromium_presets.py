@@ -178,6 +178,56 @@ _LINUX_TEMPLATES: tuple[dict[str, Any], ...] = (
     },
 )
 
+_ANDROID_TEMPLATES: tuple[dict[str, Any], ...] = (
+    {
+        "label": "Android 15 · Google Pixel 9",
+        "chromium_platform": "android:15.0.0:arm64",
+        "chromium_webgl": "ARM Mali-G715|ARM|Mali-G715",
+        "concurrency_choices": (8,),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("412x915x24@2.625", "412x915"),
+            ("393x852x24@3", "393x852"),
+        ),
+    },
+    {
+        "label": "Android 14 · Galaxy S24",
+        "chromium_platform": "android:14.0.0:arm64",
+        "chromium_webgl": "Qualcomm Adreno 740|Qualcomm|Adreno (TM) 740",
+        "concurrency_choices": (8,),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("412x915x24@2.625", "412x915"),
+            ("390x844x24@3", "390x844"),
+        ),
+    },
+)
+
+_IOS_TEMPLATES: tuple[dict[str, Any], ...] = (
+    {
+        "label": "iOS 18 · iPhone 16 Pro",
+        "chromium_platform": "ios:18.2:arm64",
+        "chromium_webgl": "Apple GPU (iOS)|Apple Inc.|Apple GPU",
+        "concurrency_choices": (6,),
+        "memory_choices": (8,),
+        "screen_window_pairs": (
+            ("393x852x24@3", "393x852"),
+            ("430x932x24@3", "430x932"),
+        ),
+    },
+    {
+        "label": "iOS 17 · iPhone 15",
+        "chromium_platform": "ios:17.6:arm64",
+        "chromium_webgl": "Apple GPU (iOS)|Apple Inc.|Apple GPU",
+        "concurrency_choices": (6,),
+        "memory_choices": (4, 8),
+        "screen_window_pairs": (
+            ("390x844x24@3", "390x844"),
+            ("393x852x24@3", "393x852"),
+        ),
+    },
+)
+
 # Coherent (website language, IANA timezone) pairs used when generating a
 # random profile without a checked proxy. Every language here is supported by
 # config.CHROMIUM_BROWSER_LANGUAGES and aligns Chromium's default SpeechSynthesis
@@ -206,6 +256,16 @@ def _installed_major_version(chromium_version: str = "") -> str:
 
 
 def _reduced_user_agent(os_family: str, major: str) -> str:
+    if os_family == "android":
+        return (
+            f"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
+            f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Mobile Safari/537.36"
+        )
+    if os_family == "ios":
+        return (
+            f"Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
+            f"(KHTML, like Gecko) CriOS/{major}.0.0.0 Mobile/15E148 Safari/604.1"
+        )
     if os_family == "macos":
         os_token = "Macintosh; Intel Mac OS X 10_15_7"
     elif os_family == "linux":
@@ -223,8 +283,8 @@ def resolve_os_family(os_family: str = "auto") -> str:
     if normalized == "auto":
         family = host_platform.family
         return family if family in ("macos", "windows", "linux") else "windows"
-    if normalized not in ("macos", "windows", "linux"):
-        raise ValueError("不支持的画像系统类型，可选 auto / macos / windows / linux")
+    if normalized not in ("macos", "windows", "linux", "android", "ios"):
+        raise ValueError("不支持的画像系统类型，可选 auto / macos / windows / linux / android / ios")
     return normalized
 
 
@@ -246,6 +306,10 @@ def generate_chromium_preset(
         if target_os == "macos"
         else _LINUX_TEMPLATES
         if target_os == "linux"
+        else _ANDROID_TEMPLATES
+        if target_os == "android"
+        else _IOS_TEMPLATES
+        if target_os == "ios"
         else _WINDOWS_TEMPLATES
     )
     chosen = rng.choice(templates)

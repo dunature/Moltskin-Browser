@@ -158,13 +158,13 @@ class NewProfile(ProfileCreate):
 
 
 class PresetPreviewRequest(BaseModel):
-    os: Literal["auto", "windows", "macos", "linux"] = "auto"
+    os: Literal["auto", "windows", "macos", "linux", "android", "ios"] = "auto"
     draft_id: UUID
     chromium_version: str = Field(default="", pattern=rf"^(?:{chromium_native.VERSION_PATTERN})?$")
 
 
 class ChromiumPresetRequest(BaseModel):
-    os_family: Literal["auto", "macos", "windows", "linux"] = "auto"
+    os_family: Literal["auto", "macos", "windows", "linux", "android", "ios"] = "auto"
     chromium_version: str = Field(default="", pattern=rf"^(?:{chromium_native.VERSION_PATTERN})?$")
     seed: int | None = None
     proxy_id: str | None = None

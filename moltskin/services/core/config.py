@@ -33,8 +33,15 @@ PreviewArchitecture = Literal["arm64", "x86_64"]
 PREVIEW_PLATFORMS = get_args(PreviewPlatform)
 PREVIEW_ARCHITECTURES = get_args(PreviewArchitecture)
 CHROMIUM_BROWSER_LANGUAGES = ("zh-CN", "en-US", "en-GB", "ja-JP", "de-DE", "fr-FR")
-CHROMIUM_BROWSER_WINDOW_SIZES = ("1024x768", "1280x800", "1440x900", "1920x1080")
+CHROMIUM_BROWSER_WINDOW_SIZES = (
+    "390x844", "393x852", "412x915", "430x932",
+    "1024x768", "1280x800", "1440x900", "1920x1080",
+)
 CHROMIUM_SCREEN_PRESETS = (
+    "390x844x24@3",
+    "393x852x24@3",
+    "412x915x24@2.625",
+    "430x932x24@3",
     "1280x720x24@1",
     "1366x768x24@1",
     "1440x900x24@1",
@@ -87,10 +94,18 @@ _CHROMIUM_SCREEN_AVAIL_MACOS = {
     "2560x1440x24@2": "2560x1360",
     "3840x2160x24@1.5": "3840x2080",
 }
+_CHROMIUM_SCREEN_AVAIL_MOBILE = {
+    "390x844x24@3": "390x844",
+    "393x852x24@3": "393x852",
+    "412x915x24@2.625": "412x915",
+    "430x932x24@3": "430x932",
+}
 CHROMIUM_SCREEN_AVAIL = {
     "windows": _CHROMIUM_SCREEN_AVAIL_DESKTOP,
     "linux": _CHROMIUM_SCREEN_AVAIL_DESKTOP,
     "macos": _CHROMIUM_SCREEN_AVAIL_MACOS,
+    "android": _CHROMIUM_SCREEN_AVAIL_MOBILE,
+    "ios": _CHROMIUM_SCREEN_AVAIL_MOBILE,
 }
 CHROMIUM_PLATFORM_PRESETS = (
     "windows:10.0.0:x86_64",
@@ -99,6 +114,10 @@ CHROMIUM_PLATFORM_PRESETS = (
     "macos:14.6.0:x86_64",
     "linux:6.8.0:x86_64",
     "linux:6.8.0:arm64",
+    "android:14.0.0:arm64",
+    "android:15.0.0:arm64",
+    "ios:17.6:arm64",
+    "ios:18.2:arm64",
 )
 # label|unmasked vendor|unmasked renderer
 CHROMIUM_WEBGL_PRESETS = (
@@ -113,6 +132,9 @@ CHROMIUM_WEBGL_PRESETS = (
     "Intel Iris Xe|Google Inc. (Intel)|ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "NVIDIA GeForce RTX 3060|Google Inc. (NVIDIA)|ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "AMD Radeon RX 6600|Google Inc. (AMD)|ANGLE (AMD, AMD Radeon RX 6600 (0x00000073) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Qualcomm Adreno 740|Qualcomm|Adreno (TM) 740",
+    "ARM Mali-G715|ARM|Mali-G715",
+    "Apple GPU (iOS)|Apple Inc.|Apple GPU",
 )
 CHROMIUM_BROWSER_TIMEZONES = (
     "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo", "Asia/Seoul", "Asia/Hong_Kong", "Asia/Taipei",

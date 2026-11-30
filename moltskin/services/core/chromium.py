@@ -214,6 +214,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append("--blink-settings=imagesEnabled=false")
     target_family = _platform_family(chromium_platform)
     cross_os = target_family != _host_platform_family()
+    if target_family in ("android", "ios"):
+        args.extend(["--touch-events=enabled", "--enable-viewport"])
     if browser_language:
         accept_lang = browser_language
         if "-" in browser_language:
