@@ -3403,18 +3403,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button class="btn small icon" id="vaultRefreshBtn" type="button" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
             <span class="sub-count" id="vaultCount" style="margin-left:auto"></span>
           </div>
-          <table class="grid" aria-label="密码保险箱列表">
-            <thead>
-              <tr>
-                <th>站点 / 名称</th>
-                <th>账号</th>
-                <th>绑定窗口</th>
-                <th>2FA 验证码</th>
-                <th style="text-align:right">操作</th>
-              </tr>
-            </thead>
-            <tbody id="vaultRows"></tbody>
-          </table>
+          <div style="overflow-x:auto">
+            <table class="grid" style="width:100%" aria-label="密码保险箱列表">
+              <thead>
+                <tr>
+                  <th>站点 / 名称</th>
+                  <th>账号</th>
+                  <th>绑定窗口</th>
+                  <th>2FA 验证码</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="vaultRows"></tbody>
+            </table>
+          </div>
           <div id="vaultEmpty" style="display:none;padding:36px 20px">
             <div class="panel-empty-clean">
               <span class="empty-badge"><svg class="i"><use href="#i-lock"/></svg></span>
