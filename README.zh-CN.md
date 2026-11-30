@@ -9,7 +9,7 @@
 **纯自研 33 项 C++ 内核补丁（`158.0.8127.88`）· 100% 本地加密存储 · 60fps 零跳前内嵌同屏墙 · 多窗口独立记忆与拟人并发操控**
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.9.0--alpha.1-0d9488?style=flat-square" alt="v0.9.0-alpha.1"></a>
+  <a href="https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1"><img src="https://img.shields.io/badge/版本-v0.9.0--beta.1-0d9488?style=flat-square" alt="v0.9.0-beta.1"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/自研内核-Chromium_158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
   <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_根级补丁-33_项隐私与防关联补丁-4f46e5?style=flat-square" alt="33 项 C++ 补丁"></a>
   <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_个无痕工具-18181b?style=flat-square" alt="57 个 MCP 工具"></a>
@@ -35,7 +35,7 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 产品全景 — 自研防关联指纹浏览器与多窗口 AI 实时编排中控">
 </p>
 
-> **macOS Apple Silicon 免编译独立体验包（`v0.9.0-alpha.1`）：** 前往 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases) 下载解压即可本地运行，详见 [macOS 安装指南](docs/release-macos-alpha.md) 与 [更新日志](CHANGELOG.md)。
+> **macOS Apple Silicon 公测版独立包（`v0.9.0-beta.1`）：** 前往 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1) 下载解压即可本地运行，详见 [v0.9.0-beta.1 发布说明](docs/release-notes-0.9.0-beta.1.md)、[macOS 安装指南](docs/release-macos-alpha.md) 与 [更新日志](CHANGELOG.md)。
 
 ---
 
@@ -215,7 +215,7 @@ with MoltskinClient() as client:
 ## 快速开始
 
 ### 方式一：macOS Apple Silicon 独立发行包（开箱即用）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases) 下载并解压 `Moltskin-0.9.0-alpha.1-macOS-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1) 下载并解压 `Moltskin-0.9.0-beta.1-macOS-arm64.zip`。
 2. 首次运行双击 **`Setup.command`** 自动创建本地 `.venv` 环境。
 3. 双击 **`Start Moltskin.command`** 打开原生 **`Moltskin`** 桌面工作台（或运行 **`Install Moltskin.command`** 安装至 `~/Applications/Moltskin.app`）。
 
