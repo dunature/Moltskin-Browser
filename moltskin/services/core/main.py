@@ -1242,7 +1242,7 @@ def get_settings():
     data = {
         row["key"]: json.loads(row["value"])
         for row in rows
-        if row["key"] != side_agent.SETTING_API_KEY
+        if row["key"] != side_agent.SETTING_API_KEY and not row["key"].startswith("agent_")
     }
     data["data_dir"] = str(config.DATA_DIR)
     return {"data": data}
@@ -3932,10 +3932,12 @@ def test_side_agent_connection(payload: dict[str, Any] | None = None):
         res = side_agent.test_deepseek_connection(
             api_key_override=str(body.get("api_key") or ""),
             model_override=str(body.get("model") or ""),
+            provider_override=str(body.get("provider") or ""),
+            base_url_override=str(body.get("base_url") or ""),
         )
         return {"data": res}
     except side_agent.AgentError as exc:
-        raise HTTPException(422, detail={"code": "DEEPSEEK_TEST_FAILED", "message": str(exc)}) from exc
+        raise HTTPException(422, detail={"code": "AGENT_TEST_FAILED", "message": str(exc)}) from exc
 
 
 @app.post("/api/v1/agent/reset")

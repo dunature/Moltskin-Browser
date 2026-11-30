@@ -38,6 +38,115 @@ AGENT_MODES = ("confirm_account", "confirm_publish", "auto")
 SETTING_API_KEY = "agent_deepseek_key"
 SETTING_MODEL = "agent_deepseek_model"
 SETTING_MODE = "agent_default_mode"
+SETTING_PROVIDER = "agent_active_provider"
+SETTING_PROVIDER_VAULT = "agent_provider_profiles"
+
+AGENT_PROVIDERS: dict[str, dict[str, Any]] = {
+    "deepseek": {
+        "id": "deepseek",
+        "name": "DeepSeek",
+        "protocol": "openai",
+        "default_base_url": "https://api.deepseek.com",
+        "key_placeholder": "sk-…",
+        "models": [
+            {"id": "deepseek-chat", "label": "DeepSeek V4.1 Flash"},
+            {"id": "deepseek-reasoner", "label": "DeepSeek R1"},
+        ],
+    },
+    "openai": {
+        "id": "openai",
+        "name": "OpenAI",
+        "protocol": "openai",
+        "default_base_url": "https://api.openai.com/v1",
+        "key_placeholder": "sk-proj-…",
+        "models": [
+            {"id": "gpt-4.1", "label": "GPT-4.1"},
+            {"id": "gpt-4.1-mini", "label": "GPT-4.1 Mini"},
+            {"id": "gpt-4o", "label": "GPT-4o"},
+            {"id": "o4-mini", "label": "o4-mini"},
+        ],
+    },
+    "anthropic": {
+        "id": "anthropic",
+        "name": "Anthropic Claude",
+        "protocol": "anthropic",
+        "default_base_url": "https://api.anthropic.com/v1",
+        "key_placeholder": "sk-ant-…",
+        "models": [
+            {"id": "claude-sonnet-4-20250514", "label": "Claude Sonnet 4"},
+            {"id": "claude-3-7-sonnet-latest", "label": "Claude 3.7 Sonnet"},
+            {"id": "claude-3-5-haiku-latest", "label": "Claude 3.5 Haiku"},
+        ],
+    },
+    "gemini": {
+        "id": "gemini",
+        "name": "Google Gemini",
+        "protocol": "openai",
+        "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "key_placeholder": "AIzaSy…",
+        "models": [
+            {"id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash"},
+            {"id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro"},
+        ],
+    },
+    "qwen": {
+        "id": "qwen",
+        "name": "通义千问 (百炼)",
+        "protocol": "openai",
+        "default_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "key_placeholder": "sk-…",
+        "models": [
+            {"id": "qwen-plus", "label": "Qwen-Plus"},
+            {"id": "qwen-max", "label": "Qwen-Max"},
+            {"id": "qwen3-235b-a22b", "label": "Qwen3-235B"},
+        ],
+    },
+    "volcengine": {
+        "id": "volcengine",
+        "name": "火山方舟 (豆包)",
+        "protocol": "openai",
+        "default_base_url": "https://ark.cn-beijing.volces.com/api/v3",
+        "key_placeholder": "API Key…",
+        "models": [
+            {"id": "doubao-seed-1-6-250615", "label": "Doubao Seed 1.6"},
+            {"id": "doubao-1-5-pro-32k-250115", "label": "Doubao 1.5 Pro"},
+        ],
+    },
+    "moonshot": {
+        "id": "moonshot",
+        "name": "Moonshot (Kimi)",
+        "protocol": "openai",
+        "default_base_url": "https://api.moonshot.cn/v1",
+        "key_placeholder": "sk-…",
+        "models": [
+            {"id": "kimi-k2-0711-preview", "label": "Kimi K2"},
+            {"id": "moonshot-v1-128k", "label": "Moonshot v1 128K"},
+        ],
+    },
+    "openrouter": {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "protocol": "openai",
+        "default_base_url": "https://openrouter.ai/api/v1",
+        "key_placeholder": "sk-or-v1-…",
+        "models": [
+            {"id": "anthropic/claude-sonnet-4", "label": "Claude Sonnet 4 · OR"},
+            {"id": "openai/gpt-4.1", "label": "GPT-4.1 · OR"},
+            {"id": "google/gemini-2.5-pro", "label": "Gemini 2.5 Pro · OR"},
+            {"id": "deepseek/deepseek-chat-v3-0324", "label": "DeepSeek V3 · OR"},
+        ],
+    },
+    "custom": {
+        "id": "custom",
+        "name": "自定义兼容接口",
+        "protocol": "openai",
+        "default_base_url": "https://api.openai.com/v1",
+        "key_placeholder": "sk-…（本地 Ollama 可填 local）",
+        "models": [
+            {"id": "gpt-4o-mini", "label": "gpt-4o-mini (示例)"},
+        ],
+    },
+}
 
 _PUBLISH_HINT_RE = re.compile(
     r"(post|tweet|publish|submit|reply|send|share|confirm|delete|remove|发布|发帖|推文|发送|提交|确认发布|删除)",
@@ -65,64 +174,226 @@ class AgentError(RuntimeError):
 
 
 # ---------------------------------------------------------------------------
-# DeepSeek API Configuration
+# Multi-Provider LLM API Configuration & Encrypted Key Vault
 # ---------------------------------------------------------------------------
 
 
-def get_agent_config() -> dict[str, Any]:
-    raw_enc = db.get_setting(SETTING_API_KEY, "") or ""
-    raw_key = ""
-    if raw_enc:
-        try:
-            raw_key = decrypt(str(raw_enc)) or ""
-        except Exception:  # noqa: BLE001
-            raw_key = ""
-    model = str(db.get_setting(SETTING_MODEL, "deepseek-chat") or "deepseek-chat")
-    if model not in DEEPSEEK_MODELS:
-        model = "deepseek-chat"
-    mode = str(db.get_setting(SETTING_MODE, "confirm_account") or "confirm_account")
-    if mode not in AGENT_MODES:
-        mode = "confirm_account"
-
-    masked = ""
-    if raw_key:
-        masked = f"{raw_key[:4]}••••{raw_key[-4:]}" if len(raw_key) > 8 else "••••"
-    return {
-        "provider": "deepseek",
-        "base_url": DEEPSEEK_BASE_URL,
-        "models": [
-            {"id": "deepseek-chat", "label": "DeepSeek V4.1 Flash"},
-            {"id": "deepseek-reasoner", "label": "DeepSeek R1"},
-        ],
-        "has_api_key": bool(raw_key),
-        "masked_key": masked,
-        "model": model,
-        "mode": mode,
-    }
+def _mask_secret(raw_key: str) -> str:
+    if not raw_key:
+        return ""
+    return f"{raw_key[:4]}••••{raw_key[-4:]}" if len(raw_key) > 8 else "••••"
 
 
-def _load_decrypted_api_key() -> str:
-    raw_enc = db.get_setting(SETTING_API_KEY, "") or ""
-    if not raw_enc:
+def _decrypt_safe(enc_val: str) -> str:
+    if not enc_val:
         return ""
     try:
-        return (decrypt(str(raw_enc)) or "").strip()
+        return (decrypt(str(enc_val)) or "").strip()
     except Exception:  # noqa: BLE001
         return ""
 
 
+def _load_provider_vault() -> dict[str, dict[str, str]]:
+    raw = db.get_setting(SETTING_PROVIDER_VAULT, {})
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _load_provider_api_key(provider_id: str) -> str:
+    vault = _load_provider_vault()
+    entry = vault.get(provider_id) or {}
+    key = _decrypt_safe(str(entry.get("api_key") or ""))
+    if key:
+        return key
+    if provider_id == "deepseek":
+        return _decrypt_safe(str(db.get_setting(SETTING_API_KEY, "") or ""))
+    return ""
+
+
+def _load_decrypted_api_key() -> str:
+    prov = str(db.get_setting(SETTING_PROVIDER, "deepseek") or "deepseek")
+    if prov not in AGENT_PROVIDERS:
+        prov = "deepseek"
+    return _load_provider_api_key(prov)
+
+
+def _provider_models_with_custom(provider_id: str, active_model: str) -> list[dict[str, str]]:
+    meta = AGENT_PROVIDERS.get(provider_id) or AGENT_PROVIDERS["deepseek"]
+    models = [dict(m) for m in meta["models"]]
+    if active_model and not any(m["id"] == active_model for m in models):
+        models.insert(0, {"id": active_model, "label": active_model})
+    return models
+
+
+def get_agent_config() -> dict[str, Any]:
+    vault = _load_provider_vault()
+    provider_id = str(db.get_setting(SETTING_PROVIDER, "deepseek") or "deepseek")
+    if provider_id not in AGENT_PROVIDERS:
+        provider_id = "deepseek"
+
+    mode = str(db.get_setting(SETTING_MODE, "confirm_account") or "confirm_account")
+    if mode not in AGENT_MODES:
+        mode = "confirm_account"
+
+    providers_out: list[dict[str, Any]] = []
+    for pid, meta in AGENT_PROVIDERS.items():
+        v_entry = vault.get(pid) or {}
+        p_key = _load_provider_api_key(pid)
+        custom_url = str(v_entry.get("base_url") or "").strip()
+        eff_url = custom_url or meta["default_base_url"]
+        default_m = meta["models"][0]["id"] if meta["models"] else ""
+        saved_m = str(v_entry.get("model") or "").strip()
+        if pid == "deepseek" and not saved_m:
+            legacy_m = str(db.get_setting(SETTING_MODEL, "deepseek-chat") or "deepseek-chat")
+            saved_m = legacy_m if legacy_m in DEEPSEEK_MODELS else "deepseek-chat"
+        sel_m = saved_m or default_m
+        providers_out.append(
+            {
+                "id": pid,
+                "name": meta["name"],
+                "protocol": meta["protocol"],
+                "default_base_url": meta["default_base_url"],
+                "custom_base_url": custom_url,
+                "base_url": eff_url,
+                "key_placeholder": meta["key_placeholder"],
+                "has_api_key": bool(p_key),
+                "masked_key": _mask_secret(p_key),
+                "selected_model": sel_m,
+                "models": _provider_models_with_custom(pid, sel_m),
+            }
+        )
+
+    active_entry = next(p for p in providers_out if p["id"] == provider_id)
+    active_model = active_entry["selected_model"]
+    active_label = next(
+        (m["label"] for m in active_entry["models"] if m["id"] == active_model),
+        active_model,
+    )
+    return {
+        "provider": provider_id,
+        "provider_name": active_entry["name"],
+        "protocol": active_entry["protocol"],
+        "base_url": active_entry["base_url"],
+        "default_base_url": active_entry["default_base_url"],
+        "custom_base_url": active_entry["custom_base_url"],
+        "models": active_entry["models"],
+        "has_api_key": active_entry["has_api_key"],
+        "masked_key": active_entry["masked_key"],
+        "model": active_model,
+        "model_label": active_label,
+        "mode": mode,
+        "providers": providers_out,
+    }
+
+
+def resolve_model_target(
+    model_spec: str = "",
+    *,
+    provider_override: str = "",
+    base_url_override: str = "",
+    fallback_api_key: str = "",
+) -> dict[str, str]:
+    """Resolve `(provider, protocol, base_url, model, api_key, provider_name)` from spec or active config."""
+    cfg = get_agent_config()
+    raw_spec = (model_spec or "").strip()
+    prov_id = (provider_override or "").strip()
+    mod_id = raw_spec
+
+    if "::" in raw_spec and not prov_id:
+        prefix, rest = raw_spec.split("::", 1)
+        if prefix in AGENT_PROVIDERS and rest.strip():
+            prov_id = prefix
+            mod_id = rest.strip()
+
+    if not prov_id:
+        if mod_id:
+            # Check if mod_id belongs to active provider first, otherwise match any configured provider
+            active_ids = {m["id"] for m in cfg["models"]}
+            if mod_id in active_ids:
+                prov_id = cfg["provider"]
+            else:
+                matched_prov = ""
+                for p in cfg["providers"]:
+                    if any(m["id"] == mod_id for m in p["models"]):
+                        if p["has_api_key"]:
+                            matched_prov = p["id"]
+                            break
+                        if not matched_prov:
+                            matched_prov = p["id"]
+                prov_id = matched_prov or cfg["provider"]
+        else:
+            prov_id = cfg["provider"]
+
+    if prov_id not in AGENT_PROVIDERS:
+        prov_id = "deepseek"
+
+    p_info = next(p for p in cfg["providers"] if p["id"] == prov_id)
+    final_model = mod_id or p_info["selected_model"] or (p_info["models"][0]["id"] if p_info["models"] else "")
+    final_base = (base_url_override or "").strip() or p_info["base_url"]
+    final_key = (fallback_api_key or "").strip() if prov_id == cfg["provider"] and fallback_api_key else ""
+    if not final_key:
+        final_key = _load_provider_api_key(prov_id) or (fallback_api_key or "").strip()
+
+    return {
+        "provider": prov_id,
+        "provider_name": p_info["name"],
+        "protocol": p_info["protocol"],
+        "base_url": final_base,
+        "model": final_model,
+        "api_key": final_key,
+    }
+
+
 def update_agent_config(payload: dict[str, Any]) -> dict[str, Any]:
+    vault = _load_provider_vault()
+    current_prov = str(db.get_setting(SETTING_PROVIDER, "deepseek") or "deepseek")
+    if current_prov not in AGENT_PROVIDERS:
+        current_prov = "deepseek"
+
+    raw_model_in = str(payload.get("model") or "").strip()
+    target_prov = str(payload.get("provider") or "").strip()
+    if "::" in raw_model_in and not target_prov:
+        pfx, rest = raw_model_in.split("::", 1)
+        if pfx in AGENT_PROVIDERS and rest.strip():
+            target_prov = pfx
+            raw_model_in = rest.strip()
+
+    if target_prov:
+        if target_prov not in AGENT_PROVIDERS:
+            raise ValueError(f"不支持的模型服务商：{target_prov}")
+        current_prov = target_prov
+        db.set_setting(SETTING_PROVIDER, current_prov)
+
+    entry = dict(vault.get(current_prov) or {})
+
+    if "base_url" in payload and payload["base_url"] is not None:
+        b_url = str(payload["base_url"]).strip()
+        default_u = AGENT_PROVIDERS[current_prov]["default_base_url"]
+        if b_url and not b_url.startswith(("http://", "https://")):
+            raise ValueError("接口地址 Base URL 必须以 http:// 或 https:// 开头")
+        entry["base_url"] = "" if b_url == default_u else b_url[:300]
+
     if "api_key" in payload and payload["api_key"] is not None:
         key_val = str(payload["api_key"]).strip()
         if key_val == "__CLEAR__":
-            db.set_setting(SETTING_API_KEY, "")
+            entry["api_key"] = ""
+            if current_prov == "deepseek":
+                db.set_setting(SETTING_API_KEY, "")
         elif key_val:
-            db.set_setting(SETTING_API_KEY, encrypt(key_val) or "")
-    if "model" in payload and payload["model"]:
-        model = str(payload["model"]).strip()
-        if model not in DEEPSEEK_MODELS:
-            raise ValueError(f"仅支持 DeepSeek 官方模型：{', '.join(DEEPSEEK_MODELS)}")
-        db.set_setting(SETTING_MODEL, model)
+            enc_key = encrypt(key_val) or ""
+            entry["api_key"] = enc_key
+            if current_prov == "deepseek":
+                db.set_setting(SETTING_API_KEY, enc_key)
+
+    if raw_model_in:
+        if len(raw_model_in) > 160:
+            raise ValueError("模型名称过长")
+        entry["model"] = raw_model_in
+        if current_prov == "deepseek" and raw_model_in in DEEPSEEK_MODELS:
+            db.set_setting(SETTING_MODEL, raw_model_in)
+
+    vault[current_prov] = entry
+    db.set_setting(SETTING_PROVIDER_VAULT, vault)
+
     if "mode" in payload and payload["mode"]:
         mode = str(payload["mode"]).strip()
         if mode not in AGENT_MODES:
@@ -131,40 +402,101 @@ def update_agent_config(payload: dict[str, Any]) -> dict[str, Any]:
     return get_agent_config()
 
 
-def test_deepseek_connection(api_key_override: str = "", model_override: str = "") -> dict[str, Any]:
-    key = api_key_override.strip() or _load_decrypted_api_key()
+def _should_trust_env(base_url: str) -> bool:
+    low = (base_url or "").lower()
+    return not any(h in low for h in ("//127.0.0.1", "//localhost", "//[::1]"))
+
+
+def _openai_chat_url(base_url: str) -> str:
+    b = (base_url or DEEPSEEK_BASE_URL).strip().rstrip("/")
+    if b.endswith("/chat/completions"):
+        return b
+    return f"{b}/chat/completions"
+
+
+def _anthropic_messages_url(base_url: str) -> str:
+    b = (base_url or "https://api.anthropic.com/v1").strip().rstrip("/")
+    if b.endswith("/messages"):
+        return b
+    if b.endswith("/v1"):
+        return f"{b}/messages"
+    return f"{b}/v1/messages"
+
+
+def test_deepseek_connection(
+    api_key_override: str = "",
+    model_override: str = "",
+    provider_override: str = "",
+    base_url_override: str = "",
+) -> dict[str, Any]:
+    target = resolve_model_target(
+        model_override,
+        provider_override=provider_override,
+        base_url_override=base_url_override,
+    )
+    key = api_key_override.strip() or target["api_key"]
+    prov_name = target["provider_name"]
     if not key:
-        raise AgentError("请先填写 DeepSeek API Key（sk-...）")
-    model = (model_override or str(db.get_setting(SETTING_MODEL, "deepseek-chat") or "deepseek-chat")).strip()
-    if model not in DEEPSEEK_MODELS:
-        model = "deepseek-chat"
+        raise AgentError(f"请先填写 {prov_name} API Key")
+    model = target["model"]
+    if not model:
+        raise AgentError("请先选择或填写模型名称")
 
     t0 = time.monotonic()
     try:
-        with httpx.Client(timeout=18.0, trust_env=True) as client:
-            resp = client.post(
-                f"{DEEPSEEK_BASE_URL}/chat/completions",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={
-                    "model": model,
-                    "messages": [{"role": "user", "content": "ping"}],
-                    "max_tokens": 6,
-                    "stream": False,
-                },
-            )
+        with httpx.Client(timeout=20.0, trust_env=_should_trust_env(target["base_url"])) as client:
+            if target["protocol"] == "anthropic":
+                resp = client.post(
+                    _anthropic_messages_url(target["base_url"]),
+                    headers={
+                        "x-api-key": key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "max_tokens": 8,
+                        "messages": [{"role": "user", "content": "ping"}],
+                    },
+                )
+            else:
+                hdrs = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+                if target["provider"] == "openrouter":
+                    hdrs["X-Title"] = "Moltskin Studio"
+                resp = client.post(
+                    _openai_chat_url(target["base_url"]),
+                    headers=hdrs,
+                    json={
+                        "model": model,
+                        "messages": [{"role": "user", "content": "ping"}],
+                        "max_tokens": 8,
+                        "stream": False,
+                    },
+                )
     except httpx.HTTPError as exc:
-        raise AgentError(f"连接 DeepSeek 官方接口失败：{exc}") from exc
+        raise AgentError(f"连接 {prov_name} 接口失败：{exc}") from exc
 
     latency_ms = round((time.monotonic() - t0) * 1000)
     if resp.status_code >= 400:
         try:
-            detail = resp.json().get("error", {}).get("message") or resp.text[:200]
+            body_err = resp.json()
+            err_obj = body_err.get("error")
+            detail = err_obj.get("message") if isinstance(err_obj, dict) else (str(err_obj) if err_obj else resp.text[:200])
         except Exception:  # noqa: BLE001
             detail = resp.text[:200]
-        raise AgentError(f"DeepSeek 接口返回 HTTP {resp.status_code}：{detail}")
+        raise AgentError(f"{prov_name} 接口返回 HTTP {resp.status_code}：{detail}")
 
-    body = resp.json()
-    return {"ok": True, "model": body.get("model", model), "latency_ms": latency_ms}
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    return {
+        "ok": True,
+        "provider": target["provider"],
+        "provider_name": prov_name,
+        "model": body.get("model", model),
+        "latency_ms": latency_ms,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1979,8 +2311,177 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# DeepSeek Streaming Chat Completions Client
+# Multi-Provider Streaming LLM Client (OpenAI-Compatible + Anthropic Messages)
 # ---------------------------------------------------------------------------
+
+
+def _build_anthropic_request_payload(messages: list[dict[str, Any]], model: str) -> dict[str, Any]:
+    sys_parts: list[str] = []
+    conv: list[dict[str, Any]] = []
+    for msg in messages:
+        role = msg.get("role")
+        if role == "system":
+            if msg.get("content"):
+                sys_parts.append(str(msg["content"]))
+            continue
+        if role == "user":
+            block = {"type": "text", "text": str(msg.get("content") or " ")}
+            if conv and conv[-1]["role"] == "user":
+                conv[-1]["content"].append(block)
+            else:
+                conv.append({"role": "user", "content": [block]})
+            continue
+        if role == "assistant":
+            blocks: list[dict[str, Any]] = []
+            if msg.get("content"):
+                blocks.append({"type": "text", "text": str(msg["content"])})
+            for tc in msg.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                raw_args = fn.get("arguments") or "{}"
+                try:
+                    parsed_in = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except Exception:  # noqa: BLE001
+                    parsed_in = {}
+                if not isinstance(parsed_in, dict):
+                    parsed_in = {}
+                blocks.append(
+                    {
+                        "type": "tool_use",
+                        "id": str(tc.get("id") or f"toolu_{uuid.uuid4().hex[:10]}"),
+                        "name": str(fn.get("name") or ""),
+                        "input": parsed_in,
+                    }
+                )
+            if not blocks:
+                blocks.append({"type": "text", "text": " "})
+            if conv and conv[-1]["role"] == "assistant":
+                conv[-1]["content"].extend(blocks)
+            else:
+                conv.append({"role": "assistant", "content": blocks})
+            continue
+        if role == "tool":
+            tr_block = {
+                "type": "tool_result",
+                "tool_use_id": str(msg.get("tool_call_id") or ""),
+                "content": str(msg.get("content") or "{}"),
+            }
+            if conv and conv[-1]["role"] == "user":
+                conv[-1]["content"].append(tr_block)
+            else:
+                conv.append({"role": "user", "content": [tr_block]})
+
+    anth_tools = []
+    for t in AGENT_TOOLS:
+        fn = t.get("function") or {}
+        anth_tools.append(
+            {
+                "name": fn.get("name", ""),
+                "description": fn.get("description", ""),
+                "input_schema": fn.get("parameters") or {"type": "object", "properties": {}},
+            }
+        )
+
+    out: dict[str, Any] = {
+        "model": model,
+        "max_tokens": 4096,
+        "messages": conv or [{"role": "user", "content": [{"type": "text", "text": "hello"}]}],
+        "tools": anth_tools,
+        "stream": True,
+    }
+    if sys_parts:
+        out["system"] = "\n\n".join(sys_parts)
+    return out
+
+
+def _stream_anthropic_messages(
+    messages: list[dict[str, Any]],
+    *,
+    base_url: str,
+    provider_name: str,
+    model: str,
+    api_key: str,
+    cancel_event: threading.Event,
+) -> Iterator[dict[str, Any]]:
+    payload = _build_anthropic_request_payload(messages, model)
+    content_parts: list[str] = []
+    tool_map: dict[int, dict[str, str]] = {}
+
+    try:
+        with httpx.Client(timeout=httpx.Timeout(95.0, connect=15.0), trust_env=_should_trust_env(base_url)) as client:
+            with client.stream(
+                "POST",
+                _anthropic_messages_url(base_url),
+                headers={
+                    "x-api-key": api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json=payload,
+            ) as resp:
+                if resp.status_code >= 400:
+                    raw_err = resp.read().decode("utf-8", errors="replace")
+                    try:
+                        msg = json.loads(raw_err).get("error", {}).get("message") or raw_err[:240]
+                    except Exception:  # noqa: BLE001
+                        msg = raw_err[:240]
+                    raise AgentError(f"{provider_name} API 错误 (HTTP {resp.status_code})：{msg}")
+
+                for line in resp.iter_lines():
+                    if cancel_event.is_set():
+                        raise AgentError("已手动停止当前 Agent 任务")
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    ev_type = chunk.get("type")
+                    if ev_type == "content_block_start":
+                        idx = int(chunk.get("index", 0))
+                        cb = chunk.get("content_block") or {}
+                        if cb.get("type") == "tool_use":
+                            tool_map[idx] = {
+                                "id": str(cb.get("id") or f"toolu_{uuid.uuid4().hex[:10]}"),
+                                "name": str(cb.get("name") or ""),
+                                "arguments": "",
+                            }
+                    elif ev_type == "content_block_delta":
+                        idx = int(chunk.get("index", 0))
+                        delta = chunk.get("delta") or {}
+                        dtype = delta.get("type")
+                        if dtype == "text_delta" and delta.get("text"):
+                            content_parts.append(delta["text"])
+                            yield {"type": "text", "delta": delta["text"]}
+                        elif dtype == "thinking_delta" and delta.get("thinking"):
+                            yield {"type": "reasoning", "delta": delta["thinking"]}
+                        elif dtype == "input_json_delta" and delta.get("partial_json") and idx in tool_map:
+                            tool_map[idx]["arguments"] += delta["partial_json"]
+                    elif ev_type == "message_stop":
+                        break
+    except httpx.HTTPError as exc:
+        raise AgentError(f"网络请求 {provider_name} 失败：{exc}") from exc
+
+    tool_calls_out: list[dict[str, Any]] = []
+    for idx in sorted(tool_map):
+        item = tool_map[idx]
+        tool_calls_out.append(
+            {
+                "id": item["id"],
+                "type": "function",
+                "function": {"name": item["name"], "arguments": item["arguments"] or "{}"},
+            }
+        )
+
+    assistant_msg: dict[str, Any] = {
+        "role": "assistant",
+        "content": "".join(content_parts) if content_parts else "",
+    }
+    if tool_calls_out:
+        assistant_msg["tool_calls"] = tool_calls_out
+    yield {"type": "_assistant_done", "message": assistant_msg}
 
 
 def stream_deepseek_completion(
@@ -1990,35 +2491,58 @@ def stream_deepseek_completion(
     api_key: str,
     cancel_event: threading.Event,
 ) -> Iterator[dict[str, Any]]:
-    """Stream one DeepSeek `/chat/completions` turn and yield incremental events + final message."""
+    """Unified streaming completion client supporting DeepSeek, OpenAI, Claude, Gemini, Qwen, Doubao, Kimi, OpenRouter & Custom endpoints."""
+    target = resolve_model_target(model, fallback_api_key=api_key)
+    eff_model = target["model"]
+    eff_key = target["api_key"] or api_key
+    prov_name = target["provider_name"]
+
+    if target["protocol"] == "anthropic":
+        yield from _stream_anthropic_messages(
+            messages,
+            base_url=target["base_url"],
+            provider_name=prov_name,
+            model=eff_model,
+            api_key=eff_key,
+            cancel_event=cancel_event,
+        )
+        return
+
     payload: dict[str, Any] = {
-        "model": model,
+        "model": eff_model,
         "messages": messages,
         "tools": AGENT_TOOLS,
         "stream": True,
     }
-    if model == "deepseek-chat":
+    lower_m = eff_model.lower()
+    is_reasoning_only = lower_m.startswith(("o1", "o3", "o4")) or "reasoner" in lower_m
+    if not is_reasoning_only:
         payload["temperature"] = 0.2
+
+    headers = {"Authorization": f"Bearer {eff_key}", "Content-Type": "application/json"}
+    if target["provider"] == "openrouter":
+        headers["X-Title"] = "Moltskin Studio"
 
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
     tool_map: dict[int, dict[str, str]] = {}
 
     try:
-        with httpx.Client(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=True) as client:
+        with httpx.Client(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=_should_trust_env(target["base_url"])) as client:
             with client.stream(
                 "POST",
-                f"{DEEPSEEK_BASE_URL}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                _openai_chat_url(target["base_url"]),
+                headers=headers,
                 json=payload,
             ) as resp:
                 if resp.status_code >= 400:
                     raw_err = resp.read().decode("utf-8", errors="replace")
                     try:
-                        msg = json.loads(raw_err).get("error", {}).get("message") or raw_err[:240]
+                        err_obj = json.loads(raw_err).get("error")
+                        msg = err_obj.get("message") if isinstance(err_obj, dict) else (str(err_obj) if err_obj else raw_err[:240])
                     except Exception:  # noqa: BLE001
                         msg = raw_err[:240]
-                    raise AgentError(f"DeepSeek API 错误 (HTTP {resp.status_code})：{msg}")
+                    raise AgentError(f"{prov_name} API 错误 (HTTP {resp.status_code})：{msg}")
 
                 for line in resp.iter_lines():
                     if cancel_event.is_set():
@@ -2058,7 +2582,7 @@ def stream_deepseek_completion(
                         if fn.get("arguments"):
                             entry["arguments"] += fn["arguments"]
     except httpx.HTTPError as exc:
-        raise AgentError(f"网络请求 DeepSeek 失败：{exc}") from exc
+        raise AgentError(f"网络请求 {prov_name} 失败：{exc}") from exc
 
     tool_calls_out: list[dict[str, Any]] = []
     for idx in sorted(tool_map):
@@ -2075,7 +2599,7 @@ def stream_deepseek_completion(
         "role": "assistant",
         "content": "".join(content_parts) if content_parts else "",
     }
-    if reasoning_parts and model == "deepseek-reasoner":
+    if reasoning_parts and eff_model == "deepseek-reasoner":
         assistant_msg["reasoning_content"] = "".join(reasoning_parts)
     if tool_calls_out:
         assistant_msg["tool_calls"] = tool_calls_out
@@ -2230,7 +2754,13 @@ def distill_window_sop_via_llm(
     existing_sop: str,
     api_key: str,
 ) -> str:
-    """Call DeepSeek lightweight chat model to summarize reusable window SOP (non-streaming)."""
+    """Call active provider's LLM to summarize reusable window SOP (non-streaming)."""
+    target = resolve_model_target("", fallback_api_key=api_key)
+    eff_key = target["api_key"] or api_key
+    if not eff_key:
+        return ""
+    eff_model = "deepseek-chat" if target["provider"] == "deepseek" else target["model"]
+
     plat = (profile.get("social_platform") or "web").upper()
     win_label = f"#{profile.get('seq', '?')} {profile.get('name', '')} ({plat})"
     user_content = (
@@ -2239,29 +2769,47 @@ def distill_window_sop_via_llm(
         f"已有旧 SOP：\n{existing_sop.strip() or '（暂无）'}\n\n"
         f"本轮成功跑通的操作序列：\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(step_lines, 1))
     )
-    payload = {
-        "model": "deepseek-chat",
-        "temperature": 0.2,
-        "max_tokens": 420,
-        "stream": False,
-        "messages": [
-            {"role": "system", "content": SOP_DISTILL_SYSTEM_PROMPT},
-            {"role": "user", "content": user_content},
-        ],
-    }
-    with httpx.Client(timeout=httpx.Timeout(25.0, connect=10.0), trust_env=True) as client:
-        resp = client.post(
-            f"{DEEPSEEK_BASE_URL}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json=payload,
-        )
-        if resp.status_code >= 400:
-            return ""
-        data = resp.json()
-    choices = data.get("choices") or []
-    if not choices:
-        return ""
-    text = str((choices[0].get("message") or {}).get("content") or "").strip()
+    with httpx.Client(timeout=httpx.Timeout(25.0, connect=10.0), trust_env=_should_trust_env(target["base_url"])) as client:
+        if target["protocol"] == "anthropic":
+            resp = client.post(
+                _anthropic_messages_url(target["base_url"]),
+                headers={
+                    "x-api-key": eff_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": eff_model,
+                    "max_tokens": 420,
+                    "system": SOP_DISTILL_SYSTEM_PROMPT,
+                    "messages": [{"role": "user", "content": user_content}],
+                },
+            )
+            if resp.status_code >= 400:
+                return ""
+            blocks = resp.json().get("content") or []
+            text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
+        else:
+            payload: dict[str, Any] = {
+                "model": eff_model,
+                "max_tokens": 420,
+                "stream": False,
+                "messages": [
+                    {"role": "system", "content": SOP_DISTILL_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_content},
+                ],
+            }
+            if not eff_model.lower().startswith(("o1", "o3", "o4")):
+                payload["temperature"] = 0.2
+            resp = client.post(
+                _openai_chat_url(target["base_url"]),
+                headers={"Authorization": f"Bearer {eff_key}", "Content-Type": "application/json"},
+                json=payload,
+            )
+            if resp.status_code >= 400:
+                return ""
+            choices = resp.json().get("choices") or []
+            text = str((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
     if not text or text.upper() == "SKIP":
         return ""
     return text[:900]
@@ -2565,8 +3113,9 @@ class AgentOrchestrator:
 
             cfg = get_agent_config()
             eff_mode = mode if mode in AGENT_MODES else cfg["mode"]
-            eff_model = model if model in DEEPSEEK_MODELS else cfg["model"]
-            api_key = _load_decrypted_api_key()
+            resolved = resolve_model_target(model)
+            eff_model = f"{resolved['provider']}::{resolved['model']}" if "::" in (model or "") else resolved["model"]
+            api_key = resolved["api_key"]
 
             yield _sse(
                 {
@@ -2574,7 +3123,8 @@ class AgentOrchestrator:
                     "session_id": sess.session_id,
                     "title": sess.title,
                     "mode": eff_mode,
-                    "model": eff_model,
+                    "model": resolved["model"],
+                    "provider": resolved["provider"],
                     "pinned_profile_ids": sess.pinned_profile_ids,
                 }
             )
@@ -2584,7 +3134,7 @@ class AgentOrchestrator:
                     {
                         "type": "error",
                         "code": "NO_API_KEY",
-                        "message": "尚未配置 DeepSeek API Key，请点击右上角「⚙」或前往「设置」填写。",
+                        "message": f"尚未配置 {resolved['provider_name']} API Key，请点击右上角接口设置图标或前往「设置」填写。",
                     }
                 )
                 yield _sse({"type": "done"})
@@ -2627,7 +3177,7 @@ class AgentOrchestrator:
             sess.pending = None
             eff_mode = mode_override if mode_override in AGENT_MODES else pending.mode
             eff_model = pending.model
-            api_key = _load_decrypted_api_key()
+            api_key = resolve_model_target(eff_model)["api_key"]
 
             yield _sse({"type": "session", "session_id": sess.session_id, "title": sess.title, "mode": eff_mode, "model": eff_model})
 

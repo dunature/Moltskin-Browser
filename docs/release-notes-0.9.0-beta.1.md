@@ -2,14 +2,14 @@
 
 > **首个 Beta 里程碑版本（`v0.9.0-beta.1`）**
 >
-> 自研 **Moltskin Chromium `158.0.8127.88`** 内核（完整内置 `0001`–`0033` 共 33 项 C++ 根级隐私与硬件防关联补丁）、60fps 零跳前二进制 WebSocket 内嵌四宫格实时同屏墙、内置 DeepSeek V4.1 / R1 多窗口真并发 AI 编排中控与 57 工具无痕 MCP 全量就绪。
+> 自研 **Moltskin Chromium `158.0.8127.88`** 内核（完整内置 `0001`–`0033` 共 33 项 C++ 根级隐私与硬件防关联补丁）、60fps 零跳前二进制 WebSocket 内嵌四宫格实时同屏墙、支持 9 大主流与自定义兼容接口的多厂商真并发 AI 编排中控与 57 工具无痕 MCP 全量就绪。
 
 ![Moltskin v0.9.0-beta.1 全景展示](https://raw.githubusercontent.com/yushui2022/Moltskin/main/docs/screenshots/product-showcase.png)
 
 ## 安装包下载与校验
 
 - **安装包**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip`（193 MB，内置完整自研 `Moltskin Browser.app` 内核包，零外部浏览器依赖）
-- **SHA-256**：`3e41596055f62818ccf2fdbc6ed8c06076edafa584c9bf24c61a28d580d3714d`
+- **SHA-256**：`248b3751cf67a11f579aea73020a52b0bbcf5e2aea2dcfda4e9382ccec24c488`
 - **校验附件**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip.sha256`
 
 ```bash
@@ -43,7 +43,8 @@ xattr -dr com.apple.quarantine "/你的路径/Moltskin-0.9.0-beta.1-macOS-arm64"
 - **后台静默保帧不抢焦点**：启动或由 AI 操控多个浏览器窗口时，外部浏览器窗口全程静默留在后台（`panel_dock_shim.m` Dock 隔离组件 + `--disable-backgrounding-occluded-windows` 保持遮挡窗口合成器 60fps 渲染），绝不弹窗抢占当前桌面焦点。
 - **二进制 WebSocket 低延迟同屏墙与大屏一键接管**：右侧中控自动按窗口序号挂载 2×2 四宫格实时画面并同步渲染真实 AI 指针；点击任意窗口的 **「内嵌操控 / 接管操控」** 即可在控制台大屏直接完成鼠标点击、滚轮滑动、标签页切换与中文输入法扫码登录。
 
-### 2. 多窗口真并发 AI 编排中控（DeepSeek V4.1 Flash / R1）
+### 2. 多厂商 API 与多窗口真并发 AI 编排中控（`agent.py`）
+- **全厂商模型接口与独立加密密钥库**：除官方 DeepSeek V4.1 Flash / R1 外，原生内置 OpenAI、Anthropic Claude（原生 `/v1/messages` 流式工具协议）、Google Gemini、通义千问（百炼）、火山方舟（豆包）、Moonshot（Kimi）、OpenRouter 以及自定义 OpenAI 兼容接口（中转站 / 本地 Ollama），各服务商 API Key 经 `Fernet` 独立加密保存，底部输入框支持跨厂商一键切换。
 - **多线程并发波次执行**：跨不同窗口的跳转、自动填表、双字母组零剪贴板拟人敲字与元素点击通过 `ThreadPoolExecutor` 真并发波次调度，同屏墙多窗口同步亮起炫彩受控边框并驱动各自独立的原生箭头指针。
 - **三档安全策略与发布前审批拦截卡**：支持一键切换 **`审批模式`**、**`自动模式`** 与 **`Solo模式`**；在自动/审批模式下，最终提交动作前自动并发预落点鼠标并挂起结构化审批拦截卡，单次点击即可批量放行多窗口发布。
 - **每窗口独立 Persona 与 SOP 标准作业流程沉淀**：每个浏览器环境独立存储账号人设（`persona`）、标准操作流程（`sop_playbook`，后台旁路低频自动提炼跑通的操作路径与入口提示，零阻塞正常对话）、固定规则（`facts`）与最近操作轨迹，通过 `@` 窗口芯片精准圈定上下文。

@@ -3135,35 +3135,44 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
 
           <div class="panel" style="grid-column: 1 / -1">
-            <div class="panel-head">
-              DeepSeek AI 中控模型（Side Agent）
-              <span class="hint" id="sAgentKeyBadge" style="margin-left:auto">未配置密钥</span>
+            <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span>AI 中控模型与 API 接口</span>
+              <span class="agent-pill warn" id="sAgentKeyBadge" style="font-weight:500;white-space:nowrap">未配置密钥</span>
             </div>
-            <div class="panel-body" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end">
+            <div class="panel-body" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end">
               <div class="field">
-                <label for="sDeepseekKey">DeepSeek 官方 API Key（Fernet 加密保存）</label>
-                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-…（留空保持已存密钥）">
+                <label for="sAgentProvider">模型服务商</label>
+                <select class="select" id="sAgentProvider"></select>
               </div>
               <div class="field">
                 <label for="sDeepseekModel">默认模型</label>
-                <select class="select" id="sDeepseekModel">
-                  <option value="deepseek-chat">DeepSeek V4.1 Flash (极速多窗编排)</option>
-                  <option value="deepseek-reasoner">DeepSeek R1 (深度推理)</option>
-                </select>
+                <select class="select" id="sDeepseekModel"></select>
+              </div>
+              <div class="field" id="sAgentCustomModelWrap" style="grid-column: 1 / -1" hidden>
+                <label for="sAgentCustomModel">自定义模型名称（Model ID）</label>
+                <input class="input" id="sAgentCustomModel" dir="ltr" spellcheck="false" placeholder="例如 gpt-4o / claude-sonnet-4-20250514 / ep-2026xxxx / qwen-max">
+              </div>
+              <div class="field">
+                <label for="sAgentBaseUrl">接口地址（Base URL）</label>
+                <input class="input" id="sAgentBaseUrl" dir="ltr" spellcheck="false" placeholder="https://api.deepseek.com">
               </div>
               <div class="field">
                 <label for="sAgentDefaultMode">默认安全执行模式</label>
                 <select class="select" id="sAgentDefaultMode">
-                  <option value="confirm_account">审批模式（操作账号与最终发布前均需确认）</option>
-                  <option value="confirm_publish">自动模式（开窗与草稿自动执行，仅发布前确认）</option>
-                  <option value="auto">Solo模式（全程全自主并发托管免确认）</option>
+                  <option value="confirm_account">审批模式 · 账号与发布均需确认</option>
+                  <option value="confirm_publish">自动模式 · 仅最终发布前确认</option>
+                  <option value="auto">Solo模式 · 全程自主并发免确认</option>
                 </select>
               </div>
-              <div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-                <span class="hint" id="sAgentTestResult">官方接口地址：https://api.deepseek.com · 密钥仅加密保存在本机数据库</span>
-                <div style="display:flex;gap:8px">
-                  <button class="btn small" type="button" id="sTestDeepseekBtn">测试 DeepSeek 连通</button>
-                  <button class="btn small primary" type="button" id="sSaveDeepseekBtn">保存 AI 中控配置</button>
+              <div class="field" id="sAgentKeyField" style="grid-column: 1 / -1">
+                <label for="sDeepseekKey" id="sAgentKeyLabel">API Key（各服务商独立 Fernet 加密保存）</label>
+                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-…（留空保持已存密钥）">
+              </div>
+              <div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:2px">
+                <span class="hint" id="sAgentTestResult" style="flex:1 1 220px">切换服务商不会覆盖其他厂商已存密钥，亦支持填写中转或本地 Ollama 地址</span>
+                <div style="display:flex;gap:8px;flex-shrink:0;margin-left:auto">
+                  <button class="btn small" type="button" id="sTestDeepseekBtn">测试接口连通</button>
+                  <button class="btn small primary" type="button" id="sSaveDeepseekBtn">保存 AI 配置</button>
                 </div>
               </div>
             </div>
@@ -3237,7 +3246,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <button class="agent-icon-btn" type="button" id="agentMemoryBtn" title="窗口记忆" aria-label="窗口独立记忆库"><svg class="i"><use href="#i-book"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录"><svg class="i"><use href="#i-history"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏视图" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
-        <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="API 设置" aria-label="配置 DeepSeek API"><svg class="i"><use href="#i-sliders"/></svg></button>
+        <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="模型与 API 设置" aria-label="配置模型与 API"><svg class="i"><use href="#i-sliders"/></svg></button>
         <span class="agent-head-sep" aria-hidden="true"></span>
         <button class="agent-icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentCollapseBtn" title="收起侧栏 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-panel-right"/></svg></button>
@@ -3247,10 +3256,23 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="agent-panel agent-quick-cfg" id="agentQuickCfg" hidden>
       <div class="agent-panel-head">
         <div>
-          <strong>API 连接</strong>
-          <small>DeepSeek 官方接口，密钥经 Fernet 在本机加密存储。</small>
+          <strong>模型与 API 接口</strong>
+          <small>支持 DeepSeek、OpenAI、Claude、Gemini、千问、豆包、Kimi、OpenRouter 及自定义兼容接口。</small>
         </div>
         <span class="agent-pill" id="agentKeySavedTag">未配置</span>
+      </div>
+      <div class="agent-row">
+        <select class="select" id="agentQuickProvider" aria-label="选择模型服务商" style="flex:1;min-width:0"></select>
+        <select class="select" id="agentQuickModel" aria-label="选择预设模型" style="flex:1.15;min-width:0"></select>
+      </div>
+      <div class="agent-row" id="agentQuickCustomModelWrap" hidden>
+        <input class="input" id="agentQuickCustomModel" dir="ltr" spellcheck="false" style="flex:1;min-width:0" placeholder="输入自定义模型 ID，如 gpt-4o / ep-xxx">
+      </div>
+      <div class="agent-row">
+        <label class="agent-input-wrap" for="agentQuickBaseUrl">
+          <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>
+          <input id="agentQuickBaseUrl" type="url" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com">
+        </label>
       </div>
       <div class="agent-row">
         <label class="agent-input-wrap" for="agentQuickKey">
@@ -3260,7 +3282,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <button class="btn small" type="button" id="agentQuickTestBtn">测试</button>
         <button class="btn small primary" type="button" id="agentQuickSaveBtn">保存</button>
       </div>
-      <div class="agent-note" id="agentQuickHint"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>api.deepseek.com · 仅保存在本地数据库</div>
+      <div class="agent-note" id="agentQuickHint"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span id="agentQuickHintText">各服务商密钥经 Fernet 独立加密保存在本机</span></div>
     </div>
 
     <!-- 每窗口独立记忆与上下文管理抽屉 -->
@@ -9686,6 +9708,18 @@ function agentResolvedHtml(ok, text) {
   return `<span class="agent-resolved ${ok ? "ok" : "no"}">${icon(ok ? "check" : "x")}${esc(text)}</span>`;
 }
 
+const FALLBACK_AGENT_PROVIDERS = [
+  { id: "deepseek", name: "DeepSeek", default_base_url: "https://api.deepseek.com", base_url: "https://api.deepseek.com", key_placeholder: "sk-…", has_api_key: false, masked_key: "", selected_model: "deepseek-chat", models: [{ id: "deepseek-chat", label: "DeepSeek V4.1 Flash" }, { id: "deepseek-reasoner", label: "DeepSeek R1" }] },
+  { id: "openai", name: "OpenAI", default_base_url: "https://api.openai.com/v1", base_url: "https://api.openai.com/v1", key_placeholder: "sk-proj-…", has_api_key: false, masked_key: "", selected_model: "gpt-4.1", models: [{ id: "gpt-4.1", label: "GPT-4.1" }, { id: "gpt-4.1-mini", label: "GPT-4.1 Mini" }, { id: "gpt-4o", label: "GPT-4o" }, { id: "o4-mini", label: "o4-mini" }] },
+  { id: "anthropic", name: "Anthropic Claude", default_base_url: "https://api.anthropic.com/v1", base_url: "https://api.anthropic.com/v1", key_placeholder: "sk-ant-…", has_api_key: false, masked_key: "", selected_model: "claude-sonnet-4-20250514", models: [{ id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4" }, { id: "claude-3-7-sonnet-latest", label: "Claude 3.7 Sonnet" }, { id: "claude-3-5-haiku-latest", label: "Claude 3.5 Haiku" }] },
+  { id: "gemini", name: "Google Gemini", default_base_url: "https://generativelanguage.googleapis.com/v1beta/openai", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", key_placeholder: "AIzaSy…", has_api_key: false, masked_key: "", selected_model: "gemini-2.5-flash", models: [{ id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" }, { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" }] },
+  { id: "qwen", name: "通义千问 (百炼)", default_base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", key_placeholder: "sk-…", has_api_key: false, masked_key: "", selected_model: "qwen-plus", models: [{ id: "qwen-plus", label: "Qwen-Plus" }, { id: "qwen-max", label: "Qwen-Max" }, { id: "qwen3-235b-a22b", label: "Qwen3-235B" }] },
+  { id: "volcengine", name: "火山方舟 (豆包)", default_base_url: "https://ark.cn-beijing.volces.com/api/v3", base_url: "https://ark.cn-beijing.volces.com/api/v3", key_placeholder: "API Key…", has_api_key: false, masked_key: "", selected_model: "doubao-seed-1-6-250615", models: [{ id: "doubao-seed-1-6-250615", label: "Doubao Seed 1.6" }, { id: "doubao-1-5-pro-32k-250115", label: "Doubao 1.5 Pro" }] },
+  { id: "moonshot", name: "Moonshot (Kimi)", default_base_url: "https://api.moonshot.cn/v1", base_url: "https://api.moonshot.cn/v1", key_placeholder: "sk-…", has_api_key: false, masked_key: "", selected_model: "kimi-k2-0711-preview", models: [{ id: "kimi-k2-0711-preview", label: "Kimi K2" }, { id: "moonshot-v1-128k", label: "Moonshot v1 128K" }] },
+  { id: "openrouter", name: "OpenRouter", default_base_url: "https://openrouter.ai/api/v1", base_url: "https://openrouter.ai/api/v1", key_placeholder: "sk-or-v1-…", has_api_key: false, masked_key: "", selected_model: "anthropic/claude-sonnet-4", models: [{ id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4 · OR" }, { id: "openai/gpt-4.1", label: "GPT-4.1 · OR" }, { id: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro · OR" }, { id: "deepseek/deepseek-chat-v3-0324", label: "DeepSeek V3 · OR" }] },
+  { id: "custom", name: "自定义兼容接口", default_base_url: "https://api.openai.com/v1", base_url: "https://api.openai.com/v1", key_placeholder: "sk-…（本地 Ollama 可填 local）", has_api_key: false, masked_key: "", selected_model: "gpt-4o-mini", models: [{ id: "gpt-4o-mini", label: "gpt-4o-mini (示例)" }] },
+];
+
 const agentState = {
   open: false,
   wide: false,
@@ -9694,9 +9728,14 @@ const agentState = {
   sessionId: "",
   title: "新对话",
   mode: "confirm_account",
+  provider: "deepseek",
+  providerName: "DeepSeek",
+  baseUrl: "https://api.deepseek.com",
   model: "deepseek-chat",
+  modelLabel: "DeepSeek V4.1 Flash",
   hasApiKey: false,
   maskedKey: "",
+  providers: FALLBACK_AGENT_PROVIDERS.map((p) => ({ ...p, models: p.models.map((m) => ({ ...m })) })),
   streaming: false,
   abortCtrl: null,
   pinnedIds: [],
@@ -9710,6 +9749,110 @@ const agentState = {
   awaitingConfirmPids: new Set(),
   memoriesCache: [],
 };
+
+function getAgentProviders() {
+  return Array.isArray(agentState.providers) && agentState.providers.length
+    ? agentState.providers
+    : FALLBACK_AGENT_PROVIDERS;
+}
+
+function findAgentProvider(providerId) {
+  const list = getAgentProviders();
+  return list.find((p) => p.id === providerId) || list[0];
+}
+
+function renderComposerModelSelect() {
+  const sel = $("agentModelSelect");
+  if (!sel) return;
+  const list = getAgentProviders();
+  const visibleProviders = list.filter((p) => p.has_api_key || p.id === agentState.provider);
+  const groupsHtml = visibleProviders.map((p) => {
+    const models = Array.isArray(p.models) ? [...p.models] : [];
+    if (p.id === agentState.provider && agentState.model && !models.some((m) => m.id === agentState.model)) {
+      models.unshift({ id: agentState.model, label: agentState.modelLabel || agentState.model });
+    }
+    const opts = models.map((m) => `<option value="${esc(p.id + "::" + m.id)}">${esc(m.label || m.id)}</option>`).join("");
+    return `<optgroup label="${esc(p.name)}">${opts}</optgroup>`;
+  }).join("");
+  const moreHtml = `<optgroup label="更多模型接口"><option value="__configure_new__">+ 接入 / 切换其他模型 API…</option></optgroup>`;
+  sel.innerHTML = groupsHtml + moreHtml;
+  const targetVal = `${agentState.provider}::${agentState.model}`;
+  if ([...sel.options].some((o) => o.value === targetVal)) {
+    sel.value = targetVal;
+  }
+}
+
+function syncProviderFormScope(scope, providerId, preferredModel = "") {
+  const isSettings = scope === "settings";
+  const provSel = $(isSettings ? "sAgentProvider" : "agentQuickProvider");
+  const modSel = $(isSettings ? "sDeepseekModel" : "agentQuickModel");
+  const customWrap = $(isSettings ? "sAgentCustomModelWrap" : "agentQuickCustomModelWrap");
+  const customInput = $(isSettings ? "sAgentCustomModel" : "agentQuickCustomModel");
+  const baseInput = $(isSettings ? "sAgentBaseUrl" : "agentQuickBaseUrl");
+  const keyInput = $(isSettings ? "sDeepseekKey" : "agentQuickKey");
+  if (!provSel || !modSel) return;
+
+  const list = getAgentProviders();
+  const prov = findAgentProvider(providerId || agentState.provider);
+  provSel.innerHTML = list.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.has_api_key ? " · 已配" : ""}</option>`).join("");
+  provSel.value = prov.id;
+
+  const presetModels = Array.isArray(prov.models) ? prov.models : [];
+  const activeMod = preferredModel || (prov.id === agentState.provider ? agentState.model : prov.selected_model) || (presetModels[0]?.id || "");
+  modSel.innerHTML = presetModels.map((m) => `<option value="${esc(m.id)}">${esc(m.label || m.id)}</option>`).join("")
+    + `<option value="__custom__">自定义模型 ID…</option>`;
+
+  const inPreset = presetModels.some((m) => m.id === activeMod);
+  const useCustom = prov.id === "custom" || (Boolean(activeMod) && !inPreset);
+  modSel.value = useCustom && !inPreset ? "__custom__" : (inPreset ? activeMod : (presetModels[0]?.id || "__custom__"));
+  if (customWrap && customInput) {
+    const showCustom = prov.id === "custom" || modSel.value === "__custom__";
+    customWrap.hidden = !showCustom;
+    if (showCustom && activeMod && (!inPreset || prov.id === "custom")) {
+      customInput.value = activeMod;
+    } else if (!showCustom) {
+      customInput.value = "";
+    }
+  }
+  if (baseInput) {
+    baseInput.placeholder = prov.default_base_url || "https://api.openai.com/v1";
+    baseInput.value = prov.base_url || prov.default_base_url || "";
+  }
+  if (keyInput) {
+    keyInput.value = "";
+    keyInput.placeholder = prov.has_api_key
+      ? `已存 ${prov.masked_key}（留空保持不变）`
+      : (prov.key_placeholder || "sk-…");
+  }
+  if (!isSettings && $("agentKeySavedTag")) {
+    $("agentKeySavedTag").textContent = prov.has_api_key ? `已连接 · ${prov.masked_key}` : "未配置";
+    $("agentKeySavedTag").className = "agent-pill " + (prov.has_api_key ? "ok" : "warn");
+  }
+  if (isSettings && $("sAgentKeyBadge")) {
+    $("sAgentKeyBadge").textContent = prov.has_api_key
+      ? `${prov.name} · ${prov.masked_key}`
+      : `${prov.name} · 未配置`;
+    $("sAgentKeyBadge").className = "agent-pill " + (prov.has_api_key ? "ok" : "warn");
+  }
+}
+
+function applyAgentConfigPayload(cfg) {
+  if (!cfg || typeof cfg !== "object") return;
+  if (Array.isArray(cfg.providers) && cfg.providers.length) {
+    agentState.providers = cfg.providers;
+  }
+  agentState.provider = cfg.provider || "deepseek";
+  agentState.providerName = cfg.provider_name || findAgentProvider(agentState.provider).name;
+  agentState.baseUrl = cfg.base_url || findAgentProvider(agentState.provider).base_url || "";
+  agentState.hasApiKey = Boolean(cfg.has_api_key);
+  agentState.maskedKey = cfg.masked_key || "";
+  agentState.model = cfg.model || "deepseek-chat";
+  agentState.modelLabel = cfg.model_label || agentState.model;
+  agentState.mode = cfg.mode || "confirm_account";
+  syncProviderFormScope("quick", agentState.provider, agentState.model);
+  syncProviderFormScope("settings", agentState.provider, agentState.model);
+  syncAgentModeUI();
+}
 
 const _WELCOME_LINES = [
   { match: (h) => h >= 5 && h < 9, text: "晨光初起，窗已推开" },
@@ -9751,25 +9894,30 @@ function syncAgentModeUI() {
   });
   if ($("agentModeHint")) $("agentModeHint").textContent = AGENT_MODE_HINTS[agentState.mode] || "";
   if ($("sAgentDefaultMode")) $("sAgentDefaultMode").value = agentState.mode;
-  if ($("agentModelSelect")) $("agentModelSelect").value = agentState.model;
-  if ($("sDeepseekModel")) $("sDeepseekModel").value = agentState.model;
+  renderComposerModelSelect();
   if ($("agentTitleText")) {
     const hasTurns = Boolean($("agentTimeline")?.children.length);
     const realTitle = agentState.title && agentState.title !== "新对话" ? agentState.title : "";
     $("agentTitleText").textContent = realTitle;
     $("agentTitleText").hidden = !(hasTurns && realTitle);
   }
-  const modelLabel = agentState.model === "deepseek-reasoner" ? "DeepSeek R1" : "DeepSeek V4.1 Flash";
+  const activeProv = findAgentProvider(agentState.provider);
+  const matchedLabel = (activeProv.models || []).find((m) => m.id === agentState.model)?.label;
+  const modelLabel = matchedLabel || agentState.modelLabel || agentState.model || "DeepSeek V4.1 Flash";
+  agentState.modelLabel = modelLabel;
   if ($("agentModelStatus")) {
     $("agentModelStatus").textContent = agentState.hasApiKey ? modelLabel : `${modelLabel} · 未配置`;
   }
   if ($("agentStatusDot")) $("agentStatusDot").classList.toggle("ok", agentState.hasApiKey);
-  if ($("agentKeySavedTag")) {
+  if ($("agentQuickProvider")?.value === agentState.provider && $("agentKeySavedTag")) {
     $("agentKeySavedTag").textContent = agentState.hasApiKey ? `已连接 · ${agentState.maskedKey}` : "未配置";
     $("agentKeySavedTag").className = "agent-pill " + (agentState.hasApiKey ? "ok" : "warn");
   }
-  if ($("sAgentKeyBadge")) {
-    $("sAgentKeyBadge").textContent = agentState.hasApiKey ? `已保存密钥 (${agentState.maskedKey})` : "未配置密钥";
+  if ($("sAgentProvider")?.value === agentState.provider && $("sAgentKeyBadge")) {
+    $("sAgentKeyBadge").textContent = agentState.hasApiKey
+      ? `${agentState.providerName} · ${agentState.maskedKey}`
+      : `${agentState.providerName} · 未配置`;
+    $("sAgentKeyBadge").className = "agent-pill " + (agentState.hasApiKey ? "ok" : "warn");
   }
   renderAgentWelcomeState(false);
 }
@@ -10686,13 +10834,11 @@ new MutationObserver(() => {
 
 /* ---------------- 侧栏开关、宽屏切换与拖拽调宽 ---------------- */
 async function loadAgentConfig() {
+  syncProviderFormScope("quick", agentState.provider, agentState.model);
+  syncProviderFormScope("settings", agentState.provider, agentState.model);
   try {
     const cfg = await api("/agent/config");
-    agentState.hasApiKey = Boolean(cfg.has_api_key);
-    agentState.maskedKey = cfg.masked_key || "";
-    agentState.model = cfg.model || "deepseek-chat";
-    agentState.mode = cfg.mode || "confirm_account";
-    syncAgentModeUI();
+    applyAgentConfigPayload(cfg);
     if (!agentState.hasApiKey && agentState.open) {
       $("agentQuickCfg").hidden = false;
     }
@@ -10813,47 +10959,110 @@ document.querySelectorAll("#agentModeBar button[data-agent-mode]").forEach((btn)
 });
 
 $("agentModelSelect").onchange = async (e) => {
-  agentState.model = e.target.value;
-  syncAgentModeUI();
-  try { await api("/agent/config", { method: "PUT", body: JSON.stringify({ model: agentState.model }) }); } catch (_) {}
+  const rawVal = e.target.value;
+  if (rawVal === "__configure_new__") {
+    renderComposerModelSelect();
+    $("agentQuickCfg").hidden = false;
+    setTimeout(() => $("agentQuickProvider")?.focus(), 40);
+    return;
+  }
+  try {
+    const cfg = await api("/agent/config", { method: "PUT", body: JSON.stringify({ model: rawVal }) });
+    applyAgentConfigPayload(cfg);
+  } catch (_) {
+    if (rawVal.includes("::")) {
+      const [prov, mod] = rawVal.split("::", 2);
+      agentState.provider = prov;
+      agentState.model = mod;
+    } else {
+      agentState.model = rawVal;
+    }
+    syncAgentModeUI();
+  }
 };
 
-async function saveDeepseekConfigFrom(keyInput, modelVal, modeVal, hintEl) {
-  const rawKey = keyInput.value.trim();
+function bindProviderFormEvents(scope) {
+  const isSettings = scope === "settings";
+  const provSel = $(isSettings ? "sAgentProvider" : "agentQuickProvider");
+  const modSel = $(isSettings ? "sDeepseekModel" : "agentQuickModel");
+  const customWrap = $(isSettings ? "sAgentCustomModelWrap" : "agentQuickCustomModelWrap");
+  const customInput = $(isSettings ? "sAgentCustomModel" : "agentQuickCustomModel");
+  if (provSel) {
+    provSel.onchange = () => {
+      syncProviderFormScope(scope, provSel.value);
+    };
+  }
+  if (modSel) {
+    modSel.onchange = () => {
+      const showCustom = provSel?.value === "custom" || modSel.value === "__custom__";
+      if (customWrap) customWrap.hidden = !showCustom;
+      if (showCustom && customInput) customInput.focus();
+    };
+  }
+}
+bindProviderFormEvents("quick");
+bindProviderFormEvents("settings");
+
+function collectAgentFormPayload(scope) {
+  const isSettings = scope === "settings";
+  const prov = $(isSettings ? "sAgentProvider" : "agentQuickProvider")?.value || agentState.provider;
+  const modVal = $(isSettings ? "sDeepseekModel" : "agentQuickModel")?.value || "";
+  const customMod = ($(isSettings ? "sAgentCustomModel" : "agentQuickCustomModel")?.value || "").trim();
+  const useCustom = modVal === "__custom__" || (prov === "custom" && Boolean(customMod));
+  const finalModel = useCustom ? customMod : modVal;
+  if (!finalModel) {
+    throw new Error("请填写自定义模型名称（Model ID）");
+  }
+  const baseUrl = ($(isSettings ? "sAgentBaseUrl" : "agentQuickBaseUrl")?.value || "").trim();
+  const keyInput = $(isSettings ? "sDeepseekKey" : "agentQuickKey");
+  const rawKey = (keyInput?.value || "").trim();
+  const modeVal = isSettings ? ($("sAgentDefaultMode")?.value || agentState.mode) : agentState.mode;
+  return { prov, finalModel, baseUrl, rawKey, keyInput, modeVal };
+}
+
+async function saveAgentProviderFrom(scope) {
+  const hintEl = $(scope === "settings" ? "sAgentTestResult" : "agentQuickHintText");
   try {
+    const { prov, finalModel, baseUrl, rawKey, keyInput, modeVal } = collectAgentFormPayload(scope);
     const cfg = await api("/agent/config", {
       method: "PUT",
       body: JSON.stringify({
+        provider: prov,
+        base_url: baseUrl,
         api_key: rawKey || undefined,
-        model: modelVal,
+        model: finalModel,
         mode: modeVal,
       }),
     });
-    keyInput.value = "";
-    agentState.hasApiKey = Boolean(cfg.has_api_key);
-    agentState.maskedKey = cfg.masked_key || "";
-    agentState.model = cfg.model;
-    agentState.mode = cfg.mode;
-    syncAgentModeUI();
-    if (hintEl) hintEl.textContent = `✓ 已保存配置（${agentState.maskedKey || "模型设置已更新"}）`;
-    toast("DeepSeek AI 中控配置已保存");
-    if (agentState.hasApiKey) $("agentQuickCfg").hidden = true;
+    if (keyInput) keyInput.value = "";
+    applyAgentConfigPayload(cfg);
+    const msg = `✓ 已切换至 ${cfg.provider_name}（${cfg.model_label || cfg.model}${cfg.masked_key ? " · " + cfg.masked_key : ""}）`;
+    if (hintEl) hintEl.textContent = msg;
+    toast(`${cfg.provider_name} 接口配置已保存`);
+    if (scope === "quick" && cfg.has_api_key) $("agentQuickCfg").hidden = true;
   } catch (err) {
-    if (hintEl) hintEl.textContent = err.message;
+    if (hintEl) hintEl.textContent = `✕ ${err.message}`;
     toast(err.message, true);
   }
 }
 
-async function testDeepseekFrom(keyInput, modelVal, btn, hintEl) {
+async function testAgentProviderFrom(scope, btn) {
+  const hintEl = $(scope === "settings" ? "sAgentTestResult" : "agentQuickHintText");
   btn.disabled = true;
   const orig = btn.textContent;
   btn.textContent = "测速中…";
   try {
+    const { prov, finalModel, baseUrl, rawKey } = collectAgentFormPayload(scope);
     const res = await api("/agent/test", {
       method: "POST",
-      body: JSON.stringify({ api_key: keyInput.value.trim(), model: modelVal }),
+      body: JSON.stringify({
+        provider: prov,
+        base_url: baseUrl,
+        api_key: rawKey,
+        model: finalModel,
+      }),
     });
-    const msg = `✓ DeepSeek 官方接口连通正常（${res.model} · ${res.latency_ms}ms）`;
+    const msg = `✓ ${res.provider_name || prov} 接口连通正常（${res.model} · ${res.latency_ms}ms）`;
     if (hintEl) hintEl.textContent = msg;
     toast(msg);
   } catch (err) {
@@ -10865,14 +11074,10 @@ async function testDeepseekFrom(keyInput, modelVal, btn, hintEl) {
   }
 }
 
-$("agentQuickSaveBtn").onclick = () =>
-  saveDeepseekConfigFrom($("agentQuickKey"), $("agentModelSelect").value, agentState.mode, $("agentQuickHint"));
-$("agentQuickTestBtn").onclick = (e) =>
-  testDeepseekFrom($("agentQuickKey"), $("agentModelSelect").value, e.currentTarget, $("agentQuickHint"));
-$("sSaveDeepseekBtn").onclick = () =>
-  saveDeepseekConfigFrom($("sDeepseekKey"), $("sDeepseekModel").value, $("sAgentDefaultMode").value, $("sAgentTestResult"));
-$("sTestDeepseekBtn").onclick = (e) =>
-  testDeepseekFrom($("sDeepseekKey"), $("sDeepseekModel").value, e.currentTarget, $("sAgentTestResult"));
+$("agentQuickSaveBtn").onclick = () => saveAgentProviderFrom("quick");
+$("agentQuickTestBtn").onclick = (e) => testAgentProviderFrom("quick", e.currentTarget);
+$("sSaveDeepseekBtn").onclick = () => saveAgentProviderFrom("settings");
+$("sTestDeepseekBtn").onclick = (e) => testAgentProviderFrom("settings", e.currentTarget);
 
 $("agentResetBtn").onclick = async () => {
   if (agentState.streaming) await stopAgentStream();
@@ -11477,7 +11682,7 @@ async function sendAgentPrompt(customText) {
     message: text,
     session_id: agentState.sessionId,
     mode: agentState.mode,
-    model: agentState.model,
+    model: `${agentState.provider}::${agentState.model}`,
     pinned_profile_ids: agentState.pinnedIds,
   }, botBox);
 }

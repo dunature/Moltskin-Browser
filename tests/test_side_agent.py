@@ -1024,5 +1024,253 @@ def test_window_sop_playbook_distillation_and_cooldown(data_dir):
         assert "手动校准版" in side_agent.get_window_memory(pid)["sop_playbook"]
 
 
+def test_multi_provider_vault_isolation_openai_and_anthropic_streaming(data_dir):
+    captured_reqs: list[dict[str, Any]] = []
+
+    class MockMultiLLMServer(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:  # noqa: D401
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            raw_len = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(raw_len).decode("utf-8"))
+            captured_reqs.append(
+                {
+                    "path": self.path,
+                    "auth": self.headers.get("Authorization", ""),
+                    "x_api_key": self.headers.get("x-api-key", ""),
+                    "anthropic_version": self.headers.get("anthropic-version", ""),
+                    "body": body,
+                }
+            )
+            if self.path == "/v1/chat/completions":
+                if not body.get("stream"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(
+                        json.dumps({"model": body["model"], "choices": [{"message": {"content": "pong"}}]}).encode("utf-8")
+                    )
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                frames = [
+                    {"choices": [{"delta": {"content": "正在通过兼容接口查询…"}}]},
+                    {
+                        "choices": [
+                            {
+                                "delta": {
+                                    "tool_calls": [
+                                        {
+                                            "index": 0,
+                                            "id": "call_oai_1",
+                                            "function": {"name": "list_profiles", "arguments": '{"plat'},
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "choices": [
+                            {
+                                "delta": {
+                                    "tool_calls": [
+                                        {
+                                            "index": 0,
+                                            "function": {"arguments": 'form":"x"}'},
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                ]
+                for fr in frames:
+                    self.wfile.write(f"data: {json.dumps(fr, ensure_ascii=False)}\n\n".encode("utf-8"))
+                self.wfile.write(b"data: [DONE]\n\n")
+                return
+
+            if self.path == "/v1/messages":
+                if not body.get("stream"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(
+                        json.dumps({"model": body["model"], "content": [{"type": "text", "text": "pong"}]}).encode("utf-8")
+                    )
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                anth_events = [
+                    {
+                        "type": "content_block_delta",
+                        "index": 0,
+                        "delta": {"type": "thinking_delta", "thinking": "Claude 正在分析矩阵窗口状态…"},
+                    },
+                    {
+                        "type": "content_block_delta",
+                        "index": 1,
+                        "delta": {"type": "text_delta", "text": "准备调用窗口查询工具。"},
+                    },
+                    {
+                        "type": "content_block_start",
+                        "index": 2,
+                        "content_block": {"type": "tool_use", "id": "toolu_anth_1", "name": "list_profiles"},
+                    },
+                    {
+                        "type": "content_block_delta",
+                        "index": 2,
+                        "delta": {"type": "input_json_delta", "partial_json": '{"platform":'},
+                    },
+                    {
+                        "type": "content_block_delta",
+                        "index": 2,
+                        "delta": {"type": "input_json_delta", "partial_json": '"tiktok"}'},
+                    },
+                    {"type": "message_stop"},
+                ]
+                for ev in anth_events:
+                    self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
+                return
+
+            self.send_response(404)
+            self.end_headers()
+
+    llm_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockMultiLLMServer)
+    port = llm_srv.server_address[1]
+    threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+    base_v1 = f"http://127.0.0.1:{port}/v1"
+
+    try:
+        with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+            # 1) Save independent keys & models across 3 providers (DeepSeek, OpenAI custom relay, Anthropic Claude)
+            client.put(
+                "/api/v1/agent/config",
+                json={"provider": "deepseek", "api_key": "sk-deepseek-vault-1111", "model": "deepseek-chat"},
+            ).raise_for_status()
+            client.put(
+                "/api/v1/agent/config",
+                json={
+                    "provider": "openai",
+                    "base_url": base_v1,
+                    "api_key": "sk-openai-vault-2222",
+                    "model": "gpt-4.1-enterprise-custom",
+                },
+            ).raise_for_status()
+            cfg_anth = (
+                client.put(
+                    "/api/v1/agent/config",
+                    json={
+                        "provider": "anthropic",
+                        "base_url": base_v1,
+                        "api_key": "sk-ant-vault-3333",
+                        "model": "claude-sonnet-4-20250514",
+                    },
+                )
+                .raise_for_status()
+                .json()["data"]
+            )
+
+            assert cfg_anth["provider"] == "anthropic"
+            assert cfg_anth["masked_key"] == "sk-a••••3333"
+            by_id = {p["id"]: p for p in cfg_anth["providers"]}
+            assert len(by_id) >= 9
+            assert by_id["deepseek"]["has_api_key"] and by_id["deepseek"]["masked_key"] == "sk-d••••1111"
+            assert by_id["openai"]["has_api_key"] and by_id["openai"]["masked_key"] == "sk-o••••2222"
+            assert by_id["openai"]["selected_model"] == "gpt-4.1-enterprise-custom"
+            assert by_id["anthropic"]["has_api_key"] and by_id["anthropic"]["masked_key"] == "sk-a••••3333"
+
+            # Verify Fernet ciphertext in vault & zero `agent_*` leakage in GET /api/v1/settings
+            raw_vault = db.get_setting(side_agent.SETTING_PROVIDER_VAULT)
+            for pid in ("deepseek", "openai", "anthropic"):
+                assert str(raw_vault[pid]["api_key"]).startswith("enc:v1:")
+            pub_settings = client.get("/api/v1/settings").raise_for_status().json()["data"]
+            assert not any(k.startswith("agent_") for k in pub_settings)
+
+            # Switch back to OpenAI via composer `provider::model` syntax without re-entering API key
+            switched = (
+                client.put("/api/v1/agent/config", json={"model": "openai::gpt-4.1-enterprise-custom"})
+                .raise_for_status()
+                .json()["data"]
+            )
+            assert switched["provider"] == "openai"
+            assert switched["has_api_key"] is True
+            assert switched["masked_key"] == "sk-o••••2222"
+            assert switched["model"] == "gpt-4.1-enterprise-custom"
+
+            # 2) Connectivity test endpoint works for both OpenAI-compatible and Anthropic protocols
+            t_oai = (
+                client.post("/api/v1/agent/test", json={"provider": "openai", "model": "gpt-4.1-enterprise-custom"})
+                .raise_for_status()
+                .json()["data"]
+            )
+            assert t_oai["ok"] is True and t_oai["provider"] == "openai"
+            t_anth = (
+                client.post("/api/v1/agent/test", json={"provider": "anthropic", "model": "claude-sonnet-4-20250514"})
+                .raise_for_status()
+                .json()["data"]
+            )
+            assert t_anth["ok"] is True and t_anth["provider"] == "anthropic"
+
+            # 3) Stream OpenAI-compatible completion (plus verify reasoning-only o4-mini omits `temperature`)
+            oai_events = list(
+                side_agent.stream_deepseek_completion(
+                    [{"role": "system", "content": "sys"}, {"role": "user", "content": "check x"}],
+                    model="openai::o4-mini",
+                    api_key="",
+                    cancel_event=threading.Event(),
+                )
+            )
+            assert any(e["type"] == "text" and "兼容接口" in e["delta"] for e in oai_events)
+            oai_done = next(e["message"] for e in oai_events if e["type"] == "_assistant_done")
+            assert oai_done["tool_calls"][0]["function"] == {"name": "list_profiles", "arguments": '{"platform":"x"}'}
+            last_oai_req = [r for r in captured_reqs if r["path"] == "/v1/chat/completions" and r["body"].get("stream")][-1]
+            assert last_oai_req["auth"] == "Bearer sk-openai-vault-2222"
+            assert "temperature" not in last_oai_req["body"]
+
+            # 4) Stream Anthropic native `/v1/messages` completion with prior tool_use + tool_result history
+            anth_history = [
+                {"role": "system", "content": "你是多窗口中控"},
+                {"role": "user", "content": "先看 X 窗口"},
+                {
+                    "role": "assistant",
+                    "content": "好的",
+                    "tool_calls": [
+                        {"id": "call_prev", "type": "function", "function": {"name": "list_profiles", "arguments": "{}"}}
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "call_prev", "content": '{"count":1}'},
+                {"role": "user", "content": "再看 TikTok 窗口"},
+            ]
+            anth_events = list(
+                side_agent.stream_deepseek_completion(
+                    anth_history,
+                    model="anthropic::claude-sonnet-4-20250514",
+                    api_key="",
+                    cancel_event=threading.Event(),
+                )
+            )
+            assert any(e["type"] == "reasoning" and "Claude" in e["delta"] for e in anth_events)
+            assert any(e["type"] == "text" and "窗口查询工具" in e["delta"] for e in anth_events)
+            anth_done = next(e["message"] for e in anth_events if e["type"] == "_assistant_done")
+            assert anth_done["tool_calls"] == [
+                {
+                    "id": "toolu_anth_1",
+                    "type": "function",
+                    "function": {"name": "list_profiles", "arguments": '{"platform":"tiktok"}'},
+                }
+            ]
+            last_anth_req = [r for r in captured_reqs if r["path"] == "/v1/messages" and r["body"].get("stream")][-1]
+            assert last_anth_req["x_api_key"] == "sk-ant-vault-3333"
+            assert last_anth_req["anthropic_version"] == "2023-06-01"
+            assert last_anth_req["body"]["system"] == "你是多窗口中控"
+    finally:
+        llm_srv.shutdown()
+
+
+
 
 
