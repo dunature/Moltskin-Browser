@@ -1651,19 +1651,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 .agent-head-title strong {
   font-size: 13px; font-weight: 600; color: var(--ag-text); letter-spacing: -.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 168px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;
 }
-.agent-head-meta {
-  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ag-text-3);
-  white-space: nowrap; flex: none;
-}
-.agent-head-meta::before { content: ""; width: 1px; height: 11px; background: var(--ag-line); margin-right: 3px; }
-#agentTitleText[hidden] + .agent-head-meta::before { display: none; }
-.agent-status-dot {
-  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
-  background: #d4d4d8; flex: none;
-}
-.agent-status-dot.ok { background: #a1a1aa; }
 .agent-head-actions { display: flex; align-items: center; gap: 1px; flex: none; }
 .agent-icon-btn {
   width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px;
@@ -3240,7 +3229,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="agent-head">
       <div class="agent-head-title">
         <strong id="agentTitleText" hidden></strong>
-        <span class="agent-head-meta"><i class="agent-status-dot" id="agentStatusDot"></i><span id="agentModelStatus">DeepSeek V4.1 Flash</span></span>
       </div>
       <div class="agent-head-actions">
         <button class="agent-icon-btn" type="button" id="agentMemoryBtn" title="窗口记忆" aria-label="窗口独立记忆库"><svg class="i"><use href="#i-book"/></svg></button>
@@ -9903,12 +9891,7 @@ function syncAgentModeUI() {
   }
   const activeProv = findAgentProvider(agentState.provider);
   const matchedLabel = (activeProv.models || []).find((m) => m.id === agentState.model)?.label;
-  const modelLabel = matchedLabel || agentState.modelLabel || agentState.model || "DeepSeek V4.1 Flash";
-  agentState.modelLabel = modelLabel;
-  if ($("agentModelStatus")) {
-    $("agentModelStatus").textContent = agentState.hasApiKey ? modelLabel : `${modelLabel} · 未配置`;
-  }
-  if ($("agentStatusDot")) $("agentStatusDot").classList.toggle("ok", agentState.hasApiKey);
+  agentState.modelLabel = matchedLabel || agentState.modelLabel || agentState.model || "DeepSeek V4.1 Flash";
   if ($("agentQuickProvider")?.value === agentState.provider && $("agentKeySavedTag")) {
     $("agentKeySavedTag").textContent = agentState.hasApiKey ? `已连接 · ${agentState.maskedKey}` : "未配置";
     $("agentKeySavedTag").className = "agent-pill " + (agentState.hasApiKey ? "ok" : "warn");
