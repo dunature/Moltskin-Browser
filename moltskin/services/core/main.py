@@ -812,6 +812,15 @@ def logo():
     return FileResponse(config.WEB_DIR / "logo.svg", media_type="image/svg+xml")
 
 
+@app.get("/i18n.js")
+def i18n_js():
+    return FileResponse(
+        config.WEB_DIR / "i18n.js",
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/browser-favicon.svg")
 @app.get("/browser-icon.svg")
 def browser_svg(request: Request):

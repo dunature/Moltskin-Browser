@@ -1,0 +1,574 @@
+/* Moltskin Control Panel Multi-Language Engine (zh-CN / en / ja / es)
+ * Strictly UI-only (stored in panel localStorage); never touches browser
+ * profile fingerprint settings, --moltskin-locale, or proxy regions.
+ */
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "moltskin_ui_lang";
+  const SUPPORTED = [
+    { code: "zh-CN", label: "简体中文", short: "中文" },
+    { code: "en", label: "English", short: "EN" },
+    { code: "ja", label: "日本語", short: "日本語" },
+    { code: "es", label: "Español", short: "ES" },
+  ];
+  const SUPPORTED_CODES = new Set(SUPPORTED.map((x) => x.code));
+
+  // Exact-match UI dictionary: Chinese source -> [en, ja, es]
+  const DICT = {
+    // Navigation & Sidebar
+    "工作空间": ["Workspace", "ワークスペース", "Espacio de trabajo"],
+    "自动化与系统": ["Automation & System", "自動化・システム", "Automatización y sistema"],
+    "首页": ["Home", "ホーム", "Inicio"],
+    "浏览器窗口": ["Browser Windows", "ブラウザウィンドウ", "Ventanas"],
+    "分组管理": ["Groups", "グループ管理", "Grupos"],
+    "代理 IP": ["Proxies", "プロキシ IP", "Proxies"],
+    "扩展中心": ["Extensions", "拡張機能", "Extensiones"],
+    "定时任务": ["Schedules", "スケジュール", "Programación"],
+    "操作日志": ["Activity Logs", "操作ログ", "Registros"],
+    "设置": ["Settings", "設定", "Ajustes"],
+    "使用帮助": ["Help", "ヘルプ", "Ayuda"],
+    "导航": ["Menu", "メニュー", "Menú"],
+    "主导航": ["Main Navigation", "メインナビゲーション", "Navegación principal"],
+    "关闭导航": ["Close navigation", "ナビゲーションを閉じる", "Cerrar navegación"],
+    "快速查找…": ["Quick find…", "クイック検索…", "Búsqueda rápida…"],
+    "快速查找窗口 (⌘K)": ["Quick find window (⌘K)", "ウィンドウをクイック検索 (⌘K)", "Buscar ventana (⌘K)"],
+    "引擎检测中…": ["Detecting engine…", "エンジン検出中…", "Detectando motor…"],
+    "界面语言": ["Interface Language", "表示言語", "Idioma de interfaz"],
+    "仅影响控制面板显示，不影响浏览器窗口指纹": [
+      "Panel UI only; never affects browser window fingerprints",
+      "コントロールパネルの表示のみ変更（ブラウザ指紋には影響しません）",
+      "Solo interfaz del panel; no afecta las huellas de las ventanas",
+    ],
+
+    // Page subtitles
+    "工作区运行态势、内核指纹实测与最近审计轨迹": [
+      "Workspace status, live kernel fingerprint probes, and recent audit activity",
+      "ワークスペース稼働状況、カーネル指紋実測、最近の操作履歴",
+      "Estado del espacio, pruebas de huella del núcleo y actividad reciente",
+    ],
+    "管理独立浏览器环境、代理与登录状态": [
+      "Manage isolated browser profiles, proxies, and login sessions",
+      "独立ブラウザ環境、プロキシ、ログイン状態を管理",
+      "Gestiona entornos aislados, proxies y sesiones iniciadas",
+    ],
+    "按业务线、平台赛道或团队矩阵归类浏览器环境，支持一键筛选与批量迁移": [
+      "Organize profiles by business line or team with one-click filtering and bulk moves",
+      "事業別・チーム別に環境を分類し、ワンクリック絞り込みや一括移動に対応",
+      "Organiza perfiles por línea o equipo con filtros rápidos y migración masiva",
+    ],
+    "管理住宅与机房代理池，支持直接粘贴代理商 curl 命令自动识别与出口归属地检测": [
+      "Manage residential and datacenter proxies with curl auto-parse and exit geo lookup",
+      "住宅・DCプロキシを一元管理。curl コマンド貼り付け自動解析と出口地域検出に対応",
+      "Gestiona proxies residenciales y datacenter con detección automática de curl y geolocalización",
+    ],
+    "上传 Chromium 扩展包（.crx / MV2·MV3 .zip），按窗口独立分配挂载并隔离本地存储数据": [
+      "Upload Chromium extensions (.crx / MV2·MV3 .zip) and assign per window with isolated storage",
+      "Chromium 拡張（.crx / .zip）をアップロードし、ウィンドウ別に独立割り当て",
+      "Sube extensiones Chromium (.crx / .zip) y asígnalas por ventana con almacenamiento aislado",
+    ],
+    "跨时区无人值守调度：支持定时批量开窗、夜间休眠回收与静默 Cookie Robot 自动养号": [
+      "Unattended scheduling: timed batch launches, idle sleep, and silent Cookie Robot warm-up",
+      "時差対応の無人スケジュール：一括起動、夜間休止、サイレント Cookie Robot 自動育成",
+      "Programación desatendida: aperturas por lotes, suspensión y Cookie Robot automático",
+    ],
+    "本机所有环境、代理与会话操作记录": [
+      "Local audit trail of all profile, proxy, and session actions",
+      "すべての環境・プロキシ・セッションの操作履歴",
+      "Historial local de perfiles, proxies y sesiones",
+    ],
+    "运行参数、代理检测与数据管理": [
+      "Runtime parameters, proxy checks, and local data backup",
+      "動作設定、プロキシ検出、データ管理",
+      "Parámetros de ejecución, pruebas de proxy y respaldo de datos",
+    ],
+    "代理配置、指纹隔离、多窗口运营与外部 AI 接入指南": [
+      "Guides for proxy setup, fingerprint isolation, multi-window ops, and AI integration",
+      "プロキシ設定、指紋分離、マルチウィンドウ運用、外部 AI 連携ガイド",
+      "Guías de proxies, aislamiento de huella, operación multiventana e integración IA",
+    ],
+
+    // Home & KPIs
+    "无法连接本地服务，请确认 Moltskin 正在运行。": [
+      "Cannot reach local service. Please ensure Moltskin is running.",
+      "ローカルサービスに接続できません。Moltskin が起動中か確認してください。",
+      "No se puede conectar al servicio local. Asegúrate de que Moltskin esté activo.",
+    ],
+    "重试": ["Retry", "再試行", "Reintentar"],
+    "查看日志": ["View Logs", "ログを見る", "Ver registros"],
+    "AI 中控": ["AI Agent", "AI 中枢", "Agente IA"],
+    "打开 AI 中控 (⌘J)": ["Open AI Agent (⌘J)", "AI 中枢を開く (⌘J)", "Abrir Agente IA (⌘J)"],
+    "打开 AI 中控": ["Open AI Agent", "AI 中枢を開く", "Abrir Agente IA"],
+    "创建窗口": ["New Window", "新規ウィンドウ", "Nueva ventana"],
+    "内核指纹实测": ["Kernel Fingerprint Probe", "カーネル指紋実測", "Prueba de huella del núcleo"],
+    "正在读取环境…": ["Loading environments…", "環境を読み込み中…", "Cargando entornos…"],
+    "查看实测": ["View Probe", "実測を見る", "Ver prueba"],
+    "创建浏览器环境": ["Create Browser Profile", "ブラウザ環境を作成", "Crear entorno"],
+    "运行中环境": ["Running Profiles", "起動中の環境", "Entornos activos"],
+    "全部窗口": ["All Windows", "すべて表示", "Todas las ventanas"],
+    "最近动态": ["Recent Activity", "最近のアクティビティ", "Actividad reciente"],
+    "最近操作": ["Recent Actions", "最近の操作", "Acciones recientes"],
+    "环境总数": ["Total Profiles", "環境総数", "Total de entornos"],
+    "运行中": ["Running", "起動中", "En ejecución"],
+    "可用代理": ["Healthy Proxies", "有効プロキシ", "Proxies activos"],
+    "今日启动": ["Launches Today", "本日の起動", "Aperturas hoy"],
+
+    // Browser Windows toolbar & table
+    "全部": ["All", "すべて", "Todos"],
+    "已打开": ["Running", "起動中", "Abiertas"],
+    "未打开": ["Stopped", "停止中", "Cerradas"],
+    "未运行": ["Stopped", "停止中", "Detenidas"],
+    "异常": ["Error", "エラー", "Con error"],
+    "打开": ["Launch", "開く", "Abrir"],
+    "关闭": ["Close", "閉じる", "Cerrar"],
+    "取消": ["Cancel", "キャンセル", "Cancelar"],
+    "确定": ["Confirm", "確定", "Confirmar"],
+    "保存": ["Save", "保存", "Guardar"],
+    "完成": ["Done", "完了", "Listo"],
+    "刷新": ["Refresh", "更新", "Actualizar"],
+    "刷新列表": ["Refresh List", "リスト更新", "Actualizar lista"],
+    "添加": ["Add", "追加", "Añadir"],
+    "新建": ["New", "新規", "Nuevo"],
+    "复制": ["Copy", "コピー", "Copiar"],
+    "粘贴": ["Paste", "貼り付け", "Pegar"],
+    "清空": ["Clear", "クリア", "Limpiar"],
+    "测试": ["Test", "テスト", "Probar"],
+    "导入": ["Import", "インポート", "Importar"],
+    "导出": ["Export", "エクスポート", "Exportar"],
+    "导入配置": ["Import Profiles", "設定をインポート", "Importar configuración"],
+    "导入 JSON": ["Import JSON", "JSON インポート", "Importar JSON"],
+    "导出 JSON": ["Export JSON", "JSON エクスポート", "Exportar JSON"],
+    "导出 cookies.txt": ["Export cookies.txt", "cookies.txt を出力", "Exportar cookies.txt"],
+    "导出备份": ["Export Backup", "バックアップ出力", "Exportar copia"],
+    "恢复备份": ["Restore Backup", "バックアップ復元", "Restaurar copia"],
+    "批量导入": ["Bulk Import", "一括インポート", "Importación masiva"],
+    "筛选": ["Filter", "絞り込み", "Filtrar"],
+    "清除筛选": ["Clear Filters", "絞り込み解除", "Limpiar filtros"],
+    "取消选择": ["Deselect", "選択解除", "Deseleccionar"],
+    "移入回收站": ["Move to Trash", "ゴミ箱へ移動", "Mover a papelera"],
+    "永久删除": ["Delete Permanently", "完全削除", "Eliminar permanentemente"],
+    "移动分组": ["Move Group", "グループ移動", "Mover de grupo"],
+    "编辑标签": ["Edit Tags", "タグ編集", "Editar etiquetas"],
+    "编辑指纹设置": ["Edit Fingerprint", "指紋設定を編集", "Editar huella"],
+    "窗口排列": ["Arrange Windows", "ウィンドウ整列", "Organizar ventanas"],
+    "宫格平铺运行窗口": ["Tile Running Windows", "起動中ウィンドウを並べる", "Organizar en cuadrícula"],
+    "同步器": ["Synchronizer", "同期操作", "Sincronizador"],
+    "开启实时同步": ["Start Live Sync", "リアルタイム同期開始", "Iniciar sincronización"],
+    "同步打开网址": ["Sync Open URL", "URL を一斉に開く", "Abrir URL sincronizada"],
+    "自动养号": ["Cookie Robot", "自動育成", "Cookie Robot"],
+    "开始养号预热": ["Start Warm-up", "育成を開始", "Iniciar calentamiento"],
+    "书签预设": ["Bookmarks", "ブックマーク", "Marcadores"],
+    "套用模板": ["Apply Template", "テンプレート適用", "Aplicar plantilla"],
+    "更多创建方式": ["More Create Options", "その他の作成方法", "Más opciones"],
+    "表格视图": ["Table View", "テーブル表示", "Vista de tabla"],
+    "卡片视图": ["Card View", "カード表示", "Vista de tarjetas"],
+    "显示列": ["Columns", "表示列", "Columnas"],
+    "视图": ["View", "表示", "Vista"],
+    "回收站": ["Trash", "ゴミ箱", "Papelera"],
+    "查看全部环境": ["View All Profiles", "すべての環境を表示", "Ver todos los entornos"],
+    "前往浏览器窗口": ["Go to Windows", "ウィンドウへ移動", "Ir a ventanas"],
+    "前往代理 IP": ["Go to Proxies", "プロキシへ移動", "Ir a proxies"],
+    "窗口名称": ["Window Name", "ウィンドウ名", "Nombre de ventana"],
+    "名称": ["Name", "名前", "Nombre"],
+    "序号": ["#", "番号", "N.º"],
+    "分组": ["Group", "グループ", "Grupo"],
+    "标签": ["Tags", "タグ", "Etiquetas"],
+    "备注": ["Notes", "メモ", "Notas"],
+    "代理": ["Proxy", "プロキシ", "Proxy"],
+    "环境": ["Profile", "環境", "Entorno"],
+    "状态": ["Status", "状態", "Estado"],
+    "操作": ["Actions", "操作", "Acciones"],
+    "时间": ["Time", "日時", "Hora"],
+    "动作": ["Action", "操作", "Acción"],
+    "对象": ["Target", "対象", "Objetivo"],
+    "详情": ["Details", "詳細", "Detalles"],
+    "网址": ["URL", "URL", "URL"],
+    "端口": ["Port", "ポート", "Puerto"],
+    "创建时间": ["Created", "作成日時", "Creado"],
+    "窗口数": ["Windows", "ウィンドウ数", "Ventanas"],
+    "绑定环境": ["Bound Profiles", "紐付け環境", "Entornos vinculados"],
+    "成员预览": ["Members", "メンバー", "Miembros"],
+    "书签名称": ["Bookmark Name", "ブックマーク名", "Nombre del marcador"],
+    "文件夹 / 范围": ["Folder / Scope", "フォルダ / 範囲", "Carpeta / Alcance"],
+    "名称 / 地址": ["Name / Host", "名称 / アドレス", "Nombre / Dirección"],
+    "出口 IP / 地区": ["Exit IP / Region", "出口 IP / 地域", "IP de salida / Región"],
+    "状态 / 延迟": ["Status / Latency", "状態 / 遅延", "Estado / Latencia"],
+    "最近检测": ["Last Checked", "最終チェック", "Última prueba"],
+    "任务名称 / 作用范围": ["Task / Scope", "タスク名 / 対象", "Tarea / Alcance"],
+    "动作类型": ["Action Type", "アクション種別", "Tipo de acción"],
+    "触发周期": ["Schedule", "実行周期", "Frecuencia"],
+    "下次触发 / 最近结果": ["Next Run / Last Result", "次回実行 / 直近結果", "Próxima / Último resultado"],
+    "启用与操作": ["Enabled & Actions", "有効 / 操作", "Estado y acciones"],
+    "加载中…": ["Loading…", "読み込み中…", "Cargando…"],
+    "是": ["Yes", "はい", "Sí"],
+    "否": ["No", "いいえ", "No"],
+    "可选": ["Optional", "任意", "Opcional"],
+    "未分组": ["Ungrouped", "未分類", "Sin grupo"],
+    "选择": ["Select", "選択", "Seleccionar"],
+    "选择文件": ["Choose File", "ファイルを選択", "Elegir archivo"],
+    "后退": ["Back", "戻る", "Atrás"],
+    "前进": ["Forward", "進む", "Adelante"],
+    "显示更多": ["Show More", "もっと見る", "Mostrar más"],
+    "搜索窗口名称、标签或备注…": [
+      "Search window name, tags, or notes…",
+      "ウィンドウ名・タグ・メモを検索…",
+      "Buscar nombre, etiquetas o notas…",
+    ],
+
+    // Groups, Proxies, Extensions, Schedules, Logs
+    "新建分组": ["New Group", "新規グループ", "Nuevo grupo"],
+    "分组列表": ["Group List", "グループ一覧", "Lista de grupos"],
+    "分组名称": ["Group Name", "グループ名", "Nombre del grupo"],
+    "代理列表": ["Proxy List", "プロキシ一覧", "Lista de proxies"],
+    "添加 / 粘贴代理": ["Add / Paste Proxy", "プロキシ追加 / 貼付", "Añadir / Pegar proxy"],
+    "粘贴 / 添加代理": ["Paste / Add Proxy", "プロキシ貼付 / 追加", "Pegar / Añadir proxy"],
+    "批量导入代理": ["Bulk Import Proxies", "プロキシ一括インポート", "Importar proxies"],
+    "全部检测": ["Check All", "すべて検証", "Probar todos"],
+    "检测代理": ["Check Proxy", "プロキシ検証", "Probar proxy"],
+    "检测代理连通": ["Test Connectivity", "接続テスト", "Probar conexión"],
+    "先测连通": ["Test First", "先に接続テスト", "Probar antes"],
+    "保存并检测": ["Save & Check", "保存して検証", "Guardar y probar"],
+    "检测本机 IP": ["Check Local IP", "ローカル IP 確認", "Ver IP local"],
+    "刷新本机 IP": ["Refresh Local IP", "ローカル IP 更新", "Actualizar IP local"],
+    "识别填入": ["Parse & Fill", "自動解析して入力", "Analizar y rellenar"],
+    "解析填入": ["Parse & Fill", "解析して入力", "Analizar y rellenar"],
+    "可用": ["Healthy", "正常", "Activo"],
+    "不可用": ["Unavailable", "利用不可", "No disponible"],
+    "未检测": ["Unchecked", "未検証", "Sin probar"],
+    "代理池还没有记录": ["No proxies yet", "プロキシがまだありません", "Aún no hay proxies"],
+    "没有匹配的代理": ["No matching proxies", "一致するプロキシがありません", "Sin proxies coincidentes"],
+    "代理方式": ["Protocol", "プロトコル", "Protocolo"],
+    "代理账号": ["Username", "ユーザー名", "Usuario"],
+    "代理密码": ["Password", "パスワード", "Contraseña"],
+    "不使用代理": ["No Proxy (Direct)", "プロキシ未使用（直接）", "Sin proxy (directo)"],
+    "直": ["Direct", "直", "Directo"],
+    "IP查询渠道": ["IP Lookup Provider", "IP 照会プロバイダ", "Proveedor de IP"],
+    "IPinfo（推荐）": ["IPinfo (Recommended)", "IPinfo（推奨）", "IPinfo (Recomendado)"],
+    "ipify + 本地库": ["ipify + Local DB", "ipify + ローカルDB", "ipify + Base local"],
+    "上传扩展": ["Upload Extension", "拡張をアップロード", "Subir extensión"],
+    "保存分配": ["Save Assignment", "割り当てを保存", "Guardar asignación"],
+    "新建任务": ["New Task", "新規タスク", "Nueva tarea"],
+    "创建自定义任务": ["Create Custom Task", "カスタムタスク作成", "Crear tarea personalizada"],
+    "调度计划列表": ["Scheduled Tasks", "スケジュール一覧", "Tareas programadas"],
+    "全部日志": ["All Logs", "すべてのログ", "Todos los registros"],
+
+    // Profile Editor & Fingerprint Settings
+    "基本信息": ["Basic Info", "基本情報", "Información básica"],
+    "代理设置": ["Proxy", "プロキシ設定", "Proxy"],
+    "指纹设置": ["Fingerprint", "指紋設定", "Huella digital"],
+    "启动设置": ["Startup", "起動設定", "Inicio"],
+    "硬件资源": ["Hardware", "ハードウェア", "Hardware"],
+    "社媒与账号": ["Social & Accounts", "SNS・アカウント", "Redes y cuentas"],
+    "一键生成 / 换一套": ["Randomize Profile", "ワンクリック生成 / 変更", "Generar / Cambiar"],
+    "一键随机生成指纹配置": ["Randomize Fingerprint Preset", "指紋プリセットをランダム生成", "Generar huella aleatoria"],
+    "按代理对齐": ["Align to Proxy", "プロキシに合わせる", "Alinear al proxy"],
+    "恢复默认": ["Reset Defaults", "デフォルトに戻す", "Restablecer"],
+    "浏览器内核": ["Browser Engine", "ブラウザエンジン", "Motor de navegador"],
+    "启动内核版本": ["Engine Version", "エンジンバージョン", "Versión del motor"],
+    "跟随本机默认": ["Follow Host Default", "本機デフォルトに従う", "Predeterminado local"],
+    "跟随系统": ["Follow System", "システムに従う", "Seguir al sistema"],
+    "由 Chromium 分配": ["Auto (Chromium)", "Chromium 自動割当", "Automático (Chromium)"],
+    "浏览器默认": ["Browser Default", "ブラウザ標準", "Predeterminado"],
+    "Chromium 默认": ["Chromium Default", "Chromium 標準", "Predeterminado Chromium"],
+    "标准": ["Standard", "標準", "Estándar"],
+    "限制读取": ["Limited", "制限あり", "Limitado"],
+    "限制读数上限": ["Cap Reported Value", "報告上限を制限", "Limitar valor reportado"],
+    "由网站请求授权": ["Ask per Site", "サイト毎に確認", "Preguntar por sitio"],
+    "始终阻止": ["Always Block", "常にブロック", "Bloquear siempre"],
+    "网站首选语言": ["Website Language", "サイト優先言語", "Idioma del sitio"],
+    "时区": ["Timezone", "タイムゾーン", "Zona horaria"],
+    "启动窗口大小": ["Window Size", "起動ウィンドウサイズ", "Tamaño de ventana"],
+    "屏幕分辨率与像素比": ["Screen & DPR", "画面解像度と倍率", "Pantalla y DPR"],
+    "运行平台与架构": ["Platform & Arch", "プラットフォーム・構成", "Plataforma y arquitectura"],
+    "WebGL 显卡型号": ["WebGL GPU", "WebGL GPU モデル", "GPU WebGL"],
+    "本机字体访问": ["Local Fonts", "ローカルフォント", "Fuentes locales"],
+    "标准（由站点请求授权）": ["Standard (Ask per site)", "標準（サイト毎に許可）", "Estándar (preguntar)"],
+    "受限（禁止枚举）": ["Restricted (No enumeration)", "制限（列挙を禁止）", "Restringido (sin listar)"],
+    "Canvas 像素读取": ["Canvas Readback", "Canvas 読み取り", "Lectura de Canvas"],
+    "WebGL 显卡信息": ["WebGL Debug Info", "WebGL GPU 情報", "Info WebGL"],
+    "Canvas 与 WebGL 像素噪声": ["Canvas & WebGL Noise", "Canvas / WebGL ノイズ", "Ruido Canvas y WebGL"],
+    "AudioContext 指纹噪声": ["AudioContext Noise", "AudioContext ノイズ", "Ruido AudioContext"],
+    "摄像头和麦克风": ["Camera & Microphone", "カメラ・マイク", "Cámara y micrófono"],
+    "地理位置": ["Geolocation", "位置情報", "Geolocalización"],
+    "跟随代理 IP 自动拟真": ["Auto-match Proxy IP", "プロキシ IP に自動追従", "Automático según proxy"],
+    "自定义经纬度坐标": ["Custom Coordinates", "カスタム緯度経度", "Coordenadas personalizadas"],
+    "WebRTC 公网 IP 保护": ["WebRTC Protection", "WebRTC IP 保護", "Protección WebRTC"],
+    "标准（绑定代理时自动禁用非代理 UDP）": [
+      "Standard (Disable non-proxied UDP when proxied)",
+      "標準（プロキシ利用時に非経由 UDP を自動無効化）",
+      "Estándar (desactiva UDP directo con proxy)",
+    ],
+    "按代理出口保护 WebRTC": ["Proxy Exit IP Rewrite", "プロキシ出口 IP で保護", "Proteger según IP de proxy"],
+    "始终禁用非代理 UDP": ["Always Disable Direct UDP", "非経由 UDP を常に無効化", "Desactivar siempre UDP directo"],
+    "逻辑处理器数量": ["CPU Cores", "論理プロセッサ数", "Núcleos CPU"],
+    "设备内存容量": ["Device Memory", "デバイスメモリ", "Memoria del dispositivo"],
+    "网页可读取的硬件信息": ["Hardware Reporting", "ハードウェア情報公開", "Reporte de hardware"],
+    "渲染进程上限": ["Renderer Process Limit", "レンダラー上限", "Límite de procesos"],
+    "JS 老生代堆上限": ["JS Heap Limit", "JS ヒープ上限", "Límite de heap JS"],
+    "启动方式": ["Launch Mode", "起動モード", "Modo de inicio"],
+    "启动页面": ["Startup Page", "起動ページ", "Página de inicio"],
+    "沿用默认设置": ["Use Default Setting", "デフォルト設定を使用", "Usar predeterminado"],
+    "恢复上次打开的标签页": ["Restore Last Session", "前回のタブを復元", "Restaurar pestañas anteriores"],
+    "自定义网址（支持多标签页）": ["Custom URLs (Multi-tab)", "カスタム URL（複数タブ対応）", "URLs personalizadas"],
+    "管理首页（全部环境）": ["Dashboard Home", "管理ホーム", "Panel principal"],
+    "空白页": ["Blank Page", "空白ページ", "Página en blanco"],
+    "静音播放": ["Mute Audio", "ミュート起動", "Silenciar audio"],
+    "本地兼容性预览": ["Local Compatibility Preview", "ローカル互換プレビュー", "Vista previa local"],
+    "留空使用所选内核的默认 User-Agent": [
+      "Leave empty to use default User-Agent",
+      "空欄でカーネル既定の User-Agent を使用",
+      "Vacío para usar el User-Agent predeterminado",
+    ],
+    "设为启动页": ["Set as Startup", "起動ページに設定", "Fijar al inicio"],
+    "运行自检": ["Run Self-Check", "セルフチェック実行", "Ejecutar verificación"],
+    "指纹自检": ["Fingerprint Check", "指紋チェック", "Prueba de huella"],
+    "预览验证码": ["Preview 2FA", "2FA コード確認", "Ver código 2FA"],
+    "开始创建": ["Create Now", "作成を開始", "Crear ahora"],
+    "从其他环境同步": ["Sync from Profile", "他環境から同期", "Sincronizar desde perfil"],
+    "从其他环境复制": ["Copy from Profile", "他環境からコピー", "Copiar desde perfil"],
+
+    // Settings & Side Agent
+    "保存设置": ["Save Settings", "設定を保存", "Guardar ajustes"],
+    "保存 AI 配置": ["Save AI Config", "AI 設定を保存", "Guardar config. IA"],
+    "测试接口连通": ["Test API Connection", "API 接続テスト", "Probar conexión API"],
+    "历史对话": ["Chat History", "チャット履歴", "Historial"],
+    "新建对话": ["New Chat", "新しいチャット", "Nuevo chat"],
+    "审批模式": ["Approval Mode", "承認モード", "Modo aprobación"],
+    "自动模式": ["Auto Mode", "自動モード", "Modo automático"],
+    "Solo模式": ["Solo Mode", "Solo モード", "Modo Solo"],
+    "中控": ["Control", "中枢", "Control"],
+    "同屏": ["Live Wall", "マルチ画面", "Muro en vivo"],
+    "宽屏": ["Wide", "ワイド", "Ancho"],
+    "引用窗口": ["Mention Window", "ウィンドウ指定", "Mencionar ventana"],
+    "接管操控": ["Take Control", "操作を引き継ぐ", "Tomar control"],
+    "后台继续": ["Continue in Background", "バックグラウンドで続行", "Seguir en segundo plano"],
+    "收起桌面窗": ["Hide Desktop Window", "デスクトップ窓を隠す", "Ocultar ventana"],
+    "显示桌面窗": ["Show Desktop Window", "デスクトップ窓を表示", "Mostrar ventana"],
+    "关闭面板": ["Close Panel", "パネルを閉じる", "Cerrar panel"],
+    "重新连接": ["Reconnect", "再接続", "Reconectar"],
+    "浏览器": ["Browser", "ブラウザ", "Navegador"],
+    "清空自定义输入": ["Clear Input", "入力をクリア", "Limpiar entrada"],
+    "全窗口仿真输入相同文案": ["Type Same Text to All", "全ウィンドウに同じ文章を入力", "Mismo texto en todas"],
+    "逐窗口分发不同文案": ["Type Per-Window Text", "ウィンドウ別に異なる文章を配布", "Texto distinto por ventana"],
+    "开始仿真输入": ["Start Typing", "入力を開始", "Iniciar escritura"],
+  };
+
+  // Dynamic regex patterns for counters & compound strings
+  const PATTERNS = [
+    {
+      re: /^共\s*(\d+)\s*条$/,
+      en: (_, n) => `${n} items`,
+      ja: (_, n) => `全 ${n} 件`,
+      es: (_, n) => `${n} elementos`,
+    },
+    {
+      re: /^已选\s*(\d+)\s*个$/,
+      en: (_, n) => `${n} selected`,
+      ja: (_, n) => `${n} 件選択`,
+      es: (_, n) => `${n} seleccionados`,
+    },
+    {
+      re: /^共\s*(\d+)\s*个窗口$/,
+      en: (_, n) => `${n} windows`,
+      ja: (_, n) => `${n} ウィンドウ`,
+      es: (_, n) => `${n} ventanas`,
+    },
+    {
+      re: /^共\s*(\d+)\s*条记录$/,
+      en: (_, n) => `${n} records`,
+      ja: (_, n) => `${n} 件の記録`,
+      es: (_, n) => `${n} registros`,
+    },
+    {
+      re: /^(.+)\s*·\s*Moltskin$/,
+      en: (_, left) => `${translateText(left.trim(), "en")} · Moltskin`,
+      ja: (_, left) => `${translateText(left.trim(), "ja")} · Moltskin`,
+      es: (_, left) => `${translateText(left.trim(), "es")} · Moltskin`,
+    },
+  ];
+
+  const LANG_INDEX = { en: 0, ja: 1, es: 2 };
+  const origText = new WeakMap();
+  const origAttrs = new WeakMap();
+  const ATTRS = ["placeholder", "title", "aria-label"];
+
+  let currentLang = "zh-CN";
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved && SUPPORTED_CODES.has(saved)) currentLang = saved;
+  } catch (_) {}
+
+  function translateText(src, lang) {
+    if (!src || lang === "zh-CN") return src;
+    const trimmed = src.trim();
+    if (!trimmed) return src;
+    const idx = LANG_INDEX[lang];
+    if (idx === undefined) return src;
+
+    const hit = DICT[trimmed];
+    if (hit && hit[idx]) {
+      return src.replace(trimmed, hit[idx]);
+    }
+    for (let i = 0; i < PATTERNS.length; i++) {
+      const p = PATTERNS[i];
+      const m = trimmed.match(p.re);
+      if (m && p[lang]) {
+        return src.replace(trimmed, p[lang](...m));
+      }
+    }
+    return src;
+  }
+
+  function isSkippedNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === "SCRIPT" || tag === "STYLE" || tag === "CODE" || tag === "PRE" || tag === "SVG" || tag === "TEXTAREA") {
+      return true;
+    }
+    if (el.getAttribute("translate") === "no" || el.hasAttribute("data-no-i18n")) {
+      return true;
+    }
+    if (el.classList && (
+      el.classList.contains("agent-msg-text") ||
+      el.classList.contains("chat-msg-body") ||
+      el.classList.contains("profile-name-cell") ||
+      el.classList.contains("mono-val")
+    )) {
+      return true;
+    }
+    return false;
+  }
+
+  function applyToTree(root) {
+    if (!root) return;
+    const lang = currentLang;
+
+    // 1. Text nodes
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        let p = node.parentElement;
+        while (p && p !== root.parentElement) {
+          if (isSkippedNode(p)) return NodeFilter.FILTER_REJECT;
+          p = p.parentElement;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let node;
+    while ((node = walker.nextNode())) {
+      let base = origText.get(node);
+      if (base === undefined) {
+        base = node.nodeValue;
+        origText.set(node, base);
+      }
+      const next = lang === "zh-CN" ? base : translateText(base, lang);
+      if (node.nodeValue !== next) {
+        node.nodeValue = next;
+      }
+    }
+
+    // 2. Attributes (placeholder, title, aria-label)
+    const els = root.querySelectorAll ? root.querySelectorAll("[placeholder],[title],[aria-label]") : [];
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (isSkippedNode(el)) continue;
+      let saved = origAttrs.get(el);
+      if (!saved) {
+        saved = {};
+        origAttrs.set(el, saved);
+      }
+      for (let j = 0; j < ATTRS.length; j++) {
+        const attr = ATTRS[j];
+        if (!el.hasAttribute(attr)) continue;
+        if (saved[attr] === undefined) {
+          saved[attr] = el.getAttribute(attr);
+        }
+        const baseVal = saved[attr];
+        const nextVal = lang === "zh-CN" ? baseVal : translateText(baseVal, lang);
+        if (el.getAttribute(attr) !== nextVal) {
+          el.setAttribute(attr, nextVal);
+        }
+      }
+    }
+  }
+
+  let applyScheduled = false;
+  function scheduleApply() {
+    if (applyScheduled) return;
+    applyScheduled = true;
+    requestAnimationFrame(() => {
+      applyScheduled = false;
+      applyAll();
+    });
+  }
+
+  function syncSelectors() {
+    const selects = document.querySelectorAll(".ui-lang-select");
+    for (let i = 0; i < selects.length; i++) {
+      if (selects[i].value !== currentLang) {
+        selects[i].value = currentLang;
+      }
+    }
+  }
+
+  let origDocTitle = "";
+  function applyAll() {
+    document.documentElement.lang = currentLang;
+    if (!origDocTitle && document.title) origDocTitle = document.title;
+    if (origDocTitle) {
+      document.title = currentLang === "zh-CN" ? origDocTitle : translateText(origDocTitle, currentLang);
+    }
+    if (document.body) {
+      applyToTree(document.body);
+    }
+    syncSelectors();
+  }
+
+  function setLang(lang) {
+    if (!SUPPORTED_CODES.has(lang)) return;
+    currentLang = lang;
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch (_) {}
+    applyAll();
+    window.dispatchEvent(new CustomEvent("moltskin:langchange", { detail: { lang } }));
+  }
+
+  function init() {
+    applyAll();
+    document.addEventListener("change", (ev) => {
+      const t = ev.target;
+      if (t && t.classList && t.classList.contains("ui-lang-select")) {
+        setLang(t.value);
+      }
+    });
+
+    if (typeof MutationObserver !== "undefined" && document.body) {
+      const obs = new MutationObserver((mutations) => {
+        if (currentLang === "zh-CN") return;
+        for (let i = 0; i < mutations.length; i++) {
+          if (mutations[i].addedNodes && mutations[i].addedNodes.length) {
+            scheduleApply();
+            return;
+          }
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  window.MoltskinI18n = {
+    LANGUAGES: SUPPORTED,
+    getLang: () => currentLang,
+    setLang,
+    t: (text) => translateText(text, currentLang),
+    apply: applyAll,
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
