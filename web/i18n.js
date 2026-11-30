@@ -11,6 +11,8 @@
     { code: "en", label: "English", short: "EN" },
     { code: "ja", label: "日本語", short: "日本語" },
     { code: "es", label: "Español", short: "ES" },
+    { code: "pt", label: "Português", short: "PT" },
+    { code: "fr", label: "Français", short: "FR" },
   ];
   const SUPPORTED_CODES = new Set(SUPPORTED.map((x) => x.code));
 
@@ -466,6 +468,198 @@
     "开始仿真输入": ["Start Typing", "入力を開始", "Iniciar escritura"],
   };
 
+  // Additional full UI dictionaries for Portuguese (pt) and French (fr)
+  const EXTRA_DICT = {
+    pt: {
+      "工作空间": "Espaço de trabalho",
+      "自动化与系统": "Automação e sistema",
+      "首页": "Início",
+      "浏览器窗口": "Janelas",
+      "分组管理": "Grupos",
+      "代理 IP": "Proxies",
+      "密码保险箱": "Cofre de senhas",
+      "扩展中心": "Extensões",
+      "定时任务": "Agendamentos",
+      "操作日志": "Registros",
+      "设置": "Configurações",
+      "使用帮助": "Ajuda",
+      "快速查找…": "Busca rápida…",
+      "创建窗口": "Nova janela",
+      "AI 中控": "Agente IA",
+      "查看日志": "Ver registros",
+      "全部窗口": "Todas as janelas",
+      "保存设置": "Salvar configurações",
+      "外观与语言": "Aparência e idioma",
+      "外观模式": "Aparência",
+      "切换控制面板的浅色与深色基础外观": "Alterne entre tema claro e escuro do painel",
+      "浅色": "Claro",
+      "深色": "Escuro",
+      "强调色": "Cor de destaque",
+      "主按钮、选中态与高亮元素的配色风格": "Cor para botões principais, seleção e destaques",
+      "界面字体": "Fonte da interface",
+      "切换控制台排版字体，不影响浏览器窗口字体指纹": "Apenas tipografia do painel; não afeta impressões digitais",
+      "无衬线": "Sans",
+      "系统原生": "Sistema",
+      "衬线体": "Serif",
+      "等宽体": "Mono",
+      "字体大小": "Tamanho da fonte",
+      "调整控制面板整体文字与控件缩放比例": "Ajuste a escala geral de texto e controles do painel",
+      "小": "Pequeno",
+      "标准": "Padrão",
+      "大": "Grande",
+      "界面语言": "Idioma da interface",
+      "仅影响控制面板显示，不影响浏览器窗口指纹": "Apenas interface do painel; não afeta as impressões digitais",
+      "用量统计": "Uso e limites",
+      "刷新": "Atualizar",
+      "重置 Token": "Zerar tokens",
+      "模型 Token 用量": "Uso de tokens de IA",
+      "窗口使用次数": "Aberturas de janela",
+      "今日开窗配额": "Cota diária",
+      "模型明细": "Por modelo",
+      "窗口排行": "Janelas mais usadas",
+      "暂无模型调用记录": "Sem chamadas de modelo",
+      "暂无窗口启动记录": "Sem aberturas registradas",
+      "运行": "Execução",
+      "代理": "Proxy",
+      "数据": "Dados",
+      "引擎": "Motor",
+      "本地端口扫描防护": "Proteção contra varredura de portas",
+      "开启（推荐）": "Ativado (Recomendado)",
+      "关闭": "Desativado",
+      "放行本地端口（可选）": "Portas locais permitidas (opcional)",
+      "Fernet 本地加密凭证库，支持一窗多站账号密码、实时 6 位 2FA 验证码与一键生物特征填入": "Cofre local criptografado com Fernet: vários logins por janela, 2FA ao vivo e preenchimento automático",
+      "从窗口同步": "Sincronizar janelas",
+      "新增凭证": "Nova credencial",
+      "编辑凭证": "Editar credencial",
+      "站点 / 名称": "Site / Nome",
+      "账号": "Conta",
+      "绑定窗口": "Janela vinculada",
+      "2FA 验证码": "Código 2FA",
+      "操作": "Ações",
+      "复制密码": "Copiar senha",
+      "填入": "Preencher",
+      "编辑": "Editar",
+      "删除": "Excluir",
+      "保存": "Salvar",
+      "取消": "Cancelar",
+      "生成强密码": "Gerar senha",
+      "密码保险箱暂无凭证": "O cofre está vazio",
+      "所有密码与 2FA 密钥均经 Fernet 加密保存在本机，支持一窗多站管理与一键填入": "Todas as senhas e chaves 2FA são criptografadas localmente com Fernet",
+      "快捷模板": "Modelos rápidos",
+      "早间开窗": "Abertura matinal",
+      "静默养号": "Aquecimento",
+      "夜间休眠": "Suspensão noturna",
+      "还没有安装扩展": "Nenhuma extensão instalada",
+      "Android 手机（移动触控模拟）": "Celular Android (Móvel)",
+      "iPhone iOS（移动触控模拟）": "iPhone iOS (Móvel)",
+      "一键生成 / 换一套": "Gerar / Trocar",
+      "指纹设置": "Impressão digital",
+      "代理设置": "Proxy",
+      "基本信息": "Informações básicas",
+      "社媒与账号": "Redes e contas",
+      "运行参数、代理检测与数据管理": "Parâmetros, verificação de proxy e gerenciamento de dados",
+      "管理独立浏览器环境、代理与登录状态": "Gerencie perfis isolados, proxies e sessões",
+      "打开": "Abrir",
+      "审批模式": "Aprovação",
+      "自动模式": "Automático",
+      "Solo模式": "Modo Solo",
+    },
+    fr: {
+      "工作空间": "Espace de travail",
+      "自动化与系统": "Automatisation et système",
+      "首页": "Accueil",
+      "浏览器窗口": "Fenêtres",
+      "分组管理": "Groupes",
+      "代理 IP": "Proxies",
+      "密码保险箱": "Coffre-fort",
+      "扩展中心": "Extensions",
+      "定时任务": "Planification",
+      "操作日志": "Journaux",
+      "设置": "Paramètres",
+      "使用帮助": "Aide",
+      "快速查找…": "Recherche rapide…",
+      "创建窗口": "Nouvelle fenêtre",
+      "AI 中控": "Agent IA",
+      "查看日志": "Voir les journaux",
+      "全部窗口": "Toutes les fenêtres",
+      "保存设置": "Enregistrer",
+      "外观与语言": "Apparence et langue",
+      "外观模式": "Apparence",
+      "切换控制面板的浅色与深色基础外观": "Basculer entre les thèmes clair et sombre du panneau",
+      "浅色": "Clair",
+      "深色": "Sombre",
+      "强调色": "Couleur d'accent",
+      "主按钮、选中态与高亮元素的配色风格": "Couleur des boutons principaux, sélections et accents",
+      "界面字体": "Police d'interface",
+      "切换控制台排版字体，不影响浏览器窗口字体指纹": "Typographie du panneau uniquement ; sans effet sur l'empreinte",
+      "无衬线": "Sans",
+      "系统原生": "Système",
+      "衬线体": "Serif",
+      "等宽体": "Mono",
+      "字体大小": "Taille de police",
+      "调整控制面板整体文字与控件缩放比例": "Ajuster l'échelle globale du texte et des contrôles",
+      "小": "Petit",
+      "标准": "Standard",
+      "大": "Grand",
+      "界面语言": "Langue de l'interface",
+      "仅影响控制面板显示，不影响浏览器窗口指纹": "Interface du panneau uniquement ; sans impact sur l'empreinte",
+      "用量统计": "Utilisation et quotas",
+      "刷新": "Actualiser",
+      "重置 Token": "Réinitialiser",
+      "模型 Token 用量": "Tokens IA utilisés",
+      "窗口使用次数": "Lancements de fenêtres",
+      "今日开窗配额": "Quota quotidien",
+      "模型明细": "Par modèle",
+      "窗口排行": "Fenêtres les plus utilisées",
+      "暂无模型调用记录": "Aucun appel de modèle",
+      "暂无窗口启动记录": "Aucun lancement enregistré",
+      "运行": "Exécution",
+      "代理": "Proxy",
+      "数据": "Données",
+      "引擎": "Moteur",
+      "本地端口扫描防护": "Protection contre le scan de ports",
+      "开启（推荐）": "Activé (Recommandé)",
+      "关闭": "Désactivé",
+      "放行本地端口（可选）": "Ports locaux autorisés (optionnel)",
+      "Fernet 本地加密凭证库，支持一窗多站账号密码、实时 6 位 2FA 验证码与一键生物特征填入": "Coffre local chiffré Fernet : multi-comptes par fenêtre, codes 2FA en direct et remplissage automatique",
+      "从窗口同步": "Synchroniser",
+      "新增凭证": "Nouvel identifiant",
+      "编辑凭证": "Modifier l'identifiant",
+      "站点 / 名称": "Site / Nom",
+      "账号": "Compte",
+      "绑定窗口": "Fenêtre liée",
+      "2FA 验证码": "Code 2FA",
+      "操作": "Actions",
+      "复制密码": "Copier mot de passe",
+      "填入": "Remplir",
+      "编辑": "Modifier",
+      "删除": "Supprimer",
+      "保存": "Enregistrer",
+      "取消": "Annuler",
+      "生成强密码": "Générer",
+      "密码保险箱暂无凭证": "Le coffre-fort est vide",
+      "所有密码与 2FA 密钥均经 Fernet 加密保存在本机，支持一窗多站管理与一键填入": "Tous les mots de passe et clés 2FA sont chiffrés localement avec Fernet",
+      "快捷模板": "Modèles rapides",
+      "早间开窗": "Ouverture matinale",
+      "静默养号": "Échauffement",
+      "夜间休眠": "Veille nocturne",
+      "还没有安装扩展": "Aucune extension installée",
+      "Android 手机（移动触控模拟）": "Téléphone Android (Mobile)",
+      "iPhone iOS（移动触控模拟）": "iPhone iOS (Mobile)",
+      "一键生成 / 换一套": "Générer / Changer",
+      "指纹设置": "Empreinte",
+      "代理设置": "Proxy",
+      "基本信息": "Informations",
+      "社媒与账号": "Réseaux et comptes",
+      "运行参数、代理检测与数据管理": "Paramètres d'exécution, vérification proxy et sauvegarde",
+      "管理独立浏览器环境、代理与登录状态": "Gérez vos profils isolés, proxies et sessions",
+      "打开": "Ouvrir",
+      "审批模式": "Approbation",
+      "自动模式": "Automatique",
+      "Solo模式": "Mode Solo",
+    },
+  };
+
   // Dynamic regex patterns for counters & compound strings
   const PATTERNS = [
     {
@@ -473,30 +667,40 @@
       en: (_, n) => `${n} items`,
       ja: (_, n) => `全 ${n} 件`,
       es: (_, n) => `${n} elementos`,
+      pt: (_, n) => `${n} itens`,
+      fr: (_, n) => `${n} éléments`,
     },
     {
       re: /^已选\s*(\d+)\s*个$/,
       en: (_, n) => `${n} selected`,
       ja: (_, n) => `${n} 件選択`,
       es: (_, n) => `${n} seleccionados`,
+      pt: (_, n) => `${n} selecionados`,
+      fr: (_, n) => `${n} sélectionnés`,
     },
     {
       re: /^共\s*(\d+)\s*个窗口$/,
       en: (_, n) => `${n} windows`,
       ja: (_, n) => `${n} ウィンドウ`,
       es: (_, n) => `${n} ventanas`,
+      pt: (_, n) => `${n} janelas`,
+      fr: (_, n) => `${n} fenêtres`,
     },
     {
       re: /^共\s*(\d+)\s*条记录$/,
       en: (_, n) => `${n} records`,
       ja: (_, n) => `${n} 件の記録`,
       es: (_, n) => `${n} registros`,
+      pt: (_, n) => `${n} registros`,
+      fr: (_, n) => `${n} entrées`,
     },
     {
       re: /^(.+)\s*·\s*Moltskin$/,
       en: (_, left) => `${translateText(left.trim(), "en")} · Moltskin`,
       ja: (_, left) => `${translateText(left.trim(), "ja")} · Moltskin`,
       es: (_, left) => `${translateText(left.trim(), "es")} · Moltskin`,
+      pt: (_, left) => `${translateText(left.trim(), "pt")} · Moltskin`,
+      fr: (_, left) => `${translateText(left.trim(), "fr")} · Moltskin`,
     },
   ];
 
@@ -515,12 +719,20 @@
     if (!src || lang === "zh-CN") return src;
     const trimmed = src.trim();
     if (!trimmed) return src;
-    const idx = LANG_INDEX[lang];
-    if (idx === undefined) return src;
 
-    const hit = DICT[trimmed];
-    if (hit && hit[idx]) {
-      return src.replace(trimmed, hit[idx]);
+    if (EXTRA_DICT[lang]) {
+      const extraHit = EXTRA_DICT[lang][trimmed];
+      if (extraHit) return src.replace(trimmed, extraHit);
+      // Graceful fallback to English for secondary labels not in EXTRA_DICT
+      const enHit = DICT[trimmed] && DICT[trimmed][0];
+      if (enHit) return src.replace(trimmed, enHit);
+    } else {
+      const idx = LANG_INDEX[lang];
+      if (idx === undefined) return src;
+      const hit = DICT[trimmed];
+      if (hit && hit[idx]) {
+        return src.replace(trimmed, hit[idx]);
+      }
     }
     for (let i = 0; i < PATTERNS.length; i++) {
       const p = PATTERNS[i];
@@ -758,6 +970,12 @@
     }
     if (currentLang === "es") {
       return { today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "usos", emptyM: "Sin llamadas registradas", emptyW: "Sin aperturas registradas" };
+    }
+    if (currentLang === "pt") {
+      return { today: "Hoje", input: "Entrada", output: "Saída", calls: "chamadas", running: "Ativas", launches: "usos", emptyM: "Sem chamadas de modelo", emptyW: "Sem aberturas registradas" };
+    }
+    if (currentLang === "fr") {
+      return { today: "Aujourd'hui", input: "Entrée", output: "Sortie", calls: "appels", running: "Actives", launches: "fois", emptyM: "Aucun appel de modèle", emptyW: "Aucun lancement enregistré" };
     }
     return { today: "今日", input: "输入", output: "输出", calls: "次调用", running: "当前运行中", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
   }
