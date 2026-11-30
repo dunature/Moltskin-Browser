@@ -1968,40 +1968,43 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   min-height: 44px; max-height: 144px; font-size: 13.5px; line-height: 1.55; padding: 10px 12px 4px; color: var(--ag-text);
 }
 .agent-composer textarea::placeholder { color: var(--ag-text-4); }
-.agent-composer-bar { display: flex; align-items: center; gap: 4px; padding: 5px 8px 7px; flex-wrap: wrap; }
+.agent-composer-bar { display: flex; align-items: center; gap: 3px; padding: 5px 8px 7px; flex-wrap: nowrap; min-width: 0; }
 .agent-tool-btn {
-  height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--ag-text-3); font-size: 11.5px; font-weight: 520; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
-  transition: background .12s, color .12s;
+  height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--ag-text-3); font-size: 11.5px; font-weight: 520; cursor: pointer; display: inline-flex; align-items: center; gap: 3.5px;
+  flex-shrink: 0; white-space: nowrap; transition: background .12s, color .12s;
 }
 .agent-tool-btn:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
 .agent-tool-btn .i { width: 13px; height: 13px; }
 .agent-model-select {
   height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ag-text-3);
-  font-size: 11.5px; font-weight: 520; padding: 0 18px 0 6px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  font-size: 11.5px; font-weight: 520; padding: 0 15px 0 5px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  flex: 0 1 138px; width: 138px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 3px center; background-size: 12px;
+  background-repeat: no-repeat; background-position: right 2px center; background-size: 12px;
 }
 .agent-model-select:hover { background-color: var(--ag-muted-bg); color: var(--ag-text); }
 .agent-model-select:focus { outline: none; box-shadow: var(--ag-ring); }
 .agent-modes {
   display: inline-flex; align-items: center; gap: 1px; padding: 2px;
-  border-radius: 6px; background: var(--ag-muted-bg);
+  border-radius: 6px; background: var(--ag-muted-bg); flex-shrink: 0;
 }
 .agent-modes button {
   height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--ag-text-3);
-  font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; padding: 0 7px;
+  font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; padding: 0 5.5px;
   transition: color .12s, background .12s;
 }
 .agent-modes button:hover { color: var(--ag-text); }
 .agent-modes button.active {
   background: #fff; color: var(--ag-text); font-weight: 580; box-shadow: 0 1px 2px rgb(9 9 11 / 8%);
 }
-.agent-composer-spacer { flex: 1; min-width: 4px; }
+.agent-composer-spacer { flex: 1 1 0; min-width: 2px; }
 .agent-send-btn, .agent-stop-btn {
-  width: 28px; height: 28px; border: 0; border-radius: 999px; display: grid; place-items: center; cursor: pointer; flex: none;
+  width: 28px; height: 28px; border: 0; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
+  flex-shrink: 0; margin-left: auto;
   background: #18181b; color: #fff; transition: background .12s, opacity .12s;
 }
+.agent-send-btn[hidden], .agent-stop-btn[hidden] { display: none !important; }
 .agent-send-btn:hover { background: #27272a; }
 .agent-send-btn .i, .agent-stop-btn .i { width: 14px; height: 14px; }
 .agent-stop-btn { background: #f4f4f5; color: var(--ag-text); border: 1px solid var(--ag-line); }
