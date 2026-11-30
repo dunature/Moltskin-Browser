@@ -1,0 +1,191 @@
+From: Moltskin <dev@moltskin.local>
+Subject: [PATCH 37/37] Block remote-to-loopback HTTP and WebSocket port scanning
+
+Add --moltskin-port-scan-protection (with optional comma-separated allowlist
+ports) to block non-loopback pages from probing 127.0.0.0/8, localhost, ::1,
+and 0.0.0.0 via HTTP subresources or WebSocket before any socket is opened.
+---
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 1b447b7..a2c1ee1 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -465,6 +465,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
+       puts("moltskin-webgpu");
+       puts("moltskin-webrtc-public-ip");
+       puts("moltskin-webrtc-ipv6-relay");
++      puts("moltskin-port-scan-protection");
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+       puts("moltskin-panel");
+       puts("moltskin-toolbar");
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+index 2cd85a7..d673a18 100644
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -4047,6 +4047,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+       blink::switches::kMoltskinLimitHardwareReporting,
+       blink::switches::kMoltskinLocale,
+       blink::switches::kMoltskinPlatform,
++      blink::switches::kMoltskinPortScanProtection,
+       blink::switches::kMoltskinScreenMetrics,
+       blink::switches::kMoltskinSpeechVoices,
+       blink::switches::kMoltskinWebglProfile,
+diff --git a/third_party/blink/public/common/moltskin_port_scan.h b/third_party/blink/public/common/moltskin_port_scan.h
+new file mode 100644
+index 0000000..d4676ad
+--- /dev/null
++++ b/third_party/blink/public/common/moltskin_port_scan.h
+@@ -0,0 +1,76 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_PORT_SCAN_H_
++#define THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_PORT_SCAN_H_
++
++#include <string>
++#include <string_view>
++
++#include "base/command_line.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "third_party/blink/public/common/moltskin_switches.h"
++
++namespace blink {
++
++inline bool IsMoltskinLoopbackHost(std::string_view raw_host) {
++  std::string host = base::ToLowerASCII(raw_host);
++  while (!host.empty() && host.back() == '.') {
++    host.pop_back();
++  }
++  if (host.size() >= 2 && host.front() == '[' && host.back() == ']') {
++    host = host.substr(1, host.size() - 2);
++  }
++  if (host.empty()) {
++    return false;
++  }
++  if (host == "localhost" || host == "0.0.0.0" || host == "::1" ||
++      host == "::" || host == "0:0:0:0:0:0:0:1" || host == "0:0:0:0:0:0:0:0") {
++    return true;
++  }
++  if (host.size() > 10 &&
++      host.compare(host.size() - 10, 10, ".localhost") == 0) {
++    return true;
++  }
++  if (host.rfind("127.", 0) == 0 || host.rfind("::ffff:127.", 0) == 0 ||
++      host.rfind("::ffff:7f", 0) == 0) {
++    return true;
++  }
++  return false;
++}
++
++inline bool ShouldBlockMoltskinPortScan(std::string_view initiator_host,
++                                        std::string_view target_host,
++                                        int target_port) {
++  const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++  if (!cmd || !cmd->HasSwitch(switches::kMoltskinPortScanProtection)) {
++    return false;
++  }
++  if (!IsMoltskinLoopbackHost(target_host)) {
++    return false;
++  }
++  if (IsMoltskinLoopbackHost(initiator_host)) {
++    return false;
++  }
++  const std::string allow_raw =
++      cmd->GetSwitchValueASCII(switches::kMoltskinPortScanProtection);
++  if (!allow_raw.empty() && allow_raw != "1" && allow_raw != "true" &&
++      allow_raw != "on" && target_port > 0) {
++    for (std::string_view token : base::SplitStringPiece(
++             allow_raw, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++      int allowed_port = 0;
++      if (base::StringToInt(token, &allowed_port) &&
++          allowed_port == target_port) {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_PORT_SCAN_H_
+diff --git a/third_party/blink/public/common/moltskin_switches.h b/third_party/blink/public/common/moltskin_switches.h
+index 5a8ac13..d13e314 100644
+--- a/third_party/blink/public/common/moltskin_switches.h
++++ b/third_party/blink/public/common/moltskin_switches.h
+@@ -82,6 +82,11 @@ inline constexpr char kMoltskinFontFilter[] = "moltskin-font-filter";
+ // Synthesizes/replaces WebRTC public ICE candidate IP with the proxy exit IP.
+ inline constexpr char kMoltskinWebrtcPublicIp[] = "moltskin-webrtc-public-ip";
+ 
++// Blocks remote (non-loopback) pages from probing local loopback ports via
++// HTTP subresources or WebSocket. Optional value: comma-separated allowlist ports.
++inline constexpr char kMoltskinPortScanProtection[] =
++    "moltskin-port-scan-protection";
++
+ }  // namespace blink::switches
+ 
+ #endif  // THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_SWITCHES_H_
+diff --git a/third_party/blink/renderer/core/loader/base_fetch_context.cc b/third_party/blink/renderer/core/loader/base_fetch_context.cc
+index d76d483..09000b1 100644
+--- a/third_party/blink/renderer/core/loader/base_fetch_context.cc
++++ b/third_party/blink/renderer/core/loader/base_fetch_context.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/core/loader/base_fetch_context.h"
+ 
++#include "third_party/blink/public/common/moltskin_port_scan.h"
++
+ #include "base/command_line.h"
+ #include "services/network/public/cpp/connection_allowlist.h"
+ #include "services/network/public/cpp/features.h"
+@@ -234,6 +236,16 @@ BaseFetchContext::CanRequestInternal(
+   // the request's origin may be nullptr.
+   // TODO(yhirano): Figure out if it's actually fine.
+   CHECK(request_mode == network::mojom::RequestMode::kNavigate || origin);
++  if (request_mode != network::mojom::RequestMode::kNavigate &&
++      (url.ProtocolIs("http") || url.ProtocolIs("https"))) {
++    const std::string initiator_host =
++        origin ? origin->Host().Utf8() : std::string();
++    const std::string target_host = url.Host().Utf8();
++    const int target_port = url.HasPort() ? static_cast<int>(url.Port()) : 0;
++    if (ShouldBlockMoltskinPortScan(initiator_host, target_host, target_port)) {
++      return ResourceRequestBlockedReason::kOther;
++    }
++  }
+   if (request_mode != network::mojom::RequestMode::kNavigate &&
+       !resource_request.CanDisplay(url)) {
+     if (reporting_disposition == ReportingDisposition::kReport) {
+diff --git a/third_party/blink/renderer/modules/websockets/websocket_common.cc b/third_party/blink/renderer/modules/websockets/websocket_common.cc
+index 27fe209..88aac97 100644
+--- a/third_party/blink/renderer/modules/websockets/websocket_common.cc
++++ b/third_party/blink/renderer/modules/websockets/websocket_common.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/modules/websockets/websocket_common.h"
+ 
++#include "third_party/blink/public/common/moltskin_port_scan.h"
++
+ #include <stddef.h>
+ 
+ #include "base/metrics/histogram_macros.h"
+@@ -104,6 +106,18 @@ WebSocketCommon::ConnectResult WebSocketCommon::Connect(
+     return ConnectResult::kAsyncError;
+   }
+ 
++  {
++    const SecurityOrigin* origin = execution_context->GetSecurityOrigin();
++    const std::string initiator_host =
++        origin ? origin->Host().Utf8() : std::string();
++    const std::string target_host = url_.Host().Utf8();
++    const int target_port = url_.HasPort() ? static_cast<int>(url_.Port()) : 0;
++    if (ShouldBlockMoltskinPortScan(initiator_host, target_host, target_port)) {
++      state_ = kClosed;
++      return ConnectResult::kAsyncError;
++    }
++  }
++
+   // Fail if not all elements in |protocols| are valid.
+   for (const String& protocol : protocols) {
+     if (!IsValidSubprotocolString(protocol)) {

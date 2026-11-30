@@ -3641,6 +3641,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <div class="field"><label for="sRequireProxy">启动前必须代理可用</label>
                 <select class="select" id="sRequireProxy"><option value="false">否</option><option value="true">是</option></select>
               </div>
+              <div class="field"><label for="sPortScan">本地端口扫描防护</label>
+                <select class="select" id="sPortScan"><option value="true">开启（推荐）</option><option value="false">关闭</option></select>
+                <div class="hint">拦截外部网页通过 HTTP / WebSocket 探测本机 127.0.0.1 / localhost 端口</div>
+              </div>
+              <div class="field"><label for="sPortScanAllow">放行本地端口（可选）</label>
+                <input class="input" id="sPortScanAllow" type="text" spellcheck="false" placeholder="如 3000,8080">
+                <div class="hint">仅允许外部网页访问的本机端口，英文逗号分隔</div>
+              </div>
             </div>
           </div>
 
@@ -8539,6 +8547,8 @@ async function loadSettings() {
     $("sProxyUrl").value = s.proxy_check_url;
     $("sProxyHealth").value = s.proxy_health_check_minutes ?? 30;
     $("sRequireProxy").value = String(s.require_proxy_ok ?? false);
+    $("sPortScan").value = String(s.port_scan_protection ?? true);
+    $("sPortScanAllow").value = s.port_scan_allowlist ?? "";
     $("dataDir").textContent = s.data_dir || "data/";
     renderEngine(engine);
   } catch (err) {
@@ -8586,6 +8596,8 @@ $("saveSettings").onclick = async () => {
       proxy_check_url: $("sProxyUrl").value.trim(),
       proxy_health_check_minutes: Number($("sProxyHealth").value) || 0,
       require_proxy_ok: $("sRequireProxy").value === "true",
+      port_scan_protection: $("sPortScan").value === "true",
+      port_scan_allowlist: $("sPortScanAllow").value.trim(),
     })});
     toast("已保存");
     await refresh();

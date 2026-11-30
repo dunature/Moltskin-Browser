@@ -15,7 +15,7 @@ from platforms import current as host_platform
 
 from chromium.native import (
     CANVAS_READBACK_SWITCH, CAPABILITY, DOCK_BADGE_CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
-    MEDIA_CAPTURE_CAPABILITY, VERSION_PATTERN,
+    MEDIA_CAPTURE_CAPABILITY, PORT_SCAN_PROTECTION_CAPABILITY, VERSION_PATTERN,
     AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
     SCREEN_METRICS_CAPABILITY, SCREEN_AVAIL_CAPABILITY,
@@ -59,7 +59,9 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
                    restore_last_session: bool = False,
                    startup_urls: Iterable[str] = (),
                    extension_dirs: Iterable[str | Path] = (),
-                   dock_badge: str = "") -> tuple[list[str], str]:
+                   dock_badge: str = "",
+                   port_scan_protection: bool = True,
+                   port_scan_allowlist: str = "") -> tuple[list[str], str]:
     if not host_platform.supports_chromium:
         raise ValueError(host_platform.unsupported_chromium_message)
     if local_fonts not in ("standard", "restricted"):
@@ -149,6 +151,15 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         clean_badge = str(dock_badge).strip()[:16]
         if clean_badge and clean_badge.isascii():
             args.append(f"--{DOCK_BADGE_CAPABILITY}={clean_badge}")
+    if port_scan_protection and PORT_SCAN_PROTECTION_CAPABILITY in capabilities:
+        allow_ports = [
+            p.strip() for p in str(port_scan_allowlist or "").replace("，", ",").split(",")
+            if p.strip().isdigit() and 1 <= int(p.strip()) <= 65535
+        ]
+        if allow_ports:
+            args.append(f"--{PORT_SCAN_PROTECTION_CAPABILITY}={','.join(allow_ports)}")
+        else:
+            args.append(f"--{PORT_SCAN_PROTECTION_CAPABILITY}=1")
     brand_versions = _brand_versions(chromium_user_agent, version)
     if brand_versions and BRAND_CAPABILITY in capabilities:
         args.append("--moltskin-brand=chrome")

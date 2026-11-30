@@ -375,6 +375,8 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             startup_urls=startup_urls if (profile["startup_page"] == "custom" and not deferred_startup_urls) else (),
             extension_dirs=extensions.paths_for(planned_ext_ids, engine="chromium"),
             dock_badge=str(window_seq),
+            port_scan_protection=bool(db.get_setting("port_scan_protection", True)),
+            port_scan_allowlist=str(db.get_setting("port_scan_allowlist", "") or ""),
         )
     except BlockingIOError as exc:
         _close_bridge(session_id)

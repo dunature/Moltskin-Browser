@@ -144,6 +144,8 @@ DEFAULTS = {
     "manager_button": True,
     "profile_limit": 200,
     "daily_open_limit": 20000,
+    "port_scan_protection": True,
+    "port_scan_allowlist": "",
 }
 
 
