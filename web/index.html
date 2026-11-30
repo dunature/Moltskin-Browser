@@ -1716,10 +1716,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   color: #27272a; transition: opacity .18s ease, transform .18s ease;
 }
 .agent-welcome.fading h3 { opacity: 0; transform: translateY(2px); }
-.agent-welcome-sub {
-  margin: 0; font-size: 12px; font-weight: 400; letter-spacing: .025em;
-  color: #a1a1aa; line-height: 1.45;
-}
 
 /* User & Assistant Turns (Codex / Claude / Antigravity layout: clean right pill for user, direct prose for assistant) */
 .agent-msg-user {
@@ -3022,7 +3018,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </span>
           <h3 id="agentWelcomeTitle">早安，窗外已是万里</h3>
         </div>
-        <p class="agent-welcome-sub" id="agentWelcomeSub">静候差遣</p>
       </div>
       <div id="agentTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
     </div>
@@ -8974,11 +8969,6 @@ const agentState = {
   memoriesCache: [],
 };
 
-const _WELCOME_REGION_NAMES = {
-  US: "北美", SG: "狮城", JP: "东京", GB: "伦敦", DE: "法兰克福",
-  HK: "香江", KR: "首尔", FR: "巴黎", AU: "悉尼", CA: "加东", NL: "阿姆斯特丹",
-};
-const _WELCOME_CN_NUM = ["零", "一", "两", "三", "四", "五", "六", "七", "八", "九"];
 const _WELCOME_LINES = [
   { match: (h) => h >= 5 && h < 9, text: "晨光初起，窗已推开" },
   { match: (h) => h >= 9 && h < 12, text: "早安，窗外已是万里" },
@@ -8991,15 +8981,10 @@ const _WELCOME_LINES = [
 ];
 let _welcomeLineOffset = 0;
 
-function _cnWindowCount(n) {
-  return n > 0 && n < _WELCOME_CN_NUM.length ? _WELCOME_CN_NUM[n] : String(n);
-}
-
 function renderAgentWelcomeState(advance = false) {
   const wrap = $("agentWelcome");
   const titleEl = $("agentWelcomeTitle");
-  const subEl = $("agentWelcomeSub");
-  if (!wrap || !titleEl || !subEl) return;
+  if (!wrap || !titleEl) return;
 
   const hour = new Date().getHours();
   let baseIdx = _WELCOME_LINES.findIndex((item) => item.match(hour));
@@ -9015,28 +9000,6 @@ function renderAgentWelcomeState(advance = false) {
     }, 150);
   } else {
     titleEl.textContent = chosen;
-  }
-
-  const allProfiles = Array.isArray(state.profiles) ? state.profiles : [];
-  const running = allProfiles.filter((p) => p.status === "running");
-  subEl.classList.toggle("online", running.length > 0);
-  if (running.length > 0) {
-    const regions = [];
-    for (const p of running) {
-      const code = String(p.proxy?.country || "").toUpperCase();
-      const label = _WELCOME_REGION_NAMES[code];
-      if (label && !regions.includes(label)) regions.push(label);
-    }
-    const regionPhrase = regions.length >= 2
-      ? `${regions.slice(0, 2).join("与")}同频`
-      : regions.length === 1
-        ? `连通${regions[0]}`
-        : "随时就绪";
-    subEl.textContent = `${running.length} 扇视窗在线 · ${regionPhrase}`;
-  } else if (allProfiles.length > 0) {
-    subEl.textContent = `${allProfiles.length} 扇独立视窗 · 静候唤醒`;
-  } else {
-    subEl.textContent = "静候差遣";
   }
 }
 
