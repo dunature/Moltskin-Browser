@@ -76,6 +76,117 @@
   --page-gutter: clamp(20px, 2.2vw, 34px);
 }
 
+/* Color Themes */
+:root[data-theme="emerald"] {
+  --bg: #f3f8f6;
+  --panel-2: #f6fbf9;
+  --raised: #e8f3ee;
+  --border: #d5e6df;
+  --border-soft: #e7f2ed;
+  --accent: #059669;
+  --accent-border: #a7f3d0;
+  --accent-hover: #d1fae5;
+  --accent-strong: #047857;
+  --accent-soft: #ecfdf5;
+}
+:root[data-theme="violet"] {
+  --bg: #f6f5fb;
+  --panel-2: #faf8fe;
+  --raised: #eeeafd;
+  --border: #dfd8f3;
+  --border-soft: #eeeaf8;
+  --accent: #7c3aed;
+  --accent-border: #ddd6fe;
+  --accent-hover: #ede9fe;
+  --accent-strong: #6d28d9;
+  --accent-soft: #f5f3ff;
+}
+:root[data-theme="amber"] {
+  --bg: #faf7f2;
+  --panel-2: #fdfaf5;
+  --raised: #f4ece0;
+  --border: #e8dcc8;
+  --border-soft: #f3eadc;
+  --accent: #d97706;
+  --accent-border: #fde68a;
+  --accent-hover: #fef3c7;
+  --accent-strong: #b45309;
+  --accent-soft: #fffbeb;
+}
+:root[data-theme="rose"] {
+  --bg: #fbf5f6;
+  --panel-2: #fef8f9;
+  --raised: #f8e8ec;
+  --border: #eed4db;
+  --border-soft: #f6e7eb;
+  --accent: #e11d48;
+  --accent-border: #fecdd3;
+  --accent-hover: #ffe4e6;
+  --accent-strong: #be123c;
+  --accent-soft: #fff1f2;
+}
+:root[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #0f141c;
+  --panel: #161d27;
+  --panel-2: #1b2431;
+  --raised: #222d3d;
+  --border: #2a3648;
+  --border-soft: #212c3b;
+  --text: #e8eef7;
+  --muted: #9aa8bc;
+  --dim: #7c8ca3;
+  --accent: #3b82f6;
+  --accent-border: #1e3a5f;
+  --accent-hover: #1d3252;
+  --accent-strong: #60a5fa;
+  --accent-soft: #17253a;
+  --ok: #22c55e;
+  --err: #f87171;
+  --warn: #fbbf24;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 28%);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 38%);
+  --shadow-lg: 0 24px 64px rgb(0 0 0 / 55%);
+}
+:root[data-theme="obsidian"] .side { background: #131922; border-right-color: var(--border); }
+:root[data-theme="obsidian"] .nav-item { color: var(--muted); }
+:root[data-theme="obsidian"] .nav-item:hover { background: rgb(255 255 255 / 6%); color: var(--text); }
+:root[data-theme="obsidian"] .nav-item.active { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+:root[data-theme="obsidian"] .nav-item.active .i,
+:root[data-theme="obsidian"] .nav-item:hover .i { color: var(--text); }
+:root[data-theme="obsidian"] .nav-item.active .count { background: var(--panel); color: var(--text); }
+:root[data-theme="obsidian"] .side-foot { border-top-color: var(--border); }
+:root[data-theme="obsidian"] .engine-card,
+:root[data-theme="obsidian"] .side-cmd-btn { background: var(--panel); border-color: var(--border); color: var(--muted); }
+:root[data-theme="obsidian"] .input,
+:root[data-theme="obsidian"] .select,
+:root[data-theme="obsidian"] textarea { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+:root[data-theme="obsidian"] .btn { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+:root[data-theme="obsidian"] .btn:hover { background: var(--raised); }
+:root[data-theme="obsidian"] .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+:root[data-theme="obsidian"] .btn.primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+:root[data-theme="obsidian"] .btn.ghost { background: transparent; border-color: transparent; }
+:root[data-theme="obsidian"] .btn.ghost:hover { background: rgb(255 255 255 / 6%); }
+
+.theme-swatches {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px;
+}
+.theme-swatch {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2);
+  color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: border-color .14s, box-shadow .14s, background .14s;
+}
+.theme-swatch:hover { border-color: var(--accent); background: var(--panel); }
+.theme-swatch.active {
+  border-color: var(--accent); background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-border); font-weight: 600;
+}
+.theme-swatch .swatch-dot {
+  width: 18px; height: 18px; border-radius: 999px; flex: none;
+  border: 1px solid rgb(15 23 42 / 14%); position: relative; overflow: hidden;
+}
+
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -183,17 +294,6 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .nav-item.active .count { color: #0f172a; background: #f1f5f9; font-weight: 600; }
 .nav-rule { height: 1px; flex: none; background: #e7eaf0; margin: 7px 8px; }
 .side-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid #ebeef3; }
-.side-lang-row {
-  display: flex; align-items: center; gap: 7px; margin: 6px 2px 2px; padding: 0 9px;
-  height: 30px; border: 1px solid #e4e7ee; border-radius: 7px; background: #ffffff;
-  color: #525d6f; font-size: 12px; transition: border-color .12s, background .12s;
-}
-.side-lang-row:hover { border-color: #cbd5e1; color: #0f172a; }
-.side-lang-row .i { width: 14px; height: 14px; color: #7c8798; flex: none; }
-.side-lang-row select.ui-lang-select {
-  flex: 1; min-width: 0; border: 0; background: transparent; color: inherit;
-  font: inherit; font-size: 12px; font-weight: 500; outline: none; cursor: pointer;
-}
 .engine-card {
   margin: 7px 2px 0; padding: 8.5px 10px; border: 1px solid #e4e7ee;
   border-radius: 8px; background: #ffffff; color: #64748b;
@@ -1363,7 +1463,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 @media (max-width: 980px) {
   .shell { grid-template-columns: 66px minmax(0, 1fr); }
   .side { padding-inline: 8px; }
-  .brand-name, .brand-ver, .side-cmd-btn, .nav-sec-label, .nav-item span, .side-lang-row, .engine-card { display: none; }
+  .brand-name, .brand-ver, .side-cmd-btn, .nav-sec-label, .nav-item span, .engine-card { display: none; }
   .brand { justify-content: center; padding: 23px 0 20px; }
   .nav-item { justify-content: center; padding: 0; }
   .settings-grid { grid-template-columns: 1fr; }
@@ -2631,15 +2731,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <a class="nav-item" href="#/help" data-page="help">
         <svg class="i"><use href="#i-help"/></svg><span>使用帮助</span>
       </a>
-      <div class="side-lang-row" title="仅影响控制面板显示，不影响浏览器窗口指纹">
-        <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>
-        <select class="ui-lang-select" id="sideUiLangSelect" aria-label="界面语言" translate="no">
-          <option value="zh-CN">简体中文</option>
-          <option value="en">English</option>
-          <option value="ja">日本語</option>
-          <option value="es">Español</option>
-        </select>
-      </div>
       <div class="engine-card" id="engineCard">
         <b>引擎检测中…</b>
       </div>
@@ -3136,6 +3227,52 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </header>
       <div class="scroll">
         <div class="settings-grid">
+          <div class="panel" style="grid-column: 1 / -1">
+            <div class="panel-head">外观与语言</div>
+            <div class="panel-body">
+              <div class="field" style="max-width:340px">
+                <label for="sUiLang">界面语言</label>
+                <select class="select ui-lang-select" id="sUiLang" aria-describedby="sUiLangHint" translate="no">
+                  <option value="zh-CN">简体中文</option>
+                  <option value="en">English</option>
+                  <option value="ja">日本語</option>
+                  <option value="es">Español</option>
+                </select>
+                <div class="hint" id="sUiLangHint">仅影响控制面板显示，不影响浏览器窗口指纹</div>
+              </div>
+              <div class="field">
+                <label>颜色主题</label>
+                <div class="theme-swatches" id="themeSwatches" role="radiogroup" aria-label="颜色主题">
+                  <button type="button" class="theme-swatch active" data-theme-choice="blue" role="radio" aria-checked="true">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#f5f7fb 48%,#2563eb 52%)"></span>
+                    <span>极简蓝</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-theme-choice="obsidian" role="radio" aria-checked="false">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#0f141c 48%,#3b82f6 52%)"></span>
+                    <span>石墨深色</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-theme-choice="emerald" role="radio" aria-checked="false">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#f3f8f6 48%,#059669 52%)"></span>
+                    <span>翡翠绿</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-theme-choice="violet" role="radio" aria-checked="false">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#f6f5fb 48%,#7c3aed 52%)"></span>
+                    <span>暮光紫</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-theme-choice="amber" role="radio" aria-checked="false">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#faf7f2 48%,#d97706 52%)"></span>
+                    <span>暖琥珀</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-theme-choice="rose" role="radio" aria-checked="false">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#fbf5f6 48%,#e11d48 52%)"></span>
+                    <span>珊瑚红</span>
+                  </button>
+                </div>
+                <div class="hint">即时切换控制台配色并自动保存到本机</div>
+              </div>
+            </div>
+          </div>
+
           <div class="panel">
             <div class="panel-head">运行</div>
             <div class="panel-body">

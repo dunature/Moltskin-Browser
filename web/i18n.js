@@ -35,11 +35,38 @@
     "快速查找窗口 (⌘K)": ["Quick find window (⌘K)", "ウィンドウをクイック検索 (⌘K)", "Buscar ventana (⌘K)"],
     "引擎检测中…": ["Detecting engine…", "エンジン検出中…", "Detectando motor…"],
     "界面语言": ["Interface Language", "表示言語", "Idioma de interfaz"],
+    "外观与语言": ["Appearance & Language", "外観と言語", "Apariencia e idioma"],
+    "颜色主题": ["Color Theme", "カラーテーマ", "Tema de color"],
+    "极简蓝": ["Classic Blue", "クラシックブルー", "Azul clásico"],
+    "石墨深色": ["Obsidian Dark", "オブシディアン（ダーク）", "Obsidiana oscuro"],
+    "翡翠绿": ["Emerald", "エメラルド", "Esmeralda"],
+    "暮光紫": ["Twilight Violet", "バイオレット", "Violeta"],
+    "暖琥珀": ["Warm Amber", "ウォームアンバー", "Ámbar cálido"],
+    "珊瑚红": ["Coral Rose", "コーラルローズ", "Rosa coral"],
+    "即时切换控制台配色并自动保存到本机": [
+      "Switches panel colors instantly and saves locally",
+      "パネル配色を即時切り替えしてローカル保存します",
+      "Cambia los colores al instante y se guarda localmente",
+    ],
     "仅影响控制面板显示，不影响浏览器窗口指纹": [
       "Panel UI only; never affects browser window fingerprints",
       "コントロールパネルの表示のみ変更（ブラウザ指紋には影響しません）",
       "Solo interfaz del panel; no afecta las huellas de las ventanas",
     ],
+    "运行": ["Runtime", "実行設定", "Ejecución"],
+    "数据": ["Data", "データ", "Datos"],
+    "引擎": ["Engine", "エンジン", "Motor"],
+    "最大同时运行": ["Max Concurrent", "最大同時起動数", "Máx. simultáneas"],
+    "默认无头模式": ["Default Headless", "既定ヘッドレス", "Modo headless"],
+    "启动时打开本地页面": ["Open Local Page on Launch", "起動時にローカルページを開く", "Abrir página local al iniciar"],
+    "环境上限": ["Profile Limit", "環境上限", "Límite de perfiles"],
+    "每日打开上限": ["Daily Launch Limit", "1日の起動上限", "Límite diario"],
+    "检测地址": ["Check Endpoint", "チェック URL", "URL de verificación"],
+    "巡检间隔（分钟）": ["Health Check Interval (min)", "巡回間隔（分）", "Intervalo de revisión (min)"],
+    "启动前必须代理可用": ["Require Healthy Proxy", "起動前にプロキシ正常を必須化", "Requerir proxy activo"],
+    "环境配置": ["Profiles Config", "環境設定", "Configuración de perfiles"],
+    "备份": ["Backup", "バックアップ", "Respaldo"],
+    "数据目录": ["Data Directory", "データディレクトリ", "Directorio de datos"],
 
     // Page subtitles
     "工作区运行态势、内核指纹实测与最近审计轨迹": [
@@ -535,12 +562,65 @@
     window.dispatchEvent(new CustomEvent("moltskin:langchange", { detail: { lang } }));
   }
 
+  const THEME_STORAGE_KEY = "moltskin_ui_theme";
+  const THEME_COLORS = {
+    blue: "#f5f7fb",
+    obsidian: "#0f141c",
+    emerald: "#f3f8f6",
+    violet: "#f6f5fb",
+    amber: "#faf7f2",
+    rose: "#fbf5f6",
+  };
+
+  let currentTheme = "blue";
+  try {
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme && THEME_COLORS[savedTheme]) currentTheme = savedTheme;
+  } catch (_) {}
+
+  function applyTheme(theme) {
+    if (!THEME_COLORS[theme]) theme = "blue";
+    currentTheme = theme;
+    if (theme === "blue") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", THEME_COLORS[theme]);
+    const btns = document.querySelectorAll("[data-theme-choice]");
+    for (let i = 0; i < btns.length; i++) {
+      const isActive = btns[i].getAttribute("data-theme-choice") === theme;
+      btns[i].classList.toggle("active", isActive);
+      btns[i].setAttribute("aria-checked", isActive ? "true" : "false");
+    }
+  }
+
+  function setTheme(theme) {
+    if (!THEME_COLORS[theme]) return;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (_) {}
+    applyTheme(theme);
+    window.dispatchEvent(new CustomEvent("moltskin:themechange", { detail: { theme } }));
+  }
+
+  // Apply theme immediately to avoid flash
+  applyTheme(currentTheme);
+
   function init() {
+    applyTheme(currentTheme);
     applyAll();
     document.addEventListener("change", (ev) => {
       const t = ev.target;
       if (t && t.classList && t.classList.contains("ui-lang-select")) {
         setLang(t.value);
+      }
+    });
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-theme-choice]") : null;
+      if (btn) {
+        setTheme(btn.getAttribute("data-theme-choice"));
       }
     });
 
@@ -564,6 +644,11 @@
     setLang,
     t: (text) => translateText(text, currentLang),
     apply: applyAll,
+  };
+  window.MoltskinTheme = {
+    THEMES: Object.keys(THEME_COLORS),
+    getTheme: () => currentTheme,
+    setTheme,
   };
 
   if (document.readyState === "loading") {
