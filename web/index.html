@@ -295,6 +295,38 @@
   font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
+/* Password Vault */
+.vault-toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border-soft);
+}
+.vault-totp-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px;
+  border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 12px; font-weight: 600; letter-spacing: .06em; cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.vault-totp-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.vault-totp-sec {
+  font-size: 10.5px; font-weight: 500; color: var(--dim); letter-spacing: 0;
+}
+.vault-copy-user {
+  border: 0; background: transparent; padding: 2px 4px; margin: -2px -4px;
+  border-radius: 5px; color: var(--text); font: inherit; font-size: 12.5px;
+  cursor: pointer; text-align: left; max-width: 220px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.vault-copy-user:hover { background: var(--raised); }
+.vault-win-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border-soft);
+  font-size: 11.5px; color: var(--muted); max-width: 170px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.vault-win-dot { width: 6px; height: 6px; border-radius: 999px; background: #94a3b8; flex: none; }
+.vault-win-dot.running { background: #16a34a; }
+
 /* Linear / macOS-style Appearance Preference Rows */
 .pref-list { display: flex; flex-direction: column; }
 .pref-row {
@@ -2997,6 +3029,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <svg class="i"><use href="#i-globe"/></svg><span>代理 IP</span>
         <span class="count" id="navProxies" hidden>0</span>
       </a>
+      <a class="nav-item" href="#/vault" data-page="vault">
+        <svg class="i"><use href="#i-lock"/></svg><span>密码保险箱</span>
+        <span class="count" id="navVault" hidden>0</span>
+      </a>
       <a class="nav-item" href="#/extensions" data-page="extensions">
         <svg class="i"><use href="#i-puzzle"/></svg><span>扩展中心</span>
         <span class="count" id="navExtensions" hidden>0</span>
@@ -3337,6 +3373,58 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <div class="proxy-empty-mark" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></div>
             <h3>没有匹配的代理</h3><p>试试其他地址，或清除当前筛选。</p>
             <button class="btn" id="clearProxyFilters">清除筛选</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 密码保险箱 ============ -->
+    <section class="page" id="page-vault" data-page="vault">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>密码保险箱</h1>
+          <p>Fernet 本地加密凭证库，支持一窗多站账号密码、实时 6 位 2FA 验证码与一键生物特征填入</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="vaultImportProfilesBtn" type="button">从窗口同步</button>
+          <button class="btn primary" id="vaultAddBtn" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新增凭证</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="card">
+          <div class="vault-toolbar">
+            <div class="search" style="flex:1 1 220px;max-width:340px">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="vaultSearch" type="search" placeholder="搜索站点、用户名、绑定窗口或备注…">
+            </div>
+            <select class="select" id="vaultProfileFilter" style="width:auto;min-width:160px" aria-label="按窗口筛选">
+              <option value="">全部窗口</option>
+            </select>
+            <button class="btn small icon" id="vaultRefreshBtn" type="button" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <span class="sub-count" id="vaultCount" style="margin-left:auto"></span>
+          </div>
+          <table class="grid" aria-label="密码保险箱列表">
+            <thead>
+              <tr>
+                <th>站点 / 名称</th>
+                <th>账号</th>
+                <th>绑定窗口</th>
+                <th>2FA 验证码</th>
+                <th style="text-align:right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="vaultRows"></tbody>
+          </table>
+          <div id="vaultEmpty" style="display:none;padding:36px 20px">
+            <div class="panel-empty-clean">
+              <span class="empty-badge"><svg class="i"><use href="#i-lock"/></svg></span>
+              <strong>密码保险箱暂无凭证</strong>
+              <span>所有密码与 2FA 密钥均经 Fernet 加密保存在本机，支持一窗多站管理与一键填入</span>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <button class="btn small" type="button" id="vaultEmptyImportBtn">从窗口同步</button>
+                <button class="btn small primary" type="button" id="vaultEmptyAddBtn">新增凭证</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -5026,6 +5114,12 @@ const ACTION_LABEL = {
   "sync.start": "开启多窗口同步",
   "sync.stop": "关闭多窗口同步",
   "settings.update": "更新系统设置",
+  "vault.create": "新增保险箱凭证",
+  "vault.update": "更新保险箱凭证",
+  "vault.delete": "删除保险箱凭证",
+  "vault.reveal": "查看/复制密码",
+  "vault.autofill": "保险箱一键填入",
+  "vault.import": "同步窗口凭证",
 };
 
 function actionLabel(action) {
@@ -5351,7 +5445,7 @@ function go(page) {
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
   state.page = page;
-  const pageTitles = { home: "首页", windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
+  const pageTitles = { home: "首页", windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
   document.title = "Moltskin";
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
@@ -5366,6 +5460,7 @@ function go(page) {
   if (page === "settings") loadSettings();
   if (page === "home") renderHome();
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
+  if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }
   if (page === "schedules") { renderSchedules(); loadSchedules(); }
   if (location.hash !== "#/" + page) history.replaceState(null, "", "#/" + page);
   if (fromDrawer) {
@@ -12918,7 +13013,274 @@ function openLiveViewport(profileId) {
   document.addEventListener("keyup", (e) => { if (_isLiveKeyTarget(e)) handleKeyUp(e); });
   canvas.addEventListener("click", focusInput);
 })();
+
+/* ---------------- Password Vault Controller ---------------- */
+(() => {
+  let vaultItems = [];
+  let totpTimer = null;
+
+  function syncVaultProfileSelects() {
+    const profiles = (state && state.profiles) || [];
+    const filterSel = $("vaultProfileFilter");
+    const formSel = $("vProfileId");
+    if (filterSel) {
+      const prev = filterSel.value;
+      filterSel.innerHTML = '<option value="">全部窗口</option>' +
+        profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+      filterSel.value = prev;
+    }
+    if (formSel) {
+      const prev = formSel.value;
+      formSel.innerHTML = '<option value="">不绑定特定窗口</option>' +
+        profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+      formSel.value = prev;
+    }
+  }
+
+  function renderVault() {
+    const rowsEl = $("vaultRows");
+    const emptyEl = $("vaultEmpty");
+    const countEl = $("vaultCount");
+    if (!rowsEl) return;
+    setNavBadge("navVault", vaultItems.length);
+    if (countEl) countEl.textContent = `共 ${vaultItems.length} 条`;
+    if (!vaultItems.length) {
+      rowsEl.innerHTML = "";
+      if (emptyEl) emptyEl.style.display = "";
+      return;
+    }
+    if (emptyEl) emptyEl.style.display = "none";
+    rowsEl.innerHTML = vaultItems.map((it) => {
+      const platHtml = it.platform ? `<span class="dim" style="font-size:11px">${esc(it.platform)}</span>` : "";
+      const urlHtml = it.site_url ? `<div class="dim mono" style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(it.site_url)}">${esc(it.site_url)}</div>` : "";
+      const userHtml = it.username
+        ? `<button type="button" class="vault-copy-user" data-v-copy-user="${esc(it.username)}" title="点击复制账号">${esc(it.username)}</button>`
+        : `<span class="dim">—</span>`;
+      const winHtml = it.profile_name
+        ? `<span class="vault-win-pill" title="${esc(it.profile_name)}"><span class="vault-win-dot ${it.profile_status === "running" ? "running" : ""}"></span>${esc(it.profile_name)}</span>`
+        : `<span class="dim">未绑定</span>`;
+      const totpHtml = it.has_totp && it.totp_code
+        ? `<button type="button" class="vault-totp-btn" data-v-copy-totp="${esc(it.totp_code)}" title="点击复制 6 位验证码"><span>${esc(it.totp_code.slice(0, 3) + " " + it.totp_code.slice(3))}</span><span class="vault-totp-sec">${it.totp_remaining}s</span></button>`
+        : `<span class="dim">—</span>`;
+      const canAutofill = it.profile_id && it.profile_status === "running";
+      return `<tr>
+        <td><div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px"><strong>${esc(it.title)}</strong>${platHtml}</div>${urlHtml}</div></td>
+        <td>${userHtml}</td>
+        <td>${winHtml}</td>
+        <td>${totpHtml}</td>
+        <td style="text-align:right"><div class="action-cell" style="justify-content:flex-end">
+          ${it.has_password ? `<button type="button" class="btn small" data-v-copy-pw="${esc(it.id)}">复制密码</button>` : ""}
+          ${canAutofill ? `<button type="button" class="btn small primary" data-v-autofill="${esc(it.id)}">填入</button>` : ""}
+          <button type="button" class="btn small ghost" data-v-edit="${esc(it.id)}">编辑</button>
+          <button type="button" class="icon-btn danger" data-v-del="${esc(it.id)}" aria-label="删除">${icon("trash")}</button>
+        </div></td>
+      </tr>`;
+    }).join("");
+  }
+
+  async function loadVault() {
+    syncVaultProfileSelects();
+    const q = encodeURIComponent(($("vaultSearch")?.value || "").trim());
+    const pid = encodeURIComponent($("vaultProfileFilter")?.value || "");
+    try {
+      const data = await api(`/vault?q=${q}&profile_id=${pid}`);
+      vaultItems = Array.isArray(data) ? data : [];
+      renderVault();
+      if (totpTimer) clearInterval(totpTimer);
+      if (state.page === "vault" && vaultItems.some((x) => x.has_totp)) {
+        totpTimer = setInterval(() => {
+          if (state.page !== "vault") { clearInterval(totpTimer); totpTimer = null; return; }
+          let needReload = false;
+          vaultItems.forEach((x) => {
+            if (x.has_totp) {
+              x.totp_remaining = Math.max(0, (x.totp_remaining || 0) - 1);
+              if (x.totp_remaining === 0) needReload = true;
+            }
+          });
+          if (needReload) loadVault(); else renderVault();
+        }, 1000);
+      }
+    } catch (err) {
+      toast(err.message || "加载保险箱失败", true);
+    }
+  }
+
+  function openVaultModal(item = null) {
+    syncVaultProfileSelects();
+    $("vaultModalTitle").textContent = item ? "编辑凭证" : "新增凭证";
+    $("vId").value = item ? item.id : "";
+    $("vTitle").value = item ? item.title : "";
+    $("vPlatform").value = item ? item.platform : "";
+    $("vSiteUrl").value = item ? item.site_url : "";
+    $("vUsername").value = item ? item.username : "";
+    $("vPassword").value = "";
+    $("vPassword").placeholder = item && item.has_password ? "已加密保存，留空保持原密码不变" : "输入密码或点击右侧生成";
+    $("vTotp").value = "";
+    $("vTotp").placeholder = item && item.has_totp ? "已配置 2FA，留空保持不变" : "Base32 密钥（可选）";
+    $("vProfileId").value = item ? item.profile_id : "";
+    $("vNotes").value = item ? item.notes : "";
+    $("vaultModal").showModal();
+  }
+
+  window.loadVault = loadVault;
+  if (state.page === "vault") loadVault();
+
+  $("vaultAddBtn")?.addEventListener("click", () => openVaultModal(null));
+  $("vaultEmptyAddBtn")?.addEventListener("click", () => openVaultModal(null));
+  $("vaultRefreshBtn")?.addEventListener("click", () => loadVault());
+  $("vaultSearch")?.addEventListener("input", () => loadVault());
+  $("vaultProfileFilter")?.addEventListener("change", () => loadVault());
+  $("vaultModalClose")?.addEventListener("click", () => $("vaultModal").close());
+  $("vaultCancelBtn")?.addEventListener("click", () => $("vaultModal").close());
+
+  $("vGenPwBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/vault/generate-password");
+      if (res?.password) {
+        $("vPassword").type = "text";
+        $("vPassword").value = res.password;
+        toast("已生成强密码");
+      }
+    } catch (err) { toast(err.message, true); }
+  });
+
+  async function importFromProfiles() {
+    try {
+      const res = await api("/vault/import-from-profiles", { method: "POST" });
+      toast(`已同步 ${res.imported || 0} 条凭证（跳过 ${res.skipped || 0} 条重复）`);
+      loadVault();
+    } catch (err) { toast(err.message, true); }
+  }
+  $("vaultImportProfilesBtn")?.addEventListener("click", importFromProfiles);
+  $("vaultEmptyImportBtn")?.addEventListener("click", importFromProfiles);
+
+  $("vaultForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("vId").value.trim();
+    const payload = {
+      title: $("vTitle").value.trim(),
+      platform: $("vPlatform").value.trim(),
+      site_url: $("vSiteUrl").value.trim(),
+      username: $("vUsername").value.trim(),
+      profile_id: $("vProfileId").value,
+      notes: $("vNotes").value.trim(),
+    };
+    const pw = $("vPassword").value;
+    if (pw) payload.password = pw;
+    const totp = $("vTotp").value.trim();
+    if (totp) payload.totp_secret = totp;
+    try {
+      if (id) {
+        await api(`/vault/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+        toast("凭证已更新");
+      } else {
+        await api("/vault", { method: "POST", body: JSON.stringify(payload) });
+        toast("凭证已加密保存");
+      }
+      $("vaultModal").close();
+      loadVault();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("vaultRows")?.addEventListener("click", async (e) => {
+    const uBtn = e.target.closest("[data-v-copy-user]");
+    if (uBtn) {
+      await navigator.clipboard.writeText(uBtn.dataset.vCopyUser);
+      toast("已复制账号");
+      return;
+    }
+    const tBtn = e.target.closest("[data-v-copy-totp]");
+    if (tBtn) {
+      await navigator.clipboard.writeText(tBtn.dataset.vCopyTotp);
+      toast("已复制 6 位验证码");
+      return;
+    }
+    const pwBtn = e.target.closest("[data-v-copy-pw]");
+    if (pwBtn) {
+      try {
+        const res = await api(`/vault/${pwBtn.dataset.vCopyPw}/reveal`, { method: "POST" });
+        await navigator.clipboard.writeText(res.password || "");
+        toast("密码已解密并复制到剪贴板");
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const fillBtn = e.target.closest("[data-v-autofill]");
+    if (fillBtn) {
+      try {
+        const res = await api(`/vault/${fillBtn.dataset.vAutofill}/autofill`, { method: "POST", body: "{}" });
+        const filled = (res.filled_fields || []).join(", ");
+        toast(filled ? `已填入：${filled}` : "当前页面未检测到登录输入框");
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const editBtn = e.target.closest("[data-v-edit]");
+    if (editBtn) {
+      const item = vaultItems.find((x) => x.id === editBtn.dataset.vEdit);
+      if (item) openVaultModal(item);
+      return;
+    }
+    const delBtn = e.target.closest("[data-v-del]");
+    if (delBtn) {
+      try {
+        await api(`/vault/${delBtn.dataset.vDel}`, { method: "DELETE" });
+        toast("已删除凭证");
+        loadVault();
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+})();
 </script>
+<dialog class="modal" id="vaultModal" style="max-width:480px;width:92vw">
+  <div class="modal-head">
+    <strong id="vaultModalTitle">新增凭证</strong>
+    <button class="icon-btn" type="button" id="vaultModalClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <form id="vaultForm" class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+    <input type="hidden" id="vId">
+    <div class="field">
+      <label for="vTitle">凭证名称 *</label>
+      <input class="input" id="vTitle" required maxlength="120" placeholder="例如：TikTok 美区主号 / Shopify 后台">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="field">
+        <label for="vPlatform">所属平台</label>
+        <input class="input" id="vPlatform" maxlength="48" placeholder="TikTok / Google / Amazon">
+      </div>
+      <div class="field">
+        <label for="vProfileId">绑定窗口（可选）</label>
+        <select class="select" id="vProfileId"><option value="">不绑定特定窗口</option></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="vSiteUrl">登录网址（可选）</label>
+      <input class="input" id="vSiteUrl" type="url" spellcheck="false" placeholder="https://www.tiktok.com/login">
+    </div>
+    <div class="field">
+      <label for="vUsername">账号 / 邮箱</label>
+      <input class="input" id="vUsername" autocomplete="off" spellcheck="false" placeholder="username or email">
+    </div>
+    <div class="field">
+      <label for="vPassword">密码（Fernet 加密保存）</label>
+      <div style="display:flex;gap:6px">
+        <input class="input" id="vPassword" type="password" autocomplete="new-password" placeholder="留空则保持原密码不变" style="flex:1">
+        <button class="btn small" type="button" id="vGenPwBtn">生成强密码</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="vTotp">2FA TOTP 密钥（可选）</label>
+      <input class="input mono" id="vTotp" autocomplete="off" spellcheck="false" placeholder="Base32 密钥（编辑时留空保持不变）">
+    </div>
+    <div class="field">
+      <label for="vNotes">备注（可选）</label>
+      <input class="input" id="vNotes" maxlength="500" placeholder="辅助邮箱、恢复提示等">
+    </div>
+    <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px">
+      <button class="btn" type="button" id="vaultCancelBtn">取消</button>
+      <button class="btn primary" type="submit" id="vaultSaveBtn">保存</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="/i18n.js" defer></script>
 </body>
 </html>
