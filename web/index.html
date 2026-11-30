@@ -327,6 +327,24 @@
 .vault-win-dot { width: 6px; height: 6px; border-radius: 999px; background: #94a3b8; flex: none; }
 .vault-win-dot.running { background: #16a34a; }
 
+.proxy-conflict-banner {
+  margin-top: 8px; padding: 8px 11px; border-radius: 8px;
+  border: 1px solid #fcd34d; background: #fffbeb; color: #92400e;
+  font-size: 12px; line-height: 1.45; display: flex; align-items: flex-start; gap: 7px;
+}
+.proxy-conflict-banner[hidden] { display: none; }
+:root[data-mode="dark"] .proxy-conflict-banner {
+  border-color: #78350f; background: #291d0e; color: #fcd34d;
+}
+.proxy-risk-pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  margin-left: 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+  background: #fef3c7; color: #b45309; border: 1px solid #fcd34d;
+}
+:root[data-mode="dark"] .proxy-risk-pill {
+  background: #291d0e; color: #fbbf24; border-color: #78350f;
+}
+
 /* Linear / macOS-style Appearance Preference Rows */
 .pref-list { display: flex; flex-direction: column; }
 .pref-row {
@@ -3781,8 +3799,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                 <div class="field-row">
                   <button class="btn small" id="backupBtn">导出备份</button>
                   <button class="btn small" id="restoreBtn">恢复备份</button>
+                  <button class="btn small" id="clearCacheBtn" type="button">清理缓存（保登录态）</button>
                 </div>
-                <div class="hint">备份包含数据库、扩展和全部环境配置。勾选下方选项将一并轻量打包环境的 Cookie、LocalStorage、IndexedDB 与扩展本地状态（需先关闭所有环境）。</div>
+                <div class="hint">备份包含数据库、扩展和全部环境配置；「清理缓存」仅删除已关闭窗口的临时缓存，完整保留 Cookie 与登录态。</div>
                 <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-top:4px">
                   <input type="checkbox" id="backupProfiles"> 包含环境登录态（Cookie / LocalStorage / IndexedDB）
                 </label>
@@ -4211,6 +4230,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               </div>
               <span class="hint" id="fProxyHint"></span>
               <span class="hint" id="fAlignProxyHint" hidden></span>
+              <div class="proxy-conflict-banner" id="fProxyConflictWarn" role="alert" hidden></div>
             </div>
 
             <div class="field full" id="fDirectIpCard">
@@ -5175,6 +5195,7 @@ const ACTION_LABEL = {
   "vault.reveal": "查看/复制密码",
   "vault.autofill": "保险箱一键填入",
   "vault.import": "同步窗口凭证",
+  "profiles.clear_cache": "清理窗口缓存",
 };
 
 function actionLabel(action) {
@@ -7820,6 +7841,19 @@ function renderProxies() {
   $("proxyRows").innerHTML = matched.map(p => {
     const endpoint = `${p.protocol}://${p.host}:${p.port}`;
     const usedCnt = Number(p.used_by || 0);
+    const conflictPlats = (() => {
+      const counts = {};
+      (state.profiles || []).forEach((prof) => {
+        if (prof.proxy_id !== p.id) return;
+        String(prof.social_platform || "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s && s !== "custom").forEach((pl) => {
+          counts[pl] = (counts[pl] || 0) + 1;
+        });
+      });
+      return Object.entries(counts).filter(([, c]) => c >= 2).map(([pl]) => (SOCIAL_PLATFORMS[pl]?.label || pl));
+    })();
+    const riskBadge = conflictPlats.length
+      ? `<span class="proxy-risk-pill" title="同平台多窗口共用此代理：${esc(conflictPlats.join(" / "))}">关联风险</span>`
+      : "";
     const countryTxt = p.country ? `${flagOf(p.country)} ${countryNameZh(p.country)}` : "";
     const flagChar = p.country ? flagOf(p.country) : "";
     const protoBadge = (p.protocol || "HTTP").toUpperCase().slice(0, 4);
@@ -7831,7 +7865,7 @@ function renderProxies() {
       ${countryTxt ? `<span class="proxy-detail">${countryTxt}</span>` : ""}</div></td>
     <td class="proxy-state-cell"><div class="proxy-lines"><div class="proxy-state-inline"><span class="proxy-status ${esc(p.status)}">${esc(PROXY_STATUS[p.status] || p.status)}</span></div>
       ${p.latency_ms != null ? `<span class="mono proxy-detail">${esc(p.latency_ms)} ms</span>` : ""}</div></td>
-    <td class="proxy-use-cell" data-label="绑定环境"><span class="proxy-use-pill ${usedCnt ? "" : "zero"}">${usedCnt ? `${usedCnt} 窗口` : "0"}</span></td>
+    <td class="proxy-use-cell" data-label="绑定环境"><span class="proxy-use-pill ${usedCnt ? "" : "zero"}">${usedCnt ? `${usedCnt} 窗口` : "0"}</span>${riskBadge}</td>
     <td class="proxy-time-cell mono" data-label="最近检测">${esc(fmtTime(p.last_checked_at))}</td>
     <td class="proxy-action-cell"><div class="action-cell">
       <button class="btn small" data-check="${p.id}">检测</button>
@@ -9958,6 +9992,13 @@ const SOCIAL_META = {
   telegram: { label: "Telegram", icon: "telegram", color: "#26A5E4", url: "https://web.telegram.org/" },
   pinterest: { label: "Pinterest", icon: "pinterest", color: "#BD081C", url: "https://www.pinterest.com/" },
   amazon: { label: "Amazon", icon: "amazon", color: "#232F3E", url: "https://sellercentral.amazon.com/" },
+  tiktok_shop: { label: "TikTok Shop", icon: "tiktok", color: "#0f172a", url: "https://seller-us.tiktok.com/" },
+  shopify: { label: "Shopify", icon: "", color: "#15803d", url: "https://admin.shopify.com/" },
+  shopee: { label: "Shopee", icon: "", color: "#ea580c", url: "https://seller.shopee.com/" },
+  temu: { label: "Temu", icon: "", color: "#c2410c", url: "https://seller.temu.com/" },
+  ebay: { label: "eBay", icon: "", color: "#2563eb", url: "https://www.ebay.com/sh/ovw" },
+  etsy: { label: "Etsy", icon: "", color: "#d97706", url: "https://www.etsy.com/your/shops/me/dashboard" },
+  walmart: { label: "Walmart", icon: "", color: "#0284c7", url: "https://seller.walmart.com/" },
   custom: { label: "Web", icon: "", color: "#52525b", url: "" },
 };
 
@@ -10403,10 +10444,19 @@ const AGENT_PLATFORMS = {
   telegram: ["telegram", "#26A5E4"],
   pinterest: ["pinterest", "#BD081C"],
   amazon: ["amazon", "#232F3E"],
+  tiktok_shop: ["tiktok", "#0f172a"],
+  shopify: ["", "#15803d"],
+  shopee: ["", "#ea580c"],
+  temu: ["", "#c2410c"],
+  ebay: ["", "#2563eb"],
+  etsy: ["", "#d97706"],
+  walmart: ["", "#0284c7"],
 };
 const AGENT_PLATFORM_NAMES = {
   x: "X", twitter: "X", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", reddit: "Reddit",
-  youtube: "YouTube", discord: "Discord", linkedin: "LinkedIn", telegram: "Telegram", pinterest: "Pinterest", amazon: "Amazon",
+  youtube: "YouTube", discord: "Discord", linkedin: "LinkedIn", telegram: "Telegram", pinterest: "Pinterest",
+  amazon: "Amazon", tiktok_shop: "TikTok Shop", shopify: "Shopify", shopee: "Shopee", temu: "Temu",
+  ebay: "eBay", etsy: "Etsy", walmart: "Walmart",
 };
 
 function agentAvatar(p, small = false) {
@@ -13179,6 +13229,55 @@ function openLiveViewport(profileId) {
 
   window.loadVault = loadVault;
   if (state.page === "vault") loadVault();
+
+  // E-commerce Anti-Association Proxy Conflict Live Warning + Safe Cache Cleanup
+  function updateProxyConflictBanner() {
+    const banner = $("fProxyConflictWarn");
+    if (!banner) return;
+    const proxyId = $("fProxy")?.value || "";
+    const rawPlats = String($("fSocialPlatform")?.value || "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s && s !== "custom");
+    if (!proxyId || !rawPlats.length) {
+      banner.hidden = true;
+      return;
+    }
+    const editingId = (typeof profileForm !== "undefined" && profileForm?.editingId) || "";
+    const selectedProxy = (state.proxies || []).find((x) => x.id === proxyId);
+    const targetIp = (selectedProxy?.exit_ip || "").trim();
+    const hits = [];
+    for (const prof of (state.profiles || [])) {
+      if (editingId && prof.id === editingId) continue;
+      if (!prof.proxy_id) continue;
+      const otherProxy = (state.proxies || []).find((x) => x.id === prof.proxy_id);
+      const sameNet = prof.proxy_id === proxyId || (targetIp && (otherProxy?.exit_ip || "").trim() === targetIp);
+      if (!sameNet) continue;
+      const otherPlats = String(prof.social_platform || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const overlap = rawPlats.filter((pl) => otherPlats.includes(pl));
+      if (overlap.length) {
+        hits.push(`${prof.name}（${overlap.map((pl) => SOCIAL_PLATFORMS[pl]?.label || pl).join("/")}）`);
+      }
+    }
+    if (!hits.length) {
+      banner.hidden = true;
+      return;
+    }
+    banner.textContent = `同平台 IP 关联风险：该代理与 ${hits.slice(0, 3).join("、")} 共用同一出口 IP，跨境电商店铺同 IP 登录容易触发关联风控。`;
+    banner.hidden = false;
+  }
+  $("fProxy")?.addEventListener("change", updateProxyConflictBanner);
+  $("fSocialPlatformsGrid")?.addEventListener("click", () => setTimeout(updateProxyConflictBanner, 40));
+
+  $("clearCacheBtn")?.addEventListener("click", async () => {
+    const btn = $("clearCacheBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/profiles/clear-cache", { method: "POST", body: "{}" });
+      toast(`已清理 ${res.cleaned_profiles || 0} 个已关闭窗口缓存，释放 ${res.freed_mb ?? 0} MB（登录态已完整保留）`);
+    } catch (err) {
+      toast(err.message || "清理缓存失败", true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   $("vaultAddBtn")?.addEventListener("click", () => openVaultModal(null));
   $("vaultEmptyAddBtn")?.addEventListener("click", () => openVaultModal(null));

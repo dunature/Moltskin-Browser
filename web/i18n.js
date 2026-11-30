@@ -241,6 +241,8 @@
     "导出 cookies.txt": ["Export cookies.txt", "cookies.txt を出力", "Exportar cookies.txt"],
     "导出备份": ["Export Backup", "バックアップ出力", "Exportar copia"],
     "恢复备份": ["Restore Backup", "バックアップ復元", "Restaurar copia"],
+    "清理缓存（保登录态）": ["Clear Cache (Keep Logins)", "キャッシュ削除（ログイン保持）", "Limpiar caché (mantener sesiones)"],
+    "关联风险": ["IP Conflict", "IP 重複警告", "Riesgo de IP"],
     "批量导入": ["Bulk Import", "一括インポート", "Importación masiva"],
     "筛选": ["Filter", "絞り込み", "Filtrar"],
     "清除筛选": ["Clear Filters", "絞り込み解除", "Limpiar filtros"],

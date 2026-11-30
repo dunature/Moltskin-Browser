@@ -4276,3 +4276,128 @@ def import_vault_from_profiles():
 @app.get("/api/v1/vault/generate-password")
 def generate_vault_password(length: int = 18):
     return {"data": {"password": secret_vault.generate_password(length)}}
+
+
+_SAFE_CACHE_RELPATHS = (
+    ("Default", "Cache"),
+    ("Default", "Code Cache"),
+    ("Default", "GPUCache"),
+    ("Default", "DawnGraphiteCache"),
+    ("Default", "DawnWebGPUCache"),
+    ("ShaderCache",),
+    ("GrShaderCache",),
+    ("GraphiteDawnCache",),
+)
+
+
+def _dir_size_bytes(path: Path) -> int:
+    total = 0
+    try:
+        for root, _dirs, files in os.walk(path):
+            for fname in files:
+                try:
+                    total += (Path(root) / fname).stat().st_size
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return total
+
+
+@app.get("/api/v1/proxies/conflicts")
+def list_proxy_conflicts():
+    """Detect same-platform profiles sharing a proxy or identical exit IP (anti-association guard)."""
+    with db.session() as conn:
+        proxy_rows = conn.execute("SELECT id, name, exit_ip FROM proxies").fetchall()
+        proxies = {r["id"]: {"id": r["id"], "name": r["name"], "exit_ip": (r["exit_ip"] or "").strip()} for r in proxy_rows}
+        profiles = conn.execute(
+            "SELECT id, name, proxy_id, social_platform FROM profiles WHERE COALESCE(proxy_id, '') != ''"
+        ).fetchall()
+
+    # Group by (platform, ip_or_proxy_key)
+    buckets: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for p in profiles:
+        pid = p["proxy_id"]
+        if pid not in proxies:
+            continue
+        raw_plats = [
+            social_accounts.normalize_platform(x)
+            for x in str(p["social_platform"] or "").split(",")
+            if x.strip()
+        ]
+        plats = [x for x in raw_plats if x and x != "custom"]
+        if not plats:
+            continue
+        exit_ip = proxies[pid]["exit_ip"]
+        net_key = f"ip:{exit_ip}" if exit_ip else f"proxy:{pid}"
+        for plat in plats:
+            buckets.setdefault((plat, net_key), []).append(
+                {"id": p["id"], "name": p["name"], "proxy_id": pid, "exit_ip": exit_ip}
+            )
+
+    conflicts: list[dict[str, Any]] = []
+    by_proxy: dict[str, list[dict[str, Any]]] = {}
+    for (plat, net_key), members in buckets.items():
+        if len(members) < 2:
+            continue
+        proxy_ids = sorted({m["proxy_id"] for m in members})
+        exit_ip = members[0]["exit_ip"]
+        item = {
+            "platform": plat,
+            "platform_label": social_accounts.SOCIAL_PLATFORMS.get(plat, {}).get("label", plat),
+            "net_key": net_key,
+            "exit_ip": exit_ip,
+            "proxy_ids": proxy_ids,
+            "profiles": [{"id": m["id"], "name": m["name"], "proxy_id": m["proxy_id"]} for m in members],
+        }
+        conflicts.append(item)
+        for px_id in proxy_ids:
+            by_proxy.setdefault(px_id, []).append(item)
+    return {"data": {"conflicts": conflicts, "by_proxy": by_proxy}}
+
+
+@app.post("/api/v1/profiles/clear-cache")
+def clear_profiles_cache(payload: dict[str, Any] | None = None):
+    """Safely delete disposable Chromium disk caches for stopped profiles while preserving Cookies & logins."""
+    body = payload or {}
+    req_ids = body.get("profile_ids")
+    target_ids = {str(x).strip() for x in req_ids if str(x).strip()} if isinstance(req_ids, list) and req_ids else None
+
+    with db.session() as conn:
+        rows = conn.execute("SELECT id, name, status, user_data_dir FROM profiles").fetchall()
+
+    cleaned_profiles = 0
+    skipped_running = 0
+    freed_bytes = 0
+
+    for r in rows:
+        if target_ids is not None and r["id"] not in target_ids:
+            continue
+        if r["status"] in ("running", "starting"):
+            skipped_running += 1
+            continue
+        udir = Path(r["user_data_dir"] or "")
+        if not udir.is_dir():
+            continue
+        profile_freed = 0
+        for rel in _SAFE_CACHE_RELPATHS:
+            target_dir = udir.joinpath(*rel)
+            if target_dir.is_dir():
+                profile_freed += _dir_size_bytes(target_dir)
+                shutil.rmtree(target_dir, ignore_errors=True)
+        freed_bytes += profile_freed
+        cleaned_profiles += 1
+
+    db.log(
+        "profiles.clear_cache",
+        None,
+        {"cleaned_profiles": cleaned_profiles, "skipped_running": skipped_running, "freed_bytes": freed_bytes},
+    )
+    return {
+        "data": {
+            "cleaned_profiles": cleaned_profiles,
+            "skipped_running": skipped_running,
+            "freed_bytes": freed_bytes,
+            "freed_mb": round(freed_bytes / (1024 * 1024), 2),
+        }
+    }
