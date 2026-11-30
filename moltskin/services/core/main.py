@@ -4145,8 +4145,12 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
 
 
 @app.get("/api/v1/usage/summary")
-def get_usage_summary():
-    tokens = side_agent.get_token_usage_summary()
+def get_usage_summary(days: int = 7):
+    n_days = 30 if int(days or 7) >= 30 else 7
+    tokens = side_agent.get_token_usage_summary(days=n_days)
+    dates = side_agent._recent_utc_dates(n_days)
+    since_iso = f"{dates[0]}T00:00:00"
+    date_idx = {d: i for i, d in enumerate(dates)}
     today_since = db.today_start_utc()
     daily_limit = int(db.get_setting("daily_launch_limit", 20000) or 20000)
     with db.session() as conn:
@@ -4171,14 +4175,74 @@ def get_usage_summary():
             """,
             (today_since,),
         ).fetchall()
+        daily_win_rows = conn.execute(
+            """
+            SELECT substr(s.started_at, 1, 10) AS day,
+                   s.profile_id,
+                   COALESCE(p.name, s.profile_id) AS name,
+                   COALESCE(p.social_platform, '') AS social_platform,
+                   COUNT(*) AS cnt
+            FROM sessions s
+            LEFT JOIN profiles p ON p.id = s.profile_id
+            WHERE s.started_at >= ?
+            GROUP BY day, s.profile_id
+            """,
+            (since_iso,),
+        ).fetchall()
+
+    prof_map: dict[str, dict[str, Any]] = {}
+    plat_map: dict[str, dict[str, Any]] = {}
+    range_total = 0
+    for r in daily_win_rows:
+        idx = date_idx.get(str(r["day"] or ""))
+        if idx is None:
+            continue
+        cnt = int(r["cnt"] or 0)
+        range_total += cnt
+        pid = str(r["profile_id"] or "")
+        pname = str(r["name"] or pid)
+        pe = prof_map.setdefault(pid, {"key": pid, "label": pname, "total": 0, "values": [0] * n_days})
+        pe["values"][idx] += cnt
+        pe["total"] += cnt
+
+        raw_plat = str(r["social_platform"] or "").strip()
+        plats = social_accounts.parse_platforms(raw_plat)
+        primary_plat = plats[0] if plats else ""
+        plat_key = primary_plat or "other"
+        plat_info = social_accounts.SOCIAL_PLATFORMS.get(primary_plat) if primary_plat else None
+        plat_label = plat_info["label"] if plat_info else (raw_plat.upper() if raw_plat else "未分类")
+        ple = plat_map.setdefault(plat_key, {"key": plat_key, "label": plat_label, "total": 0, "values": [0] * n_days})
+        ple["values"][idx] += cnt
+        ple["total"] += cnt
+
+    def _top_series(items: list[dict[str, Any]], limit: int = 5) -> list[dict[str, Any]]:
+        ordered = sorted(items, key=lambda x: x["total"], reverse=True)
+        if len(ordered) <= limit:
+            return ordered
+        head = ordered[:limit]
+        other_vals = [0] * n_days
+        other_tot = 0
+        for ex in ordered[limit:]:
+            other_tot += ex["total"]
+            for i, v in enumerate(ex["values"]):
+                other_vals[i] += v
+        head.append({"key": "_other", "label": "其他", "total": other_tot, "values": other_vals})
+        return head
+
     return {
         "data": {
+            "days": n_days,
+            "dates": dates,
+            "updated_at": db.now(),
             "tokens": tokens,
             "windows": {
                 "today_launches": today_launches,
                 "daily_limit": daily_limit,
                 "total_launches": total_launches,
+                "range_total": range_total,
                 "running_count": running_count,
+                "daily_by_profile": _top_series(list(prof_map.values()), 5),
+                "daily_by_platform": _top_series(list(plat_map.values()), 5),
                 "by_profile": [
                     {
                         "profile_id": r["profile_id"],

@@ -95,6 +95,17 @@
     "大": ["Large", "大", "Grande"],
     "用量统计": ["Usage & Limits", "使用量・統計", "Uso y límites"],
     "实时统计": ["Live", "リアルタイム", "En vivo"],
+    "窗口活动": ["Window Activity", "ウィンドウ活動", "Actividad de ventanas"],
+    "窗口启动次数": ["Window launches", "ウィンドウ起動数", "Inicios de ventana"],
+    "模型与 Token 用量": ["Models & Tokens", "モデルとトークン", "Modelos y tokens"],
+    "Token 消耗": ["Token usage", "トークン消費", "Consumo de tokens"],
+    "跟踪一段时间内发送的模型调用与 Token 消耗趋势": ["Track model calls and token usage over time", "期間ごとのモデル呼び出しとトークン消費を追跡", "Sigue el consumo de modelos y tokens en el tiempo"],
+    "7 天": ["7d", "7日間", "7 días"],
+    "30 天": ["30d", "30日間", "30 días"],
+    "按窗口": ["By profile", "プロファイル別", "Por perfil"],
+    "按平台": ["By platform", "プラットフォーム別", "Por plataforma"],
+    "按模型": ["By model", "モデル別", "Por modelo"],
+    "输入/输出": ["In / Out", "入力/出力", "Entrada/Salida"],
     "重置 Token": ["Reset Tokens", "トークン初期化", "Reiniciar tokens"],
     "模型 Token 用量": ["Model Token Usage", "モデル Token 使用量", "Uso de tokens"],
     "窗口使用次数": ["Window Launches", "ウィンドウ起動数", "Aperturas de ventana"],
@@ -514,6 +525,17 @@
       "仅影响控制面板显示，不影响浏览器窗口指纹": "Apenas interface do painel; não afeta as impressões digitais",
       "用量统计": "Uso e limites",
       "实时统计": "Ao vivo",
+      "窗口活动": "Atividade de janelas",
+      "窗口启动次数": "Aberturas de janela",
+      "模型与 Token 用量": "Modelos e Tokens",
+      "Token 消耗": "Consumo de tokens",
+      "跟踪一段时间内发送的模型调用与 Token 消耗趋势": "Acompanhe o consumo de modelos e tokens ao longo do tempo",
+      "7 天": "7d",
+      "30 天": "30d",
+      "按窗口": "Por perfil",
+      "按平台": "Por plataforma",
+      "按模型": "Por modelo",
+      "输入/输出": "Entrada/Saída",
       "刷新": "Atualizar",
       "重置 Token": "Zerar tokens",
       "模型 Token 用量": "Uso de tokens de IA",
@@ -609,6 +631,17 @@
       "仅影响控制面板显示，不影响浏览器窗口指纹": "Interface du panneau uniquement ; sans impact sur l'empreinte",
       "用量统计": "Utilisation et quotas",
       "实时统计": "En direct",
+      "窗口活动": "Activité des fenêtres",
+      "窗口启动次数": "Lancements de fenêtres",
+      "模型与 Token 用量": "Modèles et Tokens",
+      "Token 消耗": "Consommation de tokens",
+      "跟踪一段时间内发送的模型调用与 Token 消耗趋势": "Suivez les appels de modèles et la consommation de tokens",
+      "7 天": "7j",
+      "30 天": "30j",
+      "按窗口": "Par profil",
+      "按平台": "Par plateforme",
+      "按模型": "Par modèle",
+      "输入/输出": "Entrée/Sortie",
       "刷新": "Actualiser",
       "重置 Token": "Réinitialiser",
       "模型 Token 用量": "Tokens IA utilisés",
@@ -966,254 +999,415 @@
     return v.toLocaleString();
   }
 
+  const CX_COLORS = ["#4f8ff7", "#f59e0b", "#22c55e", "#ec4899", "#a855f7", "#14b8a6"];
+  let usageDays = 7;
+  let winGroup = "profile";
+  let tokGroup = "model";
+
   function usageLabels() {
     if (currentLang === "en") {
       return {
-        today: "Today", input: "Input", output: "Output", calls: "calls", running: "Active", launches: "runs",
-        idle: "Idle", modelsUnit: "models", topLabel: "Top",
-        emptyM: "No model calls yet",
-        emptyMDesc: "Use the AI Assistant or automation tasks to track token usage by model here.",
-        emptyMCta: "Open AI Assistant",
-        emptyW: "No window launches yet",
-        emptyWDesc: "Launch any browser profile to see your most active environments ranked here.",
-        emptyWCta: "Go to Profiles",
+        today: "Today", input: "Input Tokens", output: "Output Tokens", calls: "calls",
+        running: "Active", launches: "runs", updatedPrefix: "Updated",
+        winSub: "Track browser profile launches and distribution over time.",
+        noData: "No activity in this range",
       };
     }
     if (currentLang === "ja") {
       return {
-        today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回",
-        idle: "待機中", modelsUnit: "モデル", topLabel: "上位",
-        emptyM: "モデル呼び出し履歴なし",
-        emptyMDesc: "AI アシスタントや自動化でモデルを呼び出すと、ここに消費量が表示されます。",
-        emptyMCta: "AI アシスタントへ",
-        emptyW: "ウィンドウ起動履歴なし",
-        emptyWDesc: "プロファイルを起動すると、利用頻度の高いウィンドウがランキング表示されます。",
-        emptyWCta: "プロファイル一覧へ",
+        today: "本日", input: "入力トークン", output: "出力トークン", calls: "回",
+        running: "起動中", launches: "回", updatedPrefix: "更新",
+        winSub: "期間ごとのプロファイル起動回数と分布を確認できます。",
+        noData: "この期間の記録なし",
       };
     }
     if (currentLang === "es") {
       return {
-        today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "usos",
-        idle: "Sin uso", modelsUnit: "modelos", topLabel: "Top",
-        emptyM: "Sin llamadas registradas",
-        emptyMDesc: "Usa el asistente IA o tareas automáticas para ver el consumo por modelo aquí.",
-        emptyMCta: "Abrir asistente IA",
-        emptyW: "Sin aperturas registradas",
-        emptyWDesc: "Inicia un perfil para ver aquí los entornos más utilizados.",
-        emptyWCta: "Ir a perfiles",
+        today: "Hoy", input: "Tokens entrada", output: "Tokens salida", calls: "llamadas",
+        running: "Activas", launches: "usos", updatedPrefix: "Actualizado",
+        winSub: "Consulta los inicios y la distribución de entornos en el tiempo.",
+        noData: "Sin actividad en este periodo",
       };
     }
     if (currentLang === "pt") {
       return {
-        today: "Hoje", input: "Entrada", output: "Saída", calls: "chamadas", running: "Ativas", launches: "usos",
-        idle: "Ocioso", modelsUnit: "modelos", topLabel: "Top",
-        emptyM: "Sem chamadas de modelo",
-        emptyMDesc: "Use o assistente IA ou automações para acompanhar o consumo por modelo aqui.",
-        emptyMCta: "Abrir assistente IA",
-        emptyW: "Sem aberturas registradas",
-        emptyWDesc: "Inicie um perfil para ver aqui os ambientes mais utilizados.",
-        emptyWCta: "Ir para perfis",
+        today: "Hoje", input: "Tokens entrada", output: "Tokens saída", calls: "chamadas",
+        running: "Ativas", launches: "usos", updatedPrefix: "Atualizado",
+        winSub: "Veja os lançamentos e a distribuição de ambientes ao longo do tempo.",
+        noData: "Sem atividade neste período",
       };
     }
     if (currentLang === "fr") {
       return {
-        today: "Aujourd'hui", input: "Entrée", output: "Sortie", calls: "appels", running: "Actives", launches: "fois",
-        idle: "Inactif", modelsUnit: "modèles", topLabel: "Top",
-        emptyM: "Aucun appel de modèle",
-        emptyMDesc: "Utilisez l'assistant IA ou des tâches auto pour suivre la consommation ici.",
-        emptyMCta: "Ouvrir l'assistant IA",
-        emptyW: "Aucun lancement enregistré",
-        emptyWDesc: "Lancez un profil pour afficher ici le classement de vos fenêtres.",
-        emptyWCta: "Voir les profils",
+        today: "Aujourd'hui", input: "Tokens entrée", output: "Tokens sortie", calls: "appels",
+        running: "Actives", launches: "fois", updatedPrefix: "Mis à jour",
+        winSub: "Consultez les lancements et la répartition des profils sur la période.",
+        noData: "Aucune activité sur cette période",
       };
     }
     return {
-      today: "今日", input: "输入", output: "输出", calls: "次调用", running: "当前运行中", launches: "次",
-      idle: "待调用", modelsUnit: "个模型", topLabel: "Top",
-      emptyM: "暂无模型调用记录",
-      emptyMDesc: "在 AI 助手或自动化任务中调用模型后，这里会自动按模型统计 Token 消耗与占比。",
-      emptyMCta: "前往 AI 助手",
-      emptyW: "暂无窗口启动记录",
-      emptyWDesc: "启动任意浏览器窗口后，这里会自动统计各环境的启动频次与占比排行。",
-      emptyWCta: "前往窗口列表",
+      today: "今日", input: "输入 Token", output: "输出 Token", calls: "次调用",
+      running: "运行中", launches: "次", updatedPrefix: "更新于",
+      winSub: "查看一段时间内各环境的启动频次与分布。",
+      noData: "该时间段暂无记录",
     };
   }
 
-  function makeUsageEmptyCard(iconKind, title, desc, ctaLabel, ctaHash) {
-    const card = document.createElement("div");
-    card.className = "usage-empty-card";
-    const ico = document.createElement("div");
-    ico.className = "usage-empty-ico";
-    ico.setAttribute("aria-hidden", "true");
-    ico.innerHTML = iconKind === "model"
-      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
-    const t = document.createElement("div");
-    t.className = "usage-empty-title";
-    t.textContent = title;
-    const d = document.createElement("div");
-    d.className = "usage-empty-desc";
-    d.textContent = desc;
-    card.append(ico, t, d);
-    if (ctaLabel && ctaHash) {
-      const a = document.createElement("a");
-      a.className = "usage-empty-cta";
-      a.href = ctaHash;
-      a.textContent = `${ctaLabel} →`;
-      card.appendChild(a);
-    }
-    return card;
+  function fmtShortDate(isoDate) {
+    if (!isoDate || isoDate.length < 10) return isoDate || "";
+    const m = parseInt(isoDate.slice(5, 7), 10);
+    const d = parseInt(isoDate.slice(8, 10), 10);
+    if (currentLang === "zh-CN" || currentLang === "ja") return `${m}月${d}日`;
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${months[Math.max(0, m - 1)]} ${d}`;
   }
 
-  function makeUsageRankRow({ rank, name, subText, countText, barPct, isRunning }) {
-    const row = document.createElement("div");
-    row.className = "usage-rank-row";
+  function fmtSlashDate(isoDate) {
+    if (!isoDate || isoDate.length < 10) return isoDate || "";
+    return `${isoDate.slice(0, 4)}/${parseInt(isoDate.slice(5, 7), 10)}/${parseInt(isoDate.slice(8, 10), 10)}`;
+  }
 
-    const top = document.createElement("div");
-    top.className = "usage-rank-top";
+  function fmtUpdatedUtc(isoTs) {
+    if (!isoTs || isoTs.length < 16) return "";
+    return `${fmtShortDate(isoTs.slice(0, 10))} UTC ${isoTs.slice(11, 16)}`;
+  }
 
-    const left = document.createElement("div");
-    left.className = "usage-rank-left";
+  function niceMax(rawMax) {
+    if (!rawMax || rawMax <= 0) return 3;
+    if (rawMax <= 3) return 3;
+    const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+    const frac = rawMax / exp;
+    let nice = 1;
+    if (frac <= 1.2) nice = 1.2;
+    else if (frac <= 1.5) nice = 1.5;
+    else if (frac <= 2) nice = 2;
+    else if (frac <= 3) nice = 3;
+    else if (frac <= 5) nice = 5;
+    else if (frac <= 7.5) nice = 7.5;
+    else nice = 10;
+    const top = Math.ceil((nice * exp) / 3) * 3;
+    return Math.max(3, top);
+  }
 
-    const badge = document.createElement("span");
-    badge.className = `usage-rank-num${rank === 1 ? " top1" : ""}`;
-    badge.textContent = String(rank);
-    left.appendChild(badge);
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      Object.keys(attrs).forEach((k) => el.setAttribute(k, String(attrs[k])));
+    }
+    return el;
+  }
 
-    if (isRunning) {
+  function showChartTooltip(ttEl, wrapEl, clientX, dateStr, items, unit) {
+    if (!ttEl || !wrapEl) return;
+    ttEl.textContent = "";
+    const dEl = document.createElement("div");
+    dEl.className = "cx-tt-date";
+    dEl.textContent = fmtShortDate(dateStr);
+    ttEl.appendChild(dEl);
+    items.forEach((it) => {
+      const row = document.createElement("div");
+      row.className = "cx-tt-row";
+      const nm = document.createElement("span");
+      nm.className = "cx-tt-name";
       const dot = document.createElement("span");
-      dot.className = "usage-live-dot";
-      dot.title = "Running";
-      left.appendChild(dot);
+      dot.className = "cx-tt-dot";
+      dot.style.background = it.color;
+      nm.append(dot, document.createTextNode(it.label));
+      const val = document.createElement("span");
+      val.className = "cx-tt-val";
+      val.textContent = unit ? `${fmtNum(it.value)} ${unit}` : fmtNum(it.value);
+      row.append(nm, val);
+      ttEl.appendChild(row);
+    });
+    const rect = wrapEl.getBoundingClientRect();
+    let left = clientX - rect.left + 14;
+    if (left + 185 > rect.width) left = Math.max(8, clientX - rect.left - 190);
+    ttEl.style.left = `${left}px`;
+    ttEl.classList.add("show");
+  }
+
+  function renderStackedBarChart(svg, ttEl, wrapEl, dates, series, unit) {
+    if (!svg) return;
+    svg.textContent = "";
+    const W = 760, H = 176, padL = 38, padR = 14, padT = 12, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const n = Math.max(1, dates.length);
+
+    const dayTotals = dates.map((_, i) => series.reduce((s, ser) => s + Number((ser.values || [])[i] || 0), 0));
+    const maxVal = niceMax(Math.max(0, ...dayTotals));
+
+    // Horizontal gridlines & Y ticks
+    for (let t = 0; t <= 3; t++) {
+      const v = Math.round((maxVal * t) / 3);
+      const y = padT + plotH - (plotH * t) / 3;
+      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, class: "cx-grid-line" }));
+      const txt = svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", class: "cx-axis-text" });
+      txt.textContent = fmtNum(v);
+      svg.appendChild(txt);
     }
 
-    const nm = document.createElement("span");
-    nm.className = "usage-row-name";
-    nm.textContent = name;
-    nm.title = name;
-    left.appendChild(nm);
+    const slotW = plotW / n;
+    const barW = Math.max(8, Math.min(n > 10 ? 14 : 32, slotW * 0.56));
 
-    const meta = document.createElement("span");
-    meta.className = "usage-row-meta";
-    if (subText) {
-      const sub = document.createElement("span");
-      sub.className = "usage-row-sub";
-      sub.textContent = subText;
-      meta.appendChild(sub);
+    dates.forEach((d, i) => {
+      const cx = padL + slotW * (i + 0.5);
+      const bx = cx - barW / 2;
+
+      // Hover hit column
+      const band = svgEl("rect", { x: padL + slotW * i, y: padT, width: slotW, height: plotH, class: "cx-hover-band" });
+      const activeItems = series
+        .map((ser, si) => ({ label: ser.label, color: CX_COLORS[si % CX_COLORS.length], value: Number((ser.values || [])[i] || 0) }))
+        .filter((x) => x.value > 0);
+      band.addEventListener("mousemove", (ev) => {
+        const list = activeItems.length ? activeItems : [{ label: unit || "Total", color: CX_COLORS[0], value: 0 }];
+        showChartTooltip(ttEl, wrapEl, ev.clientX, d, list, unit);
+      });
+      band.addEventListener("mouseleave", () => { if (ttEl) ttEl.classList.remove("show"); });
+      svg.appendChild(band);
+
+      let accH = 0;
+      const nonZero = series
+        .map((ser, si) => ({ val: Number((ser.values || [])[i] || 0), color: CX_COLORS[si % CX_COLORS.length] }))
+        .filter((s) => s.val > 0);
+
+      nonZero.forEach((seg, idx) => {
+        const segH = Math.max(2, (seg.val / maxVal) * plotH);
+        const y = padT + plotH - accH - segH;
+        const isTop = idx === nonZero.length - 1;
+        svg.appendChild(svgEl("rect", {
+          x: bx, y, width: barW, height: Math.max(1.5, segH - (isTop ? 0 : 1)),
+          rx: isTop ? 3 : 1, ry: isTop ? 3 : 1,
+          fill: seg.color, opacity: "0.88", "pointer-events": "none",
+        }));
+        accH += segH;
+      });
+    });
+
+    // X-axis labels: start, mid, end
+    const tickIndices = n >= 3 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
+    tickIndices.forEach((idx, pos) => {
+      const x = padL + slotW * (idx + 0.5);
+      const anchor = pos === 0 ? "start" : (pos === tickIndices.length - 1 ? "end" : "middle");
+      const tx = pos === 0 ? padL : (pos === tickIndices.length - 1 ? W - padR : x);
+      const txt = svgEl("text", { x: tx, y: H - 6, "text-anchor": anchor, class: "cx-axis-text" });
+      txt.textContent = fmtShortDate(dates[idx]);
+      svg.appendChild(txt);
+    });
+  }
+
+  function renderMultiLineChart(svg, ttEl, wrapEl, dates, series) {
+    if (!svg) return;
+    svg.textContent = "";
+    const W = 760, H = 176, padL = 38, padR = 14, padT = 12, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const n = Math.max(1, dates.length);
+
+    let rawMax = 0;
+    series.forEach((ser) => {
+      (ser.values || []).forEach((v) => { if (Number(v || 0) > rawMax) rawMax = Number(v || 0); });
+    });
+    const maxVal = niceMax(rawMax);
+
+    for (let t = 0; t <= 3; t++) {
+      const v = Math.round((maxVal * t) / 3);
+      const y = padT + plotH - (plotH * t) / 3;
+      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, class: "cx-grid-line" }));
+      const txt = svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", class: "cx-axis-text" });
+      txt.textContent = fmtNum(v);
+      svg.appendChild(txt);
     }
-    const num = document.createElement("span");
-    num.className = "usage-row-num";
-    num.textContent = countText;
-    meta.appendChild(num);
 
-    top.append(left, meta);
+    const xAt = (i) => (n <= 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1));
+    const yAt = (v) => padT + plotH - (Math.min(maxVal, Math.max(0, Number(v || 0))) / maxVal) * plotH;
 
-    const track = document.createElement("div");
-    track.className = "usage-row-track";
-    const fill = document.createElement("div");
-    fill.className = "usage-row-fill";
-    fill.style.width = `${Math.max(4, Math.min(100, Math.round(barPct)))}%`;
-    track.appendChild(fill);
+    series.forEach((ser, si) => {
+      const color = CX_COLORS[si % CX_COLORS.length];
+      const pts = dates.map((_, i) => `${xAt(i).toFixed(1)},${yAt((ser.values || [])[i] || 0).toFixed(1)}`).join(" ");
+      svg.appendChild(svgEl("polyline", {
+        points: pts, fill: "none", stroke: color, "stroke-width": "2",
+        "stroke-linejoin": "round", "stroke-linecap": "round", "pointer-events": "none",
+      }));
+    });
 
-    row.append(top, track);
-    return row;
+    const crosshair = svgEl("line", {
+      x1: 0, y1: padT, x2: 0, y2: padT + plotH,
+      stroke: "var(--border)", "stroke-width": "1", "stroke-dasharray": "3 3",
+      opacity: "0", "pointer-events": "none",
+    });
+    svg.appendChild(crosshair);
+
+    const slotW = plotW / n;
+    dates.forEach((d, i) => {
+      const cx = xAt(i);
+      const bandX = i === 0 ? padL : cx - slotW / 2;
+      const bandW = i === 0 || i === n - 1 ? slotW / 2 : slotW;
+      const band = svgEl("rect", { x: bandX, y: padT, width: Math.max(6, bandW), height: plotH, class: "cx-hover-band" });
+      band.addEventListener("mousemove", (ev) => {
+        crosshair.setAttribute("x1", cx);
+        crosshair.setAttribute("x2", cx);
+        crosshair.setAttribute("opacity", "1");
+        const items = series.map((ser, si) => ({
+          label: ser.label, color: CX_COLORS[si % CX_COLORS.length], value: Number((ser.values || [])[i] || 0),
+        }));
+        showChartTooltip(ttEl, wrapEl, ev.clientX, d, items, "");
+      });
+      band.addEventListener("mouseleave", () => {
+        crosshair.setAttribute("opacity", "0");
+        if (ttEl) ttEl.classList.remove("show");
+      });
+      svg.appendChild(band);
+    });
+
+    const tickIndices = n >= 3 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
+    tickIndices.forEach((idx, pos) => {
+      const anchor = pos === 0 ? "start" : (pos === tickIndices.length - 1 ? "end" : "middle");
+      const tx = pos === 0 ? padL : (pos === tickIndices.length - 1 ? W - padR : xAt(idx));
+      const txt = svgEl("text", { x: tx, y: H - 6, "text-anchor": anchor, class: "cx-axis-text" });
+      txt.textContent = fmtShortDate(dates[idx]);
+      svg.appendChild(txt);
+    });
+  }
+
+  function syncUsageToggleUI() {
+    document.querySelectorAll("[data-usage-days]").forEach((b) => {
+      b.classList.toggle("active", Number(b.getAttribute("data-usage-days")) === usageDays);
+    });
+    document.querySelectorAll("[data-win-group]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-win-group") === winGroup);
+    });
+    document.querySelectorAll("[data-tok-group]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tok-group") === tokGroup);
+    });
   }
 
   let lastUsageData = null;
   function renderUsageSummary(data) {
     if (!data) return;
     lastUsageData = data;
+    syncUsageToggleUI();
     const L = usageLabels();
-    const tok = data.tokens || {};
-    const tot = tok.total || { input: 0, output: 0, total: 0, calls: 0 };
-    const day = tok.today || { input: 0, output: 0, total: 0, calls: 0 };
-    const models = tok.by_model || [];
-
+    const dates = data.dates || [];
     const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-    setEl("usageTokensTotal", fmtNum(tot.total));
-    setEl("usageTokensToday", `${L.today} ${fmtNum(day.total)}`);
-    setEl("usageTokensCalls", `${fmtNum(tot.calls)} ${L.calls}`);
-    setEl("usageTokensIn", `${L.input} ${fmtNum(tot.input)}`);
-    setEl("usageTokensOut", `${L.output} ${fmtNum(tot.output)}`);
 
-    const barIn = document.getElementById("usageBarIn");
-    const barOut = document.getElementById("usageBarOut");
-    if (barIn && barOut) {
-      const denom = Math.max(1, tot.input + tot.output);
-      const inPct = tot.total ? Math.round((tot.input / denom) * 100) : 0;
-      const outPct = tot.total ? Math.max(0, 100 - inPct) : 0;
-      barIn.style.width = `${inPct}%`;
-      barOut.style.width = `${outPct}%`;
-      setEl("usageTokensRatio", tot.total ? `${inPct}% / ${outPct}%` : L.idle);
-    }
-
-    setEl("usageModelCount", `${models.length} ${L.modelsUnit}`);
-    const mList = document.getElementById("usageModelList");
-    if (mList) {
-      mList.textContent = "";
-      if (!models.length) {
-        mList.appendChild(makeUsageEmptyCard("model", L.emptyM, L.emptyMDesc, L.emptyMCta, "#/agent"));
-      } else {
-        const sumT = Math.max(1, models.reduce((acc, m) => acc + Number(m.total || 0), 0));
-        models.slice(0, 5).forEach((m, idx) => {
-          const share = Math.round(((m.total || 0) / sumT) * 100);
-          mList.appendChild(makeUsageRankRow({
-            rank: idx + 1,
-            name: m.model || m.provider || "Unknown",
-            subText: `${m.calls} ${L.calls} · ${share}%`,
-            countText: fmtNum(m.total),
-            barPct: share,
-            isRunning: false,
-          }));
-        });
-      }
-    }
-
+    // Section 1: Window Activity (Stacked Bar + 3-Column Vertical-Bar Breakdown)
     const win = data.windows || {};
-    const wTotal = Number(win.total_launches || 0);
+    const wRange = Number(win.range_total != null ? win.range_total : win.total_launches || 0);
     const wToday = Number(win.today_launches || 0);
     const wLimit = Math.max(1, Number(win.daily_limit || 20000));
     const wRun = Number(win.running_count || 0);
-    const pct = Math.min(100, (wToday / wLimit) * 100);
 
-    setEl("usageWinTotal", fmtNum(wTotal));
+    const upd = fmtUpdatedUtc(data.updated_at || "");
+    setEl("usageWinSubtitle", upd ? `${L.winSub} ${L.updatedPrefix} ${upd}` : L.winSub);
+    setEl("usageWinTotal", fmtNum(wRange));
     setEl("usageWinToday", `${L.today} ${fmtNum(wToday)} / ${fmtNum(wLimit)}`);
+    if (dates.length >= 2) {
+      setEl("usageDateRange", `${fmtSlashDate(dates[0])} – ${fmtSlashDate(dates[dates.length - 1])}`);
+    }
+
     const runEl = document.getElementById("usageWinRunning");
     if (runEl) {
       runEl.textContent = "";
       runEl.classList.toggle("live", wRun > 0);
       if (wRun > 0) {
         const dot = document.createElement("span");
-        dot.className = "usage-live-dot";
+        dot.className = "cx-live-dot";
         runEl.appendChild(dot);
       }
       runEl.appendChild(document.createTextNode(`${L.running} ${wRun}`));
     }
-    setEl("usageWinPct", `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`);
-    const wBar = document.getElementById("usageWinBar");
-    if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(3, pct) : 0}%`;
 
-    const profs = win.by_profile || [];
-    setEl("usageProfileCount", profs.length ? `${L.topLabel} ${Math.min(5, profs.length)}` : "0");
-    const pList = document.getElementById("usageProfileList");
-    if (pList) {
-      pList.textContent = "";
-      if (!profs.length) {
-        pList.appendChild(makeUsageEmptyCard("window", L.emptyW, L.emptyWDesc, L.emptyWCta, "#/profiles"));
+    const winSeries = winGroup === "platform" ? (win.daily_by_platform || []) : (win.daily_by_profile || []);
+    renderStackedBarChart(
+      document.getElementById("usageWinChart"),
+      document.getElementById("usageWinTooltip"),
+      document.getElementById("usageWinChartWrap"),
+      dates,
+      winSeries,
+      L.launches,
+    );
+
+    const bdEl = document.getElementById("usageWinBreakdown");
+    if (bdEl) {
+      bdEl.textContent = "";
+      if (!winSeries.length) {
+        const empty = document.createElement("div");
+        empty.className = "cx-kpi-meta";
+        empty.textContent = L.noData;
+        bdEl.appendChild(empty);
       } else {
-        const sumL = Math.max(1, wTotal || profs.reduce((acc, p) => acc + Number(p.total_launches || 0), 0));
-        pList.append(...profs.slice(0, 5).map((p, idx) => {
-          const share = Math.round(((p.total_launches || 0) / sumL) * 100);
-          return makeUsageRankRow({
-            rank: idx + 1,
-            name: p.name || p.profile_id,
-            subText: `${share}%`,
-            countText: `${fmtNum(p.total_launches)} ${L.launches}`,
-            barPct: Math.max(6, share * 2.2),
-            isRunning: Boolean(p.is_running),
-          });
-        }));
+        const sumAll = Math.max(1, winSeries.reduce((s, it) => s + Number(it.total || 0), 0));
+        winSeries.forEach((it, idx) => {
+          const pct = (Number(it.total || 0) / sumAll) * 100;
+          const pctStr = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1).replace(/\.0$/, "")}%`;
+          const cell = document.createElement("div");
+          cell.className = "cx-bd-item";
+          const bar = document.createElement("div");
+          bar.className = "cx-bd-bar";
+          bar.style.background = CX_COLORS[idx % CX_COLORS.length];
+          const body = document.createElement("div");
+          body.className = "cx-bd-body";
+          const nm = document.createElement("div");
+          nm.className = "cx-bd-name";
+          nm.textContent = it.label;
+          nm.title = it.label;
+          const val = document.createElement("div");
+          val.className = "cx-bd-val";
+          val.textContent = pctStr;
+          const sub = document.createElement("span");
+          sub.className = "cx-bd-sub";
+          sub.textContent = `${fmtNum(it.total)} ${L.launches}`;
+          val.appendChild(sub);
+          body.append(nm, val);
+          cell.append(bar, body);
+          bdEl.appendChild(cell);
+        });
       }
+    }
+
+    // Section 2: Models & Tokens (Multi-Series Line Chart + Dot Legend)
+    const tok = data.tokens || {};
+    const tot = tok.total || { input: 0, output: 0, total: 0, calls: 0 };
+    const day = tok.today || { input: 0, output: 0, total: 0, calls: 0 };
+    const tRange = Number(tok.range_total != null ? tok.range_total : tot.total || 0);
+
+    setEl("usageTokensTotal", fmtNum(tRange));
+    setEl("usageTokensMeta", `${fmtNum(tot.calls)} ${L.calls} · ${L.today} ${fmtNum(day.total)}`);
+
+    const rawModels = tok.daily_by_model || [];
+    const ioSeries = (tok.daily_io || [
+      { key: "input", label: L.input, total: 0, values: dates.map(() => 0) },
+      { key: "output", label: L.output, total: 0, values: dates.map(() => 0) },
+    ]).map((s) => ({
+      ...s,
+      label: s.key === "input" ? L.input : (s.key === "output" ? L.output : s.label),
+    }));
+    const tokSeries = (tokGroup === "model" && rawModels.length) ? rawModels : ioSeries;
+
+    renderMultiLineChart(
+      document.getElementById("usageTokChart"),
+      document.getElementById("usageTokTooltip"),
+      document.getElementById("usageTokChartWrap"),
+      dates,
+      tokSeries,
+    );
+
+    const legEl = document.getElementById("usageTokLegend");
+    if (legEl) {
+      legEl.textContent = "";
+      tokSeries.forEach((ser, idx) => {
+        const item = document.createElement("span");
+        item.className = "cx-leg-item";
+        const dot = document.createElement("span");
+        dot.className = "cx-leg-dot";
+        dot.style.background = CX_COLORS[idx % CX_COLORS.length];
+        const val = document.createElement("span");
+        val.className = "cx-leg-val";
+        val.textContent = fmtNum(ser.total || 0);
+        item.append(dot, document.createTextNode(ser.label), val);
+        legEl.appendChild(item);
+      });
     }
   }
 
@@ -1222,7 +1416,7 @@
     const btn = document.getElementById("usageRefreshBtn");
     if (btn) btn.classList.add("spinning");
     try {
-      const resp = await fetch("/api/v1/usage/summary", {
+      const resp = await fetch(`/api/v1/usage/summary?days=${usageDays}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!resp.ok) return;
@@ -1276,6 +1470,28 @@
       if (sizeBtn) { setFontSize(sizeBtn.getAttribute("data-fontsize-choice")); return; }
       if (target.closest("#usageRefreshBtn")) { loadUsageSummary(); return; }
       if (target.closest("#usageResetTokensBtn")) { resetUsageTokens(); return; }
+      const daysBtn = target.closest("[data-usage-days]");
+      if (daysBtn) {
+        const d = Number(daysBtn.getAttribute("data-usage-days")) === 30 ? 30 : 7;
+        if (d !== usageDays) {
+          usageDays = d;
+          syncUsageToggleUI();
+          loadUsageSummary();
+        }
+        return;
+      }
+      const winGrpBtn = target.closest("[data-win-group]");
+      if (winGrpBtn) {
+        winGroup = winGrpBtn.getAttribute("data-win-group") === "platform" ? "platform" : "profile";
+        if (lastUsageData) renderUsageSummary(lastUsageData);
+        return;
+      }
+      const tokGrpBtn = target.closest("[data-tok-group]");
+      if (tokGrpBtn) {
+        tokGroup = tokGrpBtn.getAttribute("data-tok-group") === "io" ? "io" : "model";
+        if (lastUsageData) renderUsageSummary(lastUsageData);
+        return;
+      }
     });
 
     if (typeof MutationObserver !== "undefined" && document.body) {
