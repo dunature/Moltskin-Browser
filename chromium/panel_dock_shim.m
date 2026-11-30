@@ -1,8 +1,10 @@
-// macOS Dock reopen handler for Moltskin.app (Control Panel window only).
+// macOS native window chrome & Dock reopen handler for Moltskin.app (Control Panel window only).
 //
-// Upstream Chromium's -[AppController applicationShouldHandleReopen:hasVisibleWindows:]
-// intentionally ignores BrowserWindowInterface::TYPE_APP windows (--app=...), causing
-// every click on the Moltskin Dock icon to spawn a brand-new tabbed Google New Tab window.
+// 1. Styles the Control Panel NSWindow with a clean Light Aqua transparent titlebar (#f7f8fa)
+//    and hidden window title text so macOS Dark Mode never paints a black Chromium --app bar
+//    or browser-tab page title next to the traffic lights.
+// 2. Fixes upstream Chromium's -[AppController applicationShouldHandleReopen:hasVisibleWindows:]
+//    ignoring TYPE_APP (--app=...) windows when clicking the Dock icon.
 //
 // Loaded ONLY into Moltskin.app (never into fingerprint browser profiles); immediately
 // strips DYLD_INSERT_LIBRARIES so child processes do not inherit it.
@@ -12,12 +14,50 @@
 #include <mach-o/dyld.h>
 #include <spawn.h>
 #include <stdlib.h>
+#include <string.h>
 
 extern char **environ;
 
 static char *g_exec_path = NULL;
 static char *g_user_data_dir = NULL;
 static char *g_app_url = NULL;
+static char *g_self_dylib_path = NULL;
+
+static void style_panel_nswindow(NSWindow *win) {
+  if (!win || win.level != NSNormalWindowLevel) return;
+  NSString *clsName = NSStringFromClass([win class]);
+  if ([clsName rangeOfString:@"StatusBar"].location != NSNotFound) return;
+  NSRect frame = win.frame;
+  if (frame.size.width < 240 || frame.size.height < 160) return;
+
+  NSAppearance *aqua = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  if (aqua && win.appearance != aqua) {
+    win.appearance = aqua;
+  }
+  if (win.titleVisibility != NSWindowTitleHidden) {
+    win.titleVisibility = NSWindowTitleHidden;
+  }
+  if (!win.titlebarAppearsTransparent) {
+    win.titlebarAppearsTransparent = YES;
+  }
+  NSColor *studioBg = [NSColor colorWithSRGBRed:247.0 / 255.0
+                                          green:248.0 / 255.0
+                                           blue:250.0 / 255.0
+                                          alpha:1.0];
+  if (![win.backgroundColor isEqual:studioBg]) {
+    win.backgroundColor = studioBg;
+  }
+}
+
+static void sweep_and_style_windows(void) {
+  NSAppearance *aqua = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  if (aqua && [NSApp appearance] != aqua) {
+    [NSApp setAppearance:aqua];
+  }
+  for (NSWindow *win in [NSApp windows]) {
+    style_panel_nswindow(win);
+  }
+}
 
 static BOOL moltskin_reopen(id self, SEL _cmd, NSApplication *app, BOOL hasVisible) {
   NSWindow *visibleTarget = nil;
@@ -27,6 +67,7 @@ static BOOL moltskin_reopen(id self, SEL _cmd, NSApplication *app, BOOL hasVisib
     if (win.level != NSNormalWindowLevel) continue;
     NSRect frame = win.frame;
     if (frame.size.width < 240 || frame.size.height < 160) continue;
+    style_panel_nswindow(win);
     if (win.isMiniaturized) {
       if (!miniTarget) miniTarget = win;
     } else if (win.isVisible) {
@@ -74,6 +115,8 @@ static void install_reopen_hook(void) {
 }
 
 __attribute__((constructor)) static void moltskin_panel_dock_init(void) {
+  const char *dyld = getenv("DYLD_INSERT_LIBRARIES");
+  if (dyld && *dyld) g_self_dylib_path = strdup(dyld);
   unsetenv("DYLD_INSERT_LIBRARIES");
 
   const char *udd = getenv("MOLTSKIN_PANEL_UDD");
@@ -91,11 +134,31 @@ __attribute__((constructor)) static void moltskin_panel_dock_init(void) {
     }
   }
 
-  [[NSNotificationCenter defaultCenter]
-      addObserverForName:NSApplicationDidFinishLaunchingNotification
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  [nc addObserverForName:NSApplicationDidFinishLaunchingNotification
                   object:nil
                    queue:[NSOperationQueue mainQueue]
               usingBlock:^(NSNotification *note) {
                 install_reopen_hook();
+                sweep_and_style_windows();
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                                 sweep_and_style_windows();
+                               });
               }];
+
+  for (NSNotificationName name in @[
+         NSWindowDidBecomeMainNotification,
+         NSWindowDidBecomeKeyNotification,
+         NSWindowDidDeminiaturizeNotification
+       ]) {
+    [nc addObserverForName:name
+                    object:nil
+                     queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+                  if ([note.object isKindOfClass:[NSWindow class]]) {
+                    style_panel_nswindow((NSWindow *)note.object);
+                  }
+                }];
+  }
 }

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f5f7fb">
+<meta name="theme-color" content="#f7f8fa">
 <link rel="preload" href="/fonts/moltskin-wordmark.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
-<title>Moltskin · 指纹浏览器</title>
+<title>Moltskin</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
@@ -105,7 +105,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   background: #f7f8fa; border-right: 1px solid #e5e7ec;
   display: flex; flex-direction: column; min-height: 0; padding: 0 11px 14px;
 }
-.brand { display: flex; align-items: center; gap: 8px; padding: 18px 6px 13px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 12px 6px 13px; }
 .camo-header { position: relative; isolation: isolate; }
 .camo-print {
   position: absolute; pointer-events: none; overflow: hidden;
@@ -1620,7 +1620,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 /* Dock shell */
 .agent-dock {
   position: relative; display: none; width: var(--agent-w); min-width: 0; height: 100%; overflow: hidden;
-  background: var(--ag-bg); border-left: 1px solid var(--ag-line); flex-direction: column;
+  background: var(--ag-bg); border-left: 1px solid var(--ag-line); border-top: 1px solid var(--ag-line); flex-direction: column;
   color: var(--ag-text); font-family: "Inter", "Moltskin Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
 }
 .agent-dock.open { display: flex; }
@@ -4777,7 +4777,7 @@ function go(page) {
   if (fromDrawer) mobileNav.close();
   state.page = page;
   const pageTitles = { home: "首页", windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
-  document.title = `${pageTitles[page] || "控制台"} · Moltskin`;
+  document.title = "Moltskin";
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
     const active = n.dataset.page === page;

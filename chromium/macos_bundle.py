@@ -99,6 +99,7 @@ def brand_app_bundle(
     app_name: str,
     bundle_id: str,
     icon_png: Path,
+    requires_aqua: bool = False,
 ) -> None:
     """Apply product name, bundle identifier, and `.icns` icon to a macOS `.app` bundle."""
     if sys.platform != "darwin" or not app_bundle.is_dir():
@@ -116,6 +117,7 @@ def brand_app_bundle(
         "bundle_id": bundle_id,
         "icon_mtime_ns": icon_stat.st_mtime_ns if icon_stat else 0,
         "icon_size": icon_stat.st_size if icon_stat else 0,
+        "requires_aqua": requires_aqua,
     }
     try:
         if stamp_path.is_file() and json.loads(stamp_path.read_text(encoding="utf-8")) == desired_stamp:
@@ -124,6 +126,7 @@ def brand_app_bundle(
                 current_plist.get("CFBundleDisplayName") == app_name
                 and current_plist.get("CFBundleName") == app_name
                 and current_plist.get("CFBundleIdentifier") == bundle_id
+                and bool(current_plist.get("NSRequiresAquaSystemAppearance", False)) == requires_aqua
                 and "CFBundleIconName" not in current_plist
             ):
                 return
@@ -139,6 +142,10 @@ def brand_app_bundle(
     info["CFBundleIdentifier"] = bundle_id
     info["CFBundleIconFile"] = "app.icns"
     info.pop("CFBundleIconName", None)
+    if requires_aqua:
+        info["NSRequiresAquaSystemAppearance"] = True
+    else:
+        info.pop("NSRequiresAquaSystemAppearance", None)
     info_path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML))
 
     _update_localized_strings(resources, app_name)
@@ -222,6 +229,7 @@ def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
                 app_name=PANEL_APP_NAME,
                 bundle_id=PANEL_BUNDLE_ID,
                 icon_png=panel_icon,
+                requires_aqua=True,
             )
             if panel_app.exists() or panel_app.is_symlink():
                 shutil.rmtree(panel_app)
@@ -233,6 +241,7 @@ def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
             app_name=PANEL_APP_NAME,
             bundle_id=PANEL_BUNDLE_ID,
             icon_png=panel_icon,
+            requires_aqua=True,
         )
 
     if _LSREGISTER.is_file():
