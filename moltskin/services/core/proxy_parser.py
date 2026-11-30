@@ -4,7 +4,7 @@ Supports real-world formats copied directly from proxy providers (Decodo /
 Smartproxy, Oxylabs, Bright Data, IPRoyal, PIA/922, etc.):
   1. Multi-line `curl` snippets with optional region/remark header lines:
        美国
-       curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"
+       curl -U "user-region-us-ip-48.45.79.140:YourProxyPass_2026" -x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"
   2. Standard & extended URIs:
        http://user:pass@host:port
        socks5h://user:pass@host:port

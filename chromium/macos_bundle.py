@@ -33,9 +33,9 @@ _LSREGISTER = Path(
 )
 
 
-def enclosing_app_bundle(binary: Path) -> Path | None:
+def enclosing_app_bundle(binary: Path | str) -> Path | None:
     """Return `/path/to/Foo.app` when `binary` is `/path/to/Foo.app/Contents/MacOS/...`."""
-    resolved = binary.expanduser()
+    resolved = Path(binary).expanduser()
     if resolved.suffix == ".app":
         return resolved
     if len(resolved.parts) >= 4 and resolved.parent.name == "MacOS" and resolved.parent.parent.name == "Contents":

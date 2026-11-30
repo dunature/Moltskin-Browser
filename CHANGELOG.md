@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-alpha.1 (2026-11-30)
 
 ### Added
 
+- **60fps 零跳前二进制 WebSocket 内嵌实时视口与 2×2 四宫格同屏墙（`live_view.py` + `panel_dock_shim.m`）**：
+  - 外部浏览器窗口启动与受控全程静默留在后台（`--disable-backgrounding-occluded-windows` 保持遮挡窗口合成器 60fps 渲染，macOS Dock 隔离组件避免重复驻留与抢焦点），控制台内通过二进制 WebSocket 实时推送画面与真实鼠标坐标，支持一键全屏交互接管（完整转发鼠标、滚轮、快捷键与中文 IME 输入）。
+- **多窗口 AI 真并发波次引擎、双路独立光标与审批拦截卡（`agent.py` + `web/index.html`）**：
+  - `_execute_tool_batch` 基于 `ThreadPoolExecutor` 实现跨窗口真并发波次执行，支持 `审批模式 / 自动模式 / Solo模式` 三档策略、发布前多窗口光标并发预落点（`_preposition_publish_cursors`）及单次点击放行多窗口发布审批卡；重构中控空态为 Moltskin 原生隐态变色龙留白意境，并内置离线 `Outfit 650` 品牌几何字标（`moltskin-wordmark.woff2` / `docs/logo-wordmark.svg`）与默认多平台矩阵初始化模块（`workspace_defaults.py`）。
 - **控制面板内置多窗口 DeepSeek AI 中控台（Side Agent v2，`agent.py`）**：
   - **多窗口并发智能编排**：支持 `batch_launch_profiles`（多窗口批量启动并自动宫格排版）、`batch_dispatch_windows`（多线程并发跳转、自动填表、逐窗口差异化拟人文案输入）与 `compare_windows_snapshots`（跨窗口无痕快照巡检），顶部监视器新增单窗标签与 **`田 同屏` 多窗口实时画面墙**。
   - **不同窗口独立记忆隔离与上下文治理**：新增 `agent_window_memories` 与 `agent_threads` 表，按窗口独立持久化 `persona`（账号人设）、`facts`（运营规则/禁忌）与最近操作轨迹；支持输入框 **`@ 绑定目标窗口`**、`🧠` 窗口记忆管理抽屉、`🕒` 多会话历史切换，以及超过 4 步的历史 DOM 元素快照自动折叠压缩。

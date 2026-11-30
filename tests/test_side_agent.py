@@ -5,6 +5,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 import threading
 from typing import Any, Iterator
 from urllib.parse import urlsplit
@@ -283,7 +284,7 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
 
                     # Pull out the right-hand Side Agent column!
                     page.locator("#openSideAgentBtn").click()
-                    expect(page.locator("#agentDock")).to_have_class("agent-dock open")
+                    expect(page.locator("#agentDock")).to_have_class(re.compile(r"\bopen\b"))
 
                     # Send user instruction
                     page.locator("#agentInput").fill("给我的 X 账号发一条贴文：Hello DeepSeek 中控!")
@@ -293,7 +294,7 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
                     first_card = page.locator(".agent-confirm-card").first
                     expect(first_card).to_be_visible(timeout=15000)
                     expect(first_card).to_contain_text("@moltskin_ai")
-                    expect(first_card).to_contain_text("请确认这是您要操作的账号窗口吗")
+                    expect(first_card).to_contain_text("确认操作目标浏览器窗口")
 
                     # Click confirm -> launches window, navigates, human-types draft, updates Live Monitor, and pauses at Publish!
                     first_card.locator('[data-cfm="yes"]').click()
@@ -380,6 +381,19 @@ def test_per_window_memory_isolation_and_context_compaction(data_dir):
         # Build scoped LLM context with @Pin on Window A and 6 historical snapshot tool outputs
         raw_msgs: list[dict[str, Any]] = [{"role": "user", "content": "巡检页面"}]
         for idx in range(6):
+            raw_msgs.append(
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": f"call_{idx}",
+                            "type": "function",
+                            "function": {"name": "snapshot_page", "arguments": "{}"},
+                        }
+                    ],
+                }
+            )
             raw_msgs.append(
                 {
                     "role": "tool",
@@ -614,10 +628,9 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
                     page.route("http://panel.test/**", serve)
                     page.goto("http://panel.test/#/windows", wait_until="networkidle")
 
-                    # Open Side Agent & switch to wide multi-window workspace
+                    # Open Side Agent (defaults to wide multi-window studio workspace on >= 1220px)
                     page.locator("#openSideAgentBtn").click()
-                    page.locator("#agentWideBtn").click()
-                    expect(page.locator("#agentDock")).to_have_class("agent-dock open wide")
+                    expect(page.locator("#agentDock")).to_have_class(re.compile(r"\bwide\b"))
 
                     # Send prompt -> triggers Memory Saved Card + Interactive Multi-Account Picker Card
                     page.locator("#agentInput").fill("记住 1 号是美区测评号，然后帮我给矩阵账号并发写两篇不同风格的草稿")
@@ -644,10 +657,12 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
                     draft_boxes.nth(0).fill("Edited Inline TikTok Draft #01!")
                     batch_cfm_card.locator('[data-cfm="yes"]').click()
 
-                    # Verify Batch Execution Report Card + 2-Window Live Monitor Grid (`田 同屏`) + completion reply
+                    # Verify Batch Execution Report Card + 2-Window Live Monitor Grid + real live screenshots!
                     expect(page.locator(".agent-batch-card")).to_be_visible(timeout=30000)
                     expect(page.locator("#agentMonitorGrid")).to_be_visible()
                     expect(page.locator("#agentMonitorGrid .agent-monitor-cell")).to_have_count(2)
+                    expect(page.locator("#agentMonitorGrid .agent-monitor-cell img.mon-live-img").nth(0)).to_be_visible()
+                    expect(page.locator("#agentMonitorGrid .agent-monitor-cell img.mon-live-img").nth(1)).to_be_visible()
                     expect(page.locator("#agentTimeline")).to_contain_text("两个窗口已完成差异化草稿并发输入", timeout=20000)
 
                     browser.close()
@@ -689,4 +704,179 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
                 client.post(f"/api/v1/profiles/{p2}/stop")
     finally:
         srv.shutdown()
+
+
+def test_sanitize_interleaved_and_unanswered_tool_calls():
+    corrupted = [
+        {"role": "user", "content": "打开 1 号窗口"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "call_A", "type": "function", "function": {"name": "navigate_page", "arguments": "{}"}}],
+        },
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": "call_B", "type": "function", "function": {"name": "navigate_page", "arguments": "{}"}},
+                {"id": "call_MISSING", "type": "function", "function": {"name": "snapshot_page", "arguments": "{}"}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_A", "content": '{"url":"https://example.com"}'},
+        {"role": "tool", "tool_call_id": "call_B", "content": '{"url":"https://example.org"}'},
+        {"role": "tool", "tool_call_id": "call_ORPHAN", "content": '{"stale":true}'},
+        {"role": "user", "content": "打不开吗？"},
+    ]
+    healed = side_agent._sanitize_tool_call_history(corrupted)
+    roles_and_ids = [
+        (m["role"], m.get("tool_call_id") or [tc["id"] for tc in (m.get("tool_calls") or [])])
+        for m in healed
+    ]
+    assert roles_and_ids == [
+        ("user", []),
+        ("assistant", ["call_A"]),
+        ("tool", "call_A"),
+        ("assistant", ["call_B", "call_MISSING"]),
+        ("tool", "call_B"),
+        ("tool", "call_MISSING"),
+        ("user", []),
+    ]
+
+
+def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monkeypatch):
+    """Verify two distinct profile tool calls execute truly in parallel AND dual publish gate approves both at once."""
+    import time as _time
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        p1 = client.post(
+            "/api/v1/profiles",
+            json={"name": "TikTok 主号", "social_platform": "tiktok", "account_username": "@glow_us"},
+        ).raise_for_status().json()["data"]["id"]
+        p2 = client.post(
+            "/api/v1/profiles",
+            json={"name": "YouTube 频道", "social_platform": "youtube", "account_username": "@pixelforge"},
+        ).raise_for_status().json()["data"]["id"]
+
+    def fake_exec(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        _time.sleep(0.24)
+        pid = args.get("profile_id", "")
+        return {
+            "result": {"ok": True, "profile_id": pid, "tool": tool_name},
+            "summary": f"done {pid}",
+            "preview_image": None,
+            "window_frames": [],
+            "cursors": {pid: {"type": "cursor", "x": 310, "y": 210, "vw": 960, "vh": 552, "pressed": False}},
+            "card": None,
+        }
+
+    monkeypatch.setattr(side_agent, "execute_agent_tool", fake_exec)
+
+    # Part A: Auto mode — 2 per-window calls must start upfront & overlap in parallel (< 0.40s vs >= 0.48s serial)
+    turn_idx = {"n": 0}
+
+    def fake_llm_auto(messages, *, model, api_key, cancel_event):
+        turn_idx["n"] += 1
+        if turn_idx["n"] == 1:
+            yield {
+                "type": "_assistant_done",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "c_nav_1",
+                            "type": "function",
+                            "function": {"name": "navigate_page", "arguments": json.dumps({"profile_id": p1, "url": "https://a.test"})},
+                        },
+                        {
+                            "id": "c_nav_2",
+                            "type": "function",
+                            "function": {"name": "navigate_page", "arguments": json.dumps({"profile_id": p2, "url": "https://b.test"})},
+                        },
+                    ],
+                },
+            }
+        else:
+            yield {"type": "text", "delta": "双窗并发跳转已完成。"}
+            yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "双窗并发跳转已完成。"}}
+
+    t0 = _time.monotonic()
+    raw_chunks = list(
+        side_agent.orchestrator.stream_user_turn(
+            user_message="同时在 1 号和 2 号窗口打开测试页",
+            mode="auto",
+            completion_fn=fake_llm_auto,
+        )
+    )
+    elapsed = _time.monotonic() - t0
+    evs = [json.loads(c[5:].strip()) for c in raw_chunks if c.startswith("data:")]
+    types = [e["type"] for e in evs]
+    first_done_pos = types.index("step_done")
+    starts_before_first_done = [e["call_id"] for e in evs[:first_done_pos] if e["type"] == "step_start"]
+    assert starts_before_first_done == ["c_nav_1", "c_nav_2"], f"Expected both step_starts before any step_done: {evs}"
+    assert elapsed < 0.42, f"Expected parallel execution (<0.42s), got {elapsed:.3f}s"
+
+    # Part B: Approval mode — 2 publish clicks must pause ONCE and execute BOTH concurrently upon single approval
+    pub_turn = {"n": 0}
+
+    def fake_llm_pub(messages, *, model, api_key, cancel_event):
+        pub_turn["n"] += 1
+        if pub_turn["n"] == 1:
+            yield {
+                "type": "_assistant_done",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "c_pub_1",
+                            "type": "function",
+                            "function": {
+                                "name": "click_element",
+                                "arguments": json.dumps({"profile_id": p1, "selector": "#post", "purpose": "publish_or_submit"}),
+                            },
+                        },
+                        {
+                            "id": "c_pub_2",
+                            "type": "function",
+                            "function": {
+                                "name": "click_element",
+                                "arguments": json.dumps({"profile_id": p2, "selector": "#publish", "purpose": "publish_or_submit"}),
+                            },
+                        },
+                    ],
+                },
+            }
+        else:
+            yield {"type": "text", "delta": "双窗已同步批准并完成发布。"}
+            yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "双窗已同步批准并完成发布。"}}
+
+    gate_chunks = list(
+        side_agent.orchestrator.stream_user_turn(
+            user_message="同时点击两个窗口的发布按钮",
+            mode="confirm_account",
+            completion_fn=fake_llm_pub,
+        )
+    )
+    gate_evs = [json.loads(c[5:].strip()) for c in gate_chunks if c.startswith("data:")]
+    sess_id = next(e["session_id"] for e in gate_evs if e["type"] == "session")
+    cfm_ev = next(e for e in gate_evs if e["type"] == "confirm_required")
+    assert cfm_ev["confirm_kind"] == "publish"
+    assert [p["id"] for p in cfm_ev["profiles"]] == [p1, p2]
+    assert all(a.get("chip") for a in cfm_ev["actions"])
+
+    resume_chunks = list(
+        side_agent.orchestrator.stream_confirmation(
+            session_id=sess_id,
+            confirm_id=cfm_ev["confirm_id"],
+            approved=True,
+            completion_fn=fake_llm_pub,
+        )
+    )
+    resume_evs = [json.loads(c[5:].strip()) for c in resume_chunks if c.startswith("data:")]
+    assert not any(e["type"] == "confirm_required" for e in resume_evs), "Should NOT prompt a second confirm card!"
+    done_cids = {e["call_id"] for e in resume_evs if e["type"] == "step_done" and e["ok"]}
+    assert done_cids == {"c_pub_1", "c_pub_2"}
+
+
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import json
 from pathlib import Path
+import queue
 import re
 import threading
 import time
@@ -22,6 +23,7 @@ from . import (
     db,
     geoip,
     launcher,
+    live_view,
     proxy_checker,
     proxy_parser,
     social_accounts,
@@ -89,8 +91,8 @@ def get_agent_config() -> dict[str, Any]:
         "provider": "deepseek",
         "base_url": DEEPSEEK_BASE_URL,
         "models": [
-            {"id": "deepseek-chat", "label": "DeepSeek-V3 (deepseek-chat · 极速推荐)"},
-            {"id": "deepseek-reasoner", "label": "DeepSeek-R1 (deepseek-reasoner · 深度推理)"},
+            {"id": "deepseek-chat", "label": "DeepSeek V4.1 Flash"},
+            {"id": "deepseek-reasoner", "label": "DeepSeek R1"},
         ],
         "has_api_key": bool(raw_key),
         "masked_key": masked,
@@ -464,7 +466,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "launch_profile",
-            "description": "启动并打开单个指定的指纹浏览器桌面窗口。",
+            "description": "在后台静默启动单个指定的指纹浏览器环境，并将实时画面回传到控制台内嵌小窗口（保持后台不动，不跳到前台覆盖控制台）。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -478,7 +480,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "batch_launch_profiles",
-            "description": "同时批量启动多个指纹浏览器窗口，并自动将它们按宫格/横向/层叠排列在屏幕上，同时回传所有窗口的实时画面。",
+            "description": "同时在后台静默启动多个指纹浏览器环境，并将所有窗口实时画面回传到控制台内嵌监视器。默认保持后台静默不跳前；仅当用户明确要求把外部桌面窗口平铺到屏幕时才传 arrange_layout。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -489,8 +491,8 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                     },
                     "arrange_layout": {
                         "type": "string",
-                        "enum": ["grid", "horizontal", "cascade"],
-                        "description": "打开后自动排列布局，默认 grid 宫格平铺",
+                        "enum": ["none", "grid", "horizontal", "cascade"],
+                        "description": "默认传 none（保持后台静默不跳前）；仅当用户明确要求在桌面上排列外部窗口时才传 grid / horizontal / cascade",
                     },
                 },
                 "required": ["profile_ids"],
@@ -501,30 +503,38 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "batch_dispatch_windows",
-            "description": "多窗口并发编排器：同时对多个浏览器窗口并发执行各自独立的跳转、自动填表或差异化拟人文案输入（每个窗口可传入完全不同的定制文案，防止矩阵号同质化限流）。",
+            "description": "多窗口真并发编排器：同时在多个浏览器窗口后台静默并发执行跳转、自动填表、拟人鼠标点击、差异化文案逐字输入或滚轮浏览（所有目标窗口在同一时刻同步驱动，控制台四宫格可同时看到双鼠/多鼠移动与炫彩边框）。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "tasks": {
                         "type": "array",
-                        "description": "每个窗口的独立子任务列表",
+                        "description": "每个窗口的独立并发子任务列表",
                         "items": {
                             "type": "object",
                             "properties": {
                                 "profile_id": {"type": "string"},
                                 "url": {"type": "string", "description": "可选：先跳转到该网址"},
                                 "autofill": {"type": "boolean", "description": "可选：是否自动填入该窗口托管的账密/2FA"},
+                                "click_selector": {"type": "string", "description": "可选：以贝塞尔拟人鼠标曲线点击的元素 CSS 选择器"},
                                 "selector": {"type": "string", "description": "可选：输入目标框的 CSS 选择器"},
                                 "text": {"type": "string", "description": "可选：为该窗口单独定制并逐字拟人输入的文案草稿"},
                                 "clear": {"type": "boolean", "description": "输入前是否清空原内容"},
+                                "scroll_y": {"type": "number", "description": "可选：惯性滚轮上下滑动像素距离（正数向下）"},
+                                "key": {"type": "string", "description": "可选：按下指定键盘按键（如 Enter, Tab, Escape）"},
+                                "purpose": {
+                                    "type": "string",
+                                    "enum": ["navigate", "focus_input", "publish_or_submit", "other"],
+                                    "description": "若 click_selector 是点击最终发布/提交按钮，必须传 publish_or_submit",
+                                },
                             },
                             "required": ["profile_id"],
                         },
                     },
                     "arrange_layout": {
                         "type": "string",
-                        "enum": ["", "grid", "horizontal", "cascade"],
-                        "description": "可选：执行前按指定布局排列这些窗口",
+                        "enum": ["none", "grid", "horizontal", "cascade"],
+                        "description": "默认传 none 保持外部窗口静默不动；仅当用户明确要求排列桌面窗口时才传布局",
                     },
                 },
                 "required": ["tasks"],
@@ -771,9 +781,11 @@ BASE_SYSTEM_PROMPT = """你是内嵌于 Moltskin 指纹浏览器控制台的 **�
    - 每个窗口都有独立的 `persona`（账号人设/语气）和 `facts`（运营规则/偏好），已在下方上下文按 `[窗口 #序号]` 分区注入；
    - 给多个窗口写贴文时，严格依据各自窗口的独立人设与语言记忆生成差异化草稿，切勿跨窗口混用人设；
    - 当用户交代某个窗口的定位、人设、常用标签或禁忌时，调用 `save_window_memory` 持久化保存。
-4. **多窗口并发编排与发布边界**：
-   - 同时打开多个窗口优先使用 `batch_launch_profiles`；同时让多个窗口各自跳转、填表或输入不同文案草稿优先使用 `batch_dispatch_windows`；跨窗口检查状态使用 `compare_windows_snapshots`。
-   - 点击最终的「发布 / Post / Tweet / Share / 发送 / 提交」按钮时，调用 `click_element` 必须传 `purpose="publish_or_submit"`。"""
+4. **多窗口真并发编排、后台静默操控与发布边界**：
+   - **双窗/多窗必须同一轮并发发出**：当用户要求同时操作 2 个或更多窗口（例如同时打开网页、同时点击元素、同时输入不同文案、同时滚动浏览、同时读取快照）时，你必须在**同一轮回复中一次性并发返回所有目标窗口的工具调用**（例如同一批次同时发出窗口 A 和窗口 B 的 `click_element` / `navigate_page` / `type_text_human` / `scroll_page` / `snapshot_page` / `read_window_memory`，或直接调用 `batch_dispatch_windows`）。底层引擎会在多线程中同时驱动所有窗口，使用户在监视器四宫格中同时看到多个窗口的炫彩边框与各自独立的鼠标实时移动，切勿拆成多轮串行逐个操作。
+   - **默认后台静默操控**：当用户说「打开某窗口」「操控某窗口打开某网页/点击/输入」或「批量打开几个窗口」时，所有实时画面和鼠标轨迹都会直接呈现在控制台上方的小窗口监视器中。除非用户明确要求「把桌面窗口宫格平铺 / 排列到屏幕上」，否则**一律保持 `arrange_layout="none"`，且不要调用 `arrange_windows`**，确保外部浏览器窗口保持原地不动、不跳到前台遮挡控制台；回复时也不要声称“已宫格排列”。
+   - 点击最终的「发布 / Post / Tweet / Share / 发送 / 提交」按钮时，调用 `click_element`（或 `batch_dispatch_windows` 子任务）必须传 `purpose="publish_or_submit"`。
+   - 若某个窗口因代理失效或网络断开报错（如 `ERR_CONNECTION_CLOSED`、`ERR_PROXY_CONNECTION_FAILED`、`ERR_TIMED_OUT`），不要反复循环点击 `#reload-button` 重试，直接完成其余正常窗口并如实告知用户该窗口网络异常即可。"""
 
 
 # ---------------------------------------------------------------------------
@@ -921,8 +933,9 @@ def build_scoped_llm_messages(
 
     system_msg = {"role": "system", "content": "\n\n".join(ctx_blocks)}
 
-    # Compact bulky `elements` arrays in older tool outputs (> 4 tool messages ago) to prevent context bloat
-    non_sys = [m for m in raw_messages if m.get("role") != "system"]
+    # Ensure strict OpenAI/DeepSeek invariant: every assistant `tool_calls` is immediately
+    # followed by 1-to-1 matching `role: "tool"` messages (self-healing races, aborts, or restarts).
+    non_sys = _sanitize_tool_call_history([m for m in raw_messages if m.get("role") != "system"])
     tool_indices = [i for i, m in enumerate(non_sys) if m.get("role") == "tool"]
     stale_tool_set = set(tool_indices[:-4]) if len(tool_indices) > 4 else set()
 
@@ -947,6 +960,81 @@ def build_scoped_llm_messages(
     return compacted
 
 
+def _sanitize_tool_call_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Normalize conversation history so every `assistant.tool_calls` has immediate matching `tool` replies."""
+    if not messages:
+        return []
+
+    tool_by_id: dict[str, dict[str, Any]] = {}
+    for m in messages:
+        if not isinstance(m, dict) or m.get("role") != "tool":
+            continue
+        tcid = str(m.get("tool_call_id") or "").strip()
+        if not tcid:
+            continue
+        existing = tool_by_id.get(tcid)
+        if existing is None:
+            tool_by_id[tcid] = dict(m)
+        else:
+            # Prefer a real execution result over a synthetic cancelled placeholder
+            prev_txt = str(existing.get("content") or "")
+            cur_txt = str(m.get("content") or "")
+            if '"cancelled": true' in prev_txt and '"cancelled": true' not in cur_txt:
+                tool_by_id[tcid] = dict(m)
+
+    cleaned: list[dict[str, Any]] = []
+    used_tcids: set[str] = set()
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        if role == "tool":
+            # Emitted directly right after its owning assistant `tool_calls` message below.
+            continue
+        if role == "assistant" and m.get("tool_calls"):
+            valid_tcs = [
+                tc for tc in (m.get("tool_calls") or [])
+                if isinstance(tc, dict) and str(tc.get("id") or "").strip() and str(tc["id"]) not in used_tcids
+            ]
+            msg_copy = dict(m)
+            if valid_tcs:
+                msg_copy["tool_calls"] = valid_tcs
+                cleaned.append(msg_copy)
+                for tc in valid_tcs:
+                    tcid = str(tc["id"]).strip()
+                    used_tcids.add(tcid)
+                    if tcid in tool_by_id:
+                        cleaned.append(dict(tool_by_id[tcid]))
+                    else:
+                        cleaned.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tcid,
+                                "content": json.dumps(
+                                    {"cancelled": True, "reason": "前序工具调用已中断或跳过"},
+                                    ensure_ascii=False,
+                                ),
+                            }
+                        )
+            else:
+                msg_copy.pop("tool_calls", None)
+                if msg_copy.get("content"):
+                    cleaned.append(msg_copy)
+            continue
+        cleaned.append(dict(m))
+
+    return cleaned
+
+
+def _trim_messages_preserving_turns(messages: list[dict[str, Any]], limit: int = 60) -> list[dict[str, Any]]:
+    if len(messages) <= limit:
+        return list(messages)
+    sliced = list(messages[-limit:])
+    while sliced and sliced[0].get("role") != "user":
+        sliced.pop(0)
+    return sliced or list(messages[-limit:])
+
+
 def _running_profile_dir(profile_id: str) -> Path:
     launcher.reap_stale()
     with db.session() as conn:
@@ -963,7 +1051,7 @@ def _running_profile_dir(profile_id: str) -> Path:
 def _capture_preview_jpeg(profile_id: str) -> str | None:
     try:
         pdir = _running_profile_dir(profile_id)
-        shot = cdp.screenshot(pdir, image_format="jpeg")
+        shot = cdp.screenshot(pdir, image_format="jpeg", timeout=1.8)
         b64 = shot.get("data_base64")
         if b64:
             return f"data:image/jpeg;base64,{b64}"
@@ -987,7 +1075,52 @@ def _is_high_impact_or_publish(tool_name: str, args: dict[str, Any]) -> bool:
         sel = str(args.get("selector") or "")
         if _PUBLISH_HINT_RE.search(sel):
             return True
+    if tool_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+        for t in args["tasks"]:
+            if not isinstance(t, dict):
+                continue
+            if str(t.get("purpose") or "") == "publish_or_submit":
+                return True
+            csel = str(t.get("click_selector") or "")
+            if csel and _PUBLISH_HINT_RE.search(csel):
+                return True
     return False
+
+
+def _summarize_gate_chip(tool_name: str, args: dict[str, Any]) -> str:
+    if tool_name == "click_element":
+        sel = str(args.get("selector") or "").strip()
+        short_sel = sel[:22] + ("…" if len(sel) > 22 else "")
+        if _is_high_impact_or_publish(tool_name, args):
+            return f"点击发布 · {short_sel}" if short_sel else "点击发布提交"
+        return f"拟人点击 · {short_sel}" if short_sel else "拟人点击元素"
+    if tool_name == "type_text_human":
+        txt = str(args.get("text") or "").strip()
+        return f"拟人输入 ({len(txt)} 字)"
+    if tool_name == "navigate_page":
+        u = str(args.get("url") or "").strip()
+        host = re.sub(r"^https?://", "", u).split("/")[0][:24]
+        return f"访问 {host}" if host else "打开网页"
+    if tool_name == "launch_profile":
+        return "后台启动窗口"
+    if tool_name == "batch_launch_profiles":
+        return "批量后台启动"
+    if tool_name == "batch_dispatch_windows":
+        return "多窗口并发编排"
+    if tool_name == "press_key":
+        return f"按键 · {args.get('key') or 'Enter'}"
+    if tool_name == "scroll_page":
+        dy = int(float(args.get("delta_y") or 520))
+        return f"{'向下' if dy >= 0 else '向上'}滚动 {abs(dy)}px"
+    if tool_name == "autofill_login":
+        return "拟人填入账密 / 2FA"
+    if tool_name == "assign_profile_proxy":
+        return "变更窗口代理"
+    if tool_name == "stop_profile":
+        return "关闭窗口环境"
+    if tool_name == "warmup_profile":
+        return "Cookie 预热养号"
+    return tool_name
 
 
 def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, dict[str, Any] | None]:
@@ -1013,7 +1146,9 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         for pid in pids[:6]:
             b = _profile_brief(pid)
             names.append(f"#{b['seq']} {b['name']}" if b else pid)
-        return (f"批量启动并排列 {len(pids)} 个浏览器窗口", "、".join(names), prof)
+        has_tile = str(args.get("arrange_layout") or "none") in ("grid", "horizontal", "cascade")
+        verb = f"批量启动并排列 {len(pids)} 个浏览器窗口" if has_tile else f"批量启动 {len(pids)} 个浏览器窗口"
+        return (verb, "、".join(names), prof)
     if tool_name == "batch_dispatch_windows":
         tasks = args.get("tasks") or []
         return (f"多窗口并发编排执行（{len(tasks)} 个窗口）", "并发跳转 / 自动填表 / 逐窗口差异化拟人输入", prof)
@@ -1209,9 +1344,11 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         prof = _profile_brief(pid)
         if not prof:
             raise AgentError(f"未找到环境：{pid}")
-        if prof["status"] != "running":
-            launcher.launch(pid)
-            time.sleep(0.45)
+        was_running = prof["status"] == "running"
+        if not was_running:
+            launcher.launch(pid, background=True)
+        if not prof["headless"]:
+            launcher.activate_panel_window_fast()
         prof_now = _strip_dir(_profile_brief(pid)) or _strip_dir(prof)
         snap = _capture_preview_jpeg(pid)
         upsert_window_memory(pid, append_recent="启动浏览器窗口")
@@ -1226,7 +1363,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if tool_name == "batch_launch_profiles":
         raw_ids = [str(x).strip() for x in (args.get("profile_ids") or []) if str(x).strip()]
-        layout = str(args.get("arrange_layout") or "grid")
+        layout = str(args.get("arrange_layout") or "none")
         launched_items: list[dict[str, Any]] = []
         frames: list[dict[str, Any]] = []
 
@@ -1236,14 +1373,17 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 launched_items.append({"profile_id": pid, "ok": False, "error": "窗口不存在"})
                 continue
             try:
-                if prof["status"] != "running":
-                    launcher.launch(pid)
+                was_running = prof["status"] == "running"
+                if not was_running:
+                    launcher.launch(pid, background=True)
                 upsert_window_memory(pid, append_recent="批量启动窗口")
                 launched_items.append({"profile_id": pid, "name": prof["name"], "seq": prof["seq"], "ok": True})
             except Exception as exc:  # noqa: BLE001
                 launched_items.append({"profile_id": pid, "name": prof["name"], "seq": prof["seq"], "ok": False, "error": str(exc)})
 
-        time.sleep(0.4)
+        if layout not in ("grid", "horizontal", "cascade"):
+            launcher.activate_panel_window_fast()
+        time.sleep(0.15)
         desktop_targets = []
         for item in launched_items:
             if item.get("ok"):
@@ -1273,15 +1413,16 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if tool_name == "batch_dispatch_windows":
         tasks = [t for t in (args.get("tasks") or []) if isinstance(t, dict) and t.get("profile_id")]
-        layout = str(args.get("arrange_layout") or "")
+        layout = str(args.get("arrange_layout") or "none")
 
-        # Ensure target windows are launched first
+        # Ensure target windows are launched quietly in background first
         for t in tasks[:10]:
             pid = str(t["profile_id"])
             prof = _profile_brief(pid)
             if prof and prof["status"] != "running":
-                launcher.launch(pid)
-                time.sleep(0.3)
+                launcher.launch(pid, background=True)
+        if layout not in ("grid", "horizontal", "cascade"):
+            launcher.activate_panel_window_fast()
 
         if layout in ("grid", "horizontal", "cascade"):
             desktop_targets = []
@@ -1301,6 +1442,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             last_u: str | None = None
             try:
                 pdir = _running_profile_dir(pid)
+                live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
                 if task.get("url"):
                     u = str(task["url"]).strip()
                     cdp.navigate(pdir, u, wait_until="domcontentloaded", timeout=20.0)
@@ -1317,9 +1459,14 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                             password=(decrypt(r["account_password"]) or "") if r["account_password"] else "",
                             totp_secret=(decrypt(r["totp_secret"]) or "") if r["totp_secret"] else "",
                             submit=False,
-                            speed=1.25,
+                            speed=1.2,
                         )
                         steps_done.append("填入 " + "/".join(af.get("filled_fields") or ["账密"]))
+                if task.get("click_selector"):
+                    csel = str(task["click_selector"]).strip()
+                    cdp.click(pdir, selector=csel, humanize_input=True, speed=1.1)
+                    time.sleep(0.25)
+                    steps_done.append(f"拟人点击 {csel}")
                 if task.get("text"):
                     txt = str(task["text"])
                     social_accounts.paste_as_human_typing(
@@ -1328,10 +1475,19 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                         selector=str(task.get("selector") or ""),
                         clear=bool(task.get("clear", False)),
                         submit=False,
-                        speed=1.35,
+                        speed=1.25,
                     )
                     steps_done.append(f"拟人输入「{txt[:28]}{'…' if len(txt) > 28 else ''}」")
+                if task.get("scroll_y") is not None:
+                    dy = float(task["scroll_y"])
+                    cdp.scroll(pdir, delta_y=dy, humanize_input=True, speed=1.15)
+                    steps_done.append(f"滑动 {int(dy)}px")
+                if task.get("key"):
+                    k_val = str(task["key"])
+                    cdp.press_key(pdir, k_val, humanize_input=True, speed=1.15)
+                    steps_done.append(f"按键 {k_val}")
                 snap = _capture_preview_jpeg(pid)
+                cur = live_view.live_manager.get_last_cursor(pid)
                 action_note = " → ".join(steps_done) or "窗口就绪"
                 upsert_window_memory(pid, append_recent=action_note, last_url=last_u)
                 return {
@@ -1343,6 +1499,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "ok": True,
                     "detail": action_note,
                     "preview_image": snap,
+                    "cursor": cur,
                 }
             except Exception as exc:  # noqa: BLE001
                 return {
@@ -1353,39 +1510,42 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "error": str(exc),
                 }
 
-        with ThreadPoolExecutor(max_workers=min(4, max(1, len(tasks)))) as pool:
+        with ThreadPoolExecutor(max_workers=min(6, max(1, len(tasks)))) as pool:
             results = list(pool.map(_run_one_window_task, tasks[:10]))
 
         frames = []
+        cursors_map: dict[str, Any] = {}
         for r in results:
+            if r.get("ok") and r.get("cursor"):
+                cursors_map[r["profile_id"]] = r["cursor"]
             if r.get("ok") and r.get("preview_image"):
                 prof_pub = _strip_dir(_profile_brief(r["profile_id"]))
                 if prof_pub:
                     frames.append({"profile": prof_pub, "preview_image": r["preview_image"]})
 
         ok_cnt = sum(1 for r in results if r.get("ok"))
-        llm_clean = [{k: v for k, v in r.items() if k != "preview_image"} for r in results]
+        llm_clean = [{k: v for k, v in r.items() if k not in ("preview_image", "cursor")} for r in results]
+        card_items = [{k: v for k, v in r.items() if k != "cursor"} for r in results]
         return {
             "result": {"ok": ok_cnt, "total": len(results), "results": llm_clean},
             "summary": f"多窗口并发任务完成（成功 {ok_cnt}/{len(results)} 个窗口）",
             "preview_image": frames[0]["preview_image"] if frames else None,
             "window_frames": frames,
-            "card": {"card_type": "batch_report", "title": f"多窗口并发执行战报（{ok_cnt}/{len(results)}）", "items": results},
+            "cursors": cursors_map,
+            "card": {"card_type": "batch_report", "title": f"多窗口并发执行结果（{ok_cnt}/{len(results)}）", "items": card_items},
         }
 
     if tool_name == "compare_windows_snapshots":
         pids = [str(x).strip() for x in (args.get("profile_ids") or []) if str(x).strip()][:8]
-        snapshots: list[dict[str, Any]] = []
-        frames: list[dict[str, Any]] = []
-        for pid in pids:
+
+        def _snap_one(pid: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
             prof = _strip_dir(_profile_brief(pid))
             try:
                 pdir = _running_profile_dir(pid)
                 snap_dom = cdp.snapshot(pdir, max_elements=25)
                 img = _capture_preview_jpeg(pid)
-                if img and prof:
-                    frames.append({"profile": prof, "preview_image": img, "url": snap_dom.get("url", "")})
-                snapshots.append(
+                fr = {"profile": prof, "preview_image": img, "url": snap_dom.get("url", "")} if (img and prof) else None
+                return (
                     {
                         "profile_id": pid,
                         "name": prof["name"] if prof else pid,
@@ -1394,10 +1554,16 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                         "title": snap_dom.get("title", ""),
                         "text_excerpt": str(snap_dom.get("text") or "")[:600],
                         "elements": (snap_dom.get("elements") or [])[:20],
-                    }
+                    },
+                    fr,
                 )
             except Exception as exc:  # noqa: BLE001
-                snapshots.append({"profile_id": pid, "name": prof["name"] if prof else pid, "ok": False, "error": str(exc)})
+                return ({"profile_id": pid, "name": prof["name"] if prof else pid, "ok": False, "error": str(exc)}, None)
+
+        with ThreadPoolExecutor(max_workers=min(6, max(1, len(pids)))) as pool:
+            pairs = list(pool.map(_snap_one, pids))
+        snapshots = [p[0] for p in pairs]
+        frames = [p[1] for p in pairs if p[1] is not None]
         return {
             "result": {"windows": snapshots},
             "summary": f"已并发采集 {len(frames)}/{len(pids)} 个窗口的实时快照",
@@ -1515,6 +1681,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "autofill_login":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
         with db.session() as conn:
             row = conn.execute(
                 "SELECT account_username, account_password, totp_secret FROM profiles WHERE id=?", (pid,)
@@ -1535,6 +1702,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             speed=1.15,
         )
         snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
         fields_str = " / ".join(res.get("filled_fields") or []) or "未检测到可见登录框"
         upsert_window_memory(pid, append_recent=f"自动填入登录信息（{fields_str}）")
         prof_pub = _strip_dir(_profile_brief(pid))
@@ -1543,6 +1711,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "summary": f"自动填表完成：{fields_str}",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
@@ -1564,6 +1733,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "type_text_human":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
         text = str(args.get("text") or "")
         res = social_accounts.paste_as_human_typing(
             str(pdir),
@@ -1571,9 +1741,10 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             selector=str(args.get("selector") or ""),
             clear=bool(args.get("clear", False)),
             submit=False,
-            speed=1.25,
+            speed=1.2,
         )
         snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
         upsert_window_memory(pid, append_recent=f"拟人输入文案「{text[:42]}{'…' if len(text) > 42 else ''}」")
         prof_pub = _strip_dir(_profile_brief(pid))
         return {
@@ -1581,16 +1752,19 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "summary": f"已拟人逐字输入 {len(text)} 个字符（零剪贴板粘贴事件）",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
     if tool_name == "click_element":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
         sel = str(args.get("selector") or "")
-        res = cdp.click(pdir, selector=sel, humanize_input=True, speed=1.15)
-        time.sleep(0.35)
+        res = cdp.click(pdir, selector=sel, humanize_input=True, speed=1.05)
+        time.sleep(0.32)
         snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
         if _is_high_impact_or_publish(tool_name, args):
             upsert_window_memory(pid, append_recent=f"点击发布/提交按钮 ({sel})")
         prof_pub = _strip_dir(_profile_brief(pid))
@@ -1599,37 +1773,44 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "summary": f"已拟人点击 {sel}",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
     if tool_name == "scroll_page":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
         dy = float(args.get("delta_y") if args.get("delta_y") is not None else 520.0)
-        res = cdp.scroll(pdir, delta_y=dy, humanize_input=True, speed=1.2)
+        res = cdp.scroll(pdir, delta_y=dy, humanize_input=True, speed=1.15)
         snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
         prof_pub = _strip_dir(_profile_brief(pid))
         return {
             "result": res,
             "summary": f"已滑动页面至 Y={int(res.get('scroll_y') or 0)}",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
     if tool_name == "press_key":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=120)
         key = str(args.get("key") or "Enter")
         res = cdp.press_key(pdir, key, humanize_input=True, speed=1.15)
         time.sleep(0.25)
         snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
         prof_pub = _strip_dir(_profile_brief(pid))
         return {
             "result": res,
             "summary": f"已按下按键 {key}",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
@@ -1653,18 +1834,18 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "card": None,
             }
         raw_txt = str(args.get("proxy_text") or "").strip()
-        parsed = proxy_parser.parse_proxy_input(raw_txt)
-        probe = proxy_checker.probe_proxy(
+        parsed = proxy_parser.parse_proxy_text(raw_txt)
+        enc_pw = encrypt(parsed["password"]) if parsed.get("password") else None
+        probe = proxy_checker.check_proxy(
             parsed["protocol"],
             parsed["host"],
             parsed["port"],
             parsed["username"],
-            parsed["password"],
+            enc_pw,
             channel=parsed.get("channel") or "ipinfo",
         )
         px_id = f"px_{uuid.uuid4().hex[:12]}"
         ts = db.now()
-        enc_pw = encrypt(parsed["password"]) if parsed.get("password") else None
         px_name = parsed.get("name") or f"{parsed['host']}:{parsed['port']}"
         with db.session() as conn:
             conn.execute(
@@ -1852,6 +2033,7 @@ class AgentSession:
     approved_profiles_in_turn: set[str] = field(default_factory=set)
     pending: PendingConfirmation | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
+    turn_lock: threading.Lock = field(default_factory=threading.Lock)
     created_at: str = field(default_factory=db.now)
     updated_at: float = field(default_factory=time.time)
 
@@ -1900,7 +2082,7 @@ class AgentOrchestrator:
                     session_id=row["id"],
                     title=row["title"] or "新对话",
                     pinned_profile_ids=scope if isinstance(scope, list) else [],
-                    messages=msgs if isinstance(msgs, list) else [],
+                    messages=_sanitize_tool_call_history(msgs) if isinstance(msgs, list) else [],
                     ui_events=ui_evs if isinstance(ui_evs, list) else [],
                     created_at=row["created_at"],
                 )
@@ -1928,6 +2110,9 @@ class AgentOrchestrator:
                     "items": [{ik: iv for ik, iv in it.items() if ik != "preview_image"} for it in copy_ev["card"]["items"]],
                 }
             slim_ui.append(copy_ev)
+        trimmed_msgs = _trim_messages_preserving_turns(sess.messages, limit=60)
+        if sess.pending is None:
+            trimmed_msgs = _sanitize_tool_call_history(trimmed_msgs)
         try:
             with db.session() as conn:
                 conn.execute(
@@ -1945,7 +2130,7 @@ class AgentOrchestrator:
                         sess.session_id,
                         sess.title[:60],
                         json.dumps(sess.pinned_profile_ids, ensure_ascii=False),
-                        json.dumps(sess.messages[-60:], ensure_ascii=False),
+                        json.dumps(trimmed_msgs, ensure_ascii=False),
                         json.dumps(slim_ui, ensure_ascii=False),
                         sess.created_at,
                         ts,
@@ -1992,63 +2177,76 @@ class AgentOrchestrator:
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
         sess = self.get_or_create_session(session_id)
-        sess.cancel_event = threading.Event()
-        sess.approved_profiles_in_turn.clear()
+        # Signal any in-flight turn on this session to abort before acquiring the turn lock
+        sess.cancel_event.set()
+        with sess.turn_lock:
+            turn_cancel = threading.Event()
+            sess.cancel_event = turn_cancel
+            sess.approved_profiles_in_turn.clear()
 
-        if pinned_profile_ids is not None:
-            sess.pinned_profile_ids = [str(x).strip() for x in pinned_profile_ids if str(x).strip()]
-            sess.touched_profile_ids.update(sess.pinned_profile_ids)
+            if pinned_profile_ids is not None:
+                sess.pinned_profile_ids = [str(x).strip() for x in pinned_profile_ids if str(x).strip()]
+                sess.touched_profile_ids.update(sess.pinned_profile_ids)
 
-        if sess.pending is not None:
-            for tc in sess.pending.remaining_calls:
-                sess.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc["id"],
-                        "content": json.dumps({"cancelled": True, "reason": "用户发起了新指令"}, ensure_ascii=False),
-                    }
-                )
-            sess.pending = None
+            if sess.pending is not None:
+                for tc in sess.pending.remaining_calls:
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "content": json.dumps({"cancelled": True, "reason": "用户发起了新指令"}, ensure_ascii=False),
+                        }
+                    )
+                sess.pending = None
 
-        # DeepSeek R1 rule: clear reasoning_content on prior turns before starting a new user message
-        for msg in sess.messages:
-            if msg.get("role") == "assistant":
-                msg.pop("reasoning_content", None)
+            sess.messages = _sanitize_tool_call_history(sess.messages)
 
-        clean_prompt = user_message.strip()
-        if sess.title == "新对话" and len(clean_prompt) >= 4 and not clean_prompt.isdigit():
-            sess.title = clean_prompt[:32] + ("…" if len(clean_prompt) > 32 else "")
+            # DeepSeek R1 rule: clear reasoning_content on prior turns before starting a new user message
+            for msg in sess.messages:
+                if msg.get("role") == "assistant":
+                    msg.pop("reasoning_content", None)
 
-        cfg = get_agent_config()
-        eff_mode = mode if mode in AGENT_MODES else cfg["mode"]
-        eff_model = model if model in DEEPSEEK_MODELS else cfg["model"]
-        api_key = _load_decrypted_api_key()
+            clean_prompt = user_message.strip()
+            if sess.title == "新对话" and len(clean_prompt) >= 4 and not clean_prompt.isdigit():
+                sess.title = clean_prompt[:32] + ("…" if len(clean_prompt) > 32 else "")
 
-        yield _sse(
-            {
-                "type": "session",
-                "session_id": sess.session_id,
-                "title": sess.title,
-                "mode": eff_mode,
-                "model": eff_model,
-                "pinned_profile_ids": sess.pinned_profile_ids,
-            }
-        )
+            cfg = get_agent_config()
+            eff_mode = mode if mode in AGENT_MODES else cfg["mode"]
+            eff_model = model if model in DEEPSEEK_MODELS else cfg["model"]
+            api_key = _load_decrypted_api_key()
 
-        if not api_key and fn_impl is stream_deepseek_completion:
             yield _sse(
                 {
-                    "type": "error",
-                    "code": "NO_API_KEY",
-                    "message": "尚未配置 DeepSeek API Key，请点击右上角「⚙」或前往「设置」填写。",
+                    "type": "session",
+                    "session_id": sess.session_id,
+                    "title": sess.title,
+                    "mode": eff_mode,
+                    "model": eff_model,
+                    "pinned_profile_ids": sess.pinned_profile_ids,
                 }
             )
-            yield _sse({"type": "done"})
-            return
 
-        sess.messages.append({"role": "user", "content": clean_prompt})
-        sess.ui_events.append({"type": "user", "text": clean_prompt, "pinned": list(sess.pinned_profile_ids)})
-        yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
+            if not api_key and fn_impl is stream_deepseek_completion:
+                yield _sse(
+                    {
+                        "type": "error",
+                        "code": "NO_API_KEY",
+                        "message": "尚未配置 DeepSeek API Key，请点击右上角「⚙」或前往「设置」填写。",
+                    }
+                )
+                yield _sse({"type": "done"})
+                return
+
+            sess.messages.append({"role": "user", "content": clean_prompt})
+            sess.ui_events.append({"type": "user", "text": clean_prompt, "pinned": list(sess.pinned_profile_ids)})
+            yield from self._drive_loop(
+                sess,
+                mode=eff_mode,
+                model=eff_model,
+                api_key=api_key,
+                completion_fn=fn_impl,
+                cancel_ev=turn_cancel,
+            )
 
     def stream_confirmation(
         self,
@@ -2063,104 +2261,128 @@ class AgentOrchestrator:
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
         sess = self.get_or_create_session(session_id)
-        sess.cancel_event = threading.Event()
-        pending = sess.pending
-        if pending is None or pending.confirm_id != confirm_id:
-            yield _sse({"type": "error", "code": "CONFIRM_EXPIRED", "message": "该确认请求已过期或已处理"})
-            yield _sse({"type": "done"})
-            return
+        sess.cancel_event.set()
+        with sess.turn_lock:
+            turn_cancel = threading.Event()
+            sess.cancel_event = turn_cancel
+            pending = sess.pending
+            if pending is None or pending.confirm_id != confirm_id:
+                yield _sse({"type": "error", "code": "CONFIRM_EXPIRED", "message": "该确认请求已过期或已处理"})
+                yield _sse({"type": "done"})
+                return
 
-        sess.pending = None
-        eff_mode = mode_override if mode_override in AGENT_MODES else pending.mode
-        eff_model = pending.model
-        api_key = _load_decrypted_api_key()
+            sess.pending = None
+            eff_mode = mode_override if mode_override in AGENT_MODES else pending.mode
+            eff_model = pending.model
+            api_key = _load_decrypted_api_key()
 
-        yield _sse({"type": "session", "session_id": sess.session_id, "title": sess.title, "mode": eff_mode, "model": eff_model})
+            yield _sse({"type": "session", "session_id": sess.session_id, "title": sess.title, "mode": eff_mode, "model": eff_model})
 
-        # Special handling for Interactive Account Picker Card (`ask_account_choice`)
-        if pending.confirm_kind == "picker":
-            lead_tc = pending.remaining_calls[0]
-            chosen = [str(x).strip() for x in (selected_profile_ids or []) if str(x).strip()]
-            if not approved or not chosen:
-                sess.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": lead_tc["id"],
-                        "content": json.dumps({"cancelled": True, "selected_profiles": []}, ensure_ascii=False),
-                    }
+            # Special handling for Interactive Account Picker Card (`ask_account_choice`)
+            if pending.confirm_kind == "picker":
+                lead_tc = pending.remaining_calls[0]
+                chosen = [str(x).strip() for x in (selected_profile_ids or []) if str(x).strip()]
+                if not approved or not chosen:
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": lead_tc["id"],
+                            "content": json.dumps({"cancelled": True, "selected_profiles": []}, ensure_ascii=False),
+                        }
+                    )
+                    yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
+                else:
+                    sess.touched_profile_ids.update(chosen)
+                    chosen_briefs = [_strip_dir(_profile_brief(pid)) for pid in chosen]
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": lead_tc["id"],
+                            "content": json.dumps(
+                                {"approved": True, "selected_profile_ids": chosen, "selected_profiles": chosen_briefs},
+                                ensure_ascii=False,
+                            ),
+                        }
+                    )
+                    yield _sse(
+                        {
+                            "type": "confirm_resolved",
+                            "confirm_id": confirm_id,
+                            "approved": True,
+                            "selected_profile_ids": chosen,
+                        }
+                    )
+                if len(pending.remaining_calls) > 1:
+                    paused = yield from self._execute_tool_batch(
+                        sess,
+                        pending.remaining_calls[1:],
+                        mode=eff_mode,
+                        model=eff_model,
+                        approved_call_ids=set(),
+                        cancel_ev=turn_cancel,
+                    )
+                    if paused:
+                        self._persist_session(sess)
+                        yield _sse({"type": "done", "awaiting_confirm": True})
+                        return
+                yield from self._drive_loop(
+                    sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
                 )
+                return
+
+            if not approved:
+                for tc in pending.remaining_calls:
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "content": json.dumps(
+                                {"approved": False, "message": "用户取消了此次操作，请询问用户是否需要更换账号或修改内容"},
+                                ensure_ascii=False,
+                            ),
+                        }
+                    )
                 yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
+                yield from self._drive_loop(
+                    sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
+                )
+                return
+
+            if draft_overrides:
+                _apply_draft_overrides(pending.remaining_calls, draft_overrides)
+
+            for p_obj in pending.profiles:
+                if p_obj and p_obj.get("id"):
+                    sess.approved_profiles_in_turn.add(p_obj["id"])
+                    sess.touched_profile_ids.add(p_obj["id"])
+
+            if pending.confirm_kind == "publish":
+                approved_cids = {
+                    str(tc.get("id") or f"call_{i}")
+                    for i, tc in enumerate(pending.remaining_calls)
+                }
             else:
-                sess.touched_profile_ids.update(chosen)
-                chosen_briefs = [_strip_dir(_profile_brief(pid)) for pid in chosen]
-                sess.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": lead_tc["id"],
-                        "content": json.dumps(
-                            {"approved": True, "selected_profile_ids": chosen, "selected_profiles": chosen_briefs},
-                            ensure_ascii=False,
-                        ),
-                    }
-                )
-                yield _sse(
-                    {
-                        "type": "confirm_resolved",
-                        "confirm_id": confirm_id,
-                        "approved": True,
-                        "selected_profile_ids": chosen,
-                    }
-                )
-            if len(pending.remaining_calls) > 1:
-                paused = yield from self._execute_tool_batch(
-                    sess, pending.remaining_calls[1:], mode=eff_mode, model=eff_model, first_already_approved=False
-                )
-                if paused:
-                    self._persist_session(sess)
-                    yield _sse({"type": "done", "awaiting_confirm": True})
-                    return
-            yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
-            return
+                lead_cid = str(pending.remaining_calls[0].get("id") or "call_0") if pending.remaining_calls else ""
+                approved_cids = {lead_cid} if lead_cid else set()
 
-        if not approved:
-            for tc in pending.remaining_calls:
-                sess.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc["id"],
-                        "content": json.dumps(
-                            {"approved": False, "message": "用户取消了此次操作，请询问用户是否需要更换账号或修改内容"},
-                            ensure_ascii=False,
-                        ),
-                    }
-                )
-            yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
-            yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
-            return
+            yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": True})
 
-        if draft_overrides:
-            _apply_draft_overrides(pending.remaining_calls, draft_overrides)
+            paused = yield from self._execute_tool_batch(
+                sess,
+                pending.remaining_calls,
+                mode=eff_mode,
+                model=eff_model,
+                approved_call_ids=approved_cids,
+                cancel_ev=turn_cancel,
+            )
+            if paused:
+                self._persist_session(sess)
+                yield _sse({"type": "done", "awaiting_confirm": True})
+                return
 
-        for p_obj in pending.profiles:
-            if p_obj and p_obj.get("id"):
-                sess.approved_profiles_in_turn.add(p_obj["id"])
-                sess.touched_profile_ids.add(p_obj["id"])
-
-        yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": True})
-
-        paused = yield from self._execute_tool_batch(
-            sess,
-            pending.remaining_calls,
-            mode=eff_mode,
-            model=eff_model,
-            first_already_approved=True,
-        )
-        if paused:
-            self._persist_session(sess)
-            yield _sse({"type": "done", "awaiting_confirm": True})
-            return
-
-        yield from self._drive_loop(sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl)
+            yield from self._drive_loop(
+                sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
+            )
 
     def _drive_loop(
         self,
@@ -2170,11 +2392,13 @@ class AgentOrchestrator:
         model: str,
         api_key: str,
         completion_fn: Callable[..., Iterator[dict[str, Any]]],
+        cancel_ev: threading.Event | None = None,
     ) -> Iterator[str]:
+        ev_flag = cancel_ev or sess.cancel_event
         max_rounds = 14
         try:
             for _ in range(max_rounds):
-                if sess.cancel_event.is_set():
+                if ev_flag.is_set():
                     raise AgentError("已停止当前任务")
 
                 scoped_msgs = build_scoped_llm_messages(
@@ -2185,7 +2409,7 @@ class AgentOrchestrator:
 
                 assistant_msg: dict[str, Any] | None = None
                 for ev in completion_fn(
-                    scoped_msgs, model=model, api_key=api_key, cancel_event=sess.cancel_event
+                    scoped_msgs, model=model, api_key=api_key, cancel_event=ev_flag
                 ):
                     if ev["type"] == "_assistant_done":
                         assistant_msg = ev["message"]
@@ -2203,7 +2427,7 @@ class AgentOrchestrator:
                     break
 
                 paused = yield from self._execute_tool_batch(
-                    sess, tool_calls, mode=mode, model=model, first_already_approved=False
+                    sess, tool_calls, mode=mode, model=model, approved_call_ids=set(), cancel_ev=ev_flag
                 )
                 if paused:
                     self._persist_session(sess)
@@ -2212,14 +2436,74 @@ class AgentOrchestrator:
 
             self._persist_session(sess)
             yield _sse({"type": "done", "awaiting_confirm": False})
+        except GeneratorExit:
+            if sess.pending is None:
+                sess.messages = _sanitize_tool_call_history(sess.messages)
+            self._persist_session(sess)
+            raise
         except AgentError as exc:
+            if sess.pending is None:
+                sess.messages = _sanitize_tool_call_history(sess.messages)
             self._persist_session(sess)
             yield _sse({"type": "error", "code": "AGENT_ERROR", "message": str(exc)})
             yield _sse({"type": "done", "awaiting_confirm": False})
         except Exception as exc:  # noqa: BLE001
+            if sess.pending is None:
+                sess.messages = _sanitize_tool_call_history(sess.messages)
             self._persist_session(sess)
             yield _sse({"type": "error", "code": "INTERNAL_ERROR", "message": f"执行异常：{exc}"})
             yield _sse({"type": "done", "awaiting_confirm": False})
+
+    def _preposition_publish_cursors(
+        self, remaining_calls: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Concurrently glide real CDP cursors onto target buttons before pausing at a publish gate."""
+        hover_targets: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for tc in remaining_calls:
+            fn = tc.get("function") or {}
+            t_name = str(fn.get("name") or "")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except Exception:  # noqa: BLE001
+                continue
+            if t_name == "click_element":
+                pid = str(args.get("profile_id") or "").strip()
+                sel = str(args.get("selector") or "").strip()
+                if pid and sel and pid not in seen:
+                    seen.add(pid)
+                    hover_targets.append((pid, sel))
+            elif t_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+                for task in args["tasks"]:
+                    if isinstance(task, dict):
+                        pid = str(task.get("profile_id") or "").strip()
+                        sel = str(task.get("click_selector") or "").strip()
+                        if pid and sel and pid not in seen:
+                            seen.add(pid)
+                            hover_targets.append((pid, sel))
+        if not hover_targets:
+            return ([], {})
+
+        def _hover_one(item: tuple[str, str]) -> tuple[dict[str, Any] | None, tuple[str, dict[str, Any]] | None]:
+            pid, sel = item
+            try:
+                pdir = _running_profile_dir(pid)
+                live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=80)
+                cdp.hover(pdir, selector=sel, humanize_input=True, speed=1.25)
+                snap = _capture_preview_jpeg(pid)
+                prof_pub = _strip_dir(_profile_brief(pid))
+                cur = live_view.live_manager.get_last_cursor(pid)
+                fr = {"profile": prof_pub, "preview_image": snap} if (snap and prof_pub) else None
+                return (fr, (pid, cur) if cur else None)
+            except Exception:  # noqa: BLE001
+                return (None, None)
+
+        with ThreadPoolExecutor(max_workers=min(4, len(hover_targets))) as pool:
+            out = list(pool.map(_hover_one, hover_targets))
+
+        frames = [f for f, _ in out if f is not None]
+        cursors = {c[0]: c[1] for _, c in out if c is not None}
+        return (frames, cursors)
 
     def _execute_tool_batch(
         self,
@@ -2228,30 +2512,62 @@ class AgentOrchestrator:
         *,
         mode: str,
         model: str,
-        first_already_approved: bool,
+        approved_call_ids: set[str] | None = None,
+        cancel_ev: threading.Event | None = None,
     ) -> Iterator[str]:
+        ev_flag = cancel_ev or sess.cancel_event
+        approved_set = approved_call_ids or set()
+        answered_ids: set[str] = set()
+        paused_for_confirm = False
+
+        # Pre-parse tool call specs once
+        parsed_specs: list[dict[str, Any]] = []
         for idx, tc in enumerate(tool_calls):
-            if sess.cancel_event.is_set():
-                raise AgentError("已手动停止当前任务")
             fn = tc.get("function") or {}
             t_name = str(fn.get("name") or "")
             raw_args = fn.get("arguments") or "{}"
             try:
-                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                p_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
             except Exception:  # noqa: BLE001
-                parsed_args = {}
+                p_args = {}
+            call_id = str(tc.get("id") or f"call_{idx}")
+            target_pids = _extract_target_profile_ids(t_name, p_args)
+            parsed_specs.append(
+                {
+                    "idx": idx,
+                    "tc": tc,
+                    "call_id": call_id,
+                    "tool": t_name,
+                    "args": p_args,
+                    "pids": target_pids,
+                }
+            )
 
-            target_pids = _extract_target_profile_ids(t_name, parsed_args)
-            sess.touched_profile_ids.update(target_pids)
+        try:
+            pos = 0
+            n_total = len(parsed_specs)
+            while pos < n_total:
+                if ev_flag.is_set():
+                    raise AgentError("已手动停止当前任务")
 
-            if not (idx == 0 and first_already_approved):
-                gate_kind = _needs_confirmation(mode, t_name, parsed_args, sess.approved_profiles_in_turn)
+                spec = parsed_specs[pos]
+                t_name = spec["tool"]
+                parsed_args = spec["args"]
+                call_id = spec["call_id"]
+                target_pids = spec["pids"]
+                sess.touched_profile_ids.update(target_pids)
+
+                gate_kind = (
+                    None
+                    if call_id in approved_set
+                    else _needs_confirmation(mode, t_name, parsed_args, sess.approved_profiles_in_turn)
+                )
                 if gate_kind is not None:
-                    remaining = tool_calls[idx:]
+                    remaining = [s["tc"] for s in parsed_specs[pos:]]
                     confirm_id = f"cfm_{uuid.uuid4().hex[:10]}"
 
                     if gate_kind == "picker":
-                        cand_ids = _extract_target_profile_ids(t_name, parsed_args)
+                        cand_ids = target_pids
                         cand_profs = [p for pid in cand_ids if (p := _strip_dir(_profile_brief(pid))) is not None]
                         if not cand_profs:
                             cand_profs = [_strip_dir(x) for x in _ordered_profiles_with_seq()[:12]]
@@ -2269,6 +2585,7 @@ class AgentOrchestrator:
                             question=question,
                             allow_multiple=allow_multi,
                         )
+                        paused_for_confirm = True
                         yield _sse(
                             {
                                 "type": "confirm_required",
@@ -2284,27 +2601,36 @@ class AgentOrchestrator:
                         )
                         return True
 
-                    actions_preview: list[dict[str, str]] = []
+                    actions_preview: list[dict[str, Any]] = []
                     collected_profs: list[dict[str, Any]] = []
                     seen_pids: set[str] = set()
-                    for rem_tc in remaining:
-                        r_fn = rem_tc.get("function") or {}
-                        r_name = str(r_fn.get("name") or "")
-                        try:
-                            r_args = json.loads(r_fn.get("arguments") or "{}")
-                        except Exception:  # noqa: BLE001
-                            r_args = {}
-                        for pid in _extract_target_profile_ids(r_name, r_args):
+                    for rem_spec in parsed_specs[pos:]:
+                        r_name = rem_spec["tool"]
+                        r_args = rem_spec["args"]
+                        r_pids = rem_spec["pids"]
+                        for pid in r_pids:
                             if pid not in seen_pids:
                                 seen_pids.add(pid)
                                 pb = _strip_dir(_profile_brief(pid))
                                 if pb:
                                     collected_profs.append(pb)
-                        title, detail, _ = describe_tool_call(r_name, r_args)
-                        actions_preview.append({"tool": r_name, "title": title, "detail": detail})
+                        title, detail, r_prof = describe_tool_call(r_name, r_args)
+                        actions_preview.append(
+                            {
+                                "tool": r_name,
+                                "title": title,
+                                "detail": detail,
+                                "chip": _summarize_gate_chip(r_name, r_args),
+                                "profile": _strip_dir(r_prof),
+                            }
+                        )
 
                     editable_drafts = _extract_editable_drafts(remaining)
                     primary_prof = collected_profs[0] if collected_profs else None
+                    gate_frames: list[dict[str, Any]] = []
+                    gate_cursors: dict[str, Any] = {}
+                    if gate_kind == "publish":
+                        gate_frames, gate_cursors = self._preposition_publish_cursors(remaining)
 
                     sess.pending = PendingConfirmation(
                         confirm_id=confirm_id,
@@ -2317,6 +2643,7 @@ class AgentOrchestrator:
                         actions=actions_preview,
                         editable_drafts=editable_drafts,
                     )
+                    paused_for_confirm = True
                     yield _sse(
                         {
                             "type": "confirm_required",
@@ -2326,73 +2653,185 @@ class AgentOrchestrator:
                             "profiles": collected_profs,
                             "actions": actions_preview,
                             "editable_drafts": editable_drafts,
+                            "window_frames": gate_frames,
+                            "cursors": gate_cursors,
                         }
                     )
                     return True
 
-            title, detail, prof = describe_tool_call(t_name, parsed_args)
-            call_id = tc.get("id") or f"call_{idx}"
-            public_prof = _strip_dir(prof)
+                # Group consecutive ready-to-run tool calls targeting DISTINCT profiles into one concurrent wave!
+                wave = [spec]
+                wave_pids: set[str] = set(target_pids)
+                j = pos + 1
+                if target_pids:
+                    while j < n_total:
+                        nxt = parsed_specs[j]
+                        nxt_pids = nxt["pids"]
+                        if not nxt_pids or not wave_pids.isdisjoint(nxt_pids):
+                            break
+                        nxt_gate = (
+                            None
+                            if nxt["call_id"] in approved_set
+                            else _needs_confirmation(mode, nxt["tool"], nxt["args"], sess.approved_profiles_in_turn)
+                        )
+                        if nxt_gate is not None:
+                            break
+                        wave.append(nxt)
+                        wave_pids.update(nxt_pids)
+                        sess.touched_profile_ids.update(nxt_pids)
+                        j += 1
 
-            yield _sse(
-                {
-                    "type": "step_start",
-                    "call_id": call_id,
-                    "tool": t_name,
-                    "title": title,
-                    "detail": detail,
-                    "profile": public_prof,
-                }
-            )
-            try:
-                exec_out = execute_agent_tool(t_name, parsed_args)
-                result_obj = exec_out["result"]
-                summary = exec_out["summary"]
-                snap_url = exec_out["preview_image"]
-                win_frames = exec_out["window_frames"]
-                card_payload = exec_out["card"]
-                ok = True
-            except Exception as exc:  # noqa: BLE001
-                result_obj = {"error": str(exc)}
-                summary = f"失败：{exc}"
-                snap_url = None
-                win_frames = []
-                card_payload = None
-                ok = False
+                # 1) Emit `step_start` for EVERY call in the concurrent wave upfront so all target windows
+                #    light up their AI rainbow borders and attach live WebSocket streams simultaneously!
+                wave_meta: list[dict[str, Any]] = []
+                for w_spec in wave:
+                    w_title, w_detail, w_prof = describe_tool_call(w_spec["tool"], w_spec["args"])
+                    w_pub_prof = _strip_dir(w_prof)
+                    w_target_profs = [
+                        p for pid in w_spec["pids"]
+                        if (p := _strip_dir(_profile_brief(pid))) is not None
+                    ]
+                    meta = {
+                        **w_spec,
+                        "title": w_title,
+                        "detail": w_detail,
+                        "prof": w_prof,
+                        "public_prof": w_pub_prof,
+                    }
+                    wave_meta.append(meta)
+                    yield _sse(
+                        {
+                            "type": "step_start",
+                            "call_id": w_spec["call_id"],
+                            "tool": w_spec["tool"],
+                            "title": w_title,
+                            "detail": w_detail,
+                            "profile": w_pub_prof,
+                            "profiles": w_target_profs,
+                        }
+                    )
 
-            sess.messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": call_id,
-                    "content": json.dumps(result_obj, ensure_ascii=False),
-                }
-            )
-            sess.ui_events.append(
-                {
-                    "type": "step",
-                    "tool": t_name,
-                    "ok": ok,
-                    "title": title,
-                    "summary": summary,
-                    "card": card_payload,
-                }
-            )
-            db.log("agent.tool", prof["id"] if prof else None, {"tool": t_name, "ok": ok})
-            yield _sse(
-                {
-                    "type": "step_done",
-                    "call_id": call_id,
-                    "tool": t_name,
-                    "ok": ok,
-                    "title": title,
-                    "summary": summary,
-                    "profile": public_prof,
-                    "preview_image": snap_url,
-                    "window_frames": win_frames,
-                    "card": card_payload,
-                }
-            )
-        return False
+                # 2) Execute single call directly or multi-window wave truly concurrently in ThreadPoolExecutor!
+                ordered_outcomes: list[dict[str, Any] | None] = [None] * len(wave_meta)
+
+                def _exec_member(w_idx: int, m: dict[str, Any]) -> dict[str, Any]:
+                    try:
+                        out = execute_agent_tool(m["tool"], m["args"])
+                        return {
+                            "w_idx": w_idx,
+                            "ok": True,
+                            "result": out["result"],
+                            "summary": out["summary"],
+                            "preview_image": out.get("preview_image"),
+                            "window_frames": out.get("window_frames") or [],
+                            "cursors": out.get("cursors") or {},
+                            "card": out.get("card"),
+                        }
+                    except Exception as exc:  # noqa: BLE001
+                        return {
+                            "w_idx": w_idx,
+                            "ok": False,
+                            "result": {"error": str(exc)},
+                            "summary": f"失败：{exc}",
+                            "preview_image": None,
+                            "window_frames": [],
+                            "cursors": {},
+                            "card": None,
+                        }
+
+                if len(wave_meta) == 1:
+                    single_out = _exec_member(0, wave_meta[0])
+                    ordered_outcomes[0] = single_out
+                    m0 = wave_meta[0]
+                    yield _sse(
+                        {
+                            "type": "step_done",
+                            "call_id": m0["call_id"],
+                            "tool": m0["tool"],
+                            "ok": single_out["ok"],
+                            "title": m0["title"],
+                            "summary": single_out["summary"],
+                            "profile": m0["public_prof"],
+                            "preview_image": single_out["preview_image"],
+                            "window_frames": single_out["window_frames"],
+                            "cursors": single_out["cursors"],
+                            "card": single_out["card"],
+                        }
+                    )
+                else:
+                    done_q: queue.Queue[dict[str, Any]] = queue.Queue()
+
+                    def _worker(w_idx: int, m: dict[str, Any]) -> None:
+                        done_q.put(_exec_member(w_idx, m))
+
+                    with ThreadPoolExecutor(max_workers=min(6, len(wave_meta))) as pool:
+                        for w_idx, m in enumerate(wave_meta):
+                            pool.submit(_worker, w_idx, m)
+                        for _ in range(len(wave_meta)):
+                            item_out = done_q.get()
+                            w_i = item_out["w_idx"]
+                            ordered_outcomes[w_i] = item_out
+                            mw = wave_meta[w_i]
+                            yield _sse(
+                                {
+                                    "type": "step_done",
+                                    "call_id": mw["call_id"],
+                                    "tool": mw["tool"],
+                                    "ok": item_out["ok"],
+                                    "title": mw["title"],
+                                    "summary": item_out["summary"],
+                                    "profile": mw["public_prof"],
+                                    "preview_image": item_out["preview_image"],
+                                    "window_frames": item_out["window_frames"],
+                                    "cursors": item_out["cursors"],
+                                    "card": item_out["card"],
+                                }
+                            )
+
+                # 3) Record tool results in strict `tool_calls` order so DeepSeek history invariant holds 100%
+                for w_idx, m in enumerate(wave_meta):
+                    out_i = ordered_outcomes[w_idx]
+                    if out_i is None:
+                        continue
+                    cid = m["call_id"]
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": cid,
+                            "content": json.dumps(out_i["result"], ensure_ascii=False),
+                        }
+                    )
+                    answered_ids.add(cid)
+                    sess.ui_events.append(
+                        {
+                            "type": "step",
+                            "tool": m["tool"],
+                            "ok": out_i["ok"],
+                            "title": m["title"],
+                            "summary": out_i["summary"],
+                            "card": out_i["card"],
+                        }
+                    )
+                    db.log("agent.tool", m["prof"]["id"] if m["prof"] else None, {"tool": m["tool"], "ok": out_i["ok"]})
+
+                pos += len(wave_meta)
+
+            return False
+        finally:
+            if not paused_for_confirm:
+                for spec in parsed_specs:
+                    cid = spec["call_id"]
+                    if cid not in answered_ids:
+                        sess.messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": cid,
+                                "content": json.dumps(
+                                    {"cancelled": True, "reason": "当前工具批次已中断"},
+                                    ensure_ascii=False,
+                                ),
+                            }
+                        )
 
 
 def _sse(data: dict[str, Any]) -> str:

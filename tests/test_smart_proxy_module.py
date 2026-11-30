@@ -18,7 +18,7 @@ from moltskin.services.core.security import get_token
 def test_parse_decodo_curl_snippet_with_region_label():
     raw = (
         "美国\n"
-        'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+        'curl -U "user-mock01-ip-48.45.79.140:MockPass=922StaticISP" '
         '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
     )
     parsed = proxy_parser.parse_proxy_text(raw)
@@ -27,8 +27,8 @@ def test_parse_decodo_curl_snippet_with_region_label():
         "protocol": "http",
         "host": "isp.decodo.com",
         "port": 10001,
-        "username": "user-sp6od04qae-ip-48.45.79.140",
-        "password": "Ph=K8Uba16mi8fSrgk",
+        "username": "user-mock01-ip-48.45.79.140",
+        "password": "MockPass=922StaticISP",
         "channel": "decodo",
         "sticky_ip_hint": "48.45.79.140",
     }
@@ -137,12 +137,12 @@ def test_parse_test_direct_and_assign_proxy_api(data_dir, monkeypatch):
 
         snippet = (
             "美国\n"
-            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            'curl -U "user-mock01-ip-48.45.79.140:MockPass=922StaticISP" '
             '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
         )
         parsed = client.post("/api/v1/proxies/parse", json={"text": snippet}).raise_for_status().json()["data"]
         assert parsed["host"] == "isp.decodo.com"
-        assert parsed["password"] == "Ph=K8Uba16mi8fSrgk"
+        assert parsed["password"] == "MockPass=922StaticISP"
 
         tested = client.post("/api/v1/proxies/test", json={"text": snippet, "channel": "decodo"}).raise_for_status().json()["data"]
         assert tested["exit_ip"] == "48.45.79.140"
@@ -221,7 +221,7 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
         expect(page.locator("#quickProxyTitle")).to_contain_text("修改代理（序号：1")
         snippet = (
             "美国\n"
-            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            'curl -U "user-mock01-ip-48.45.79.140:MockPass=922StaticISP" '
             '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
         )
         page.locator("#qpPasteText").fill(snippet)
@@ -231,8 +231,8 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
         expect(page.locator("#qpChannel")).to_have_value("decodo")
         expect(page.locator("#qpHost")).to_have_value("isp.decodo.com")
         expect(page.locator("#qpPort")).to_have_value("10001")
-        expect(page.locator("#qpUser")).to_have_value("user-sp6od04qae-ip-48.45.79.140")
-        expect(page.locator("#qpPass")).to_have_value("Ph=K8Uba16mi8fSrgk")
+        expect(page.locator("#qpUser")).to_have_value("user-mock01-ip-48.45.79.140")
+        expect(page.locator("#qpPass")).to_have_value("MockPass=922StaticISP")
         expect(page.locator("#qpName")).to_have_value("美国 · 48.45.79.140")
 
         page.locator("#qpConfirmBtn").click()

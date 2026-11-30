@@ -19,6 +19,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import time
 from threading import Event, Thread
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -46,6 +47,7 @@ from . import (
     geoip,
     jobs,
     launcher,
+    live_view,
     observation,
     platform_preview,
     proxy_checker,
@@ -57,6 +59,7 @@ from . import (
     state_sync,
     window_manager,
     workbench_location,
+    workspace_defaults,
 )
 from .proxy_settings import chromium_proxy_server, normalize_host
 from .secret_store import decrypt, encrypt
@@ -641,6 +644,8 @@ def proxy_health_loop(stop_event: Event) -> None:
 async def lifespan(app: FastAPI):
     config.ensure_dirs()
     db.init_db()
+    if os.environ.get("MOLTSKIN_SEED_DEFAULTS") == "1":
+        workspace_defaults.ensure_default_workspace()
     get_token()
     launcher.cleanup_orphans()
     launcher.cleanup_browser_orphans()
@@ -689,7 +694,7 @@ async def cookie_import_error_handler(request: Request, exc: cookie_store.Cookie
 @app.get("/", response_class=HTMLResponse)
 def index():
     html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
-    return html.replace("__MOLTSKIN_TOKEN__", get_token())
+    return HTMLResponse(html.replace("__MOLTSKIN_TOKEN__", get_token()), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/runtime.html", response_class=HTMLResponse)
@@ -1066,6 +1071,7 @@ def _store_import_profile(item: ImportedProfile) -> str:
 
             if proxy_id:
                 _check_chromium_proxy(conn, proxy_id)
+            effective_webrtc = "proxy" if (proxy_id and item.webrtc_policy == "standard") else item.webrtc_policy
             conn.execute(
                 "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, fingerprint, "
                 "user_data_dir, headless, status, created_at, updated_at, engine, chromium_version, local_fonts, media_capture, "
@@ -1078,7 +1084,7 @@ def _store_import_profile(item: ImportedProfile) -> str:
                 (profile_id, name, group_id, proxy_id, json.dumps(item.tags, ensure_ascii=False), item.remark,
                  "native", json.dumps(item.fingerprint, ensure_ascii=False), str(user_data_dir),
                  int(item.headless), ts, ts, "chromium", item.chromium_version, item.local_fonts, item.media_capture, item.geolocation,
-                 item.geolocation_latitude, item.geolocation_longitude, float(item.geolocation_accuracy or 0), item.webrtc_policy,
+                 item.geolocation_latitude, item.geolocation_longitude, float(item.geolocation_accuracy or 0), effective_webrtc,
                  item.startup_page, json.dumps(item.startup_urls, ensure_ascii=False), int(item.block_images), item.chromium_js_heap_mb, int(item.chromium_mute_audio),
                  item.chromium_renderer_limit, item.chromium_hardware_concurrency, item.chromium_device_memory,
                  item.browser_language, item.browser_timezone, item.browser_window_size,
@@ -1464,6 +1470,7 @@ def create_profile(payload: NewProfile):
             except (ValueError, social_accounts.TOTPError) as exc:
                 raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
             enc_acc_pwd = encrypt(effective.account_password) or "" if effective.account_password else ""
+            effective_webrtc = "proxy" if (effective.proxy_id and effective.webrtc_policy == "standard") else effective.webrtc_policy
             try:
                 conn.execute(
                     "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
@@ -1482,7 +1489,7 @@ def create_profile(payload: NewProfile):
                      "native",
                      "{}", str(user_data_dir), int(effective.headless),
                      ts, ts, "chromium", effective.chromium_version, effective.local_fonts, effective.media_capture, effective.geolocation,
-                     effective.geolocation_latitude, effective.geolocation_longitude, float(effective.geolocation_accuracy or 0), effective.webrtc_policy,
+                     effective.geolocation_latitude, effective.geolocation_longitude, float(effective.geolocation_accuracy or 0), effective_webrtc,
                      effective.startup_page, json.dumps(effective.startup_urls, ensure_ascii=False), int(effective.block_images),
                      norm_plat, (effective.account_username or "").strip(), enc_acc_pwd, clean_totp,
                      effective.chromium_js_heap_mb,
@@ -1550,6 +1557,8 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             if key in ("group_id", "proxy_id") and value == "":
                 value = None
             fields[key] = value
+    if fields.get("proxy_id") and "webrtc_policy" not in provided and row["webrtc_policy"] == "standard":
+        fields["webrtc_policy"] = "proxy"
     if ("social_platforms" in provided and provided["social_platforms"] is not None) or (
         "social_platform" in provided and provided["social_platform"] is not None
     ):
@@ -1830,10 +1839,11 @@ def batch_profiles(payload: BatchRequest):
 
 
 @app.post("/api/v1/profiles/{profile_id}/launch")
-def launch_profile(profile_id: str):
+def launch_profile(profile_id: str, payload: dict[str, Any] | None = Body(default=None)):
     get_profile_row(profile_id)
+    background = bool((payload or {}).get("background", False))
     try:
-        result = launcher.launch(profile_id)
+        result = launcher.launch(profile_id, background=background)
     except launcher.LaunchError as exc:
         raise_launch_error(exc)
     return {"data": result}
@@ -1849,6 +1859,7 @@ def stop_profile(profile_id: str):
         ).fetchone()
     if row is None:
         raise HTTPException(409, detail={"code": "NOT_RUNNING", "message": "该环境未在运行"})
+    live_view.live_manager.stop(profile_id)
     try:
         result = launcher.stop(row["id"])
     except launcher.LaunchError as exc:
@@ -3221,6 +3232,117 @@ def move_profile_mouse(profile_id: str, payload: dict[str, Any]):
         }
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/live/session")
+def create_profile_live_ws_session(profile_id: str, payload: dict[str, Any] | None = Body(default=None)):
+    directory = _running_chromium_dir(profile_id)
+    body = payload or {}
+    target_id = str(body.get("target_id") or "")
+    stage_width = int(body.get("width") or 0)
+    stage_height = int(body.get("height") or 0)
+    passive = bool(body.get("passive", False))
+    try:
+        data = live_view.live_manager.create_ws_session(
+            profile_id,
+            directory,
+            target_id=target_id,
+            stage_width=stage_width,
+            stage_height=stage_height,
+            passive=passive,
+        )
+        return {"data": data}
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.get("/api/v1/profiles/{profile_id}/live/stream")
+def stream_profile_live_view(profile_id: str, request: Request, target_id: str = ""):
+    directory = _running_chromium_dir(profile_id)
+    try:
+        relay = live_view.live_manager.get_or_create(profile_id, directory, target_id=target_id)
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+    def _event_stream():
+        last_seq = 0
+        last_meta_push = 0.0
+        try:
+            init_state = relay.snapshot_state()
+            yield f"event: meta\ndata: {json.dumps(init_state, ensure_ascii=False)}\n\n"
+            while relay.is_alive:
+                frame = relay.wait_frame(last_seq, timeout=0.6)
+                if frame is not None:
+                    last_seq = frame["seq"]
+                    yield f"event: frame\ndata: {json.dumps(frame, ensure_ascii=False)}\n\n"
+                now = time.monotonic()
+                if now - last_meta_push >= 2.0:
+                    last_meta_push = now
+                    try:
+                        state = relay.snapshot_state()
+                        yield f"event: meta\ndata: {json.dumps(state, ensure_ascii=False)}\n\n"
+                    except cdp.CDPError:
+                        break
+        except GeneratorExit:
+            pass
+        finally:
+            if not relay.is_alive:
+                live_view.live_manager.stop(profile_id)
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/v1/profiles/{profile_id}/live/input")
+def relay_profile_live_input(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    try:
+        relay = live_view.live_manager.get_or_create(
+            profile_id,
+            directory,
+            target_id=str(payload.get("target_id") or ""),
+        )
+        events = payload.get("events")
+        if not isinstance(events, list):
+            events = [payload]
+        sent = relay.dispatch_events(events)
+        return {"data": {"sent": sent, "target_id": relay.target_id}}
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.post("/api/v1/profiles/{profile_id}/live/control")
+def control_profile_live_view(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    action = str(payload.get("action") or "").strip()
+    if not action:
+        raise HTTPException(422, detail={"code": "MISSING_ACTION", "message": "缺少控制动作"})
+    try:
+        relay = live_view.live_manager.get_or_create(
+            profile_id,
+            directory,
+            target_id=str(payload.get("target_id") or ""),
+        )
+        state = relay.control(action, payload)
+        return {"data": state}
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@app.delete("/api/v1/profiles/{profile_id}/live")
+def stop_profile_live_view(profile_id: str, force: bool = False):
+    if force:
+        live_view.live_manager.stop(profile_id)
+    else:
+        live_view.live_manager.stop_if_idle(profile_id)
+    return {"data": {"stopped": True}}
 
 
 @app.post("/api/v1/profiles/{profile_id}/pages/hover")

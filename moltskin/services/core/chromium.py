@@ -134,6 +134,10 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
     if not headless and _host_platform_family() == "macos":
         macos_bundle.ensure_browser_app_branded(binary)
     args = [str(binary), f"--user-data-dir={profile_dir.absolute()}", "--no-first-run", "--no-default-browser-check"]
+    if not headless:
+        # Keep ui::Compositor and renderer frame production active at 60fps even when the external
+        # browser window is 100% behind Moltskin on macOS/Windows (prevents occluded capture hangs).
+        args.extend(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"])
     if dock_badge and not headless and DOCK_BADGE_CAPABILITY in capabilities:
         clean_badge = str(dock_badge).strip()[:16]
         if clean_badge and clean_badge.isascii():
@@ -247,6 +251,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append("--load-extension=" + ",".join(resolved_extensions))
     # Bind a private loopback DevTools listener writing DevToolsActivePort inside profile_dir (0700).
     args.append("--remote-debugging-port=0")
+    if not restore_last_session:
+        args.append("--hide-crash-restore-bubble")
     if headless:
         args.append("--headless")
     if workbench_button_url:

@@ -22,6 +22,31 @@ from typing import Any
 from . import humanize
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+_cursor_listeners: list[Any] = []
+
+
+def register_cursor_listener(fn: Any) -> None:
+    if fn not in _cursor_listeners:
+        _cursor_listeners.append(fn)
+
+
+def _emit_cursor(
+    profile_dir: str | Path,
+    x: float,
+    y: float,
+    vw: float = 1280.0,
+    vh: float = 800.0,
+    *,
+    pressed: bool = False,
+) -> None:
+    if not _cursor_listeners:
+        return
+    p_str = str(profile_dir)
+    for fn in list(_cursor_listeners):
+        try:
+            fn(p_str, float(x), float(y), float(vw), float(vh), bool(pressed))
+        except Exception:
+            pass
 
 
 class CDPError(RuntimeError):
@@ -271,7 +296,7 @@ class CDPBrowserSession:
             return pages[0]
         if not create_if_empty:
             raise CDPError("NO_PAGE_TARGET", "当前浏览器窗口没有打开的网页标签页", 404)
-        created = self.call("Target.createTarget", {"url": "about:blank"})
+        created = self.call("Target.createTarget", {"url": "about:blank", "background": True})
         new_id = created["targetId"]
         return {"target_id": new_id, "title": "", "url": "about:blank", "attached": False}
 
@@ -675,6 +700,7 @@ def _move_cursor(
             session_id=sid,
         )
         humanize.update_cursor(profile_key, target_id, end_x, end_y)
+        _emit_cursor(profile_key, end_x, end_y, viewport_w, viewport_h, pressed=(buttons != 0))
         return 1
 
     start_x, start_y = humanize.get_or_seed_cursor(profile_key, target_id, viewport_w, viewport_h)
@@ -692,6 +718,7 @@ def _move_cursor(
         {"type": "mouseMoved", "x": start_x, "y": start_y, "button": button_name, "buttons": buttons},
         session_id=sid,
     )
+    _emit_cursor(profile_key, start_x, start_y, viewport_w, viewport_h, pressed=(buttons != 0))
     last_idx = len(samples) - 1
     for idx, sample in enumerate(samples):
         if sample.dt > 0:
@@ -701,6 +728,7 @@ def _move_cursor(
             cdp.send_async("Input.dispatchMouseEvent", params, session_id=sid)
         else:
             cdp.call("Input.dispatchMouseEvent", params, session_id=sid)
+        _emit_cursor(profile_key, sample.x, sample.y, viewport_w, viewport_h, pressed=(buttons != 0))
     humanize.update_cursor(profile_key, target_id, end_x, end_y)
     return len(samples) + 1
 
@@ -759,6 +787,7 @@ def _dispatch_click(
     time.sleep(timings["pre_press_sec"])
     cur_x, cur_y = x, y
     for idx in range(1, clicks + 1):
+        _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
         cdp.call(
             "Input.dispatchMouseEvent",
             {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
@@ -773,6 +802,7 @@ def _dispatch_click(
                 {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
                 session_id=sid,
             )
+            _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
             moves += 1
             time.sleep(timings["hold_sec"] * 0.55)
         else:
@@ -782,6 +812,7 @@ def _dispatch_click(
             {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
             session_id=sid,
         )
+        _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=False)
         if idx < clicks:
             time.sleep(timings["inter_click_sec"])
     humanize.update_cursor(str(cdp.profile_dir), target_id, cur_x, cur_y)
@@ -1537,16 +1568,57 @@ def evaluate(
         return {"target_id": target["target_id"], "result": result}
 
 
+def minimize_browser_window(profile_dir: str | Path) -> bool:
+    """Minimize external Chromium OS window so background Agent work never covers Moltskin."""
+    try:
+        with CDPBrowserSession(profile_dir, timeout=4.0) as sess:
+            deadline = time.monotonic() + 2.5
+            target: dict[str, Any] | None = None
+            while time.monotonic() < deadline:
+                pages = sess.page_targets()
+                if pages:
+                    target = pages[0]
+                    break
+                time.sleep(0.06)
+            if not target:
+                return False
+            win = sess.call("Browser.getWindowForTarget", {"targetId": target["target_id"]})
+            sess.call(
+                "Browser.setWindowBounds",
+                {"windowId": win["windowId"], "bounds": {"windowState": "minimized"}},
+            )
+            return True
+    except Exception:
+        return False
+
+
 def screenshot(
     profile_dir: str | Path,
     *,
     target_id: str = "",
     full_page: bool = False,
     image_format: str = "png",
+    timeout: float = 5.0,
 ) -> dict[str, Any]:
     fmt = "jpeg" if image_format == "jpeg" else "png"
-    with CDPBrowserSession(profile_dir) as cdp:
+    with CDPBrowserSession(profile_dir, timeout=max(0.5, float(timeout))) as cdp:
         sid, target = cdp.attach_page(target_id)
+        # On macOS Cocoa, miniaturized NSWindows suspend ui::Compositor; restore behind panel if needed
+        try:
+            win = cdp.call("Browser.getWindowForTarget", {"targetId": target["target_id"]})
+            if (win.get("bounds") or {}).get("windowState") == "minimized":
+                cdp.call(
+                    "Browser.setWindowBounds",
+                    {"windowId": win["windowId"], "bounds": {"windowState": "normal"}},
+                )
+                time.sleep(0.05)
+        except Exception:
+            pass
+        try:
+            cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, session_id=sid)
+            time.sleep(0.03)
+        except Exception:
+            pass
         params: dict[str, Any] = {"format": fmt}
         if full_page:
             metrics = cdp.call("Page.getLayoutMetrics", session_id=sid)

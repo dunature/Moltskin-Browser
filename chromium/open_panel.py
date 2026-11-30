@@ -153,10 +153,18 @@ def open_manager(port: int, data: Path) -> None:
             if result.returncode == 0 and result.stdout.strip() == "yes":
                 return
         saved_port.write_text(str(port), encoding="utf-8")
+        panel_url = f"http://127.0.0.1:{port}/#/windows"
         args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
-                "--no-first-run", "--no-default-browser-check", app_switch]
+                "--no-first-run", "--no-default-browser-check", "--window-size=1680,980", f"--app={panel_url}"]
+        panel_env = os.environ.copy()
+        if sys.platform == "darwin":
+            dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
+            if dock_shim.is_file():
+                panel_env["DYLD_INSERT_LIBRARIES"] = str(dock_shim)
+                panel_env["MOLTSKIN_PANEL_UDD"] = str(profile)
+                panel_env["MOLTSKIN_PANEL_APP_URL"] = panel_url
         child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                 start_new_session=True)
+                                 env=panel_env, start_new_session=True)
         # Release the launch lock once Chromium owns its user-data directory.
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:

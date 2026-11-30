@@ -150,13 +150,13 @@ def test_mcp_connection_autodiscovery_and_smart_proxy_tools(tmp_path, monkeypatc
 
         raw_curl = (
             '美国\n'
-            'curl -U "user-sp6od04qae-ip-48.45.79.140:Ph=K8Uba16mi8fSrgk" '
+            'curl -U "user-mock01-ip-48.45.79.140:MockPass=922StaticISP" '
             '-x "isp.decodo.com:10001" "https://ip.decodo.com/json?provider=IPinfo"'
         )
         parsed = mcp_server.parse_proxy_text(raw_curl)
         assert parsed["host"] == "isp.decodo.com"
         assert parsed["port"] == 10001
-        assert parsed["password"] == "Ph=K8Uba16mi8fSrgk"
+        assert parsed["password"] == "MockPass=922StaticISP"
         assert parsed["channel"] == "decodo"
 
         prof = mcp_server.create_profile(

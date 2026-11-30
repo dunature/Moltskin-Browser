@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 from threading import Thread
 import time
 
@@ -140,7 +141,108 @@ def _chromium_directory(profile) -> Path:
         raise LaunchError("INVALID_PROFILE_DIRECTORY", "环境目录异常，请检查数据目录。") from exc
 
 
-def launch(profile_id: str, actor: str = "local") -> dict:
+def capture_frontmost_pid() -> int:
+    """Capture exact macOS frontmost process PID (distinguishes Control Panel PID from Profile Browser PID)."""
+    if sys.platform != "darwin":
+        return 0
+    try:
+        out = subprocess.check_output(
+            [
+                "osascript",
+                "-l",
+                "JavaScript",
+                "-e",
+                'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier',
+            ],
+            text=True,
+            timeout=1.5,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        return int(out) if out.isdigit() else 0
+    except Exception:
+        return 0
+
+
+_objc_activate_fn = None
+
+
+def activate_panel_window_fast() -> bool:
+    """Activate Moltskin desktop panel PID in-process via ctypes AppKit (<45ms, zero subprocess)."""
+    global _objc_activate_fn
+    if sys.platform != "darwin":
+        return False
+    try:
+        lock = config.DATA_DIR / "manager-desktop" / "SingletonLock"
+        if not lock.is_symlink():
+            return False
+        pid_str = os.readlink(lock).rsplit("-", 1)[-1]
+        if not pid_str.isdigit():
+            return False
+        panel_pid = int(pid_str)
+        if _objc_activate_fn is None:
+            import ctypes
+            ctypes.cdll.LoadLibrary("/System/Library/Frameworks/AppKit.framework/AppKit")
+            objc = ctypes.cdll.LoadLibrary("/usr/lib/libobjc.A.dylib")
+            objc.objc_getClass.restype = ctypes.c_void_p
+            objc.objc_getClass.argtypes = [ctypes.c_char_p]
+            objc.sel_registerName.restype = ctypes.c_void_p
+            objc.sel_registerName.argtypes = [ctypes.c_char_p]
+            cls = objc.objc_getClass(b"NSRunningApplication")
+            sel_pid = objc.sel_registerName(b"runningApplicationWithProcessIdentifier:")
+            sel_act = objc.sel_registerName(b"activateWithOptions:")
+            msg_pid = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)(("objc_msgSend", objc))
+            msg_act = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong)(("objc_msgSend", objc))
+
+            def _do_activate(pid: int) -> bool:
+                app = msg_pid(cls, sel_pid, pid)
+                return bool(msg_act(app, sel_act, 3)) if app else False
+
+            _objc_activate_fn = _do_activate
+        return _objc_activate_fn(panel_pid)
+    except Exception:
+        return False
+
+
+def restore_frontmost_pid(pid: int, delay: float = 0.0) -> None:
+    """Re-activate exact frontmost PID via AppKit without Accessibility permissions."""
+    if sys.platform != "darwin" or pid <= 0:
+        return
+    try:
+        if delay > 0:
+            time.sleep(delay)
+        subprocess.run(
+            [
+                "osascript",
+                "-l",
+                "JavaScript",
+                "-e",
+                f'ObjC.import("AppKit"); const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier({int(pid)}); if (a) a.activateWithOptions(3);',
+            ],
+            timeout=1.8,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except Exception:
+        pass
+
+
+def _clear_crash_exit_type(profile_dir: Path) -> None:
+    """Prevent Chromium from reopening a duplicate crash-restore window when not restoring session."""
+    prefs_path = profile_dir / "Default" / "Preferences"
+    if not prefs_path.is_file():
+        return
+    try:
+        data = json.loads(prefs_path.read_text(encoding="utf-8"))
+        prof_cfg = data.get("profile")
+        if isinstance(prof_cfg, dict) and prof_cfg.get("exit_type") == "Crashed":
+            prof_cfg["exit_type"] = "Normal"
+            prefs_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def launch(profile_id: str, actor: str = "local", *, background: bool = False) -> dict:
     with db.session() as conn:
         profile = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
         if profile is None:
@@ -172,6 +274,7 @@ def launch(profile_id: str, actor: str = "local") -> dict:
                     "PROXY_UNCHECKED", "严格模式下代理必须先检测通过", 422
                 )
             proxy = dict(row)
+            proxy["_raw_password"] = row["password"]
             try:
                 proxy["password"] = decrypt(proxy.get("password"))
             except ValueError as exc:
@@ -239,6 +342,7 @@ def launch(profile_id: str, actor: str = "local") -> dict:
     )
 
     try:
+        front_pid = capture_frontmost_pid() if (background and not headless) else 0
         process_env = chromium.launch_environment(effective_timezone)
         open_workbench = (
             not headless
@@ -316,9 +420,11 @@ def launch(profile_id: str, actor: str = "local") -> dict:
             raise LaunchError("PROFILE_CHANGED", "环境设置已更新，请重新启动")
         if proxy:
             endpoint = conn.execute("SELECT * FROM proxies WHERE id=?", (current["proxy_id"],)).fetchone()
-            if not endpoint or any(
-                endpoint[k] != proxy[k]
-                for k in ("host", "port", "protocol", "username", "password", "status")
+            if (
+                not endpoint
+                or any(endpoint[k] != proxy[k] for k in ("host", "port", "protocol", "username"))
+                or endpoint["password"] != proxy.get("_raw_password")
+                or endpoint["status"] in ("failed", "mismatch")
             ):
                 _close_bridge(session_id)
                 raise LaunchError("PROFILE_CHANGED", "指定代理已更新，请重新启动")
@@ -370,6 +476,8 @@ def launch(profile_id: str, actor: str = "local") -> dict:
         try:
             profile_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             (profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
+            if current["startup_page"] != "restore":
+                _clear_crash_exit_type(profile_dir)
             bm_rows = conn.execute(
                 "SELECT id, title, url, folder FROM bookmarks "
                 "WHERE group_id IS NULL OR group_id=? ORDER BY sort_order, created_at",
@@ -444,6 +552,13 @@ def launch(profile_id: str, actor: str = "local") -> dict:
 
     if not started:
         raise LaunchError("LAUNCH_CANCELLED", "启动已取消")
+
+    if background and front_pid > 0:
+        def _keep_panel_front(pid_to_keep: int) -> None:
+            restore_frontmost_pid(pid_to_keep, 0.25)
+            restore_frontmost_pid(pid_to_keep, 0.45)
+
+        Thread(target=_keep_panel_front, args=(front_pid,), daemon=True).start()
 
     if pending_session_cookies:
         try:
