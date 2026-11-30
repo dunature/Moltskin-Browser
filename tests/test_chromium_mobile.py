@@ -82,17 +82,31 @@ def test_native_mobile_android_and_ios_readouts():
                               const high = navigator.userAgentData
                                 ? await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion'])
                                 : null;
+                              const ad = navigator.gpu ? await navigator.gpu.requestAdapter() : null;
+                              const voices = await new Promise(r => {
+                                let n = 0;
+                                const f = () => (speechSynthesis.getVoices().length || ++n > 20) ? r(speechSynthesis.getVoices()) : setTimeout(f, 40);
+                                f();
+                              });
                               return {
                                 platform: navigator.platform,
                                 maxTouchPoints: navigator.maxTouchPoints,
                                 hasTouchStart: 'ontouchstart' in window,
+                                pluginsCount: navigator.plugins.length,
+                                pdfViewerEnabled: navigator.pdfViewerEnabled,
+                                pointerCoarse: matchMedia('(pointer: coarse)').matches,
+                                hoverNone: matchMedia('(hover: none)').matches,
                                 mobile: navigator.userAgentData ? navigator.userAgentData.mobile : null,
                                 uaPlatform: navigator.userAgentData ? navigator.userAgentData.platform : null,
                                 model: high ? high.model : null,
                                 w: screen.width,
                                 h: screen.height,
+                                outerW: window.outerWidth,
+                                innerW: window.innerWidth,
                                 dpr: window.devicePixelRatio,
                                 orientation: screen.orientation ? screen.orientation.type : null,
+                                webgpuVendor: ad && ad.info ? ad.info.vendor : null,
+                                speechDefault: (voices.find(v => v.default) || {}).name || '',
                               };
                             }"""
                         )
@@ -101,12 +115,21 @@ def test_native_mobile_android_and_ios_readouts():
                 assert res["platform"] == expected_plat, res
                 assert res["maxTouchPoints"] == 5, res
                 assert res["hasTouchStart"] is True, res
+                assert res["pluginsCount"] == 0, res
+                assert res["pdfViewerEnabled"] is False, res
+                assert res["pointerCoarse"] is True, res
+                assert res["hoverNone"] is True, res
                 assert res["mobile"] is True, res
                 assert res["uaPlatform"] == expected_ua_plat, res
                 assert res["model"], res
                 assert res["h"] > res["w"], res
+                assert res["outerW"] <= res["w"], res
+                assert res["innerW"] <= res["w"], res
                 assert res["dpr"] >= 2.5, res
                 assert res["orientation"] == "portrait-primary", res
+                if family == "android":
+                    assert res["webgpuVendor"] in ("arm", "qualcomm"), res
+                    assert res["speechDefault"].startswith("Google "), res
     finally:
         server.shutdown()
         server.server_close()

@@ -210,12 +210,21 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append("--mute-audio")
     if chromium_renderer_limit:
         args.append(f"--renderer-process-limit={chromium_renderer_limit}")
+    blink_settings: list[str] = []
     if block_images:
-        args.append("--blink-settings=imagesEnabled=false")
+        blink_settings.append("imagesEnabled=false")
     target_family = _platform_family(chromium_platform)
     cross_os = target_family != _host_platform_family()
     if target_family in ("android", "ios"):
         args.extend(["--touch-events=enabled", "--enable-viewport"])
+        blink_settings.extend([
+            "primaryPointerType=2",
+            "availablePointerTypes=2",
+            "primaryHoverType=1",
+            "availableHoverTypes=1",
+        ])
+    if blink_settings:
+        args.append("--blink-settings=" + ",".join(blink_settings))
     if browser_language:
         accept_lang = browser_language
         if "-" in browser_language:
@@ -336,6 +345,12 @@ def _webgpu_profile(webgl_preset: str) -> tuple[str, str, str] | None:
     elif "amd" in lower or "radeon" in lower:
         vendor_id = "amd"
         architecture = "rdna-3" if re.search(r"\brx\s*7\d{3}\b", lower) else "rdna-2"
+    elif "qualcomm" in lower or "adreno" in lower:
+        vendor_id = "qualcomm"
+        architecture = "adreno-7xx"
+    elif "mali" in lower or "arm" in lower:
+        vendor_id = "arm"
+        architecture = "valhall"
     elif "intel" in lower:
         vendor_id, architecture = "intel", "gen-12lp"
     elif "apple" in lower:
