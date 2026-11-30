@@ -9,7 +9,7 @@
 ## 安装包下载与校验
 
 - **安装包**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip`（193 MB，内置完整自研 `Moltskin Browser.app` 内核包，零外部浏览器依赖）
-- **SHA-256**：`c0768943cdaf7376b3385d3335e77763dea716d2ea926e07190c640bf2f361cd``ca31b16a043fe4f4232cf758e42b083103ceeeb651ff2fae27af7783c0d881ac`
+- **SHA-256**：`c0768943cdaf7376b3385d3335e77763dea716d2ea926e07190c640bf2f361cd`
 - **校验附件**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip.sha256`
 
 ```bash
@@ -46,7 +46,7 @@ xattr -dr com.apple.quarantine "/你的路径/Moltskin-0.9.0-beta.1-macOS-arm64"
 ### 2. 多窗口真并发 AI 编排中控（DeepSeek V4.1 Flash / R1）
 - **多线程并发波次执行**：跨不同窗口的跳转、自动填表、双字母组零剪贴板拟人敲字与元素点击通过 `ThreadPoolExecutor` 真并发波次调度，同屏墙多窗口同步亮起炫彩受控边框并驱动各自独立的原生箭头指针。
 - **三档安全策略与发布前审批拦截卡**：支持一键切换 **`审批模式`**、**`自动模式`** 与 **`Solo模式`**；在自动/审批模式下，最终提交动作前自动并发预落点鼠标并挂起结构化审批拦截卡，单次点击即可批量放行多窗口发布。
-- **每窗口独立 Persona 记忆隔离**：每个浏览器环境独立存储账号人设（`persona`）、固定规则（`facts`）与最近操作轨迹，通过 `@` 窗口芯片精准圈定上下文，彻底杜绝多账号串词。
+- **每窗口独立 Persona 与 SOP 标准作业流程沉淀**：每个浏览器环境独立存储账号人设（`persona`）、标准操作流程（`sop_playbook`，后台旁路低频自动提炼跑通的操作路径与入口提示，零阻塞正常对话）、固定规则（`facts`）与最近操作轨迹，通过 `@` 窗口芯片精准圈定上下文。
 
 ### 3. 自研 Moltskin Chromium `158.0.8127.88`（补丁 `0001`–`0033`）
 - 补齐 `0033-social-uach-and-headless-stealth`：修复自定义 UA 与跨系统平台预设并存时上游 `kUACHOverrideBlank` 置空高熵 Client Hints 的漏洞，并在无头模式下彻底消除 `HeadlessChrome` 痕迹。
