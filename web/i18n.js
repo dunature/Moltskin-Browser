@@ -60,6 +60,21 @@
     "系统原生": ["System", "システム", "Sistema"],
     "衬线体": ["Serif", "セリフ", "Serif"],
     "等宽体": ["Mono", "等幅", "Monoespaciada"],
+    "字体大小": ["Font Size", "文字サイズ", "Tamaño de fuente"],
+    "调整控制面板整体文字与控件缩放比例": [
+      "Adjust overall text and control scale of the panel",
+      "コントロールパネル全体の文字・UIサイズを調整",
+      "Ajusta la escala general de texto y controles del panel",
+    ],
+    "小": ["Small", "小", "Pequeño"],
+    "大": ["Large", "大", "Grande"],
+    "用量统计": ["Usage & Limits", "使用量・統計", "Uso y límites"],
+    "重置 Token": ["Reset Tokens", "トークン初期化", "Reiniciar tokens"],
+    "AI 模型 Token 用量": ["AI Model Token Usage", "AI モデル Token 使用量", "Uso de tokens de IA"],
+    "窗口使用次数": ["Window Launch Usage", "ウィンドウ起動回数", "Uso de ventanas"],
+    "今日开窗配额": ["Daily Launch Quota", "本日の起動枠", "Cuota diaria de aperturas"],
+    "暂无模型调用记录": ["No model calls recorded yet", "モデル呼び出し履歴はまだありません", "Sin llamadas de modelo registradas"],
+    "暂无窗口启动记录": ["No window launches recorded yet", "ウィンドウ起動履歴はまだありません", "Sin aperturas registradas"],
     "极简蓝": ["Blue", "ブルー", "Azul"],
     "翡翠绿": ["Emerald", "エメラルド", "Esmeralda"],
     "暮光紫": ["Violet", "バイオレット", "Violeta"],
@@ -582,24 +597,28 @@
   const MODE_STORAGE_KEY = "moltskin_ui_mode";
   const ACCENT_STORAGE_KEY = "moltskin_ui_accent";
   const FONT_STORAGE_KEY = "moltskin_ui_font";
+  const FONTSIZE_STORAGE_KEY = "moltskin_ui_font_size";
   const MODES = new Set(["light", "dark"]);
   const ACCENTS = new Set(["blue", "emerald", "violet", "amber", "rose"]);
   const FONTS = new Set(["sans", "system", "serif", "mono"]);
+  const FONTSIZES = new Set(["sm", "md", "lg"]);
 
   let currentMode = "light";
   let currentAccent = "blue";
   let currentFont = "sans";
+  let currentFontSize = "md";
   try {
-    // Migrate legacy single-key theme if present
     const legacy = localStorage.getItem("moltskin_ui_theme");
     const savedMode = localStorage.getItem(MODE_STORAGE_KEY);
     const savedAccent = localStorage.getItem(ACCENT_STORAGE_KEY);
     const savedFont = localStorage.getItem(FONT_STORAGE_KEY);
+    const savedSize = localStorage.getItem(FONTSIZE_STORAGE_KEY);
     if (savedMode && MODES.has(savedMode)) currentMode = savedMode;
     else if (legacy === "obsidian") currentMode = "dark";
     if (savedAccent && ACCENTS.has(savedAccent)) currentAccent = savedAccent;
     else if (legacy && ACCENTS.has(legacy)) currentAccent = legacy;
     if (savedFont && FONTS.has(savedFont)) currentFont = savedFont;
+    if (savedSize && FONTSIZES.has(savedSize)) currentFontSize = savedSize;
   } catch (_) {}
 
   function syncToggleButtons(attr, value) {
@@ -627,11 +646,17 @@
     } else {
       document.documentElement.setAttribute("data-font", currentFont);
     }
+    if (currentFontSize === "md") {
+      document.documentElement.removeAttribute("data-font-size");
+    } else {
+      document.documentElement.setAttribute("data-font-size", currentFontSize);
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", currentMode === "dark" ? "#0f141c" : "#f5f7fb");
     syncToggleButtons("data-mode-choice", currentMode);
     syncToggleButtons("data-accent-choice", currentAccent);
     syncToggleButtons("data-font-choice", currentFont);
+    syncToggleButtons("data-fontsize-choice", currentFontSize);
   }
 
   function setMode(mode) {
@@ -655,11 +680,172 @@
     applyAppearance();
   }
 
+  function setFontSize(size) {
+    if (!FONTSIZES.has(size)) return;
+    currentFontSize = size;
+    try { localStorage.setItem(FONTSIZE_STORAGE_KEY, size); } catch (_) {}
+    applyAppearance();
+  }
+
+  // Codex-style Usage & Quota loader
+  function fmtNum(n) {
+    const v = Number(n || 0);
+    if (v >= 1000000) return (v / 1000000).toFixed(2).replace(/\.?0+$/, "") + "M";
+    if (v >= 10000) return (v / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+    return v.toLocaleString();
+  }
+
+  function usageLabels() {
+    if (currentLang === "en") {
+      return { today: "Today", input: "Input", output: "Output", calls: "calls", running: "Running", launches: "launches", emptyM: "No model calls recorded yet", emptyW: "No window launches recorded yet" };
+    }
+    if (currentLang === "ja") {
+      return { today: "本日", input: "入力", output: "出力", calls: "回", running: "起動中", launches: "回", emptyM: "モデル呼び出し履歴はまだありません", emptyW: "ウィンドウ起動履歴はまだありません" };
+    }
+    if (currentLang === "es") {
+      return { today: "Hoy", input: "Entrada", output: "Salida", calls: "llamadas", running: "Activas", launches: "aperturas", emptyM: "Sin llamadas de modelo registradas", emptyW: "Sin aperturas registradas" };
+    }
+    return { today: "今日", input: "输入", output: "输出", calls: "次调用", running: "运行中", launches: "次", emptyM: "暂无模型调用记录", emptyW: "暂无窗口启动记录" };
+  }
+
+  let lastUsageData = null;
+  function renderUsageSummary(data) {
+    if (!data) return;
+    lastUsageData = data;
+    const L = usageLabels();
+    const tok = data.tokens || {};
+    const tot = tok.total || { input: 0, output: 0, total: 0, calls: 0 };
+    const day = tok.today || { input: 0, output: 0, total: 0, calls: 0 };
+    const models = tok.by_model || [];
+
+    const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setEl("usageTokensTotal", fmtNum(tot.total));
+    setEl("usageTokensToday", `${L.today} ${fmtNum(day.total)}`);
+    setEl("usageTokensCalls", `${fmtNum(tot.calls)} ${L.calls}`);
+    setEl("usageTokensIn", `${L.input} ${fmtNum(tot.input)}`);
+    setEl("usageTokensOut", `${L.output} ${fmtNum(tot.output)}`);
+
+    const barIn = document.getElementById("usageBarIn");
+    const barOut = document.getElementById("usageBarOut");
+    if (barIn && barOut) {
+      const denom = Math.max(1, tot.input + tot.output);
+      barIn.style.width = tot.total ? `${Math.round((tot.input / denom) * 100)}%` : "0%";
+      barOut.style.width = tot.total ? `${Math.round((tot.output / denom) * 100)}%` : "0%";
+    }
+
+    const mList = document.getElementById("usageModelList");
+    if (mList) {
+      mList.textContent = "";
+      if (!models.length) {
+        const div = document.createElement("div");
+        div.className = "usage-empty";
+        div.textContent = L.emptyM;
+        mList.appendChild(div);
+      } else {
+        const maxT = Math.max(1, ...models.map((m) => m.total || 0));
+        models.slice(0, 5).forEach((m) => {
+          const item = document.createElement("div");
+          item.className = "usage-item";
+          const nm = document.createElement("span");
+          nm.className = "usage-item-name";
+          nm.textContent = m.model || m.provider || "Unknown";
+          const val = document.createElement("span");
+          val.className = "usage-item-val";
+          val.textContent = `${fmtNum(m.total)} · ${m.calls} ${L.calls}`;
+          const trk = document.createElement("div");
+          trk.className = "usage-item-track";
+          const fill = document.createElement("div");
+          fill.className = "usage-item-fill";
+          fill.style.width = `${Math.max(4, Math.round(((m.total || 0) / maxT) * 100))}%`;
+          trk.appendChild(fill);
+          item.append(nm, val, trk);
+          mList.appendChild(item);
+        });
+      }
+    }
+
+    const win = data.windows || {};
+    const wTotal = Number(win.total_launches || 0);
+    const wToday = Number(win.today_launches || 0);
+    const wLimit = Math.max(1, Number(win.daily_limit || 20000));
+    const wRun = Number(win.running_count || 0);
+    const pct = Math.min(100, (wToday / wLimit) * 100);
+
+    setEl("usageWinTotal", fmtNum(wTotal));
+    setEl("usageWinToday", `${L.today} ${fmtNum(wToday)} / ${fmtNum(wLimit)}`);
+    setEl("usageWinRunning", `${L.running} ${wRun}`);
+    setEl("usageWinPct", `${pct < 1 && wToday > 0 ? "<1" : Math.round(pct)}%`);
+    const wBar = document.getElementById("usageWinBar");
+    if (wBar) wBar.style.width = `${wToday > 0 ? Math.max(2, pct) : 0}%`;
+
+    const pList = document.getElementById("usageProfileList");
+    if (pList) {
+      pList.textContent = "";
+      const profs = win.by_profile || [];
+      if (!profs.length) {
+        const div = document.createElement("div");
+        div.className = "usage-empty";
+        div.textContent = L.emptyW;
+        pList.appendChild(div);
+      } else {
+        const maxL = Math.max(1, ...profs.map((p) => p.total_launches || 0));
+        profs.slice(0, 5).forEach((p) => {
+          const item = document.createElement("div");
+          item.className = "usage-item";
+          const nm = document.createElement("span");
+          nm.className = "usage-item-name";
+          nm.textContent = p.name || p.profile_id;
+          const val = document.createElement("span");
+          val.className = "usage-item-val";
+          val.textContent = `${L.today} ${p.today_launches} · ${fmtNum(p.total_launches)} ${L.launches}`;
+          const trk = document.createElement("div");
+          trk.className = "usage-item-track";
+          const fill = document.createElement("div");
+          fill.className = "usage-item-fill";
+          fill.style.width = `${Math.max(4, Math.round(((p.total_launches || 0) / maxL) * 100))}%`;
+          trk.appendChild(fill);
+          item.append(nm, val, trk);
+          pList.appendChild(item);
+        });
+      }
+    }
+  }
+
+  async function loadUsageSummary() {
+    const token = window.__MOLTSKIN_API_TOKEN__ || "";
+    try {
+      const resp = await fetch("/api/v1/usage/summary", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) return;
+      const body = await resp.json();
+      if (body && body.data) renderUsageSummary(body.data);
+    } catch (_) {}
+  }
+
+  async function resetUsageTokens() {
+    const token = window.__MOLTSKIN_API_TOKEN__ || "";
+    try {
+      const resp = await fetch("/api/v1/usage/reset-tokens", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (resp.ok) loadUsageSummary();
+    } catch (_) {}
+  }
+
   applyAppearance();
 
   function init() {
     applyAppearance();
     applyAll();
+    loadUsageSummary();
+    window.addEventListener("hashchange", () => {
+      if ((location.hash || "").includes("settings")) loadUsageSummary();
+    });
+    window.addEventListener("moltskin:langchange", () => {
+      if (lastUsageData) renderUsageSummary(lastUsageData);
+    });
     document.addEventListener("change", (ev) => {
       const t = ev.target;
       if (t && t.classList && t.classList.contains("ui-lang-select")) {
@@ -675,6 +861,10 @@
       if (accentBtn) { setAccent(accentBtn.getAttribute("data-accent-choice")); return; }
       const fontBtn = target.closest("[data-font-choice]");
       if (fontBtn) { setFont(fontBtn.getAttribute("data-font-choice")); return; }
+      const sizeBtn = target.closest("[data-fontsize-choice]");
+      if (sizeBtn) { setFontSize(sizeBtn.getAttribute("data-fontsize-choice")); return; }
+      if (target.closest("#usageRefreshBtn")) { loadUsageSummary(); return; }
+      if (target.closest("#usageResetTokensBtn")) { resetUsageTokens(); return; }
     });
 
     if (typeof MutationObserver !== "undefined" && document.body) {
@@ -705,6 +895,9 @@
     setAccent,
     getFont: () => currentFont,
     setFont,
+    getFontSize: () => currentFontSize,
+    setFontSize,
+    refreshUsage: loadUsageSummary,
   };
 
   if (document.readyState === "loading") {

@@ -2448,6 +2448,109 @@ def _build_anthropic_request_payload(messages: list[dict[str, Any]], model: str)
     return out
 
 
+def _ensure_token_usage_table(conn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS agent_token_usage (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            model TEXT NOT NULL DEFAULT '',
+            input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0,
+            total_tokens INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+
+
+def _estimate_tokens(obj: Any) -> int:
+    try:
+        raw = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)
+    except Exception:  # noqa: BLE001
+        raw = str(obj or "")
+    if not raw:
+        return 0
+    return max(1, (len(raw) + 2) // 3)
+
+
+def record_token_usage(provider: str, model: str, input_tokens: int, output_tokens: int) -> None:
+    in_tok = max(0, int(input_tokens or 0))
+    out_tok = max(0, int(output_tokens or 0))
+    tot = in_tok + out_tok
+    if tot <= 0:
+        return
+    try:
+        with db.session() as conn:
+            _ensure_token_usage_table(conn)
+            conn.execute(
+                "INSERT INTO agent_token_usage (created_at, provider, model, input_tokens, output_tokens, total_tokens) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (db.now(), (provider or "")[:64], (model or "")[:120], in_tok, out_tok, tot),
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def get_token_usage_summary() -> dict[str, Any]:
+    today_since = db.today_start_utc()
+    try:
+        with db.session() as conn:
+            _ensure_token_usage_table(conn)
+            tot_row = conn.execute(
+                "SELECT COALESCE(SUM(input_tokens),0) AS i, COALESCE(SUM(output_tokens),0) AS o, "
+                "COALESCE(SUM(total_tokens),0) AS t, COUNT(*) AS c FROM agent_token_usage"
+            ).fetchone()
+            day_row = conn.execute(
+                "SELECT COALESCE(SUM(input_tokens),0) AS i, COALESCE(SUM(output_tokens),0) AS o, "
+                "COALESCE(SUM(total_tokens),0) AS t, COUNT(*) AS c FROM agent_token_usage WHERE created_at >= ?",
+                (today_since,),
+            ).fetchone()
+            model_rows = conn.execute(
+                "SELECT provider, model, COALESCE(SUM(input_tokens),0) AS i, COALESCE(SUM(output_tokens),0) AS o, "
+                "COALESCE(SUM(total_tokens),0) AS t, COUNT(*) AS c "
+                "FROM agent_token_usage GROUP BY provider, model ORDER BY t DESC LIMIT 8"
+            ).fetchall()
+    except Exception:  # noqa: BLE001
+        return {
+            "today": {"input": 0, "output": 0, "total": 0, "calls": 0},
+            "total": {"input": 0, "output": 0, "total": 0, "calls": 0},
+            "by_model": [],
+        }
+
+    return {
+        "today": {
+            "input": int(day_row["i"] or 0),
+            "output": int(day_row["o"] or 0),
+            "total": int(day_row["t"] or 0),
+            "calls": int(day_row["c"] or 0),
+        },
+        "total": {
+            "input": int(tot_row["i"] or 0),
+            "output": int(tot_row["o"] or 0),
+            "total": int(tot_row["t"] or 0),
+            "calls": int(tot_row["c"] or 0),
+        },
+        "by_model": [
+            {
+                "provider": r["provider"] or "",
+                "model": r["model"] or "",
+                "input": int(r["i"] or 0),
+                "output": int(r["o"] or 0),
+                "total": int(r["t"] or 0),
+                "calls": int(r["c"] or 0),
+            }
+            for r in model_rows
+        ],
+    }
+
+
+def reset_token_usage() -> None:
+    with db.session() as conn:
+        _ensure_token_usage_table(conn)
+        conn.execute("DELETE FROM agent_token_usage")
+
+
 def _stream_anthropic_messages(
     messages: list[dict[str, Any]],
     *,
@@ -2460,6 +2563,8 @@ def _stream_anthropic_messages(
     payload = _build_anthropic_request_payload(messages, model)
     content_parts: list[str] = []
     tool_map: dict[int, dict[str, str]] = {}
+    usage_in = 0
+    usage_out = 0
 
     try:
         with httpx.Client(timeout=httpx.Timeout(95.0, connect=15.0), trust_env=_should_trust_env(base_url)) as client:
@@ -2494,7 +2599,15 @@ def _stream_anthropic_messages(
                     except json.JSONDecodeError:
                         continue
                     ev_type = chunk.get("type")
-                    if ev_type == "content_block_start":
+                    if ev_type == "message_start":
+                        u = (chunk.get("message") or {}).get("usage") or {}
+                        if u.get("input_tokens"):
+                            usage_in = int(u["input_tokens"])
+                    elif ev_type == "message_delta":
+                        u = chunk.get("usage") or {}
+                        if u.get("output_tokens"):
+                            usage_out = int(u["output_tokens"])
+                    elif ev_type == "content_block_start":
                         idx = int(chunk.get("index", 0))
                         cb = chunk.get("content_block") or {}
                         if cb.get("type") == "tool_use":
@@ -2536,6 +2649,12 @@ def _stream_anthropic_messages(
     }
     if tool_calls_out:
         assistant_msg["tool_calls"] = tool_calls_out
+    record_token_usage(
+        provider_name,
+        model,
+        usage_in or _estimate_tokens(messages),
+        usage_out or _estimate_tokens(assistant_msg),
+    )
     yield {"type": "_assistant_done", "message": assistant_msg}
 
 
@@ -2569,6 +2688,8 @@ def stream_deepseek_completion(
         "tools": AGENT_TOOLS,
         "stream": True,
     }
+    if target["provider"] in ("deepseek", "openai", "openrouter", "qwen", "moonshot", "gemini"):
+        payload["stream_options"] = {"include_usage": True}
     lower_m = eff_model.lower()
     is_reasoning_only = lower_m.startswith(("o1", "o3", "o4")) or "reasoner" in lower_m
     if not is_reasoning_only:
@@ -2581,6 +2702,8 @@ def stream_deepseek_completion(
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
     tool_map: dict[int, dict[str, str]] = {}
+    usage_in = 0
+    usage_out = 0
 
     try:
         with httpx.Client(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=_should_trust_env(target["base_url"])) as client:
@@ -2611,6 +2734,12 @@ def stream_deepseek_completion(
                         chunk = json.loads(data_str)
                     except json.JSONDecodeError:
                         continue
+                    u = chunk.get("usage")
+                    if isinstance(u, dict):
+                        if u.get("prompt_tokens") is not None:
+                            usage_in = int(u["prompt_tokens"])
+                        if u.get("completion_tokens") is not None:
+                            usage_out = int(u["completion_tokens"])
                     choices = chunk.get("choices") or []
                     if not choices:
                         continue
@@ -2659,6 +2788,12 @@ def stream_deepseek_completion(
     if tool_calls_out:
         assistant_msg["tool_calls"] = tool_calls_out
 
+    record_token_usage(
+        prov_name,
+        eff_model,
+        usage_in or _estimate_tokens(messages),
+        usage_out or _estimate_tokens(assistant_msg),
+    )
     yield {"type": "_assistant_done", "message": assistant_msg}
 
 

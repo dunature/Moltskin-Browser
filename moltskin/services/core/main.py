@@ -4141,3 +4141,58 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/api/v1/usage/summary")
+def get_usage_summary():
+    tokens = side_agent.get_token_usage_summary()
+    today_since = db.today_start_utc()
+    daily_limit = int(db.get_setting("daily_launch_limit", 20000) or 20000)
+    with db.session() as conn:
+        today_launches = db.count_launches_since(conn, today_since)
+        total_launches = int(conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] or 0)
+        running_count = int(
+            conn.execute("SELECT COUNT(*) FROM sessions WHERE state IN ('starting', 'running')").fetchone()[0] or 0
+        )
+        rows = conn.execute(
+            """
+            SELECT s.profile_id,
+                   COALESCE(p.name, s.profile_id) AS name,
+                   COUNT(*) AS total_launches,
+                   SUM(CASE WHEN s.started_at >= ? THEN 1 ELSE 0 END) AS today_launches,
+                   MAX(s.started_at) AS last_started_at
+            FROM sessions s
+            LEFT JOIN profiles p ON p.id = s.profile_id
+            GROUP BY s.profile_id
+            ORDER BY total_launches DESC, last_started_at DESC
+            LIMIT 8
+            """,
+            (today_since,),
+        ).fetchall()
+    return {
+        "data": {
+            "tokens": tokens,
+            "windows": {
+                "today_launches": today_launches,
+                "daily_limit": daily_limit,
+                "total_launches": total_launches,
+                "running_count": running_count,
+                "by_profile": [
+                    {
+                        "profile_id": r["profile_id"],
+                        "name": r["name"],
+                        "total_launches": int(r["total_launches"] or 0),
+                        "today_launches": int(r["today_launches"] or 0),
+                        "last_started_at": r["last_started_at"] or "",
+                    }
+                    for r in rows
+                ],
+            },
+        }
+    }
+
+
+@app.post("/api/v1/usage/reset-tokens")
+def reset_usage_tokens():
+    side_agent.reset_token_usage()
+    return {"data": side_agent.get_token_usage_summary()}
