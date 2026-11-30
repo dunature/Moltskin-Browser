@@ -45,8 +45,9 @@ else:
         self.binary.chmod(0o700)
 
     def run_cli(self, *args, **env):
+        target_bin = self.binary.parents[2] if sys.platform == "darwin" else self.binary
         return subprocess.run(
-            [sys.executable, CLI, *args, "--binary", self.binary.parents[2]],
+            [sys.executable, CLI, *args, "--binary", target_bin],
             env={**os.environ, "MOLTSKIN_DATA_DIR": str(self.data), **env},
             capture_output=True, text=True, timeout=20, check=False,
         )
