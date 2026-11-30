@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import queue
@@ -176,7 +176,31 @@ def _local_hhmm() -> str:
     return datetime.now().astimezone().strftime("%m-%d %H:%M")
 
 
+_MEM_SCHEMA_CHECKED: set[str] = set()
+
+
+def _ensure_window_memory_schema() -> None:
+    with db.session() as conn:
+        db_row = conn.execute("PRAGMA database_list").fetchone()
+        db_key = str(db_row["file"] if db_row else "")
+        if db_key and db_key in _MEM_SCHEMA_CHECKED:
+            return
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(agent_window_memories)")}
+        if not cols:
+            return
+        for name, ddl in (
+            ("sop_playbook", "TEXT NOT NULL DEFAULT ''"),
+            ("sop_updated_at", "TEXT NOT NULL DEFAULT ''"),
+            ("sop_runs_since", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if name not in cols:
+                conn.execute(f"ALTER TABLE agent_window_memories ADD COLUMN {name} {ddl}")
+        if db_key:
+            _MEM_SCHEMA_CHECKED.add(db_key)
+
+
 def get_window_memory(profile_id: str) -> dict[str, Any]:
+    _ensure_window_memory_schema()
     with db.session() as conn:
         row = conn.execute(
             "SELECT * FROM agent_window_memories WHERE profile_id=?", (profile_id,)
@@ -187,6 +211,9 @@ def get_window_memory(profile_id: str) -> dict[str, Any]:
             "profile_id": profile_id,
             "profile": _strip_dir(prof),
             "persona": "",
+            "sop_playbook": "",
+            "sop_updated_at": "",
+            "sop_runs_since": 0,
             "facts": [],
             "recent": [],
             "last_url": "",
@@ -200,10 +227,14 @@ def get_window_memory(profile_id: str) -> dict[str, Any]:
         recent = json.loads(row["recent_json"] or "[]")
     except Exception:  # noqa: BLE001
         recent = []
+    row_keys = set(row.keys())
     return {
         "profile_id": profile_id,
         "profile": _strip_dir(prof),
         "persona": row["persona"] or "",
+        "sop_playbook": (row["sop_playbook"] or "") if "sop_playbook" in row_keys else "",
+        "sop_updated_at": (row["sop_updated_at"] or "") if "sop_updated_at" in row_keys else "",
+        "sop_runs_since": int(row["sop_runs_since"] or 0) if "sop_runs_since" in row_keys else 0,
         "facts": facts if isinstance(facts, list) else [],
         "recent": recent if isinstance(recent, list) else [],
         "last_url": row["last_url"] or "",
@@ -212,6 +243,7 @@ def get_window_memory(profile_id: str) -> dict[str, Any]:
 
 
 def list_window_memories() -> list[dict[str, Any]]:
+    _ensure_window_memory_schema()
     profiles = _ordered_profiles_with_seq()
     with db.session() as conn:
         rows = conn.execute("SELECT * FROM agent_window_memories").fetchall()
@@ -223,10 +255,17 @@ def list_window_memories() -> list[dict[str, Any]]:
         facts: list[dict[str, str]] = []
         recent: list[str] = []
         persona = ""
+        sop_playbook = ""
+        sop_updated_at = ""
+        sop_runs_since = 0
         last_url = ""
         updated_at = None
         if row is not None:
+            rkeys = set(row.keys())
             persona = row["persona"] or ""
+            sop_playbook = (row["sop_playbook"] or "") if "sop_playbook" in rkeys else ""
+            sop_updated_at = (row["sop_updated_at"] or "") if "sop_updated_at" in rkeys else ""
+            sop_runs_since = int(row["sop_runs_since"] or 0) if "sop_runs_since" in rkeys else 0
             last_url = row["last_url"] or ""
             updated_at = row["updated_at"]
             try:
@@ -242,11 +281,14 @@ def list_window_memories() -> list[dict[str, Any]]:
                 "profile_id": pid,
                 "profile": _strip_dir(prof),
                 "persona": persona,
+                "sop_playbook": sop_playbook,
+                "sop_updated_at": sop_updated_at,
+                "sop_runs_since": sop_runs_since,
                 "facts": facts,
                 "recent": recent,
                 "last_url": last_url,
                 "updated_at": updated_at,
-                "has_memory": bool(persona or facts or recent),
+                "has_memory": bool(persona or sop_playbook or facts or recent),
             }
         )
     return out
@@ -256,17 +298,31 @@ def upsert_window_memory(
     profile_id: str,
     *,
     persona: str | None = None,
+    sop_playbook: str | None = None,
+    sop_updated_at: str | None = None,
+    sop_runs_since: int | None = None,
     facts: list[dict[str, str]] | None = None,
     fact_key: str = "",
     fact_value: str = "",
     append_recent: str = "",
     last_url: str | None = None,
 ) -> dict[str, Any]:
+    _ensure_window_memory_schema()
     current = get_window_memory(profile_id)
     if current["profile"] is None:
         raise ValueError(f"环境不存在：{profile_id}")
 
+    ts = db.now()
     next_persona = current["persona"] if persona is None else str(persona).strip()[:800]
+    if sop_playbook is None:
+        next_sop = current["sop_playbook"]
+        next_sop_ts = current["sop_updated_at"] if sop_updated_at is None else str(sop_updated_at)
+        next_sop_runs = current["sop_runs_since"] if sop_runs_since is None else max(0, int(sop_runs_since))
+    else:
+        next_sop = str(sop_playbook).strip()[:1200]
+        next_sop_ts = (ts if next_sop else "") if sop_updated_at is None else str(sop_updated_at)
+        next_sop_runs = 0 if sop_runs_since is None else max(0, int(sop_runs_since))
+
     next_facts: list[dict[str, str]]
     if facts is not None:
         next_facts = [
@@ -301,15 +357,20 @@ def upsert_window_memory(
         next_recent = next_recent[-12:]
 
     next_url = current["last_url"] if last_url is None else str(last_url).strip()[:500]
-    ts = db.now()
 
     with db.session() as conn:
         conn.execute(
             """
-            INSERT INTO agent_window_memories(profile_id, persona, facts_json, recent_json, last_url, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO agent_window_memories(
+              profile_id, persona, sop_playbook, sop_updated_at, sop_runs_since,
+              facts_json, recent_json, last_url, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(profile_id) DO UPDATE SET
               persona = excluded.persona,
+              sop_playbook = excluded.sop_playbook,
+              sop_updated_at = excluded.sop_updated_at,
+              sop_runs_since = excluded.sop_runs_since,
               facts_json = excluded.facts_json,
               recent_json = excluded.recent_json,
               last_url = excluded.last_url,
@@ -318,6 +379,9 @@ def upsert_window_memory(
             (
                 profile_id,
                 next_persona,
+                next_sop,
+                next_sop_ts,
+                next_sop_runs,
                 json.dumps(next_facts, ensure_ascii=False),
                 json.dumps(next_recent, ensure_ascii=False),
                 next_url,
@@ -435,7 +499,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "read_window_memory",
-            "description": "读取指定浏览器窗口的独立持久记忆（包括该账号的人设定位 persona、记忆事实库 facts、上次访问网址及最近操作历史 recent）。",
+            "description": "读取指定浏览器窗口的独立持久记忆（包括该账号的人设定位 persona、标准作业流程 sop_playbook、记忆事实库 facts、上次访问网址及最近操作历史 recent）。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -449,12 +513,16 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "save_window_memory",
-            "description": "为指定浏览器窗口保存或更新独立长期记忆（例如用户交代的账号人设、发帖语言风格、赛道标签、运营禁忌或重要状态）。不同窗口的记忆完全独立隔离。",
+            "description": "为指定浏览器窗口保存或更新独立长期记忆（例如用户交代的账号人设、标准作业流程 SOP、发帖语言风格、赛道标签、运营禁忌或重要状态）。不同窗口的记忆完全独立隔离。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_id": {"type": "string"},
                     "persona": {"type": "string", "description": "可选：更新该窗口账号的整体人设/风格定位描述"},
+                    "sop_playbook": {
+                        "type": "string",
+                        "description": "可选：保存或更新该窗口的标准作业流程 SOP（常用入口 URL、跑通的操作步骤顺序、关键选择器与避坑提示）",
+                    },
                     "key": {"type": "string", "description": "可选：结构化记忆条目的键名（如 发帖语言、常用标签、内容禁忌）"},
                     "value": {"type": "string", "description": "可选：结构化记忆条目的内容"},
                 },
@@ -777,10 +845,11 @@ BASE_SYSTEM_PROMPT = """你是内嵌于 Moltskin 指纹浏览器控制台的 **�
    - 若用户已在输入栏显式绑定了 `@窗口`（见下方「当前聚焦窗口上下文」），优先围绕绑定窗口操作；
    - 若用户通过自然语言指代账号，先调用 `list_profiles` 检索；
    - 如果存在多个匹配的候选窗口无法唯一确定，调用 `ask_account_choice` 弹出账号勾选卡供用户选择，不要发纯文字列表让用户手输 ID。
-3. **不同窗口独立记忆隔离**：
-   - 每个窗口都有独立的 `persona`（账号人设/语气）和 `facts`（运营规则/偏好），已在下方上下文按 `[窗口 #序号]` 分区注入；
+3. **不同窗口独立记忆隔离与 SOP 流程复用**：
+   - 每个窗口都有独立的 `persona`（账号人设/语气）、`sop_playbook`（已跑通的标准操作流程 SOP）和 `facts`（运营规则/偏好），已在下方上下文按 `[窗口 #序号]` 分区注入；
    - 给多个窗口写贴文时，严格依据各自窗口的独立人设与语言记忆生成差异化草稿，切勿跨窗口混用人设；
-   - 当用户交代某个窗口的定位、人设、常用标签或禁忌时，调用 `save_window_memory` 持久化保存。
+   - 若目标窗口记忆中包含「标准作业流程 (SOP)」，执行同类重复任务时优先参考其中沉淀的入口 URL、步骤顺序与元素提示，减少盲目试错；
+   - 当用户交代某个窗口的定位、人设、常用标签、禁忌或要求记下操作流程时，调用 `save_window_memory` 持久化保存。
 4. **多窗口真并发编排、后台静默操控与发布边界**：
    - **双窗/多窗必须同一轮并发发出**：当用户要求同时操作 2 个或更多窗口（例如同时打开网页、同时点击元素、同时输入不同文案、同时滚动浏览、同时读取快照）时，你必须在**同一轮回复中一次性并发返回所有目标窗口的工具调用**（例如同一批次同时发出窗口 A 和窗口 B 的 `click_element` / `navigate_page` / `type_text_human` / `scroll_page` / `snapshot_page` / `read_window_memory`，或直接调用 `batch_dispatch_windows`）。底层引擎会在多线程中同时驱动所有窗口，使用户在监视器四宫格中同时看到多个窗口的炫彩边框与各自独立的鼠标实时移动，切勿拆成多轮串行逐个操作。
    - **默认后台静默操控**：当用户说「打开某窗口」「操控某窗口打开某网页/点击/输入」或「批量打开几个窗口」时，所有实时画面和鼠标轨迹都会直接呈现在控制台上方的小窗口监视器中。除非用户明确要求「把桌面窗口宫格平铺 / 排列到屏幕上」，否则**一律保持 `arrange_layout="none"`，且不要调用 `arrange_windows`**，确保外部浏览器窗口保持原地不动、不跳到前台遮挡控制台；回复时也不要声称“已宫格排列”。
@@ -800,6 +869,7 @@ def _strip_dir(prof: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
+    _ensure_window_memory_schema()
     launcher.reap_stale()
     with db.session() as conn:
         rows = conn.execute(
@@ -809,7 +879,7 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
                    p.cookie_robot_warmed_at,
                    g.name AS group_name,
                    px.exit_ip AS proxy_ip, px.country AS proxy_country,
-                   m.persona AS mem_persona, m.facts_json AS mem_facts
+                   m.persona AS mem_persona, m.sop_playbook AS mem_sop, m.facts_json AS mem_facts
             FROM profiles p
             LEFT JOIN groups g ON g.id = p.group_id
             LEFT JOIN proxies px ON px.id = p.proxy_id
@@ -819,7 +889,11 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
         ).fetchall()
     out: list[dict[str, Any]] = []
     for idx, r in enumerate(rows, start=1):
-        has_mem = bool((r["mem_persona"] or "").strip() or (r["mem_facts"] and r["mem_facts"] != "[]"))
+        has_mem = bool(
+            (r["mem_persona"] or "").strip()
+            or (r["mem_sop"] or "").strip()
+            or (r["mem_facts"] and r["mem_facts"] != "[]")
+        )
         out.append(
             {
                 "seq": idx,
@@ -913,12 +987,15 @@ def build_scoped_llm_messages(
         prof = mem["profile"]
         if not prof:
             continue
-        if not (mem["persona"] or mem["facts"] or mem["recent"] or pid in pinned_profile_ids):
+        if not (mem["persona"] or mem["sop_playbook"] or mem["facts"] or mem["recent"] or pid in pinned_profile_ids):
             continue
         header = f"### [窗口 #{prof['seq']} `{pid}` · {prof['name']} · {prof['social_platform'].upper() or 'WEB'} {prof['account_username']}]"
         parts = [header]
         if mem["persona"]:
             parts.append(f"- 账号人设/语气：{mem['persona']}")
+        if mem["sop_playbook"]:
+            indented_sop = "\n  ".join(line.strip() for line in mem["sop_playbook"].splitlines() if line.strip())
+            parts.append(f"- 标准操作流程 (SOP)：\n  {indented_sop}")
         if mem["facts"]:
             facts_str = "；".join(f"{f['key']}={f['value']}" for f in mem["facts"][:10])
             parts.append(f"- 独立记忆规则：{facts_str}")
@@ -1309,9 +1386,10 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "read_window_memory":
         pid = str(args["profile_id"])
         mem = get_window_memory(pid)
+        sop_tag = "已存 SOP" if mem.get("sop_playbook") else "无 SOP"
         return {
             "result": mem,
-            "summary": f"已读取记忆（人设 {'已设' if mem['persona'] else '空'} · {len(mem['facts'])} 条规则 · {len(mem['recent'])} 条轨迹）",
+            "summary": f"已读取记忆（人设 {'已设' if mem['persona'] else '空'} · {sop_tag} · {len(mem['facts'])} 条规则 · {len(mem['recent'])} 条轨迹）",
             "preview_image": None,
             "window_frames": [],
             "card": None,
@@ -1320,9 +1398,11 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "save_window_memory":
         pid = str(args["profile_id"])
         persona_arg = args.get("persona")
+        sop_arg = args.get("sop_playbook")
         mem = upsert_window_memory(
             pid,
             persona=str(persona_arg) if persona_arg is not None and str(persona_arg).strip() else None,
+            sop_playbook=str(sop_arg) if sop_arg is not None and str(sop_arg).strip() else None,
             fact_key=str(args.get("key") or ""),
             fact_value=str(args.get("value") or ""),
         )
@@ -1335,6 +1415,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "card_type": "memory_saved",
                 "profile": mem["profile"],
                 "persona": mem["persona"],
+                "sop_playbook": mem["sop_playbook"],
                 "facts": mem["facts"],
             },
         }
@@ -2003,6 +2084,278 @@ def stream_deepseek_completion(
 
 
 # ---------------------------------------------------------------------------
+# Post-Turn Non-Blocking Low-Frequency Window SOP Auto-Distiller
+# ---------------------------------------------------------------------------
+
+SOP_MIN_RPA_STEPS = 3
+SOP_COOLDOWN_SECONDS = 6 * 3600  # 6 hours between automatic SOP refreshes per window
+SOP_COOLDOWN_RUNS = 5            # or 5 completed multi-step RPA turns since last refresh
+
+_SOP_DISTILL_LOCK = threading.Lock()
+_ACTIVE_SOP_DISTILL_PIDS: set[str] = set()
+
+SOP_DISTILL_SYSTEM_PROMPT = """你是浏览器自动化标准作业流程（SOP）提炼器。
+请根据该指纹浏览器窗口刚刚成功执行的操作轨迹（以及已有旧 SOP，若有），提炼一份供后续 AI 复用的精简「标准操作流程 SOP」。
+
+严格要求：
+1. 纯中文纯文本输出，控制在 3～5 行以内（总长不超过 380 字），禁止任何 Emoji、禁止 Markdown 标题（#）与代码块（```）。
+2. 只保留可复用的流程骨架，按如下结构组织：
+常用入口：<核心后台/功能页 URL>
+标准步骤：1. <动作与目标> -> 2. <动作与目标> -> 3. <动作与目标>
+元素与注意：<有效选择器特征、前置点击要求或避坑提示>
+3. 严禁记录账号密码、验证码、Token，也不要抄录某一次具体的贴文正文；若已有旧 SOP 中包含其他有效高频流程，请合并保留（最多保留 2 套核心流程）。
+4. 若操作轨迹仅是无意义的随意浏览且不构成可复用流程，仅输出四个字母：SKIP"""
+
+
+def extract_turn_rpa_traces(messages: list[dict[str, Any]]) -> tuple[str, dict[str, list[tuple[str, str]]]]:
+    """Extract `(user_goal, {profile_id: [(action_kind, sanitized_step_desc), ...]})` for the latest user turn."""
+    last_user_idx = -1
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "user":
+            last_user_idx = i
+            break
+    if last_user_idx < 0:
+        return ("", {})
+
+    user_goal = str(messages[last_user_idx].get("content") or "").strip()[:300]
+    turn_slice = messages[last_user_idx + 1 :]
+
+    tool_outputs: dict[str, dict[str, Any]] = {}
+    for msg in turn_slice:
+        if msg.get("role") == "tool" and msg.get("tool_call_id"):
+            raw = msg.get("content") or "{}"
+            try:
+                parsed = json.loads(raw) if isinstance(raw, str) else {}
+            except Exception:  # noqa: BLE001
+                parsed = {}
+            if isinstance(parsed, dict):
+                tool_outputs[str(msg["tool_call_id"])] = parsed
+
+    traces: dict[str, list[tuple[str, str]]] = {}
+
+    def _add(pid: str, kind: str, desc: str) -> None:
+        p = pid.strip()
+        if p and desc:
+            traces.setdefault(p, []).append((kind, desc[:180]))
+
+    for msg in turn_slice:
+        if msg.get("role") != "assistant":
+            continue
+        for tc in msg.get("tool_calls") or []:
+            cid = str(tc.get("id") or "")
+            out = tool_outputs.get(cid)
+            if out is None or out.get("cancelled") or out.get("error"):
+                continue
+            fn = tc.get("function") or {}
+            t_name = str(fn.get("name") or "")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(args, dict):
+                continue
+
+            pid = str(args.get("profile_id") or "").strip()
+            if t_name == "navigate_page" and pid:
+                url = str(out.get("url") or args.get("url") or "").strip()
+                if url:
+                    _add(pid, "navigate", f"打开页面 {url}")
+            elif t_name == "snapshot_page" and pid:
+                url = str(out.get("url") or "").strip()
+                title = str(out.get("title") or "").strip()[:40]
+                _add(pid, "snapshot", f"读取页面结构 {title or url}".strip())
+            elif t_name == "autofill_login" and pid:
+                _add(pid, "autofill", "调用托管凭证自动填入账号登录态/2FA")
+            elif t_name == "click_element" and pid:
+                sel = str(args.get("selector") or "").strip()
+                purp = str(args.get("purpose") or "").strip()
+                tag = f" ({purp})" if purp else ""
+                _add(pid, "click", f"点击元素 `{sel}`{tag}")
+            elif t_name == "type_text_human" and pid:
+                sel = str(args.get("selector") or "当前焦点输入框").strip()
+                t_len = len(str(args.get("text") or ""))
+                _add(pid, "type", f"在 `{sel}` 拟人逐字输入内容（约 {t_len} 字）")
+            elif t_name == "press_key" and pid:
+                key = str(args.get("key") or "").strip()
+                _add(pid, "key", f"按下按键 `{key}`")
+            elif t_name == "scroll_page" and pid:
+                dy = int(float(args.get("delta_y") or 520))
+                _add(pid, "scroll", f"滚动页面 {dy}px")
+            elif t_name == "wait_for_page" and pid:
+                cond = str(args.get("selector") or args.get("text") or "页面加载").strip()
+                _add(pid, "wait", f"等待条件 `{cond}`")
+            elif t_name == "batch_dispatch_windows":
+                res_list = out.get("results") if isinstance(out.get("results"), list) else []
+                ok_pids = {str(r.get("profile_id")) for r in res_list if isinstance(r, dict) and r.get("ok")}
+                for sub in args.get("tasks") or []:
+                    if not isinstance(sub, dict):
+                        continue
+                    spid = str(sub.get("profile_id") or "").strip()
+                    if not spid or (ok_pids and spid not in ok_pids):
+                        continue
+                    if sub.get("url"):
+                        _add(spid, "navigate", f"打开页面 {sub['url']}")
+                    if sub.get("autofill"):
+                        _add(spid, "autofill", "调用托管凭证自动填入账号登录态/2FA")
+                    if sub.get("click_selector"):
+                        purp = f" ({sub['purpose']})" if sub.get("purpose") else ""
+                        _add(spid, "click", f"点击元素 `{sub['click_selector']}`{purp}")
+                    if sub.get("text"):
+                        sel = str(sub.get("selector") or sub.get("click_selector") or "输入框")
+                        _add(spid, "type", f"在 `{sel}` 拟人逐字输入文案")
+                    if sub.get("key"):
+                        _add(spid, "key", f"按下按键 `{sub['key']}`")
+
+    return (user_goal, traces)
+
+
+def _sop_cooldown_elapsed(sop_updated_at: str) -> bool:
+    if not sop_updated_at:
+        return True
+    try:
+        dt = datetime.fromisoformat(sop_updated_at)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - dt).total_seconds()
+        return elapsed >= SOP_COOLDOWN_SECONDS
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def distill_window_sop_via_llm(
+    *,
+    profile: dict[str, Any],
+    user_goal: str,
+    step_lines: list[str],
+    existing_sop: str,
+    api_key: str,
+) -> str:
+    """Call DeepSeek lightweight chat model to summarize reusable window SOP (non-streaming)."""
+    plat = (profile.get("social_platform") or "web").upper()
+    win_label = f"#{profile.get('seq', '?')} {profile.get('name', '')} ({plat})"
+    user_content = (
+        f"窗口：{win_label}\n"
+        f"本轮任务意图：{user_goal or '常规窗口操作'}\n"
+        f"已有旧 SOP：\n{existing_sop.strip() or '（暂无）'}\n\n"
+        f"本轮成功跑通的操作序列：\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(step_lines, 1))
+    )
+    payload = {
+        "model": "deepseek-chat",
+        "temperature": 0.2,
+        "max_tokens": 420,
+        "stream": False,
+        "messages": [
+            {"role": "system", "content": SOP_DISTILL_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ],
+    }
+    with httpx.Client(timeout=httpx.Timeout(25.0, connect=10.0), trust_env=True) as client:
+        resp = client.post(
+            f"{DEEPSEEK_BASE_URL}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json=payload,
+        )
+        if resp.status_code >= 400:
+            return ""
+        data = resp.json()
+    choices = data.get("choices") or []
+    if not choices:
+        return ""
+    text = str((choices[0].get("message") or {}).get("content") or "").strip()
+    if not text or text.upper() == "SKIP":
+        return ""
+    return text[:900]
+
+
+def maybe_schedule_post_turn_sop_distill(
+    messages: list[dict[str, Any]],
+    *,
+    api_key: str = "",
+    distill_fn: Callable[..., str] | None = None,
+    run_async: bool = True,
+) -> list[str]:
+    """Low-frequency, zero-intrusion post-turn SOP summarizer. Never raises."""
+    scheduled_pids: list[str] = []
+    try:
+        eff_distill = distill_fn or (distill_window_sop_via_llm if api_key else None)
+        if eff_distill is None:
+            return []
+
+        user_goal, traces = extract_turn_rpa_traces(messages)
+        if not traces:
+            return []
+
+        candidates: list[tuple[str, dict[str, Any], list[str], str]] = []
+        for pid, raw_steps in traces.items():
+            # Require >= 3 successful browser RPA steps and >= 2 distinct action kinds (skip pure scroll/snapshot)
+            kinds = {k for k, _ in raw_steps}
+            meaningful_kinds = kinds - {"snapshot", "scroll", "wait"}
+            if len(raw_steps) < SOP_MIN_RPA_STEPS or len(kinds) < 2 or not meaningful_kinds:
+                continue
+
+            mem = get_window_memory(pid)
+            prof = mem.get("profile")
+            if not prof:
+                continue
+
+            existing_sop = str(mem.get("sop_playbook") or "").strip()
+            if not existing_sop:
+                should_run = True
+            else:
+                runs_now = int(mem.get("sop_runs_since") or 0) + 1
+                if runs_now >= SOP_COOLDOWN_RUNS or _sop_cooldown_elapsed(str(mem.get("sop_updated_at") or "")):
+                    should_run = True
+                else:
+                    upsert_window_memory(pid, sop_runs_since=runs_now)
+                    should_run = False
+
+            if should_run:
+                step_lines = [desc for _, desc in raw_steps[:16]]
+                candidates.append((pid, prof, step_lines, existing_sop))
+                if len(candidates) >= 2:
+                    break
+
+        if not candidates:
+            return []
+
+        def _worker(items: list[tuple[str, dict[str, Any], list[str], str]]) -> None:
+            for pid, prof, step_lines, existing_sop in items:
+                with _SOP_DISTILL_LOCK:
+                    if pid in _ACTIVE_SOP_DISTILL_PIDS:
+                        continue
+                    _ACTIVE_SOP_DISTILL_PIDS.add(pid)
+                try:
+                    new_sop = eff_distill(
+                        profile=prof,
+                        user_goal=user_goal,
+                        step_lines=step_lines,
+                        existing_sop=existing_sop,
+                        api_key=api_key,
+                    )
+                    if new_sop and new_sop.strip() and new_sop.strip().upper() != "SKIP":
+                        upsert_window_memory(
+                            pid,
+                            sop_playbook=new_sop.strip(),
+                            sop_updated_at=db.now(),
+                            sop_runs_since=0,
+                        )
+                except Exception:  # noqa: BLE001
+                    pass
+                finally:
+                    with _SOP_DISTILL_LOCK:
+                        _ACTIVE_SOP_DISTILL_PIDS.discard(pid)
+
+        scheduled_pids = [it[0] for it in candidates]
+        if run_async:
+            threading.Thread(target=_worker, args=(candidates,), name="moltskin-sop-distill", daemon=True).start()
+        else:
+            _worker(candidates)
+    except Exception:  # noqa: BLE001
+        return []
+    return scheduled_pids
+
+
+# ---------------------------------------------------------------------------
 # Stateful Multi-Turn Agent Session, Thread Persistence & Confirmation Loop
 # ---------------------------------------------------------------------------
 
@@ -2436,6 +2789,12 @@ class AgentOrchestrator:
 
             self._persist_session(sess)
             yield _sse({"type": "done", "awaiting_confirm": False})
+            if completion_fn is stream_deepseek_completion and api_key:
+                maybe_schedule_post_turn_sop_distill(
+                    list(sess.messages),
+                    api_key=api_key,
+                    run_async=True,
+                )
         except GeneratorExit:
             if sess.pending is None:
                 sess.messages = _sanitize_tool_call_history(sess.messages)

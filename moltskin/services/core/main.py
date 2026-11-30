@@ -3908,9 +3908,15 @@ def put_side_agent_memory(profile_id: str, payload: dict[str, Any]):
     facts_raw = payload.get("facts")
     facts = facts_raw if isinstance(facts_raw, list) else None
     persona = str(payload["persona"]) if "persona" in payload and payload["persona"] is not None else None
+    sop_playbook = (
+        str(payload["sop_playbook"])
+        if "sop_playbook" in payload and payload["sop_playbook"] is not None
+        else None
+    )
     mem = side_agent.upsert_window_memory(
         profile_id,
         persona=persona,
+        sop_playbook=sop_playbook,
         facts=facts,
         fact_key=str(payload.get("key") or ""),
         fact_value=str(payload.get("value") or ""),

@@ -1471,7 +1471,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-pill.gate .i { width: 11px; height: 11px; stroke-width: 2; }
 .agent-pill.violet, .agent-pill.blue { background: var(--ag-muted-bg); color: var(--ag-text-2); border-color: var(--ag-line); }
 .agent-field { display: flex; flex-direction: column; gap: 5px; }
-.agent-field > label { font-size: 11.5px; font-weight: 550; color: var(--ag-text-2); }
+.agent-field > label, .agent-field-head label { font-size: 11.5px; font-weight: 550; color: var(--ag-text-2); }
+.agent-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.agent-field-head small { font-size: 10.5px; color: var(--ag-text-4); font-variant-numeric: tabular-nums; }
+.agent-dock .agent-panel textarea.agent-sop-input { min-height: 76px; font-size: 11.8px; line-height: 1.56; }
+.agent-mem-sop-pre {
+  margin: 0; padding: 7px 9px; border-radius: 6px; background: var(--ag-subtle); border: 1px solid var(--ag-line-soft);
+  font-family: inherit; font-size: 12px; line-height: 1.55; color: var(--ag-text-2); white-space: pre-wrap; word-break: break-word;
+}
 .agent-row { display: flex; gap: 6px; align-items: center; }
 .agent-input-wrap {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px;
@@ -2992,8 +2999,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="agent-panel agent-memory-drawer" id="agentMemoryDrawer" hidden>
       <div class="agent-panel-head">
         <div>
-          <strong>窗口记忆</strong>
-          <small>按窗口独立隔离人设与规则，仅在操作对应窗口时注入上下文。</small>
+          <strong>窗口记忆与 SOP 流程</strong>
+          <small>按窗口隔离账号定位与标准作业流程（SOP），执行任务后低频自动沉淀，也可手动微调。</small>
         </div>
         <button type="button" class="agent-icon-btn" id="agentMemCloseBtn" aria-label="收起窗口记忆" style="width:24px;height:24px"><svg class="i"><use href="#i-x"/></svg></button>
       </div>
@@ -3004,6 +3011,13 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="agent-field">
         <label for="agentMemPersona">账号定位与语气</label>
         <textarea class="input" id="agentMemPersona" rows="2" placeholder="例如：美区科技评测账号，英文克制表达，不带外链"></textarea>
+      </div>
+      <div class="agent-field">
+        <div class="agent-field-head">
+          <label for="agentMemSop">标准操作流程 SOP</label>
+          <small id="agentMemSopMeta">AI 跑通后自动沉淀</small>
+        </div>
+        <textarea class="input agent-sop-input" id="agentMemSop" rows="3" placeholder="常用入口：https://...&#10;标准步骤：1. 打开后台 -> 2. 点击编辑框 -> 3. 填入内容&#10;元素与注意：发布前需等待按钮就绪"></textarea>
       </div>
       <div class="agent-field">
         <label>固定规则</label>
@@ -9760,7 +9774,7 @@ async function openWindowMemoryDrawer(preferProfileId = "") {
   }
   sel.innerHTML = agentState.memoriesCache.map((m) => {
     const p = m.profile || {};
-    const badge = m.has_memory ? " · 已存记忆" : "";
+    const badge = m.sop_playbook ? " · 已存 SOP" : (m.has_memory ? " · 已存记忆" : "");
     return `<option value="${esc(m.profile_id)}">#${p.seq || "?"} ${esc(p.name || m.profile_id)}${p.account_username ? " (" + esc(p.account_username) + ")" : ""}${badge}</option>`;
   }).join("");
   const targetPid = preferProfileId || agentState.pinnedIds[0] || agentState.activeMonitorPid || agentState.memoriesCache[0].profile_id;
@@ -9772,6 +9786,25 @@ function renderSelectedWindowMemory() {
   const pid = $("agentMemProfileSelect").value;
   const item = agentState.memoriesCache.find((x) => x.profile_id === pid);
   $("agentMemPersona").value = item?.persona || "";
+  if ($("agentMemSop")) $("agentMemSop").value = item?.sop_playbook || "";
+  if ($("agentMemSopMeta")) {
+    if (item?.sop_playbook) {
+      let tsLabel = "已沉淀 SOP";
+      if (item.sop_updated_at) {
+        const d = new Date(item.sop_updated_at);
+        if (!Number.isNaN(d.getTime())) {
+          const mm = String(d.getMonth() + 1).padStart(2, "0");
+          const dd = String(d.getDate()).padStart(2, "0");
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mi = String(d.getMinutes()).padStart(2, "0");
+          tsLabel = `更新于 ${mm}-${dd} ${hh}:${mi}`;
+        }
+      }
+      $("agentMemSopMeta").textContent = tsLabel;
+    } else {
+      $("agentMemSopMeta").textContent = "AI 跑通后自动沉淀";
+    }
+  }
   editingMemFacts = Array.isArray(item?.facts) ? item.facts.map((f) => ({ ...f })) : [];
   renderEditingMemFacts();
   const recent = item?.recent || [];
@@ -9835,9 +9868,13 @@ $("agentMemSaveBtn").onclick = async () => {
   try {
     await api(`/agent/memories/${encodeURIComponent(pid)}`, {
       method: "PUT",
-      body: JSON.stringify({ persona: $("agentMemPersona").value, facts: editingMemFacts }),
+      body: JSON.stringify({
+        persona: $("agentMemPersona").value,
+        sop_playbook: $("agentMemSop") ? $("agentMemSop").value : "",
+        facts: editingMemFacts,
+      }),
     });
-    toast("已保存该窗口的独立记忆");
+    toast("已保存该窗口的记忆与 SOP");
     await openWindowMemoryDrawer(pid);
   } catch (err) {
     toast(err.message, true);
@@ -10344,8 +10381,9 @@ function renderStructuredCard(card) {
     el.innerHTML = `
       ${agentCardHead("已更新窗口记忆", `#${p.seq || "?"} ${p.name || ""}${p.account_username ? " · " + p.account_username : ""}`,
         `<button type="button" class="btn small ghost" data-open-mem="${esc(p.id || "")}">编辑</button>`)}
-      ${(card.persona || factsHtml) ? `<div class="agent-card-body">
+      ${(card.persona || card.sop_playbook || factsHtml) ? `<div class="agent-card-body">
         ${card.persona ? `<div><div class="agent-sub-label" style="margin-bottom:3px">定位与语气</div><div class="agent-mem-persona">${esc(card.persona)}</div></div>` : ""}
+        ${card.sop_playbook ? `<div><div class="agent-sub-label" style="margin-bottom:4px">标准操作流程 SOP</div><pre class="agent-mem-sop-pre">${esc(card.sop_playbook)}</pre></div>` : ""}
         ${factsHtml ? `<div><div class="agent-sub-label" style="margin-bottom:5px">规则</div><div class="agent-mem-facts">${factsHtml}</div></div>` : ""}
       </div>` : ""}`;
     const btn = el.querySelector("[data-open-mem]");

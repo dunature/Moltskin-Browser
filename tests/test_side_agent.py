@@ -879,4 +879,150 @@ def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monke
     assert done_cids == {"c_pub_1", "c_pub_2"}
 
 
+def test_window_sop_playbook_distillation_and_cooldown(data_dir):
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        pid = (
+            client.post(
+                "/api/v1/profiles",
+                json={"name": "Amazon 北美主店", "social_platform": "amazon", "account_username": "prime_us"},
+            )
+            .raise_for_status()
+            .json()["data"]["id"]
+        )
+
+        distill_calls: list[dict[str, Any]] = []
+
+        def fake_distill(*, profile, user_goal, step_lines, existing_sop, api_key):
+            distill_calls.append(
+                {
+                    "pid": profile["id"],
+                    "goal": user_goal,
+                    "steps": step_lines,
+                    "existing": existing_sop,
+                }
+            )
+            ver = len(distill_calls)
+            return (
+                f"常用入口：https://sellercentral.amazon.com/orders-v3\n"
+                f"标准步骤：1. 打开订单后台 -> 2. 点击筛选未发货 -> 3. 输入备注（v{ver}）\n"
+                f"元素与注意：需先点击 `#order-note` 激活输入框"
+            )
+
+        # 1) Trivial turn (< 3 RPA actions) must NOT trigger SOP distillation
+        short_msgs = [
+            {"role": "user", "content": "打开后台看看"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "t1",
+                        "type": "function",
+                        "function": {
+                            "name": "navigate_page",
+                            "arguments": json.dumps({"profile_id": pid, "url": "https://sellercentral.amazon.com"}),
+                        },
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "t1", "content": json.dumps({"url": "https://sellercentral.amazon.com"})},
+        ]
+        assert side_agent.maybe_schedule_post_turn_sop_distill(short_msgs, distill_fn=fake_distill, run_async=False) == []
+        assert len(distill_calls) == 0
+
+        # 2) Multi-step successful RPA turn (>= 3 steps, >= 2 kinds) distills immediately on 1st run
+        secret_body = "SENSITIVE_ONE_TIME_COUPON_9988"
+        rpa_msgs = [
+            {"role": "user", "content": "去亚马逊后台巡检未发货订单并登记备注"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "s1",
+                        "type": "function",
+                        "function": {
+                            "name": "navigate_page",
+                            "arguments": json.dumps({"profile_id": pid, "url": "https://sellercentral.amazon.com/orders-v3"}),
+                        },
+                    },
+                    {
+                        "id": "s2",
+                        "type": "function",
+                        "function": {
+                            "name": "click_element",
+                            "arguments": json.dumps({"profile_id": pid, "selector": "#unshipped-tab", "purpose": "navigate"}),
+                        },
+                    },
+                    {
+                        "id": "s3",
+                        "type": "function",
+                        "function": {
+                            "name": "type_text_human",
+                            "arguments": json.dumps({"profile_id": pid, "selector": "#order-note", "text": secret_body}),
+                        },
+                    },
+                ],
+            },
+            {"role": "tool", "tool_call_id": "s1", "content": json.dumps({"url": "https://sellercentral.amazon.com/orders-v3"})},
+            {"role": "tool", "tool_call_id": "s2", "content": json.dumps({"clicked": True})},
+            {"role": "tool", "tool_call_id": "s3", "content": json.dumps({"typed": True})},
+        ]
+        scheduled = side_agent.maybe_schedule_post_turn_sop_distill(rpa_msgs, distill_fn=fake_distill, run_async=False)
+        assert scheduled == [pid]
+        assert len(distill_calls) == 1
+        # Raw one-time text must never be leaked into SOP step trace
+        assert all(secret_body not in line for line in distill_calls[0]["steps"])
+
+        mem1 = client.get(f"/api/v1/agent/memories/{pid}").raise_for_status().json()["data"]
+        assert "（v1）" in mem1["sop_playbook"]
+        assert mem1["sop_runs_since"] == 0
+
+        # Verify scoped system prompt injects the SOP playbook cleanly
+        scoped = side_agent.build_scoped_llm_messages(
+            [{"role": "user", "content": "继续巡检"}],
+            pinned_profile_ids=[pid],
+            touched_profile_ids=set(),
+        )
+        assert "标准操作流程 (SOP)" in scoped[0]["content"]
+        assert "sellercentral.amazon.com/orders-v3" in scoped[0]["content"]
+
+        # 3) Runs 1..4 after distillation are throttled (no LLM call, only counter bump)
+        for expected_runs in range(1, side_agent.SOP_COOLDOWN_RUNS):
+            res = side_agent.maybe_schedule_post_turn_sop_distill(rpa_msgs, distill_fn=fake_distill, run_async=False)
+            assert res == []
+            assert len(distill_calls) == 1
+            cur = side_agent.get_window_memory(pid)
+            assert cur["sop_runs_since"] == expected_runs
+
+        # 4) 5th run hits SOP_COOLDOWN_RUNS -> triggers incremental SOP refresh & resets counter to 0
+        res5 = side_agent.maybe_schedule_post_turn_sop_distill(rpa_msgs, distill_fn=fake_distill, run_async=False)
+        assert res5 == [pid]
+        assert len(distill_calls) == 2
+        assert "（v1）" in distill_calls[1]["existing"]
+        mem2 = side_agent.get_window_memory(pid)
+        assert "（v2）" in mem2["sop_playbook"]
+        assert mem2["sop_runs_since"] == 0
+
+        # 5) Manual PUT edit & distiller exception resilience
+        updated = (
+            client.put(
+                f"/api/v1/agent/memories/{pid}",
+                json={"persona": "北美主力店铺", "sop_playbook": "常用入口：https://sellercentral.amazon.com\n标准步骤：手动校准版"},
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert "手动校准版" in updated["sop_playbook"]
+
+        def broken_distill(**_kwargs):
+            raise RuntimeError("network timeout")
+
+        # Force cooldown elapsed and confirm exceptions are swallowed silently
+        side_agent.upsert_window_memory(pid, sop_runs_since=side_agent.SOP_COOLDOWN_RUNS)
+        assert side_agent.maybe_schedule_post_turn_sop_distill(rpa_msgs, distill_fn=broken_distill, run_async=False) == [pid]
+        assert "手动校准版" in side_agent.get_window_memory(pid)["sop_playbook"]
+
+
+
 

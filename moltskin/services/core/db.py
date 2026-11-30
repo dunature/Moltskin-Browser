@@ -201,12 +201,15 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 CREATE INDEX IF NOT EXISTS idx_bookmarks_group ON bookmarks(group_id, sort_order);
 
 CREATE TABLE IF NOT EXISTS agent_window_memories (
-  profile_id   TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
-  persona      TEXT NOT NULL DEFAULT '',
-  facts_json   TEXT NOT NULL DEFAULT '[]',
-  recent_json  TEXT NOT NULL DEFAULT '[]',
-  last_url     TEXT NOT NULL DEFAULT '',
-  updated_at   TEXT NOT NULL
+  profile_id     TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  persona        TEXT NOT NULL DEFAULT '',
+  sop_playbook   TEXT NOT NULL DEFAULT '',
+  sop_updated_at TEXT NOT NULL DEFAULT '',
+  sop_runs_since INTEGER NOT NULL DEFAULT 0,
+  facts_json     TEXT NOT NULL DEFAULT '[]',
+  recent_json    TEXT NOT NULL DEFAULT '[]',
+  last_url       TEXT NOT NULL DEFAULT '',
+  updated_at     TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS agent_threads (
@@ -510,6 +513,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for name, ddl in schedule_additions.items():
         if schedule_columns and name not in schedule_columns:
             conn.execute(f"ALTER TABLE schedules ADD COLUMN {name} {ddl}")
+
+    mem_columns = {row["name"] for row in conn.execute("PRAGMA table_info(agent_window_memories)")}
+    mem_additions = {
+        "sop_playbook": "TEXT NOT NULL DEFAULT ''",
+        "sop_updated_at": "TEXT NOT NULL DEFAULT ''",
+        "sop_runs_since": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, ddl in mem_additions.items():
+        if mem_columns and name not in mem_columns:
+            conn.execute(f"ALTER TABLE agent_window_memories ADD COLUMN {name} {ddl}")
 
 
 def get_setting(key: str, default: Any = None) -> Any:
