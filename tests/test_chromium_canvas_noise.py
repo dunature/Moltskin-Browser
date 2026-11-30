@@ -275,6 +275,61 @@ def _diff_count(first, second):
     return sum(left != right for left, right in zip(first, second))
 
 
+@pytest.mark.skipif(
+    os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
+    reason="needs the installed Chromium build",
+)
+@pytest.mark.parametrize("offscreen", [False, True], ids=["html-canvas", "offscreen-canvas"])
+def test_native_canvas_imagebitmap_preserves_opaque_copy(offscreen):
+    binary, _, _ = probe_capabilities(default_binary())
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(executable_path=str(binary), headless=True)
+        try:
+            comparisons = browser.new_page().evaluate("""async offscreen => {
+              function newCanvas() {
+                if (offscreen) return new OffscreenCanvas(160, 80);
+                const canvas = document.createElement('canvas');
+                canvas.width = 160;
+                canvas.height = 80;
+                return canvas;
+              }
+              const src = newCanvas();
+              const ctx = src.getContext('2d', {willReadFrequently: true});
+              ctx.fillStyle = '#fff';
+              ctx.fillRect(0, 0, src.width, src.height);
+              ctx.beginPath();
+              ctx.arc(60, 40, 32, 0, Math.PI * 2);
+              ctx.fillStyle = '#245582';
+              ctx.fill();
+              const original = ctx.getImageData(0, 0, src.width, src.height).data;
+              function copyMatches(source) {
+                const dst = newCanvas();
+                const copyCtx = dst.getContext('2d', {willReadFrequently: true});
+                copyCtx.drawImage(source, 0, 0);
+                const copy = copyCtx.getImageData(0, 0, dst.width, dst.height).data;
+                return original.every((value, index) => value === copy[index]);
+              }
+              const bitmap = await createImageBitmap(src);
+              const pngBlob = offscreen ? await src.convertToBlob({type: 'image/png'}) :
+                await new Promise(resolve => src.toBlob(resolve, 'image/png'));
+              const pngBitmap = await createImageBitmap(pngBlob);
+              const matches = {direct: copyMatches(src), bitmap: copyMatches(bitmap), pngBlob: copyMatches(pngBitmap)};
+              if (!offscreen) {
+                const image = new Image();
+                image.src = src.toDataURL('image/png');
+                await image.decode();
+                matches.pngDataURL = copyMatches(image);
+              }
+              bitmap.close();
+              pngBitmap.close();
+              return matches;
+            }""", offscreen)
+            for route, matches in comparisons.items():
+                assert matches, f"{route} changed opaque RGBA pixels"
+        finally:
+            browser.close()
+
+
 def _assert_one_channel_deltas(baseline, noisy):
     changed = 0
     for index in range(0, len(noisy), 4):

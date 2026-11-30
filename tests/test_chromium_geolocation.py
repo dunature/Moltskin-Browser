@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from chromium.native import default_binary, probe
+from moltskin.services.core import chromium
 
 
 @pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs the installed Chromium build")
@@ -44,9 +45,11 @@ def test_location_policy_overrides_saved_site_grants_across_restart(tmp_path):
         for policies in ((False, False), (True, False), (False, True)):
             with ExitStack() as browsers:
                 for directory, blocked in zip(directories, policies):
+                    args, _ = chromium.prepare_launch(directory, "standard", True,
+                                                      geolocation="auto" if blocked else "standard")
                     context = playwright.chromium.launch_persistent_context(
                         directory, executable_path=str(binary), headless=True,
-                        args=["--moltskin-block-geolocation"] if blocked else [],
+                        args=[arg for arg in args if arg.startswith("--moltskin-")],
                         geolocation={"latitude": 12.25, "longitude": 34.5, "accuracy": 1},
                     )
                     browsers.callback(context.close)

@@ -189,6 +189,32 @@ def test_mcp_connection_autodiscovery_and_smart_proxy_tools(tmp_path, monkeypatc
         assert trashed["id"] == pid
 
 
+def test_snapshot_clients_forward_cursor_and_labels_to_same_tab(data_dir, monkeypatch):
+    from moltskin.services.core import main
+    from moltskin.services.core.security import get_token
+
+    def snapshot(directory, *, target_id, max_elements, include_text, text_offset, requested_fields):
+        assert directory == data_dir
+        assert target_id == "tab-2"
+        assert text_offset == 4000
+        assert requested_fields == ["Field A"]
+        return {"text": "continued", "next_text_offset": None}
+
+    monkeypatch.setattr(main, "_running_chromium_dir", lambda profile_id: data_dir)
+    monkeypatch.setattr(cdp, "snapshot", snapshot)
+    token = get_token()
+    with TestClient(main.app, headers={"Authorization": f"Bearer {token}"}) as client:
+        def request(method, path, **kwargs):
+            return client.request(method, f"/api/v1{path}", **kwargs).raise_for_status().json()["data"]
+
+        monkeypatch.setattr(mcp_server, "_request", request)
+        with MoltskinClient(base_url="http://testserver", token=token) as sdk:
+            monkeypatch.setattr(sdk, "_request", request)
+            for read in (sdk.snapshot, mcp_server.snapshot_page):
+                result = read("example", target_id="tab-2", text_offset=4000, requested_fields=["Field A"])
+                assert result == {"text": "continued", "next_text_offset": None}
+
+
 def test_page_endpoints_reject_stopped_or_unsupported_engine_profiles(data_dir):
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token

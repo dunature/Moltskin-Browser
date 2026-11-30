@@ -20,7 +20,7 @@ from chromium.native import (
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
     SCREEN_METRICS_CAPABILITY, SCREEN_AVAIL_CAPABILITY,
     WEBDRIVER_CAPABILITY, WEBGL_DEBUG_INFO_CAPABILITY, WEBGL_INFO_CAPABILITY, WEBGL_PARAMS_CAPABILITY,
-    BRAND_CAPABILITY, HARDWARE_PROFILE_CAPABILITY, WEBGPU_CAPABILITY, WEBRTC_IP_CAPABILITY,
+    BRAND_CAPABILITY, HARDWARE_PROFILE_CAPABILITY, WEBGPU_CAPABILITY, WEBRTC_IP_CAPABILITY, WEBRTC_IPV6_RELAY_CAPABILITY,
     check_access_policies, chromium_owns_directory, resolve_build,
 )
 from chromium import macos_bundle
@@ -99,6 +99,10 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
     if hardware_seed and not 0 < hardware_seed <= 0xFFFFFFFF:
         raise ValueError("硬件防关联种子无效")
     validated_startup_urls = config.validate_startup_urls(list(startup_urls))
+    if geolocation == "auto" and geolocation_coords is None:
+        geolocation = "blocked"
+    if geolocation == "custom" and geolocation_coords is None:
+        raise ValueError("自定义定位模式必须填写经度和纬度")
     if geolocation_coords is not None:
         lat, lon, acc = geolocation_coords
         if (not math.isfinite(lat) or not -90.0 <= lat <= 90.0
@@ -108,7 +112,10 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
     canonical_webrtc_ip = ""
     if webrtc_public_ip:
         try:
-            canonical_webrtc_ip = str(ipaddress.ip_address(webrtc_public_ip.strip()))
+            address = ipaddress.ip_address(webrtc_public_ip.strip())
+            if isinstance(address, ipaddress.IPv6Address) and address.scope_id:
+                raise ValueError("scoped address")
+            canonical_webrtc_ip = str(address)
         except ValueError as exc:
             raise ValueError("WebRTC 公网 IP 格式无效") from exc
     config.validate_chromium_user_agent(chromium_user_agent)
@@ -156,6 +163,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
         args.append("--webrtc-ip-handling-policy=disable_non_proxied_udp")
     if webrtc_policy == "proxy" and canonical_webrtc_ip:
+        if ":" in canonical_webrtc_ip and WEBRTC_IPV6_RELAY_CAPABILITY not in capabilities:
+            raise ValueError("当前内核不支持 IPv6 WebRTC 中继保护，请更新内核")
         args.append(f"--{WEBRTC_IP_CAPABILITY}={canonical_webrtc_ip}")
     if not 1 <= config.PORT <= 65535:
         raise ValueError("控制台端口须在 1 到 65535 之间")

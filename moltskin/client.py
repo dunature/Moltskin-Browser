@@ -644,7 +644,10 @@ class MoltskinClient:
         target_id: str = "",
         max_elements: int = 120,
         include_text: bool = True,
+        text_offset: int = 0,
+        requested_fields: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Read a page of text. Pass next_text_offset to continue on the same tab."""
         return self._request(
             "POST",
             f"/profiles/{profile_id}/pages/snapshot",
@@ -652,6 +655,8 @@ class MoltskinClient:
                 "target_id": target_id,
                 "max_elements": max_elements,
                 "include_text": include_text,
+                "text_offset": text_offset,
+                "requested_fields": requested_fields,
             },
         )
 

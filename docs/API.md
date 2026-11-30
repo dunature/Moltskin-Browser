@@ -67,7 +67,7 @@ Omitting `engine` selects Camoufox, including for profiles saved before dual-eng
 
 Chromium profiles also accept `media_capture`. The default `standard` follows site permissions. Set `blocked` to deny camera and microphone capture, including requests from previously authorized sites. This preference is retained by profile duplication and configuration export/import. `GET /engine` reports `chromium.supports_media_capture_policy`. Launching a blocked profile on a build without this capability returns HTTP 503.
 
-Chromium also accepts `geolocation: "standard"` (default) or `"blocked"`. Blocked profiles deny site geolocation queries and watches even after a prior site grant. `GET /engine` reports `chromium.supports_geolocation_policy`; launching a blocked profile requires a compatible build. Close the profile before editing this setting.
+Chromium accepts four `geolocation` settings. `standard` follows site permissions. `blocked` denies site geolocation queries and watches, including previously authorized sites. `auto` uses coordinates resolved for the profile's proxy. When coordinates are unavailable, the browser denies geolocation for that session. If the build cannot enforce that denial, launch fails. `custom` requires both latitude and longitude. Close the profile before editing this setting. `GET /engine` reports the selected build's geolocation capabilities.
 
 Chromium profiles accept `hardware_reporting` values `standard` (default) and `limited`. The latter caps reported logical processors at 4 and approximate device memory at 4 GiB, including opted-in memory Client Hints. Close the window before editing this policy. Check `supports_hardware_reporting_policy` on the selected build in `GET /engine`. A profile export containing this restriction uses format version 10.
 
@@ -150,6 +150,10 @@ For a Camoufox profile, `data.measured_at` is the UTC time of the most recent la
 Each item in `checks` identifies its source. A `runtime` row contains the saved preset value in `expected` and the value read on a blank page in `observed`. Its `status` is `match`, `mismatch` or `unverified`. A missing value gives `ok: null`. For example, a CPU row with `expected: 4` and `observed: 18` has `status: "mismatch"` and `ok: false`. The other sources are `configuration` for saved settings and `proxy` for the proxy check. The overall `data.ok` is true only when every row passes.
 
 ### Self-test
+
+With automatic geolocation, a profile uses saved exit coordinates or the offline lookup for its proxy exit IP. If neither is available, normal sessions and self-tests deny geolocation, including for origins with an existing grant.
+
+In WebRTC proxy mode, a known IPv6 exit restricts ICE to actual TURN allocations. Sites without a usable TURN service receive no relay candidate. An IPv4 candidate displaying the configured exit address does not verify the network route.
 
 ```bash
 curl -X POST .../profiles/pf_.../self-test -H "Authorization: Bearer $TOKEN"
@@ -428,7 +432,7 @@ All page endpoints reject `Runtime.enable`, `Debugger.enable`, and `Console.enab
 | POST | `/profiles/{id}/pages/navigate` | Navigate (`url`, `target_id`, `wait_until`: `none` \| `domcontentloaded` \| `load`) |
 | POST | `/profiles/{id}/pages/history` | Browser history / reload (`action`: `back` \| `forward` \| `reload`) |
 | POST | `/profiles/{id}/pages/wait` | Wait in isolated world (`selector`, `text`, `url_contains`, `state`: `visible` \| `attached` \| `hidden`, `timeout`) |
-| POST | `/profiles/{id}/pages/snapshot` | Isolated-world text + interactive selector list (redacts password inputs as `***`) |
+| POST | `/profiles/{id}/pages/snapshot` | Read visible text and interactive selectors. Password input values are redacted as `***`. Continue with the returned `target_id` and `next_text_offset` as `text_offset` until the cursor is null. Use `requested_fields` with up to 12 literal labels to retrieve matching excerpts from the entire page, including beyond the current text chunk. |
 | POST | `/profiles/{id}/pages/move` | Humanized Fitts/Bézier cursor trajectory to `(x, y)` (`humanize`, `speed`) |
 | POST | `/profiles/{id}/pages/click` | Humanized mouse click with 2D Gaussian hitbox & press-hold dwell (`humanize`, `speed`) |
 | POST | `/profiles/{id}/pages/hover` | Humanized cursor glide by `selector` (`CSS` or `text=...`) or `(x, y)` (`humanize`, `speed`) |

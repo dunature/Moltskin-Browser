@@ -1,5 +1,6 @@
 """Local dashboard workflows exercised in the installed Chromium."""
 
+import json
 import os
 import re
 from urllib.parse import urlsplit
@@ -33,6 +34,76 @@ def panel(data_dir):
         page.goto("http://panel.test/#/windows")
         yield page
         browser.close()
+
+
+@pytest.mark.parametrize("request_fields", [False, True], ids=["page-and-image", "text-labels"])
+def test_agent_snapshot_evidence_live_and_in_history(panel, request_fields):
+    card = {
+        "card_type": "snapshot_report",
+        "items": [
+            {"profile_id": "one", "name": "窗口一", "ok": True, "has_preview": False,
+             "title": "<b>页面标题</b>", "url": "https://one.test/results", "next_text_offset": 1000},
+            {"profile_id": "two", "name": "窗口二", "ok": False, "has_preview": True,
+             "error": "页面读取超时"},
+            {"profile_id": "three", "name": "窗口三", "ok": True, "has_preview": False},
+        ],
+    }
+    if request_fields:
+        card["requested_fields"] = ["地址", "<b>状态</b>"]
+        card["items"][0].update(matched_fields=["地址"], missing_fields=["<b>状态</b>"])
+        card["items"][2].update(matched_fields=card["requested_fields"], missing_fields=[])
+    step = {"call_id": "read", "tool": "compare_windows_snapshots", "ok": True, "card": card}
+    events = [{"type": "step_start", **step}, {"type": "step_done", **step}, {"type": "done"}]
+    panel.route("**/api/v1/agent/chat", lambda route: route.fulfill(
+        content_type="text/event-stream",
+        body="".join(f"data: {json.dumps(event)}\n\n" for event in events),
+    ))
+    panel.evaluate("sendAgentPrompt('读取目标窗口')")
+    report = panel.locator("#agentTimeline .agent-batch-card")
+    expect(report).to_contain_text("页面读取 2/3 · 截图 1/3")
+    expect(report.locator(".agent-batch-row").nth(0)).to_contain_text("页面已读取 · 无截图 · 还有后续正文")
+    expect(report).to_contain_text("<b>页面标题</b>")
+    expect(report.locator(".agent-batch-row").nth(1)).to_contain_text("读取失败 · 已截图")
+    expect(report).to_contain_text("页面读取超时")
+    if request_fields:
+        expect(report).to_contain_text("指定文本全部定位 1/3 窗")
+        expect(report.locator(".agent-batch-row").nth(0)).to_contain_text("未定位：<b>状态</b>")
+        expect(report.locator(".agent-batch-row").nth(1)).to_contain_text("指定文本未核对")
+        expect(report.locator(".agent-batch-row").nth(2)).to_contain_text("指定文本均已定位")
+    else:
+        expect(report).not_to_contain_text("指定文本")
+    live_text = report.text_content()
+
+    legacy = {"type": "step", "tool": "compare_windows_snapshots", "ok": True,
+              "summary": "已并发采集 4/4 个窗口的实时快照"}
+    panel.route("**/api/v1/agent/threads/test-history", lambda route: route.fulfill(
+        json={"data": {"id": "test-history", "ui_events": [legacy, {"type": "step", **step}]}},
+    ))
+    panel.evaluate("loadSavedAgentThread('test-history')")
+    expect(report).to_have_count(1)
+    assert report.text_content() == live_text
+    expect(panel.locator("#agentTimeline .agent-step").first).to_contain_text("截图 4/4 · 未记录逐窗页面读取状态")
+
+
+def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):
+    from moltskin.services.core import agent
+
+    session = agent.AgentSession("snapshot-limit")
+    call = {"id": "oversize", "function": {
+        "name": "compare_windows_snapshots",
+        "arguments": json.dumps({"profile_ids": [f"test-{i}" for i in range(9)]}),
+    }}
+    stream = "".join(agent.AgentOrchestrator()._execute_tool_batch(
+        session, [call], mode="auto", model="test",
+    ))
+    panel.route("**/api/v1/agent/chat", lambda route: route.fulfill(
+        content_type="text/event-stream", body=stream + 'data: {"type":"done"}\n\n',
+    ))
+    panel.evaluate("sendAgentPrompt('读取所有九个窗口')")
+    step = panel.locator("#agentTimeline .agent-step.err")
+    expect(step).to_contain_text("9 个不同窗口")
+    expect(step).to_contain_text("请分批读取，每批最多 8 个窗口")
+    expect(panel.locator("#agentTimeline .agent-batch-card")).to_have_count(0)
 
 
 def test_proxy_import_formats_credentials_and_physical_lines(panel):

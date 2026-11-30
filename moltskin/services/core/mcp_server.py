@@ -686,8 +686,13 @@ def snapshot_page(
     target_id: str = "",
     max_elements: int = 120,
     include_text: bool = True,
+    text_offset: int = 0,
+    requested_fields: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Inspect a running Chromium tab in an isolated world (returns visible text and interactive selectors; passwords redacted)."""
+    """Read tab text and interactive selectors. Continue with next_text_offset on the same target_id.
+
+    Supply requested_fields to locate literal labels in the page text and retrieve their context.
+    """
     return _request(
         "POST",
         f"/profiles/{profile_id}/pages/snapshot",
@@ -695,6 +700,8 @@ def snapshot_page(
             "target_id": target_id,
             "max_elements": max_elements,
             "include_text": include_text,
+            "text_offset": text_offset,
+            "requested_fields": requested_fields,
         },
     )
 

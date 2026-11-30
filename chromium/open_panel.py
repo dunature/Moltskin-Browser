@@ -121,9 +121,7 @@ def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
 
 
 def open_manager(port: int, data: Path) -> None:
-    binary, _ = native.probe(native.default_binary(), capability="moltskin-panel")
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
-    panel_binary = macos_bundle.ensure_panel_app(binary, data) if sys.platform == "darwin" else binary
     with (data / "panel.lock").open("a") as lock, (data / "panel.log").open("a") as log:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_service(port, data, log)
@@ -152,6 +150,25 @@ def open_manager(port: int, data: Path) -> None:
             )
             if result.returncode == 0 and result.stdout.strip() == "yes":
                 return
+        # A closed app window may still have a live Chromium singleton. Reopen
+        # using its existing bundle without changing files beneath that process.
+        panel_app = data / "Moltskin.app"
+        existing_panel = native.host_platform.resolve_chromium_binary(panel_app)
+        busy_panel = bool(pid) or (profile != previous and native.chromium_owns_directory(previous))
+        if sys.platform == "darwin" and not busy_panel and existing_panel.is_file():
+            # LaunchServices can launch the app directly using a different
+            # profile. Its main process and helpers also need the old bundle.
+            processes = subprocess.run(
+                ["/bin/ps", "-axww", "-o", "comm="], capture_output=True, text=True, timeout=5, check=True,
+            )
+            prefix = str(panel_app.resolve() / "Contents") + "/"
+            busy_panel = any(line.lstrip().startswith(prefix) for line in processes.stdout.splitlines())
+        if sys.platform == "darwin" and busy_panel and existing_panel.is_file():
+            panel_binary = existing_panel
+        else:
+            panel_binary, _ = native.probe(native.default_binary(), capability="moltskin-panel")
+            if sys.platform == "darwin" and not busy_panel:
+                panel_binary = macos_bundle.ensure_panel_app(panel_binary, data)
         saved_port.write_text(str(port), encoding="utf-8")
         panel_url = f"http://127.0.0.1:{port}/#/windows"
         args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",

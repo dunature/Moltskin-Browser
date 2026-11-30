@@ -37,7 +37,13 @@ def test_desktop_window_launch_and_reuse(tmp_path, monkeypatch, legacy, expected
 
     if legacy in {"tabbed", "app"}:
         mark_open(previous, 1001)
-    launches, activations = [], []
+    launches, activations, prepared = [], [], []
+
+    def prepare(binary, directory):
+        with (directory / "panel.lock").open() as contender, pytest.raises(BlockingIOError):
+            open_panel.fcntl.flock(contender, open_panel.fcntl.LOCK_EX | open_panel.fcntl.LOCK_NB)
+        prepared.append(binary)
+        return binary
 
     def launch(args, **kwargs):
         launches.append(args)
@@ -55,6 +61,7 @@ def test_desktop_window_launch_and_reuse(tmp_path, monkeypatch, legacy, expected
 
     monkeypatch.setattr(open_panel.sys, "platform", "darwin")
     monkeypatch.setattr(open_panel, "ensure_service", lambda *args: None)
+    monkeypatch.setattr(open_panel.macos_bundle, "ensure_panel_app", prepare)
     monkeypatch.setattr(open_panel.native, "probe", lambda *args, **kwargs: ("/test/Chromium", "1"))
     monkeypatch.setattr(open_panel.native, "chromium_owns_directory", lambda directory: directory in owners)
     monkeypatch.setattr(subprocess, "run", run)
@@ -62,6 +69,7 @@ def test_desktop_window_launch_and_reuse(tmp_path, monkeypatch, legacy, expected
     open_panel.open_manager(port, tmp_path)
     open_panel.open_manager(port, tmp_path)
 
+    assert len(prepared) == (0 if legacy in {"app", "tabbed"} else 1)
     if legacy == "app":
         assert not launches and activations == [1001, 1001]
     else:
@@ -76,6 +84,37 @@ def test_desktop_window_launch_and_reuse(tmp_path, monkeypatch, legacy, expected
         owners.clear()
         open_panel.open_manager(port, tmp_path)
         assert f"--user-data-dir={tmp_path / 'manager-desktop'}" in launches[-1]
+
+
+@pytest.mark.parametrize("direct_launch", [False, True], ids=["window-closed", "dock-launch"])
+def test_active_manager_uses_existing_bundle(tmp_path, monkeypatch, direct_launch):
+    port = 18765
+    profile = tmp_path / "manager-desktop"
+    profile.mkdir()
+    executable = tmp_path / "Moltskin.app/Contents/MacOS/Chromium"
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    monkeypatch.setattr(open_panel.sys, "platform", "darwin")
+    monkeypatch.setattr(open_panel, "ensure_service", lambda *args: None)
+    monkeypatch.setattr(open_panel, "manager_pid", lambda *args: None if direct_launch else "901")
+    monkeypatch.setattr(open_panel.native.host_platform, "resolve_chromium_binary", lambda _: executable)
+    monkeypatch.setattr(open_panel.native, "chromium_owns_directory", lambda candidate: candidate == profile)
+    monkeypatch.setattr(open_panel.native, "probe", lambda *a, **kw: pytest.fail("probed replacement"))
+    monkeypatch.setattr(open_panel.macos_bundle, "ensure_panel_app", lambda *a: pytest.fail("changed live bundle"))
+    def list_or_activate(args, **kwargs):
+        if direct_launch:
+            assert args == ["/bin/ps", "-axww", "-o", "comm="]
+            return SimpleNamespace(returncode=0, stdout=str(executable))
+        assert args[0] == "/usr/bin/osascript"
+        return SimpleNamespace(returncode=0, stdout="no")
+
+    monkeypatch.setattr(subprocess, "run", list_or_activate)
+    launches = []
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: launches.append(args))
+    open_panel.open_manager(port, tmp_path)
+    assert len(launches) == 1
+    assert launches[0][0] == str(executable)
+    assert f"--app=http://127.0.0.1:{port}/#/windows" in launches[0]
 
 
 def test_start_and_reuse_service(tmp_path, monkeypatch):

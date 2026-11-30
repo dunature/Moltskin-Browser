@@ -2,6 +2,7 @@
 
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -23,6 +24,18 @@ def test_macos_resolves_app_bundle(tmp_path):
     program.touch()
     adapter = MacOSPlatform()
     assert adapter.resolve_chromium_binary(tmp_path / "Chromium.app") == program
+
+
+def test_macos_prefers_current_incremental_build_to_legacy_outputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv("MOLTSKIN_CHROMIUM_BINARY", raising=False)
+    out = tmp_path / "chromium-baseline/src/out"
+    for name in ("MoltskinHardwarePrivacy", "Moltskin"):
+        app = out / name / "Chromium.app"
+        executable = app / "Contents/MacOS/Chromium"
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+    assert MacOSPlatform().default_chromium_binary() == out / "Moltskin/Chromium.app"
 
 
 def test_linux_resolves_plain_executable(tmp_path):

@@ -2149,6 +2149,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   border: 1px solid var(--ag-line); cursor: pointer; flex: none; background: #f8fafc;
 }
 .agent-batch-row img:hover { border-color: #a1a1aa; }
+.agent-snapshot-source { font-size: 11px; color: var(--ag-text-2); overflow-wrap: anywhere; }
 .agent-row-status { width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--ag-ok); }
 .agent-row-status.err { color: var(--ag-err); }
 .agent-row-status .i { width: 12px; height: 12px; stroke-width: 2.3; }
@@ -2810,11 +2811,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <div class="direct-main">
             <span class="direct-pill">本机直连</span>
             <div class="direct-copy">
-              <strong id="proxyPageDirectIp">正在检测出口 IP…</strong>
+              <strong id="proxyPageDirectIp">尚未检测出口 IP</strong>
               <span class="direct-sub">未绑定代理的窗口默认跟随此出口</span>
             </div>
           </div>
-          <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+          <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>检测本机 IP</button>
         </div>
         <form class="proxy-form" id="proxyForm" aria-label="添加代理" hidden>
           <div class="field" style="grid-column:1/-1">
@@ -3530,10 +3531,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <div class="field full"><label for="fWebrtcPolicy">WebRTC 公网 IP 保护</label>
               <select class="select" id="fWebrtcPolicy" aria-describedby="fWebrtcHint">
                 <option value="standard">标准（绑定代理时自动禁用非代理 UDP）</option>
-                <option value="proxy">替换为代理出口公网 IP（推荐，过定位/WebRTC 校验）</option>
+                <option value="proxy">按代理出口保护 WebRTC</option>
                 <option value="disabled">始终禁用非代理 UDP</option>
               </select>
-              <span class="hint" id="fWebrtcHint">替换模式下底层仍阻断真实直连 UDP，仅在 ICE 候选中合成代理出口 IP，兼顾零泄露与自然度。</span>
+              <span class="hint" id="fWebrtcHint">IPv4 候选可显示配置的出口地址。IPv6 出口只使用实际分配的 TURN 中继，网站需要提供可用的 TURN 服务。</span>
             </div>
           </div>
         </details>
@@ -3719,11 +3720,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="field"><label for="bGeoAcc">精度(米)</label><input class="input" id="bGeoAcc" type="number" step="any" min="1" max="100000" placeholder="25"></div>
       </div>
       <div class="field full" data-engine="chromium"><label for="bWebrtcPolicy">WebRTC 公网 IP 保护</label>
-        <select class="select" id="bWebrtcPolicy">
+        <select class="select" id="bWebrtcPolicy" aria-describedby="bWebrtcHint">
           <option value="standard">标准（绑定代理时自动禁用非代理 UDP）</option>
-          <option value="proxy">替换为代理出口公网 IP（推荐）</option>
+          <option value="proxy">按代理出口保护 WebRTC</option>
           <option value="disabled">始终禁用非代理 UDP</option>
         </select>
+        <span class="hint" id="bWebrtcHint">IPv6 出口需要网站提供可用的 TURN 中继。</span>
       </div>
       <div class="field"><label for="bHeadless">启动方式</label>
         <select class="select" id="bHeadless"><option value="0">有头（显示窗口）</option><option value="1">无头（后台）</option></select>
@@ -5002,7 +5004,7 @@ function rowHtml(p, index) {
   const cfg = [p.chromium_version ? "Chromium " + p.chromium_version : "Chromium", chromiumConfigSummary(p),
     "字体" + fontsLabel(p), p.media_capture === "blocked" && "音视频采集已阻止",
     p.geolocation === "blocked" ? "位置已阻止" : p.geolocation === "auto" ? "代理定位拟真" : p.geolocation === "custom" ? "自定义定位" : null,
-    p.webrtc_policy === "proxy" ? "WebRTC替换IP" : p.webrtc_policy === "disabled" ? "禁用非代理UDP" : null,
+    p.webrtc_policy === "proxy" ? "WebRTC 代理保护" : p.webrtc_policy === "disabled" ? "禁用非代理UDP" : null,
     p.canvas_readback === "blocked" && "Canvas 读取受限", p.webgl_debug_info === "blocked" && "WebGL 显卡信息受限",
     p.chromium_hardware_concurrency && p.chromium_hardware_concurrency + " 核",
     p.chromium_device_memory && p.chromium_device_memory + " GiB",
@@ -6164,9 +6166,10 @@ function setEngineFields(prefix, saved = null) {
   const canvasNoiseSupported = capabilities?.supports_canvas_noise_policy === true;
   if (saved) canvasNoise.checked = Boolean(saved.chromium_canvas_noise);
   canvasNoise.disabled = locked || !canvasNoiseSupported;
-  $(prefix + "CanvasNoiseHint").textContent = locked ? "关闭此窗口后可修改像素噪声。" :
+  const canvasNoiseHint = "开启后，Canvas 和 WebGL 读回的部分像素会有 ±1 的色值变化。精确取色、逐像素比对或无损复制时，请关闭此项。";
+  $(prefix + "CanvasNoiseHint").textContent = locked ? (canvasNoise.checked ? canvasNoiseHint + "关闭窗口后可修改。" : "关闭此窗口后可修改像素噪声。") :
     !state.engine ? "正在读取内核设置…" : !canvasNoiseSupported ? "当前内核不支持像素噪声，请更新内核后使用。" :
-    "开启后，同一环境每次读取的 Canvas 和 WebGL 像素会带稳定的 ±1 噪声；不同环境互不相同。";
+    canvasNoiseHint;
   const audioNoise = $(prefix + "AudioNoise");
   const audioNoiseSupported = capabilities?.supports_audio_noise_policy === true;
   if (saved) audioNoise.checked = Boolean(saved.chromium_audio_noise);
@@ -6218,7 +6221,7 @@ function setEngineFields(prefix, saved = null) {
     $(prefix + hintId).textContent = !state.engine ? "正在读取内核信息…" :
       supported === undefined ? `选择支持${label}权限的已安装内核后可设置。` :
       !supported ? `需要安装支持${label}权限的 Moltskin Chromium，才能以阻止模式启动。` :
-      field === "Geolocation" ? "支持按代理出口 IP 自动拟真经纬度（带防关联微抖动）、自定义坐标或完全阻止。" :
+      field === "Geolocation" ? "自动定位使用代理出口坐标。缺少出口坐标时，窗口和自检都将阻止网站读取位置。" :
       "选择阻止后，" + message;
   }
   const webrtcControl = $(prefix + "WebrtcPolicy");
@@ -6769,6 +6772,15 @@ $("importFile").addEventListener("change", async (e) => {
 });
 
 /* ---------------- 详情 ---------------- */
+function webrtcProtectionLabel(p) {
+  if (p.webrtc_policy === "proxy") {
+    const ip = p.proxy?.exit_ip;
+    if (!ip) return "出口 IP 未知，仅禁用非代理 UDP";
+    return ip.includes(":") ? "IPv6 出口，仅使用真实 TURN 中继" : "IPv4 出口，可向网站报告配置地址";
+  }
+  return p.webrtc_policy === "disabled" || p.proxy ? "禁用非代理 UDP" : "标准";
+}
+
 let detailId = null;
 let verifyRequest = 0;
 let detailView = 0;
@@ -6818,7 +6830,7 @@ function openDetail(id, initialFocus = null) {
     <div class="kv"><div class="k">WebGL 显卡信息</div><div class="v">${p.webgl_debug_info === "blocked" ? "限制读取" : "标准"}</div></div>
     <div class="kv"><div class="k">摄像头和麦克风</div><div class="v">${p.media_capture === "blocked" ? "始终阻止" : "由网站请求授权"}</div></div>
     <div class="kv"><div class="k">地理位置</div><div class="v">${p.geolocation === "blocked" ? "始终阻止" : p.geolocation === "auto" ? "跟随代理 IP 自动拟真" : p.geolocation === "custom" ? esc(`自定义 (${p.geolocation_latitude}, ${p.geolocation_longitude})`) : "由网站请求授权"}</div></div>
-    <div class="kv"><div class="k">WebRTC 公网 IP 保护</div><div class="v">${p.webrtc_policy === "proxy" ? "替换为代理出口公网 IP" : p.webrtc_policy === "disabled" ? "禁用非代理 UDP" : "标准"}</div></div>
+    <div class="kv"><div class="k">WebRTC 公网 IP 保护设置</div><div class="v">${webrtcProtectionLabel(p)}</div></div>
     <div class="kv"><div class="k">启动页面</div><div class="v">${p.startup_page === "restore" ? "恢复上次打开的标签页" : p.startup_page === "custom" ? esc(`自定义 (${(p.startup_urls || []).length} 个标签)`) : p.startup_page === "dashboard" ? "管理首页" : p.startup_page === "blank" ? "空白页" : "沿用默认设置"}</div></div>
     <div class="kv"><div class="k">启动方式</div><div class="v">${p.headless ? "无头（后台）" : "有头（显示窗口）"}</div></div>
     <div class="kv"><div class="k">逻辑处理器数量</div><div class="v">${p.chromium_hardware_concurrency ? esc(p.chromium_hardware_concurrency) + " 核" : "由 Chromium 分配"}</div></div>
@@ -7209,26 +7221,26 @@ function renderDirectIpHints() {
   if ($("proxyPageDirectIp")) {
     $("proxyPageDirectIp").textContent = d?.exit_ip
       ? `${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}`
-      : "跟随系统默认网络";
+      : "尚未检测出口 IP";
   }
   if ($("fDirectIpCard")) {
     $("fDirectIpCard").hidden = Boolean($("fProxy")?.value) || Boolean($("fCustomHost")?.value.trim());
   }
 }
 
-async function loadDirectIp({ refresh: forceRefresh = false, channel = "ipinfo", silent = true } = {}) {
+async function loadDirectIp(channel) {
   try {
-    const res = await api(`/network/direct-ip?refresh=${forceRefresh ? "true" : "false"}&channel=${encodeURIComponent(channel)}`);
+    const res = await api(`/network/direct-ip?refresh=true&channel=${encodeURIComponent(channel)}`);
     if (res?.exit_ip) {
       state.directIp = res;
       renderDirectIpHints();
       renderList();
-    } else if (!silent) {
+    } else {
       toast(res?.error || "未能获取本机公网 IP", true);
     }
     return res;
   } catch (err) {
-    if (!silent) toast(err.message, true);
+    toast(err.message, true);
     return null;
   }
 }
@@ -7309,7 +7321,7 @@ $("fCheckDirectIpBtn").onclick = async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;
   btn.textContent = "检测中…";
-  await loadDirectIp({ refresh: true, channel: $("fProxyChannel").value, silent: false });
+  await loadDirectIp($("fProxyChannel").value);
   btn.disabled = false;
   btn.textContent = "检测本机 IP";
 };
@@ -7396,7 +7408,7 @@ if ($("proxyPageRefreshDirect")) {
   $("proxyPageRefreshDirect").onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    await loadDirectIp({ refresh: true, channel: $("pCheckChannel")?.value || "ipinfo", silent: false });
+    await loadDirectIp($("pCheckChannel")?.value || "ipinfo");
     btn.disabled = false;
   };
 }
@@ -7450,8 +7462,8 @@ function syncQuickProxyLayout() {
   const type = $("qpType").value;
   $("qpTypeField").hidden = source !== "custom";
   $("qpPoolField").hidden = source !== "pool";
-  const isDirect = source === "custom" && type === "direct";
-  $("qpDirectCard").hidden = !(isDirect || (source === "pool" && !$("qpPoolSelect").value));
+  const isDirect = source === "pool" ? !$("qpPoolSelect").value : type === "direct";
+  $("qpDirectCard").hidden = !isDirect;
   $("qpSmartWrap").hidden = source !== "custom";
   $("qpCustomInputs").hidden = !(source === "custom" && type !== "direct");
   $("qpTestBtn").querySelector("span").textContent = isDirect ? "检测本机 IP" : "检测代理";
@@ -7547,7 +7559,7 @@ $("qpRefreshDirectBtn").onclick = async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;
   btn.textContent = "检测中…";
-  const res = await loadDirectIp({ refresh: true, channel: $("qpChannel").value, silent: false });
+  const res = await loadDirectIp($("qpChannel").value);
   if (res) {
     const status = $("qpCheckStatus");
     status.hidden = false;
@@ -7567,7 +7579,7 @@ $("qpTestBtn").onclick = async () => {
   if ((source === "custom" && $("qpType").value === "direct" && !$("qpPasteText").value.trim()) ||
       (source === "pool" && !$("qpPoolSelect").value)) {
     btn.disabled = true;
-    const res = await loadDirectIp({ refresh: true, channel, silent: false });
+    const res = await loadDirectIp(channel);
     status.hidden = false;
     status.className = "proxy-check-pill " + (res?.exit_ip ? "ok" : "err");
     status.textContent = formatProbeSummary(res, true);
@@ -10792,7 +10804,7 @@ async function loadSavedAgentThread(threadId) {
           const s = document.createElement("div");
           s.className = "agent-step " + (ev.ok ? "ok" : "err");
           s.innerHTML = `<span class="agent-step-ico">${agentStepIcon(ev.ok ? "ok" : "err")}</span>
-            <div class="agent-step-body"><strong>${esc(ev.title || ev.tool)}</strong><small>${esc(ev.summary || "")}</small></div>`;
+            <div class="agent-step-body"><strong>${esc(ev.title || ev.tool)}</strong><small>${esc(agentStepSummary(ev))}</small></div>`;
           curBot.appendChild(s);
           if (ev.card) curBot.appendChild(renderStructuredCard(ev.card));
         } else if (ev.type === "bot_text") {
@@ -11242,6 +11254,16 @@ function agentCardHead(title, sub, rightHtml = "") {
   </div>`;
 }
 
+function agentStepSummary(ev) {
+  const summary = ev.summary || "";
+  if (ev.tool === "compare_windows_snapshots" && !ev.card) {
+    // Older releases counted returned screenshots and saved no per-window read status.
+    const legacy = /^已并发采集 (\d+\/\d+) 个窗口的实时快照$/.exec(summary);
+    if (legacy) return `截图 ${legacy[1]} · 未记录逐窗页面读取状态`;
+  }
+  return summary;
+}
+
 function renderStructuredCard(card) {
   const el = document.createElement("div");
   if (card.card_type === "memory_saved") {
@@ -11263,13 +11285,53 @@ function renderStructuredCard(card) {
     return el;
   }
 
+  if (card.card_type === "snapshot_report") {
+    el.className = "agent-batch-card";
+    const items = card.items || [];
+    const readCount = items.filter((it) => it.ok).length;
+    const imageCount = items.filter((it) => it.has_preview).length;
+    const fields = card.requested_fields || [];
+    let locatedCount = 0;
+    const rows = items.map((it) => {
+      const status = [it.ok ? "页面已读取" : "读取失败", it.has_preview ? "已截图" : "无截图"];
+      if (it.ok && it.next_text_offset != null) status.push("还有后续正文");
+      let fieldStatus = "";
+      if (fields.length) {
+        if (!it.ok || !Array.isArray(it.missing_fields)) {
+          fieldStatus = "指定文本未核对";
+        } else if (it.missing_fields.length) {
+          fieldStatus = `未定位：${it.missing_fields.join("、")}`;
+        } else {
+          fieldStatus = "指定文本均已定位";
+          locatedCount++;
+        }
+      }
+      return `<div class="agent-batch-row">
+        <div class="agent-prof-main">
+          <div class="agent-prof-line">
+            ${it.seq != null ? `<span class="agent-prof-seq">#${esc(it.seq)}</span>` : ""}
+            <strong>${esc(it.name || it.profile_id)}</strong>
+          </div>
+          <div class="agent-prof-sub">${status.join(" · ")}</div>
+          ${fieldStatus ? `<div class="agent-snapshot-source">${esc(fieldStatus)}</div>` : ""}
+          ${[it.title, it.url, it.error].filter(Boolean).map((s) => `<div class="agent-snapshot-source">${esc(s)}</div>`).join("")}
+        </div>
+      </div>`;
+    }).join("");
+    let counts = `页面读取 ${readCount}/${items.length} · 截图 ${imageCount}/${items.length}`;
+    if (fields.length) counts += ` · 指定文本全部定位 ${locatedCount}/${items.length} 窗`;
+    el.innerHTML = agentCardHead("多窗口页面快照", counts) +
+      `<div class="agent-card-body"><div class="agent-batch-list">${rows}</div></div>`;
+    return el;
+  }
+
   if (card.card_type === "batch_report") {
     el.className = "agent-batch-card";
     const items = card.items || [];
     const okCount = items.filter((it) => it.ok).length;
     const failCount = items.length - okCount;
     const pills = `<div class="agent-batch-stats">
-      <span class="agent-pill ok">${okCount} 完成</span>
+      <span class="agent-pill ok">${okCount} 个窗口操作完成</span>
       ${failCount ? `<span class="agent-pill warn">${failCount} 失败</span>` : ""}
     </div>`;
     const rowsHtml = items.map((it) => `
@@ -11530,7 +11592,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
             step.className = "agent-step " + (ev.ok ? "ok" : "err");
             step.querySelector(".agent-step-ico").innerHTML = agentStepIcon(ev.ok ? "ok" : "err");
             const sub = step.querySelector("small");
-            if (sub) sub.textContent = ev.summary || "";
+            if (sub) sub.textContent = agentStepSummary(ev);
           }
           if (ev.tool === "stop_profile" && ev.profile?.id) {
             teardownMonitorStream(ev.profile.id);
@@ -11707,9 +11769,6 @@ document.querySelectorAll("[data-agent-prompt]").forEach((chip) => {
   ]).then(() => {
     renderAgentWelcomeState(false);
   });
-  if (location.hostname !== "panel.test") {
-    loadDirectIp({ silent: true }).catch(() => {});
-  }
   setInterval(() => {
     if (document.hidden) return;
     const edited = state.editingId;

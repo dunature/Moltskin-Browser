@@ -3207,6 +3207,8 @@ def snapshot_profile_page(profile_id: str, payload: dict[str, Any] | None = None
                 target_id=str(body.get("target_id") or ""),
                 max_elements=int(body.get("max_elements") or 120),
                 include_text=bool(body.get("include_text", True)),
+                text_offset=body.get("text_offset", 0),
+                requested_fields=body.get("requested_fields"),
             )
         }
     except cdp.CDPError as exc:

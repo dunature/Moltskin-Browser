@@ -6,6 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
+import shutil
+import subprocess
 import threading
 from typing import Any, Iterator
 from urllib.parse import urlsplit
@@ -36,6 +38,129 @@ def _native_ready() -> bool:
     except Exception:  # noqa: BLE001
         return False
     return bool(binary and CDP_STEALTH_CAPABILITY in caps)
+
+
+def test_read_window_pages_preserves_evidence_and_counts_screenshots_separately(monkeypatch):
+    names = ["one", "two", "three", "four"]
+    body = "常" * 3900 + "末尾字段"
+    barrier = threading.Barrier(4)
+    monkeypatch.setattr(side_agent, "_profile_brief", lambda pid: {"name": pid, "seq": names.index(pid) + 1})
+    monkeypatch.setattr(side_agent, "_running_profile_dir", lambda pid: pid)
+    monkeypatch.setattr(side_agent, "upsert_window_memory", lambda *a, **kw: None)
+
+    def read_page(pid, *, max_elements, text_offset, requested_fields, target_id=""):
+        if max_elements == 20:
+            barrier.wait(timeout=5)
+        else:
+            assert target_id == "tab-one"
+        if pid == "four":
+            raise RuntimeError("页面已关闭")
+        fields = [{"label": label, "excerpt": label if label in body else None} for label in (requested_fields or [])]
+        return {
+            "target_id": "tab-" + pid, "title": pid, "url": f"https://{pid}.test/",
+            "text": body, "text_offset": text_offset, "next_text_offset": None, "elements": [],
+            "field_matches": fields,
+        }
+
+    def capture(pid, *, target_id):
+        assert target_id == ("" if pid == "four" else "tab-" + pid)
+        return "preview" if pid in ("one", "four") else None
+
+    monkeypatch.setattr(side_agent.cdp, "snapshot", read_page)
+    monkeypatch.setattr(side_agent, "_capture_preview_jpeg", capture)
+    multi = side_agent.execute_agent_tool("compare_windows_snapshots", {
+        "profile_ids": [" one ", "two", "one", "three", "four", " two "],
+        "text_offset": 4000, "requested_fields": ["末尾字段", "缺失标签"],
+    })
+    result = multi["result"]
+    single = side_agent.execute_agent_tool("snapshot_page", {
+        "profile_id": "one", "text_offset": 4000, "target_id": result["windows"][0]["target_id"],
+    })
+    assert (result["pages_read"], result["screenshots"]) == (3, 2)
+    assert [w["name"] for w in result["windows"]] == names
+    for window in result["windows"][:3]:
+        assert window["text_excerpt"] == single["result"]["text"] == body
+        assert window["text_offset"] == 4000 and window["next_text_offset"] is None
+        assert window["url"] == f"https://{window['title']}.test/"
+    assert result["windows"][3]["error"] == "页面已关闭"
+    assert [item["has_preview"] for item in multi["card"]["items"]] == [True, False, False, True]
+    assert multi["card"]["card_type"] == "snapshot_report"
+    assert multi["card"]["requested_fields"] == ["末尾字段", "缺失标签"]
+    assert multi["card"]["items"][0]["missing_fields"] == ["缺失标签"]
+    assert multi["card"]["items"][0]["matched_fields"] == ["末尾字段"]
+    assert "missing_fields" not in multi["card"]["items"][3]
+    assert all("text_excerpt" not in item and "elements" not in item for item in multi["card"]["items"])
+    assert all("target_id" not in item for item in multi["card"]["items"])
+
+
+def test_compare_window_limit_counts_distinct_windows_before_reading(monkeypatch):
+    ids = [f"window-{i}" for i in range(8)]
+    reads = []
+    monkeypatch.setattr(side_agent, "_profile_brief", lambda pid: None)
+
+    def offline_window(pid):
+        reads.append(pid)
+        raise side_agent.AgentError("测试窗口已关闭")
+
+    monkeypatch.setattr(side_agent, "_running_profile_dir", offline_window)
+    tool = "compare_windows_snapshots"
+    args = {"profile_ids": [ids[0], *ids, ids[-1]]}
+    outcome = side_agent.execute_agent_tool(tool, args)
+    assert [item["profile_id"] for item in outcome["card"]["items"]] == ids
+    assert sorted(reads) == sorted(ids)
+    assert "8 个窗口" in side_agent.describe_tool_call(tool, args)[0]
+
+    reads.clear()
+    with pytest.raises(side_agent.AgentError, match="9 个不同窗口.*每批最多 8"):
+        side_agent.execute_agent_tool(tool, {"profile_ids": [*ids, "window-9"]})
+    assert not reads
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="JavaScript runtime required")
+def test_snapshot_text_cursor_reads_past_the_first_page_without_scrolling(monkeypatch):
+    body = "İ" * 3999 + "🙂" + "末尾字段: MODE[A+B] = ACTIVE"
+
+    class DocumentSession:
+        def __init__(self, path):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def attach_page(self, target_id):
+            return "session", {"target_id": "tab"}
+
+        def eval_isolated(self, sid, script):
+            globals_js = (
+                "const location = {href: 'https://local.test/'};"
+                "const window = {innerWidth: 800, innerHeight: 600, scrollX: 0, scrollY: 0};"
+                "const document = {title: 'Test', readyState: 'complete', querySelectorAll: () => [],"
+                f"body: {{innerText: {json.dumps(body)}}}}};"
+            )
+            result = subprocess.run(["node", "-"], input=globals_js + "console.log(JSON.stringify(" + script + "));",
+                                    text=True, capture_output=True, check=True)
+            return json.loads(result.stdout)
+
+    monkeypatch.setattr(side_agent.cdp, "CDPBrowserSession", DocumentSession)
+    first = side_agent.cdp.snapshot("unused", requested_fields=["mode[a+b]", "不存在", " MODE[A+B] "])
+    second = side_agent.cdp.snapshot("unused", text_offset=first["next_text_offset"])
+    assert first["text_offset"] == 0 and first["next_text_offset"] == 3999
+    assert second["text_offset"] == 3999 and second["next_text_offset"] is None
+    assert first["text"] + second["text"] == body
+    assert len(first["field_matches"]) == 2
+    assert "MODE[A+B] = ACTIVE" in first["field_matches"][0]["excerpt"]
+    assert first["field_matches"][1] == {"label": "不存在", "excerpt": None}
+    assert "field_matches" not in second
+    assert second["viewport"]["scroll_y"] == 0
+    beyond = side_agent.cdp.snapshot("unused", text_offset=9000)
+    assert beyond["text"] == "" and beyond["next_text_offset"] is None
+    with pytest.raises(side_agent.cdp.CDPError, match="text_offset"):
+        side_agent.cdp.snapshot("unused", text_offset=-1)
+    with pytest.raises(side_agent.cdp.CDPError, match="12"):
+        side_agent.cdp.snapshot("unused", requested_fields=["标签"] * 13)
 
 
 def test_deepseek_config_encryption_and_settings_isolation(data_dir):
@@ -432,6 +557,21 @@ def test_per_window_memory_isolation_and_context_compaction(data_dir):
         for recent_msg in tool_msgs[2:]:
             parsed = json.loads(recent_msg["content"])
             assert "elements" in parsed and len(parsed["elements"]) == 1
+
+        # A long comparison can need multiple follow-up reads in the same user request.
+        late_text = "前" * 3700 + "末尾字段"
+        old_batch = {"windows": [{"title": "示例", "text_excerpt": late_text, "elements": [],
+                                   "field_matches": [{"label": "末尾字段", "excerpt": "末尾字段 = 12"}]}]}
+        raw_msgs[1]["tool_calls"][0]["function"]["name"] = "compare_windows_snapshots"
+        raw_msgs[2]["content"] = json.dumps(old_batch, ensure_ascii=False)
+        same_turn = side_agent.build_scoped_llm_messages(raw_msgs, pinned_profile_ids=[], touched_profile_ids=set())
+        current_page = json.loads(next(m["content"] for m in same_turn if m["role"] == "tool"))["windows"][0]
+        assert current_page["text_excerpt"] == late_text and "elements" not in current_page
+        raw_msgs.append({"role": "user", "content": "新的请求"})
+        later = side_agent.build_scoped_llm_messages(raw_msgs, pinned_profile_ids=[], touched_profile_ids=set())
+        historical = json.loads(next(m["content"] for m in later if m["role"] == "tool"))["windows"][0]
+        assert len(historical["text_excerpt"]) == 260
+        assert historical["field_matches"] == current_page["field_matches"]
 
         # Clear Window A memory and verify Window B memory remains untouched
         client.delete(f"/api/v1/agent/memories/{pa}").raise_for_status()

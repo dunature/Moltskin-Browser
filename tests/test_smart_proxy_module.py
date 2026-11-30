@@ -177,6 +177,13 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
     from playwright.sync_api import expect, sync_playwright
     from chromium.native import default_binary, probe
 
+    direct_requests = []
+
+    def check_host_exit(**kwargs):
+        direct_requests.append(kwargs)
+        return {"status": "ok", "exit_ip": "192.0.2.17"}
+
+    monkeypatch.setattr(proxy_checker, "check_direct_ip", check_host_exit)
     monkeypatch.setattr(
         proxy_checker,
         "check_proxy",
@@ -206,8 +213,8 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
             res = server.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
             route.fulfill(status=res.status_code, headers=dict(res.headers), body=res.content)
 
-        page.route("http://panel.test/**", serve)
-        page.goto("http://panel.test/#/windows")
+        page.route("http://control.test/**", serve)
+        page.goto("http://control.test/#/windows", wait_until="domcontentloaded")
 
         page.locator("#windowEmptyCreate").click()
         page.locator("#fName").fill("美区测试店")
@@ -219,6 +226,13 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
 
         expect(page.locator("#quickProxyMask")).to_be_visible()
         expect(page.locator("#quickProxyTitle")).to_contain_text("修改代理（序号：1")
+        assert direct_requests == []
+        page.locator("#qpSourcePool").check()
+        expect(page.locator("#qpTestBtn")).to_have_text("检测本机 IP")
+        page.locator("#qpTestBtn").click()
+        expect(page.locator("#qpDirectInfo")).to_contain_text("192.0.2.17")
+        assert direct_requests == [{"channel": "ipinfo", "force_refresh": True}]
+        page.locator("#qpSourceCustom").check()
         snippet = (
             "美国\n"
             'curl -U "user-mock01-ip-48.45.79.140:MockPass=922StaticISP" '

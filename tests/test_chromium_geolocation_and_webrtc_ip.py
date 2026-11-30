@@ -55,6 +55,40 @@ def test_prepare_launch_geolocation_spoof_and_webrtc_ip_switches(tmp_path, monke
     assert args.count("--webrtc-ip-handling-policy=disable_non_proxied_udp") == 1
 
 
+@pytest.mark.parametrize("proxy_server", [None, "http://127.0.0.1:8080"])
+def test_auto_location_without_coordinates_requires_native_denial(tmp_path, monkeypatch, proxy_server):
+    caps = {chromium_native.CAPABILITY, chromium_native.GEOLOCATION_CAPABILITY, chromium_native.GEOLOCATION_SPOOF_CAPABILITY}
+    monkeypatch.setattr(chromium, "resolve_build", lambda _: chromium_native.InstalledBuild(
+        Path("/bin/echo"), "158.0.8127.88", frozenset(caps)))
+    args, _ = chromium.prepare_launch(tmp_path, "standard", True, geolocation="auto", proxy_server=proxy_server)
+    assert "--moltskin-block-geolocation" in args
+    assert not any(arg.startswith("--moltskin-geolocation=") for arg in args)
+    caps.remove(chromium_native.GEOLOCATION_CAPABILITY)
+    with pytest.raises(ValueError, match="moltskin-block-geolocation"):
+        chromium.prepare_launch(tmp_path, "standard", True, geolocation="auto", proxy_server=proxy_server)
+
+
+def test_auto_location_uses_only_saved_or_resolved_exit_coordinates(monkeypatch):
+    exit_ip, gateway = "192.0.2.10", "192.0.2.20"
+    locations = {exit_ip: (40.0, 10.0), gateway: (20.0, 5.0)}
+    monkeypatch.setattr(geoip, "coordinates_for_ip", locations.get)
+    proxy = {"host": gateway, "exit_ip": exit_ip, "latitude": 0.0, "longitude": 0.0}
+    assert geoip.coordinates_for_profile_proxy(proxy, "p") == geoip.jitter_coordinates(0.0, 0.0, "p")
+    proxy["longitude"] = None
+    assert geoip.coordinates_for_profile_proxy(proxy, "p") == geoip.jitter_coordinates(40.0, 10.0, "p")
+    for unknown in (None, "192.0.2.30"):
+        assert geoip.coordinates_for_profile_proxy({**proxy, "exit_ip": unknown}, "p") is None
+
+
+def test_ipv6_exit_requires_relay_capability(tmp_path, monkeypatch):
+    caps = chromium_native.DESKTOP_CAPABILITIES - {chromium_native.WEBRTC_IPV6_RELAY_CAPABILITY}
+    monkeypatch.setattr(chromium, "resolve_build", lambda _: (Path("/bin/echo"), "158", caps))
+    with pytest.raises(ValueError, match="IPv6 WebRTC"):
+        chromium.prepare_launch(tmp_path, "standard", True, webrtc_policy="proxy", webrtc_public_ip="2001:db8::77")
+    with pytest.raises(ValueError, match="公网 IP 格式"):
+        chromium.prepare_launch(tmp_path, "standard", True, webrtc_policy="proxy", webrtc_public_ip="fe80::1%en0")
+
+
 class _GeoWebrtcHandler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         body = b"<!doctype html><html><head><meta charset='utf-8'></head><body>ok</body></html>"
@@ -66,6 +100,44 @@ class _GeoWebrtcHandler(BaseHTTPRequestHandler):
 
     def log_message(self, *_args):
         return
+
+
+@pytest.mark.skipif(not chromium_native.default_binary().exists(), reason="needs installed Chromium")
+def test_ipv6_proxy_without_turn_has_no_advertised_relay():
+    binary, _, _ = chromium_native.probe_capabilities(chromium_native.default_binary())
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=str(binary), args=[
+            "--moltskin-webrtc-public-ip=2001:db8::77",
+            "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+        ])
+        try:
+            result = browser.new_page().evaluate("""async () => {
+                const config = {iceServers: [{urls: 'stun:[::1]:9'}], iceTransportPolicy: 'all'};
+                const pc = new RTCPeerConnection(config);
+                try {
+                    const initial = pc.getConfiguration().iceTransportPolicy;
+                    pc.setConfiguration(config);
+                    const candidates = [];
+                    const complete = new Promise((resolve, reject) => {
+                        const timer = setTimeout(() => reject(Error('ICE gathering timed out')), 8000);
+                        pc.onicecandidate = ({candidate}) => {
+                            if (candidate) candidates.push(candidate.candidate);
+                            else { clearTimeout(timer); resolve(); }
+                        };
+                    });
+                    pc.createDataChannel('loopback-test');
+                    await pc.setLocalDescription(await pc.createOffer());
+                    await complete;
+                    return {initial, effective: pc.getConfiguration().iceTransportPolicy,
+                        candidates, sdp: pc.localDescription.sdp};
+                } finally { pc.close(); }
+            }""")
+        finally:
+            browser.close()
+    assert result["initial"] == result["effective"] == "relay"
+    assert result["candidates"] == []
+    assert "a=candidate:" not in result["sdp"]
+    assert "2001:db8::77" not in result["sdp"]
 
 
 @pytest.mark.skipif(

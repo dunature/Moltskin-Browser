@@ -1,0 +1,47 @@
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 9f24089f7d..1b447b7e4b 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -464,6 +464,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
+       puts("moltskin-webgl-params");
+       puts("moltskin-webgpu");
+       puts("moltskin-webrtc-public-ip");
++      puts("moltskin-webrtc-ipv6-relay");
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+       puts("moltskin-panel");
+       puts("moltskin-toolbar");
+diff --git a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
+index 1a46ed0ce3..f3c7841e52 100644
+--- a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
++++ b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
+@@ -357,6 +357,8 @@ bool AreIceCandidatesAdministrativelyProhibited(ExecutionContext* context) {
+   return false;
+ }
+ 
++const std::string& MoltskinConfiguredWebrtcPublicIp();
++
+ webrtc::PeerConnectionInterface::RTCConfiguration ParseConfiguration(
+     ExecutionContext* context,
+     const RTCConfiguration* configuration,
+@@ -375,6 +377,12 @@ webrtc::PeerConnectionInterface::RTCConfiguration ParseConfiguration(
+         IceTransportPolicyFromEnum(configuration->iceTransports().AsEnum());
+   }
+ 
++  // An IPv6 exit address alone is not an allocated ICE endpoint. Use the
++  // native relay path so events, stats and SDP describe the same allocation.
++  if (MoltskinConfiguredWebrtcPublicIp().find(':') != std::string::npos) {
++    web_configuration.type = webrtc::PeerConnectionInterface::kRelay;
++  }
++
+   switch (configuration->bundlePolicy().AsEnum()) {
+     case V8RTCBundlePolicy::Enum::kMaxCompat:
+       web_configuration.bundle_policy =
+@@ -2647,7 +2655,7 @@ const std::string& MoltskinConfiguredWebrtcPublicIp() {
+     if (sock.IsNil() || sock.IsUnresolvedIP()) {
+       return std::string();
+     }
+-    return sock.HostAsURIString();
++    return sock.ipaddr().ToString();
+   }());
+   return *kPublicIp;
+ }

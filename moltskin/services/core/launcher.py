@@ -313,19 +313,7 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         acc = float(profile["geolocation_accuracy"] or 25.0)
         geolocation_coords = (float(lat), float(lon), acc)
     elif profile["geolocation"] == "auto" and proxy:
-        plat = proxy.get("latitude")
-        plon = proxy.get("longitude")
-        if plat is not None and plon is not None:
-            base_coords: tuple[float, float] | None = (float(plat), float(plon))
-        else:
-            base_coords = (
-                geoip.coordinates_for_ip(proxy.get("exit_ip"))
-                or geoip.coordinates_for_ip(proxy.get("host"))
-            )
-        if base_coords is not None:
-            geolocation_coords = geoip.jitter_coordinates(
-                base_coords[0], base_coords[1], profile["id"]
-            )
+        geolocation_coords = geoip.coordinates_for_profile_proxy(proxy, profile_id)
 
     webrtc_policy = profile["webrtc_policy"] or "standard"
     webrtc_public_ip = ""

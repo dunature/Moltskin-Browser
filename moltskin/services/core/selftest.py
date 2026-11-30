@@ -58,14 +58,7 @@ def run(profile: dict, proxy: dict | None = None) -> dict:
         if lat is not None and lon is not None:
             geolocation_coords = (float(lat), float(lon), float(profile.get("geolocation_accuracy") or 25.0))
     elif profile.get("geolocation") == "auto" and proxy:
-        plat, plon = proxy.get("latitude"), proxy.get("longitude")
-        base_coords = (
-            (float(plat), float(plon))
-            if plat is not None and plon is not None
-            else (geoip.coordinates_for_ip(proxy.get("exit_ip")) or geoip.coordinates_for_ip(proxy.get("host")))
-        )
-        if base_coords is not None:
-            geolocation_coords = geoip.jitter_coordinates(base_coords[0], base_coords[1], profile_id)
+        geolocation_coords = geoip.coordinates_for_profile_proxy(proxy, profile_id)
 
     with db.session() as conn:
         ext_ids = [

@@ -8,6 +8,8 @@ or the upstream `Chromium` name.
 
 from __future__ import annotations
 
+import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -100,6 +102,7 @@ def brand_app_bundle(
     bundle_id: str,
     icon_png: Path,
     requires_aqua: bool = False,
+    register: bool = True,
 ) -> None:
     """Apply product name, bundle identifier, and `.icns` icon to a macOS `.app` bundle."""
     if sys.platform != "darwin" or not app_bundle.is_dir():
@@ -153,7 +156,7 @@ def brand_app_bundle(
 
     try:
         os.utime(app_bundle, None)
-        if _LSREGISTER.is_file():
+        if register and _LSREGISTER.is_file():
             subprocess.run(
                 [str(_LSREGISTER), "-f", str(app_bundle)],
                 check=False,
@@ -193,7 +196,17 @@ def _clone_bundle(source_app: Path, target_app: Path) -> None:
         check=False,
     )
     if res.returncode != 0:
+        if target_app.exists():
+            shutil.rmtree(target_app)
         shutil.copytree(source_app, target_app, symlinks=True)
+
+
+def _file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
@@ -204,23 +217,35 @@ def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
     if source_app is None:
         return browser_binary
 
-    ensure_browser_app_branded(browser_binary)
-
     panel_app = data_dir / "Moltskin.app"
     panel_exec = panel_app / "Contents" / "MacOS" / browser_binary.name
-    source_stat = browser_binary.stat()
-    needs_clone = not panel_exec.is_file()
-    if not needs_clone:
-        try:
-            pstat = panel_exec.stat()
-            if pstat.st_size != source_stat.st_size:
-                needs_clone = True
-        except OSError:
-            needs_clone = True
-
-    if needs_clone:
+    panel_icon = PANEL_ICON_PNG if PANEL_ICON_PNG.is_file() else (ROOT / "web" / "logo.png")
+    framework = source_app / "Contents/Frameworks/Chromium Framework.framework/Chromium Framework"
+    with browser_binary.open("rb") as stream:
+        is_script = stream.read(2) == b"#!"
+    # Signing the branded copy changes its bytes. Record the source digests
+    # inside that copy, including the framework that contains Chromium itself.
+    identity = {
+        "launcher": _file_digest(browser_binary),
+        "framework": _file_digest(framework) if not is_script or framework.is_file() else None,
+        "icon": _file_digest(panel_icon) if panel_icon.is_file() else None,
+        "info": _file_digest(source_app / "Contents/Info.plist"),
+    }
+    resource_seal = source_app / "Contents/_CodeSignature/CodeResources"
+    if resource_seal.is_file():
+        identity["resources"] = _file_digest(resource_seal)
+    stamp = Path("Contents/Resources/.moltskin-panel-source.json")
+    try:
+        matches = panel_exec.is_file() and json.loads((panel_app / stamp).read_text()) == identity
+    except (OSError, ValueError):
+        matches = False
+    if matches and not is_script:
+        matches = subprocess.run(
+            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(panel_app)],
+            capture_output=True, check=False,
+        ).returncode == 0
+    if not matches:
         data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        panel_icon = PANEL_ICON_PNG if PANEL_ICON_PNG.is_file() else (ROOT / "web" / "logo.png")
         with tempfile.TemporaryDirectory(dir=data_dir, prefix=".panel-app-") as tmp:
             staged = Path(tmp) / "Moltskin.app"
             _clone_bundle(source_app, staged)
@@ -230,19 +255,21 @@ def ensure_panel_app(browser_binary: Path, data_dir: Path) -> Path:
                 bundle_id=PANEL_BUNDLE_ID,
                 icon_png=panel_icon,
                 requires_aqua=True,
+                register=False,
             )
+            (staged / stamp).write_text(json.dumps(identity), encoding="utf-8")
+            if not is_script:
+                subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(staged)], check=True)
+                subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(staged)], check=True)
             if panel_app.exists() or panel_app.is_symlink():
-                shutil.rmtree(panel_app)
-            staged.rename(panel_app)
-    else:
-        panel_icon = PANEL_ICON_PNG if PANEL_ICON_PNG.is_file() else (ROOT / "web" / "logo.png")
-        brand_app_bundle(
-            panel_app,
-            app_name=PANEL_APP_NAME,
-            bundle_id=PANEL_BUNDLE_ID,
-            icon_png=panel_icon,
-            requires_aqua=True,
-        )
+                # macOS RENAME_SWAP exchanges two nonempty bundles atomically.
+                # TemporaryDirectory now owns the previous panel for cleanup.
+                libc = ctypes.CDLL(None, use_errno=True)
+                if libc.renamex_np(os.fsencode(staged), os.fsencode(panel_app), 0x2) != 0:
+                    error = ctypes.get_errno()
+                    raise OSError(error, os.strerror(error), panel_app)
+            else:
+                staged.rename(panel_app)
 
     if _LSREGISTER.is_file():
         subprocess.run(

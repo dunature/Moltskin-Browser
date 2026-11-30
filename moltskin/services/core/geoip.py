@@ -64,6 +64,16 @@ def coordinates_for_ip(ip: str | None) -> tuple[float, float] | None:
     return parse_loc_pair(record.get("loc"))
 
 
+def coordinates_for_profile_proxy(proxy: dict, profile_id: str) -> tuple[float, float, float] | None:
+    latitude, longitude = proxy.get("latitude"), proxy.get("longitude")
+    coords = None
+    if latitude is not None and longitude is not None:
+        coords = parse_loc_pair(f"{latitude},{longitude}")
+    if coords is None:
+        coords = coordinates_for_ip(proxy.get("exit_ip"))
+    return jitter_coordinates(*coords, profile_id) if coords is not None else None
+
+
 def jitter_coordinates(
     latitude: float,
     longitude: float,

@@ -792,6 +792,15 @@ def delete_agent_thread(thread_id: str) -> dict[str, Any]:
 # Tool Specifications for Multi-Window & Memory-Aware DeepSeek Agent
 # ---------------------------------------------------------------------------
 
+_MAX_SNAPSHOT_WINDOWS = 8
+_SNAPSHOT_READ_PARAMETERS = {
+    "text_offset": {"type": "integer", "minimum": 0, "description": "默认 0；续读时传上次返回的 next_text_offset。"},
+    "requested_fields": {
+        "type": "array", "maxItems": 12, "items": {"type": "string", "minLength": 1, "maxLength": 80},
+        "description": "核对具体字段时传入页面上的字面标签；在整篇正文中查找第一处命中，返回原文片段。命中标签本身不能证明读到了值。",
+    },
+}
+
 AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -945,14 +954,18 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "compare_windows_snapshots",
-            "description": "同时并发读取多个运行中浏览器窗口的页面无痕快照与实时截图，适合跨账号巡检状态、核对草稿或对比数据。",
+            "description": f"并发读取各窗口当前页面的正文、URL、标题与可选截图。每批最多 {_MAX_SNAPSHOT_WINDOWS} 个不同窗口，更多窗口须分批全部读取。若字段未出现且 next_text_offset 非空，并发调用 snapshot_page，用各窗返回的 target_id 和偏移续读同一标签页。滚动不会翻动正文分页。页面读取数与截图数分开计数，两者均不表示字段已读全。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "profile_ids": {
                         "type": "array",
-                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "maxItems": _MAX_SNAPSHOT_WINDOWS,
+                        "description": "按读取顺序列出不同窗口的 ID。",
+                        "items": {"type": "string", "minLength": 1},
                     },
+                    **_SNAPSHOT_READ_PARAMETERS,
                 },
                 "required": ["profile_ids"],
             },
@@ -1002,10 +1015,14 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "snapshot_page",
-            "description": "在无痕隔离域读取单个窗口当前页面的标题、URL、可见文本摘要以及可交互按钮/输入框的 CSS 选择器列表。",
+            "description": "读取单窗页面标题、URL、正文和交互元素。若字段未出现且 next_text_offset 非空，传回同一 target_id 和该偏移续读，并核对 URL 是否仍是同一页面。偏移为空且没有证据时应报告未读到。",
             "parameters": {
                 "type": "object",
-                "properties": {"profile_id": {"type": "string"}},
+                "properties": {
+                    "profile_id": {"type": "string"},
+                    "target_id": {"type": "string", "description": "指定标签页；续读时使用首次结果中的 target_id。"},
+                    **_SNAPSHOT_READ_PARAMETERS,
+                },
                 "required": ["profile_id"],
             },
         },
@@ -1183,6 +1200,7 @@ BASE_SYSTEM_PROMPT = """你是内嵌于 Moltskin 指纹浏览器控制台的 **�
    - 若目标窗口记忆中包含「标准作业流程 (SOP)」，执行同类重复任务时优先参考其中沉淀的入口 URL、步骤顺序与元素提示，减少盲目试错；
    - 当用户交代某个窗口的定位、人设、常用标签、禁忌或要求记下操作流程时，调用 `save_window_memory` 持久化保存。
 4. **多窗口真并发编排、后台静默操控与发布边界**：
+   - 同时核对多窗页面字段时，优先用 compare_windows_snapshots，把用户指定的页面标签放入 requested_fields。逐窗以真实 URL、标题和原文片段核对结果。若片段没有所需值且 next_text_offset 非空，并发调用 snapshot_page，传回各窗的 target_id 和偏移续读；若 URL 改变须重新读取。滚动不会改变正文分页。分别报告页面读取、截图及字段证据，未读到的值须明确标出。
    - **双窗/多窗必须同一轮并发发出**：当用户要求同时操作 2 个或更多窗口（例如同时打开网页、同时点击元素、同时输入不同文案、同时滚动浏览、同时读取快照）时，你必须在**同一轮回复中一次性并发返回所有目标窗口的工具调用**（例如同一批次同时发出窗口 A 和窗口 B 的 `click_element` / `navigate_page` / `type_text_human` / `scroll_page` / `snapshot_page` / `read_window_memory`，或直接调用 `batch_dispatch_windows`）。底层引擎会在多线程中同时驱动所有窗口，使用户在监视器四宫格中同时看到多个窗口的炫彩边框与各自独立的鼠标实时移动，切勿拆成多轮串行逐个操作。
    - **默认后台静默操控**：当用户说「打开某窗口」「操控某窗口打开某网页/点击/输入」或「批量打开几个窗口」时，所有实时画面和鼠标轨迹都会直接呈现在控制台上方的小窗口监视器中。除非用户明确要求「把桌面窗口宫格平铺 / 排列到屏幕上」，否则**一律保持 `arrange_layout="none"`，且不要调用 `arrange_windows`**，确保外部浏览器窗口保持原地不动、不跳到前台遮挡控制台；回复时也不要声称“已宫格排列”。
    - 点击最终的「发布 / Post / Tweet / Share / 发送 / 提交」按钮时，调用 `click_element`（或 `batch_dispatch_windows` 子任务）必须传 `purpose="publish_or_submit"`。
@@ -1347,20 +1365,25 @@ def build_scoped_llm_messages(
     non_sys = _sanitize_tool_call_history([m for m in raw_messages if m.get("role") != "system"])
     tool_indices = [i for i, m in enumerate(non_sys) if m.get("role") == "tool"]
     stale_tool_set = set(tool_indices[:-4]) if len(tool_indices) > 4 else set()
+    last_user_index = max((i for i, m in enumerate(non_sys) if m.get("role") == "user"), default=-1)
 
     compacted: list[dict[str, Any]] = [system_msg]
     for idx, msg in enumerate(non_sys):
         if idx in stale_tool_set and isinstance(msg.get("content"), str) and '"elements"' in msg["content"]:
             try:
                 data = json.loads(msg["content"])
-                if isinstance(data, dict) and "elements" in data:
-                    slim = {
-                        "url": data.get("url", ""),
-                        "title": data.get("title", ""),
-                        "text_excerpt": str(data.get("text") or "")[:260],
-                        "elements_compacted": f"已自动折叠 {len(data.get('elements') or [])} 个历史旧元素，若需再次点击请重新 snapshot_page",
-                    }
-                    compacted.append({**msg, "content": json.dumps(slim, ensure_ascii=False)})
+                if isinstance(data, dict):
+                    pages = data["windows"] if isinstance(data.get("windows"), list) else [data]
+                    for page in pages:
+                        if not isinstance(page, dict) or "elements" not in page:
+                            continue
+                        elements = page.pop("elements")
+                        page["elements_compacted"] = f"已折叠 {len(elements or [])} 个历史交互元素"
+                        # Keep all page chunks from the current request available for the final comparison.
+                        if idx < last_user_index:
+                            excerpt = page.pop("text", page.get("text_excerpt", ""))
+                            page["text_excerpt"] = str(excerpt)[:260]
+                    compacted.append({**msg, "content": json.dumps(data, ensure_ascii=False)})
                     continue
             except Exception:  # noqa: BLE001
                 pass
@@ -1457,10 +1480,10 @@ def _running_profile_dir(profile_id: str) -> Path:
     return config.stored_profile_directory(row["id"], row["user_data_dir"])
 
 
-def _capture_preview_jpeg(profile_id: str) -> str | None:
+def _capture_preview_jpeg(profile_id: str, *, target_id: str = "") -> str | None:
     try:
         pdir = _running_profile_dir(profile_id)
-        shot = cdp.screenshot(pdir, image_format="jpeg", timeout=1.8)
+        shot = cdp.screenshot(pdir, target_id=target_id, image_format="jpeg", timeout=1.8)
         b64 = shot.get("data_base64")
         if b64:
             return f"data:image/jpeg;base64,{b64}"
@@ -1562,7 +1585,7 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         tasks = args.get("tasks") or []
         return (f"多窗口并发编排执行（{len(tasks)} 个窗口）", "并发跳转 / 自动填表 / 逐窗口差异化拟人输入", prof)
     if tool_name == "compare_windows_snapshots":
-        return (f"多窗口并发巡检页面状态（{len(pids)} 个窗口）", "无痕隔离域快照与画面采集", prof)
+        return (f"多窗口并发巡检页面状态（{len(pids)} 个窗口）", f"按窗口读取页面和截图，每批最多 {_MAX_SNAPSHOT_WINDOWS} 个窗口", prof)
     if tool_name == "stop_profile":
         return (f"关闭浏览器窗口 · {p_tag}", "", prof)
     if tool_name == "arrange_windows":
@@ -1949,40 +1972,65 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         }
 
     if tool_name == "compare_windows_snapshots":
-        pids = [str(x).strip() for x in (args.get("profile_ids") or []) if str(x).strip()][:8]
+        raw_ids = args.get("profile_ids")
+        if (not isinstance(raw_ids, list) or not raw_ids
+                or any(not isinstance(pid, str) or not pid.strip() for pid in raw_ids)):
+            raise AgentError("请选择要读取的窗口，profile_ids 须为非空窗口 ID 列表。")
+        pids = _extract_target_profile_ids(tool_name, {"profile_ids": raw_ids})
+        if len(pids) > _MAX_SNAPSHOT_WINDOWS:
+            raise AgentError(f"本次指定了 {len(pids)} 个不同窗口，超过单批上限。请分批读取，每批最多 {_MAX_SNAPSHOT_WINDOWS} 个窗口。")
+        fields = cdp.normalize_snapshot_fields(args.get("requested_fields"))
 
         def _snap_one(pid: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
-            prof = _strip_dir(_profile_brief(pid))
+            row = {"profile_id": pid, "name": pid, "ok": False, "has_preview": False}
+            target_id = ""
             try:
+                prof = _strip_dir(_profile_brief(pid))
+                if prof:
+                    row.update(name=prof["name"], seq=prof["seq"])
                 pdir = _running_profile_dir(pid)
-                snap_dom = cdp.snapshot(pdir, max_elements=25)
-                img = _capture_preview_jpeg(pid)
-                fr = {"profile": prof, "preview_image": img, "url": snap_dom.get("url", "")} if (img and prof) else None
-                return (
-                    {
-                        "profile_id": pid,
-                        "name": prof["name"] if prof else pid,
-                        "ok": True,
-                        "url": snap_dom.get("url", ""),
-                        "title": snap_dom.get("title", ""),
-                        "text_excerpt": str(snap_dom.get("text") or "")[:600],
-                        "elements": (snap_dom.get("elements") or [])[:20],
-                    },
-                    fr,
-                )
             except Exception as exc:  # noqa: BLE001
-                return ({"profile_id": pid, "name": prof["name"] if prof else pid, "ok": False, "error": str(exc)}, None)
+                row["error"] = str(exc)
+                return row, None
+            try:
+                page = cdp.snapshot(pdir, max_elements=20, text_offset=args.get("text_offset", 0), requested_fields=fields)
+                target_id = page["target_id"]
+                row.update(target_id=target_id, url=page["url"], title=page["title"], text_excerpt=page["text"],
+                           text_offset=page["text_offset"], next_text_offset=page["next_text_offset"],
+                           elements=page["elements"])
+                if fields:
+                    row["field_matches"] = page["field_matches"]
+                row["ok"] = True
+            except Exception as exc:  # noqa: BLE001
+                row["error"] = str(exc)
+            image = _capture_preview_jpeg(pid, target_id=target_id)
+            if image and prof:
+                row["has_preview"] = True
+                return row, {"profile": prof, "preview_image": image, "url": row.get("url", "")}
+            return row, None
 
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(pids)))) as pool:
             pairs = list(pool.map(_snap_one, pids))
         snapshots = [p[0] for p in pairs]
         frames = [p[1] for p in pairs if p[1] is not None]
+        read_count = sum(1 for entry in snapshots if entry["ok"])
+        summary = f"已读取 {read_count}/{len(pids)} 个窗口的页面，已获取 {len(frames)}/{len(pids)} 张截图"
+        card_items = []
+        for row in snapshots:
+            item = {k: v for k, v in row.items() if k not in ("target_id", "text_excerpt", "elements", "field_matches")}
+            if "field_matches" in row:
+                item["matched_fields"] = [m["label"] for m in row["field_matches"] if m["excerpt"] is not None]
+                item["missing_fields"] = [m["label"] for m in row["field_matches"] if m["excerpt"] is None]
+            card_items.append(item)
+        card = {"card_type": "snapshot_report", "title": "多窗口页面读取", "items": card_items}
+        if fields:
+            card["requested_fields"] = fields
         return {
-            "result": {"windows": snapshots},
-            "summary": f"已并发采集 {len(frames)}/{len(pids)} 个窗口的实时快照",
+            "result": {"windows": snapshots, "pages_read": read_count, "screenshots": len(frames)},
+            "summary": summary,
             "preview_image": frames[0]["preview_image"] if frames else None,
             "window_frames": frames,
-            "card": None,
+            "card": card,
         }
 
     if tool_name == "stop_profile":
@@ -2043,10 +2091,9 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "snapshot_page":
         pid = str(args["profile_id"])
         pdir = _running_profile_dir(pid)
-        res = cdp.snapshot(pdir, max_elements=60)
-        if isinstance(res.get("text"), str) and len(res["text"]) > 3500:
-            res["text"] = res["text"][:3500] + "…"
-        snap = _capture_preview_jpeg(pid)
+        res = cdp.snapshot(pdir, max_elements=60, target_id=args.get("target_id", ""), text_offset=args.get("text_offset", 0),
+                           requested_fields=args.get("requested_fields"))
+        snap = _capture_preview_jpeg(pid, target_id=res["target_id"])
         if res.get("url"):
             upsert_window_memory(pid, last_url=str(res["url"]))
         prof_pub = _strip_dir(_profile_brief(pid))

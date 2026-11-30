@@ -26,8 +26,8 @@ class MacOSPlatform(PosixPlatformAdapter):
         if configured:
             return Path(configured).expanduser()
         out = Path.home() / "chromium-baseline" / "src" / "out"
-        for directory in ("MoltskinHardwarePrivacy", "MoltskinGraphicsPrivacy", "MoltskinLocation", "MoltskinMedia",
-                          "MoltskinToolbar", "MoltskinPanel", "Moltskin"):
+        for directory in ("Moltskin", "MoltskinHardwarePrivacy", "MoltskinGraphicsPrivacy", "MoltskinLocation",
+                          "MoltskinMedia", "MoltskinToolbar", "MoltskinPanel"):
             for app_name in ("Moltskin Browser.app", "Chromium.app"):
                 binary = out / directory / app_name
                 if (binary / "Contents" / "MacOS" / "Chromium").is_file():

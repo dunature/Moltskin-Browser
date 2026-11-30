@@ -470,8 +470,43 @@ _SNAPSHOT_JS = """
     elements.push(item);
   }
   const bodyText = __INCLUDE_TEXT__
-    ? ((document.body && document.body.innerText) || '').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 4000)
+    ? ((document.body && document.body.innerText) || '').replace(/\\n{3,}/g, '\\n\\n').trim()
     : '';
+  // Offsets are UTF-16 positions in the normalized document text. Never split a surrogate pair.
+  const boundary = (index) => {
+    const unit = bodyText.charCodeAt(index);
+    const prev = bodyText.charCodeAt(index - 1);
+    return unit >= 0xdc00 && unit <= 0xdfff && prev >= 0xd800 && prev <= 0xdbff ? index - 1 : index;
+  };
+  const start = boundary(Math.min(__TEXT_OFFSET__, bodyText.length));
+  const end = boundary(Math.min(start + 4000, bodyText.length));
+  const labels = __REQUESTED_FIELDS__;
+  const matches = [];
+  if (labels.length) {
+    const folded = bodyText.toLowerCase();
+    // Unicode lowercasing can expand letters (e.g. İ). Keep excerpts in the original text.
+    const sourceIndex = (pos) => {
+      if (bodyText.length === folded.length) return pos;
+      let source = 0, normalized = 0;
+      for (const ch of bodyText) {
+        if (normalized >= pos) break;
+        normalized += ch.toLowerCase().length;
+        source += ch.length;
+      }
+      return source;
+    };
+    for (const label of labels) {
+      const needle = label.toLowerCase();
+      const pos = folded.indexOf(needle);
+      let excerpt = null;
+      if (pos !== -1) {
+        const from = boundary(Math.max(0, sourceIndex(pos) - 32));
+        const to = boundary(Math.min(bodyText.length, sourceIndex(pos + needle.length) + 128));
+        excerpt = bodyText.slice(from, to);
+      }
+      matches.push({label, excerpt});
+    }
+  }
   return {
     url: location.href,
     title: document.title || '',
@@ -482,7 +517,10 @@ _SNAPSHOT_JS = """
       scroll_x: Math.round(window.scrollX),
       scroll_y: Math.round(window.scrollY),
     },
-    text: bodyText,
+    text: bodyText.slice(start, end),
+    text_offset: start,
+    next_text_offset: end < bodyText.length ? end : null,
+    ...(labels.length ? {field_matches: matches} : {}),
     elements,
   };
 })()
@@ -659,21 +697,44 @@ def navigate(
         }
 
 
+def normalize_snapshot_fields(fields: list[str] | None) -> list[str]:
+    if fields is None:
+        return []
+    if not isinstance(fields, list) or len(fields) > 12:
+        raise CDPError("INVALID_SNAPSHOT_FIELDS", "requested_fields 最多可包含 12 个标签")
+    normalized = {}
+    for field in fields:
+        if not isinstance(field, str) or not 1 <= len(field.strip()) <= 80:
+            raise CDPError("INVALID_SNAPSHOT_FIELDS", "每个标签须为 1 至 80 个字符的文本")
+        label = field.strip()
+        normalized.setdefault(label.lower(), label)
+    return list(normalized.values())
+
+
 def snapshot(
     profile_dir: str | Path,
     *,
     target_id: str = "",
     max_elements: int = 120,
     include_text: bool = True,
+    text_offset: int = 0,
+    requested_fields: list[str] | None = None,
 ) -> dict[str, Any]:
     cap = max(1, min(int(max_elements), 500))
+    if type(text_offset) is not int or not 0 <= text_offset <= 2**53 - 1:
+        raise CDPError("INVALID_TEXT_OFFSET", "text_offset 必须为非负安全整数")
+    fields = normalize_snapshot_fields(requested_fields)
+    if fields and not include_text:
+        raise CDPError("INVALID_SNAPSHOT_FIELDS", "核对正文字段需要开启 include_text")
     script = _SNAPSHOT_JS.replace("__MAX_ELEMENTS__", str(cap)).replace(
         "__INCLUDE_TEXT__", "true" if include_text else "false"
-    )
+    ).replace("__TEXT_OFFSET__", str(text_offset)).replace("__REQUESTED_FIELDS__", json.dumps(fields))
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id)
         data = cdp.eval_isolated(sid, script)
-        return {"target_id": target["target_id"], **(data or {})}
+        if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not data.get("url"):
+            raise CDPError("SNAPSHOT_UNAVAILABLE", "页面未返回正文快照和 URL")
+        return {"target_id": target["target_id"], **data}
 
 
 def _move_cursor(

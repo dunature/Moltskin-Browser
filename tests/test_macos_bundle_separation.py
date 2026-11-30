@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import plistlib
+import subprocess
 import sys
 
 import pytest
@@ -13,7 +14,8 @@ from moltskin.services.core import chromium
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS bundle branding only runs on darwin")
-def test_panel_and_browser_bundles_have_distinct_names_ids_and_icons(tmp_path):
+def test_panel_and_browser_bundles_have_distinct_names_ids_and_icons(tmp_path, monkeypatch):
+    monkeypatch.setattr(macos_bundle, "_LSREGISTER", tmp_path / "absent")
     # Build a synthetic Chromium.app skeleton
     browser_app = tmp_path / "Chromium.app"
     (browser_app / "Contents" / "MacOS").mkdir(parents=True)
@@ -34,7 +36,13 @@ def test_panel_and_browser_bundles_have_distinct_names_ids_and_icons(tmp_path):
         plistlib.dumps({"CFBundleGetInfoString": "Chromium 158.0"})
     )
 
+    # Normal browser startup owns source branding. Panel preparation must not
+    # modify the browser bundle that profile windows may already be using.
+    macos_bundle.ensure_browser_app_branded(binary)
     data_dir = tmp_path / "data"
+    framework = browser_app / "Contents/Frameworks/Chromium Framework.framework/Chromium Framework"
+    framework.parent.mkdir(parents=True)
+    framework.write_bytes(b"first-build")
     panel_exec = macos_bundle.ensure_panel_app(binary, data_dir)
     panel_app = data_dir / "Moltskin.app"
     assert panel_exec == panel_app / "Contents" / "MacOS" / "Chromium"
@@ -61,6 +69,29 @@ def test_panel_and_browser_bundles_have_distinct_names_ids_and_icons(tmp_path):
     )
     assert zh_strings["CFBundleDisplayName"] == "Moltskin Browser"
     assert "Chromium" not in zh_strings["CFBundleGetInfoString"]
+    panel_framework = panel_app / framework.relative_to(browser_app)
+    first_inode = panel_framework.stat().st_ino
+    assert macos_bundle.ensure_panel_app(binary, data_dir) == panel_exec
+    assert panel_framework.stat().st_ino == first_inode
+
+    framework.write_bytes(b"other-build")
+    assert macos_bundle.ensure_panel_app(binary, data_dir) == panel_exec
+    assert panel_framework.read_bytes() == b"other-build"
+
+    # A signing failure in the staged replacement leaves the working app intact.
+    binary.write_bytes(b"native test placeholder")
+    run = subprocess.run
+
+    def fail_signature(args, **kwargs):
+        if args[0] == "/usr/bin/codesign":
+            raise subprocess.CalledProcessError(1, args)
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fail_signature)
+    with pytest.raises(subprocess.CalledProcessError):
+        macos_bundle.ensure_panel_app(binary, data_dir)
+    assert panel_exec.read_bytes() == b"#!/bin/sh\nexit 0\n"
+    assert panel_framework.read_bytes() == b"other-build"
 
 
 def test_prepare_launch_passes_dock_badge_only_for_headed_capable_build(tmp_path, monkeypatch):
