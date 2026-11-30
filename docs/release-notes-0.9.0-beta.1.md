@@ -9,7 +9,7 @@
 ## 安装包下载与校验
 
 - **安装包**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip`（193 MB，内置完整自研 `Moltskin Browser.app` 内核包，零外部浏览器依赖）
-- **SHA-256**：`09af04800320a5363d8366af2c5f8672362f188d5156faee3ea3a9dfdbf098ed`
+- **SHA-256**：`3e41596055f62818ccf2fdbc6ed8c06076edafa584c9bf24c61a28d580d3714d`
 - **校验附件**：`Moltskin-0.9.0-beta.1-macOS-arm64.zip.sha256`
 
 ```bash
