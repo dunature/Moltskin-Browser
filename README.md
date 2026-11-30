@@ -64,10 +64,10 @@ Below is an unedited real-time desktop capture: **DeepSeek V4.1 Flash** concurre
 
 ## Product Visual Tour
 
-| Studio Workspace, 2×2 Live Wall & Approval Gate | Multi-Window Isolated-World Synchronizer |
+| Self-Consistent Fingerprint & Social Vault | Multi-Window Isolated-World Synchronizer |
 | :---: | :---: |
-| <img src="docs/screenshots/overview-v0.9.png" alt="Studio Workspace & Approval Gate"> | <img src="docs/screenshots/synchronizer.png" alt="Multi-Window Synchronizer"> |
-| **8 isolated environments**, live telemetry ledger, simultaneous multi-cursor preview, and pre-publish approval interception. | Real-time Master-to-Follower click/scroll/input mirroring in isolated worlds plus per-window unique copy broadcasting. |
+| <img src="docs/screenshots/create-profile.png" alt="Create Profile & Fingerprint Preset"> | <img src="docs/screenshots/synchronizer.png" alt="Multi-Window Synchronizer"> |
+| One-click coherent `macOS` / `Windows` / `Linux` hardware presets, multi-platform brand badges, and encrypted 2FA TOTP vault. | Real-time Master-to-Follower click/scroll/input mirroring in isolated worlds plus per-window unique copy broadcasting. |
 
 | Proxy Inventory & Multi-Channel Health Probing | Smart Vendor `curl` Parser & Inline Assignment |
 | :---: | :---: |

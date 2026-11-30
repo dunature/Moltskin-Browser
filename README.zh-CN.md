@@ -64,10 +64,10 @@
 
 ## 产品界面全景
 
-| 一体化矩阵工作台、2×2 实时同屏墙与发布前审批拦截 | 无痕隔离域多窗口同步器与差异化群发 |
+| 一键自洽真实硬件画像与多平台凭证托管 | 无痕隔离域多窗口同步器与差异化群发 |
 | :---: | :---: |
-| <img src="docs/screenshots/overview-v0.9.png" alt="Moltskin 矩阵工作台与多窗 AI 中控"> | <img src="docs/screenshots/synchronizer.png" alt="多窗口同步器"> |
-| **8 路跨平台社媒环境**、实时配额台账、双窗口独立 AI 光标并发执行，以及提交前 `审批拦截` 安全闸门。 | 基于 `Page.createIsolatedWorld` 主从实时镜像点击/滚轮/输入，支持逐窗口分发不同文案防限流。 |
+| <img src="docs/screenshots/create-profile.png" alt="创建环境与自洽指纹预设"> | <img src="docs/screenshots/synchronizer.png" alt="多窗口同步器"> |
+| 一键生成逻辑自洽的 `macOS` / `Windows` / `Linux` 真实机型参数，支持多选社媒官方图标与本机加密 2FA 凭证库。 | 基于 `Page.createIsolatedWorld` 主从实时镜像点击/滚轮/输入，支持逐窗口分发不同文案防限流。 |
 
 | 代理资产池与多渠道出口健康探测 | 代理商 `curl` 智能粘贴解析与行内秒换 IP |
 | :---: | :---: |
