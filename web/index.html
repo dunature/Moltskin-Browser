@@ -2603,6 +2603,142 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
 }
 .live-empty[hidden] { display: none !important; }
+
+/* Comprehensive Obsidian Dark Theme Overrides (Cascade-Final) */
+:root[data-theme="obsidian"] {
+  --ag-bg: #121822;
+  --ag-subtle: #161e2b;
+  --ag-muted-bg: #1d2636;
+  --ag-line: #273244;
+  --ag-line-soft: #1f2938;
+  --ag-text: #e8eef7;
+  --ag-text-2: #cbd5e1;
+  --ag-text-3: #8fa0b8;
+  --ag-text-4: #64748b;
+  --ag-ring: 0 0 0 2px rgb(59 130 246 / 28%);
+}
+:root[data-theme="obsidian"] .brand-name { color: #f1f5f9; }
+:root[data-theme="obsidian"] .brand-ver {
+  background: #1e293b; color: #94a3b8; border-color: #334155;
+}
+:root[data-theme="obsidian"] .side-cmd-btn kbd,
+:root[data-theme="obsidian"] .btn.agent-trigger kbd {
+  background: #1e293b; border-color: #334155; color: #94a3b8;
+}
+:root[data-theme="obsidian"] .btn.agent-trigger {
+  background: var(--panel-2); border-color: var(--border); color: var(--text);
+}
+:root[data-theme="obsidian"] .btn.agent-trigger .i { color: var(--muted); }
+:root[data-theme="obsidian"] .btn.agent-trigger:hover,
+:root[data-theme="obsidian"] .btn.agent-trigger.active {
+  background: var(--raised); border-color: var(--accent-border); color: var(--text);
+}
+:root[data-theme="obsidian"] .agent-edge-handle {
+  background: var(--panel); border-color: var(--border); color: var(--muted);
+}
+:root[data-theme="obsidian"] .agent-edge-handle:hover {
+  background: var(--raised); color: var(--text);
+}
+:root[data-theme="obsidian"] .agent-monitor {
+  background: #161e2b; border-color: var(--ag-line); box-shadow: none;
+}
+:root[data-theme="obsidian"] .agent-monitor-bar {
+  background: #1a2332; border-bottom-color: var(--ag-line);
+}
+:root[data-theme="obsidian"] .agent-live-pill {
+  background: #222e42; color: #94a3b8;
+}
+:root[data-theme="obsidian"] .agent-monitor-tab.active {
+  background: #243146; color: #f1f5f9; box-shadow: 0 0 0 1px #334155;
+}
+:root[data-theme="obsidian"] .agent-monitor-grid {
+  background: #0f151f;
+}
+:root[data-theme="obsidian"] .agent-monitor-cell {
+  background: #161e2b; border-color: #273244;
+}
+:root[data-theme="obsidian"] .agent-monitor-cell-head {
+  background: linear-gradient(180deg, #1b2433 0%, #161e2b 100%);
+  border-bottom-color: #273244; color: #e2e8f0;
+}
+:root[data-theme="obsidian"] .mon-seq {
+  background: #243146; color: #cbd5e1;
+}
+:root[data-theme="obsidian"] .mon-title {
+  color: #e8eef7;
+}
+:root[data-theme="obsidian"] .mon-open-btn {
+  color: #94a3b8;
+}
+:root[data-theme="obsidian"] .agent-monitor-single,
+:root[data-theme="obsidian"] .agent-monitor-stage,
+:root[data-theme="obsidian"] .agent-monitor-stage img {
+  background: #0d121a;
+}
+:root[data-theme="obsidian"] .mon-stage-placeholder {
+  background: linear-gradient(180deg, #151d29 0%, #101620 100%); color: #7c8ca3;
+}
+:root[data-theme="obsidian"] .agent-composer {
+  background: #161e2b; border-color: #2a3648; box-shadow: none;
+}
+:root[data-theme="obsidian"] .agent-composer:focus-within,
+:root[data-theme="obsidian"] .agent-composer.has-text {
+  background: #192231; border-color: #3b82f6;
+}
+:root[data-theme="obsidian"] .agent-composer textarea {
+  color: #e8eef7; background: transparent;
+}
+:root[data-theme="obsidian"] .agent-composer textarea::placeholder { color: #64748b; }
+:root[data-theme="obsidian"] .agent-pin-chip,
+:root[data-theme="obsidian"] .agent-at-btn {
+  background: #1e293b; border-color: #334155; color: #cbd5e1;
+}
+:root[data-theme="obsidian"] .agent-model-select { color: #cbd5e1; }
+:root[data-theme="obsidian"] .agent-model-select:hover { background-color: #1f2a3c; color: #f8fafc; }
+:root[data-theme="obsidian"] .agent-bar-sep { background: #2a3648; }
+:root[data-theme="obsidian"] .agent-modes {
+  background: #0f151f; border-color: #273244;
+}
+:root[data-theme="obsidian"] .agent-modes button { color: #94a3b8; }
+:root[data-theme="obsidian"] .agent-modes button:hover { color: #e2e8f0; }
+:root[data-theme="obsidian"] .agent-modes button.active {
+  background: #243146; color: #f8fafc; box-shadow: 0 0 0 1px #334155;
+}
+:root[data-theme="obsidian"] .agent-send-btn {
+  background: #243146; color: #94a3b8;
+}
+:root[data-theme="obsidian"] .agent-send-btn.ready {
+  background: #3b82f6; color: #ffffff;
+}
+:root[data-theme="obsidian"] .agent-welcome h3,
+:root[data-theme="obsidian"] .agent-welcome p { color: #94a3b8; }
+:root[data-theme="obsidian"] .agent-dock .btn.small.primary {
+  background: #3b82f6; border-color: #3b82f6; color: #ffffff;
+}
+:root[data-theme="obsidian"] dialog,
+:root[data-theme="obsidian"] .modal,
+:root[data-theme="obsidian"] .pop,
+:root[data-theme="obsidian"] .live-empty-card {
+  background: var(--panel); border-color: var(--border); color: var(--text);
+}
+:root[data-theme="obsidian"] .live-empty {
+  background: rgba(15, 20, 28, 0.86); color: var(--muted);
+}
+:root[data-theme="obsidian"] table th {
+  background: var(--panel-2); color: var(--muted); border-bottom-color: var(--border);
+}
+:root[data-theme="obsidian"] table td {
+  border-bottom-color: var(--border-soft); color: var(--text);
+}
+:root[data-theme="obsidian"] tbody tr:hover { background: rgb(255 255 255 / 3%); }
+:root[data-theme="obsidian"] .tab,
+:root[data-theme="obsidian"] .pill,
+:root[data-theme="obsidian"] .chip {
+  background: var(--panel-2); border-color: var(--border); color: var(--muted);
+}
+:root[data-theme="obsidian"] .tab.active {
+  background: var(--raised); color: var(--text); border-color: var(--border);
+}
 </style>
 </head>
 <body>
