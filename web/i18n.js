@@ -36,18 +36,35 @@
     "引擎检测中…": ["Detecting engine…", "エンジン検出中…", "Detectando motor…"],
     "界面语言": ["Interface Language", "表示言語", "Idioma de interfaz"],
     "外观与语言": ["Appearance & Language", "外観と言語", "Apariencia e idioma"],
-    "颜色主题": ["Color Theme", "カラーテーマ", "Tema de color"],
-    "极简蓝": ["Classic Blue", "クラシックブルー", "Azul clásico"],
-    "石墨深色": ["Obsidian Dark", "オブシディアン（ダーク）", "Obsidiana oscuro"],
-    "翡翠绿": ["Emerald", "エメラルド", "Esmeralda"],
-    "暮光紫": ["Twilight Violet", "バイオレット", "Violeta"],
-    "暖琥珀": ["Warm Amber", "ウォームアンバー", "Ámbar cálido"],
-    "珊瑚红": ["Coral Rose", "コーラルローズ", "Rosa coral"],
-    "即时切换控制台配色并自动保存到本机": [
-      "Switches panel colors instantly and saves locally",
-      "パネル配色を即時切り替えしてローカル保存します",
-      "Cambia los colores al instante y se guarda localmente",
+    "外观模式": ["Appearance", "外観モード", "Apariencia"],
+    "切换控制面板的浅色与深色基础外观": [
+      "Switch between light and dark panel surfaces",
+      "コントロールパネルのライト / ダーク外観を切り替え",
+      "Cambia entre modo claro y oscuro del panel",
     ],
+    "浅色": ["Light", "ライト", "Claro"],
+    "深色": ["Dark", "ダーク", "Oscuro"],
+    "强调色": ["Accent Color", "アクセントカラー", "Color de acento"],
+    "主按钮、选中态与高亮元素的配色风格": [
+      "Color used for primary buttons, selections, and highlights",
+      "主要ボタン・選択状態・ハイライトの配色",
+      "Color para botones principales, selección y resaltado",
+    ],
+    "界面字体": ["Interface Font", "表示フォント", "Fuente de interfaz"],
+    "切换控制台排版字体，不影响浏览器窗口字体指纹": [
+      "Panel typography only; never affects browser window font fingerprints",
+      "パネルの表示フォントのみ変更（ウィンドウのフォント指紋には影響しません）",
+      "Solo tipografía del panel; no afecta las huellas de fuente",
+    ],
+    "无衬线": ["Sans", "サンセリフ", "Sans"],
+    "系统原生": ["System", "システム", "Sistema"],
+    "衬线体": ["Serif", "セリフ", "Serif"],
+    "等宽体": ["Mono", "等幅", "Monoespaciada"],
+    "极简蓝": ["Blue", "ブルー", "Azul"],
+    "翡翠绿": ["Emerald", "エメラルド", "Esmeralda"],
+    "暮光紫": ["Violet", "バイオレット", "Violeta"],
+    "暖琥珀": ["Amber", "アンバー", "Ámbar"],
+    "珊瑚红": ["Rose", "ローズ", "Rosa"],
     "仅影响控制面板显示，不影响浏览器窗口指纹": [
       "Panel UI only; never affects browser window fingerprints",
       "コントロールパネルの表示のみ変更（ブラウザ指紋には影響しません）",
@@ -562,54 +579,86 @@
     window.dispatchEvent(new CustomEvent("moltskin:langchange", { detail: { lang } }));
   }
 
-  const THEME_STORAGE_KEY = "moltskin_ui_theme";
-  const THEME_COLORS = {
-    blue: "#f5f7fb",
-    obsidian: "#0f141c",
-    emerald: "#f3f8f6",
-    violet: "#f6f5fb",
-    amber: "#faf7f2",
-    rose: "#fbf5f6",
-  };
+  const MODE_STORAGE_KEY = "moltskin_ui_mode";
+  const ACCENT_STORAGE_KEY = "moltskin_ui_accent";
+  const FONT_STORAGE_KEY = "moltskin_ui_font";
+  const MODES = new Set(["light", "dark"]);
+  const ACCENTS = new Set(["blue", "emerald", "violet", "amber", "rose"]);
+  const FONTS = new Set(["sans", "system", "serif", "mono"]);
 
-  let currentTheme = "blue";
+  let currentMode = "light";
+  let currentAccent = "blue";
+  let currentFont = "sans";
   try {
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    if (savedTheme && THEME_COLORS[savedTheme]) currentTheme = savedTheme;
+    // Migrate legacy single-key theme if present
+    const legacy = localStorage.getItem("moltskin_ui_theme");
+    const savedMode = localStorage.getItem(MODE_STORAGE_KEY);
+    const savedAccent = localStorage.getItem(ACCENT_STORAGE_KEY);
+    const savedFont = localStorage.getItem(FONT_STORAGE_KEY);
+    if (savedMode && MODES.has(savedMode)) currentMode = savedMode;
+    else if (legacy === "obsidian") currentMode = "dark";
+    if (savedAccent && ACCENTS.has(savedAccent)) currentAccent = savedAccent;
+    else if (legacy && ACCENTS.has(legacy)) currentAccent = legacy;
+    if (savedFont && FONTS.has(savedFont)) currentFont = savedFont;
   } catch (_) {}
 
-  function applyTheme(theme) {
-    if (!THEME_COLORS[theme]) theme = "blue";
-    currentTheme = theme;
-    if (theme === "blue") {
-      document.documentElement.removeAttribute("data-theme");
-    } else {
-      document.documentElement.setAttribute("data-theme", theme);
-    }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", THEME_COLORS[theme]);
-    const btns = document.querySelectorAll("[data-theme-choice]");
+  function syncToggleButtons(attr, value) {
+    const btns = document.querySelectorAll(`[${attr}]`);
     for (let i = 0; i < btns.length; i++) {
-      const isActive = btns[i].getAttribute("data-theme-choice") === theme;
+      const isActive = btns[i].getAttribute(attr) === value;
       btns[i].classList.toggle("active", isActive);
       btns[i].setAttribute("aria-checked", isActive ? "true" : "false");
     }
   }
 
-  function setTheme(theme) {
-    if (!THEME_COLORS[theme]) return;
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch (_) {}
-    applyTheme(theme);
-    window.dispatchEvent(new CustomEvent("moltskin:themechange", { detail: { theme } }));
+  function applyAppearance() {
+    if (currentMode === "dark") {
+      document.documentElement.setAttribute("data-mode", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-mode");
+    }
+    if (currentAccent === "blue") {
+      document.documentElement.removeAttribute("data-accent");
+    } else {
+      document.documentElement.setAttribute("data-accent", currentAccent);
+    }
+    if (currentFont === "sans") {
+      document.documentElement.removeAttribute("data-font");
+    } else {
+      document.documentElement.setAttribute("data-font", currentFont);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", currentMode === "dark" ? "#0f141c" : "#f5f7fb");
+    syncToggleButtons("data-mode-choice", currentMode);
+    syncToggleButtons("data-accent-choice", currentAccent);
+    syncToggleButtons("data-font-choice", currentFont);
   }
 
-  // Apply theme immediately to avoid flash
-  applyTheme(currentTheme);
+  function setMode(mode) {
+    if (!MODES.has(mode)) return;
+    currentMode = mode;
+    try { localStorage.setItem(MODE_STORAGE_KEY, mode); } catch (_) {}
+    applyAppearance();
+  }
+
+  function setAccent(accent) {
+    if (!ACCENTS.has(accent)) return;
+    currentAccent = accent;
+    try { localStorage.setItem(ACCENT_STORAGE_KEY, accent); } catch (_) {}
+    applyAppearance();
+  }
+
+  function setFont(font) {
+    if (!FONTS.has(font)) return;
+    currentFont = font;
+    try { localStorage.setItem(FONT_STORAGE_KEY, font); } catch (_) {}
+    applyAppearance();
+  }
+
+  applyAppearance();
 
   function init() {
-    applyTheme(currentTheme);
+    applyAppearance();
     applyAll();
     document.addEventListener("change", (ev) => {
       const t = ev.target;
@@ -618,10 +667,14 @@
       }
     });
     document.addEventListener("click", (ev) => {
-      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-theme-choice]") : null;
-      if (btn) {
-        setTheme(btn.getAttribute("data-theme-choice"));
-      }
+      const target = ev.target;
+      if (!target || !target.closest) return;
+      const modeBtn = target.closest("[data-mode-choice]");
+      if (modeBtn) { setMode(modeBtn.getAttribute("data-mode-choice")); return; }
+      const accentBtn = target.closest("[data-accent-choice]");
+      if (accentBtn) { setAccent(accentBtn.getAttribute("data-accent-choice")); return; }
+      const fontBtn = target.closest("[data-font-choice]");
+      if (fontBtn) { setFont(fontBtn.getAttribute("data-font-choice")); return; }
     });
 
     if (typeof MutationObserver !== "undefined" && document.body) {
@@ -645,10 +698,13 @@
     t: (text) => translateText(text, currentLang),
     apply: applyAll,
   };
-  window.MoltskinTheme = {
-    THEMES: Object.keys(THEME_COLORS),
-    getTheme: () => currentTheme,
-    setTheme,
+  window.MoltskinAppearance = {
+    getMode: () => currentMode,
+    setMode,
+    getAccent: () => currentAccent,
+    setAccent,
+    getFont: () => currentFont,
+    setFont,
   };
 
   if (document.readyState === "loading") {
