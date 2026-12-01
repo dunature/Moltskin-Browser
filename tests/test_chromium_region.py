@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from queue import Queue
@@ -34,6 +35,12 @@ WORKER = READINGS + b"onmessage = () => postMessage(readings());"
 
 
 @pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs the installed Chromium")
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    reason="Windows Chromium's ICU uses the OS time zone and ignores TZ; "
+           "per-window timezone needs a kernel override (languages also keep the base tag)",
+    strict=False,
+)
 def test_per_window_region_survives_restart_and_resets(data_dir, monkeypatch):
     reports = Queue()
     navigation_agents = Queue()

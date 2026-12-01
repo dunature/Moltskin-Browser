@@ -623,6 +623,26 @@ def new_page(profile_dir: str | Path, url: str = "about:blank") -> dict[str, Any
         return {"target_id": created["targetId"], "url": url or "about:blank"}
 
 
+def close_browser(profile_dir: str | Path, timeout: float = 5.0) -> bool:
+    """Ask the browser to exit through CDP.
+
+    Headless Chromium has no window that could receive WM_CLOSE, so CDP
+    ``Browser.close`` is the only graceful shutdown path there. It also flushes
+    Cookies and LocalStorage for windowed profiles.
+    """
+    try:
+        with CDPBrowserSession(profile_dir, timeout=timeout) as session:
+            session.send_async("Browser.close")
+            try:
+                session._ws.recv_json()
+            except (CDPError, OSError):
+                # The browser usually closes the socket without a reply.
+                pass
+        return True
+    except (CDPError, OSError):
+        return False
+
+
 def close_page(profile_dir: str | Path, target_id: str) -> dict[str, Any]:
     with CDPBrowserSession(profile_dir) as cdp:
         res = cdp.call("Target.closeTarget", {"targetId": target_id})

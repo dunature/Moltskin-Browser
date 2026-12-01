@@ -736,7 +736,14 @@ def stop(session_id: str, actor: str = "local") -> dict:
                 )
         except Exception:  # noqa: BLE001 - best-effort portable cookie snapshot
             pass
-        host_platform.send_stop(pid, "chromium")
+        # CDP Browser.close is graceful on every platform and is the only
+        # graceful option for headless profiles, which have no window to close.
+        cdp.close_browser(Path(session["user_data_dir"]))
+        graceful_deadline = time.monotonic() + 2.0
+        while _session_alive(session) and time.monotonic() < graceful_deadline:
+            time.sleep(0.1)
+        if _session_alive(session):
+            host_platform.send_stop(pid, "chromium")
         timeout = float(db.get_setting("stop_timeout_sec", 8))
         deadline = time.monotonic() + timeout
         while _session_alive(session) and time.monotonic() < deadline:
