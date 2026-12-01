@@ -783,31 +783,8 @@
   background: var(--panel); color: var(--text); font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px var(--border-soft);
 }
-.accent-dots {
-  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
-  border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border-soft);
-}
-.accent-dot {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 10px; border-radius: 7px; border: 0;
-  background: transparent; color: var(--dim);
-  font-size: 12px; font-weight: 500; cursor: pointer;
-  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
-  white-space: nowrap;
-}
-.accent-dot:hover { color: var(--text); }
-.accent-dot.active {
-  background: var(--panel); color: var(--text); font-weight: 600;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px var(--border-soft);
-}
-.accent-swatch {
-  width: 10px; height: 10px; border-radius: 999px; flex: none;
-  background: var(--dot-color, var(--accent));
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%), 0 0 0 1px rgb(0 0 0 / 10%);
-  transition: transform .15s ease, box-shadow .15s ease;
-}
-.accent-dot.active .accent-swatch {
-  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--dot-color, var(--accent)) 24%, transparent);
+.pref-seg button[data-accent-choice].active {
+  color: var(--accent);
 }
 
 * { box-sizing: border-box; }
@@ -4054,12 +4031,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                     <div class="pref-desc">主按钮、选中态与高亮元素的配色风格</div>
                   </div>
                   <div class="pref-ctrl">
-                    <div class="accent-dots" role="radiogroup" aria-label="强调色">
-                      <button type="button" class="accent-dot active" data-accent-choice="blue" style="--dot-color:#2563eb" title="极简蓝" aria-label="极简蓝" role="radio" aria-checked="true"><span class="accent-swatch" aria-hidden="true"></span><span>极简蓝</span></button>
-                      <button type="button" class="accent-dot" data-accent-choice="emerald" style="--dot-color:#10b981" title="翡翠绿" aria-label="翡翠绿" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>翡翠绿</span></button>
-                      <button type="button" class="accent-dot" data-accent-choice="violet" style="--dot-color:#7c3aed" title="暮光紫" aria-label="暮光紫" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>暮光紫</span></button>
-                      <button type="button" class="accent-dot" data-accent-choice="amber" style="--dot-color:#f59e0b" title="暖琥珀" aria-label="暖琥珀" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>暖琥珀</span></button>
-                      <button type="button" class="accent-dot" data-accent-choice="rose" style="--dot-color:#f43f5e" title="珊瑚红" aria-label="珊瑚红" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>珊瑚红</span></button>
+                    <div class="pref-seg" role="radiogroup" aria-label="强调色">
+                      <button type="button" class="active" data-accent-choice="blue" role="radio" aria-checked="true">蓝色</button>
+                      <button type="button" data-accent-choice="emerald" role="radio" aria-checked="false">绿色</button>
+                      <button type="button" data-accent-choice="violet" role="radio" aria-checked="false">紫色</button>
+                      <button type="button" data-accent-choice="amber" role="radio" aria-checked="false">橙色</button>
+                      <button type="button" data-accent-choice="rose" role="radio" aria-checked="false">红色</button>
                     </div>
                   </div>
                 </div>
