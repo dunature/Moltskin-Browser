@@ -1,5 +1,5 @@
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index d031d48..918510b 100644
+index d031d48b44..918510b625 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -467,7 +467,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
@@ -12,7 +12,7 @@ index d031d48..918510b 100644
        puts("moltskin-toolbar");
        puts("moltskin-workbench-button");
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index 64ef5ca..224f950 100644
+index 64ef5ca1a8..224f9507e2 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -670,7 +670,7 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
@@ -25,7 +25,7 @@ index 64ef5ca..224f950 100644
    // the panel is loaded as an ordinary web document.
    if (!params->is_renderer_initiated && !params->initiator_origin) {
 diff --git a/chrome/browser/ui/startup/url_util.cc b/chrome/browser/ui/startup/url_util.cc
-index 54472bc..b3a003d 100644
+index 54472bc88f..b3a003d5fb 100644
 --- a/chrome/browser/ui/startup/url_util.cc
 +++ b/chrome/browser/ui/startup/url_util.cc
 @@ -68,7 +68,7 @@ bool ValidateLaunchUrlWebUnsafe(const GURL& url) {
@@ -38,7 +38,7 @@ index 54472bc..b3a003d 100644
    if (url.spec() == kMoltskinPanelURL) {
      return true;
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 2dfd900..e42d403 100644
+index 2dfd900a8c..e42d403bd2 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -199,7 +199,7 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
