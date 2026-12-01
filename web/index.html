@@ -5589,55 +5589,59 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 <input type="file" id="restoreFile" accept=".zip,application/zip" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<dialog class="modal" id="vaultModal" style="max-width:480px;width:92vw">
-  <div class="modal-head">
-    <strong id="vaultModalTitle">新增凭证</strong>
-    <button class="icon-btn" type="button" id="vaultModalClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+<dialog class="mask" id="vaultModal" aria-labelledby="vaultModalTitle">
+  <div class="modal" style="width:500px">
+    <div class="head">
+      <span id="vaultModalTitle">新增凭证</span>
+      <button class="x" type="button" id="vaultModalClose" data-close="vaultModal" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <form id="vaultForm" style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" id="vId">
+        <div class="field">
+          <label for="vTitle">凭证名称 *</label>
+          <input class="input" id="vTitle" required maxlength="120" placeholder="例如：TikTok 美区主号 / Shopify 后台">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field">
+            <label for="vPlatform">所属平台</label>
+            <input class="input" id="vPlatform" maxlength="48" placeholder="TikTok / Google / Amazon">
+          </div>
+          <div class="field">
+            <label for="vProfileId">绑定窗口（可选）</label>
+            <select class="select" id="vProfileId"><option value="">不绑定特定窗口</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="vSiteUrl">登录网址（可选）</label>
+          <input class="input" id="vSiteUrl" type="url" spellcheck="false" placeholder="https://www.tiktok.com/login">
+        </div>
+        <div class="field">
+          <label for="vUsername">账号 / 邮箱</label>
+          <input class="input" id="vUsername" autocomplete="off" spellcheck="false" placeholder="username or email">
+        </div>
+        <div class="field">
+          <label for="vPassword">密码（Fernet 加密保存）</label>
+          <div style="display:flex;gap:6px">
+            <input class="input" id="vPassword" type="password" autocomplete="new-password" placeholder="留空则保持原密码不变" style="flex:1">
+            <button class="btn small" type="button" id="vGenPwBtn">生成强密码</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="vTotp">2FA TOTP 密钥（可选）</label>
+          <input class="input mono" id="vTotp" autocomplete="off" spellcheck="false" placeholder="Base32 密钥（编辑时留空保持不变）">
+        </div>
+        <div class="field">
+          <label for="vNotes">备注（可选）</label>
+          <input class="input" id="vNotes" maxlength="500" placeholder="辅助邮箱、恢复提示等">
+        </div>
+      </div>
+      <div class="foot">
+        <button class="btn" type="button" id="vaultCancelBtn" data-close="vaultModal">取消</button>
+        <button class="btn primary" type="submit" id="vaultSaveBtn">保存</button>
+      </div>
+    </form>
   </div>
-  <form id="vaultForm" class="modal-body" style="display:flex;flex-direction:column;gap:12px">
-    <input type="hidden" id="vId">
-    <div class="field">
-      <label for="vTitle">凭证名称 *</label>
-      <input class="input" id="vTitle" required maxlength="120" placeholder="例如：TikTok 美区主号 / Shopify 后台">
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="field">
-        <label for="vPlatform">所属平台</label>
-        <input class="input" id="vPlatform" maxlength="48" placeholder="TikTok / Google / Amazon">
-      </div>
-      <div class="field">
-        <label for="vProfileId">绑定窗口（可选）</label>
-        <select class="select" id="vProfileId"><option value="">不绑定特定窗口</option></select>
-      </div>
-    </div>
-    <div class="field">
-      <label for="vSiteUrl">登录网址（可选）</label>
-      <input class="input" id="vSiteUrl" type="url" spellcheck="false" placeholder="https://www.tiktok.com/login">
-    </div>
-    <div class="field">
-      <label for="vUsername">账号 / 邮箱</label>
-      <input class="input" id="vUsername" autocomplete="off" spellcheck="false" placeholder="username or email">
-    </div>
-    <div class="field">
-      <label for="vPassword">密码（Fernet 加密保存）</label>
-      <div style="display:flex;gap:6px">
-        <input class="input" id="vPassword" type="password" autocomplete="new-password" placeholder="留空则保持原密码不变" style="flex:1">
-        <button class="btn small" type="button" id="vGenPwBtn">生成强密码</button>
-      </div>
-    </div>
-    <div class="field">
-      <label for="vTotp">2FA TOTP 密钥（可选）</label>
-      <input class="input mono" id="vTotp" autocomplete="off" spellcheck="false" placeholder="Base32 密钥（编辑时留空保持不变）">
-    </div>
-    <div class="field">
-      <label for="vNotes">备注（可选）</label>
-      <input class="input" id="vNotes" maxlength="500" placeholder="辅助邮箱、恢复提示等">
-    </div>
-    <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px">
-      <button class="btn" type="button" id="vaultCancelBtn">取消</button>
-      <button class="btn primary" type="submit" id="vaultSaveBtn">保存</button>
-    </div>
-  </form>
 </dialog>
 
 <script>
@@ -13930,7 +13934,7 @@ function openLiveViewport(profileId) {
     $("vTotp").placeholder = item && item.has_totp ? "已配置 2FA，留空保持不变" : "Base32 密钥（可选）";
     $("vProfileId").value = item ? item.profile_id : "";
     $("vNotes").value = item ? item.notes : "";
-    $("vaultModal").showModal();
+    openModal("vaultModal");
   }
 
   window.loadVault = loadVault;
@@ -13990,8 +13994,8 @@ function openLiveViewport(profileId) {
   $("vaultRefreshBtn")?.addEventListener("click", () => loadVault());
   $("vaultSearch")?.addEventListener("input", () => loadVault());
   $("vaultProfileFilter")?.addEventListener("change", () => loadVault());
-  $("vaultModalClose")?.addEventListener("click", () => $("vaultModal").close());
-  $("vaultCancelBtn")?.addEventListener("click", () => $("vaultModal").close());
+  $("vaultModalClose")?.addEventListener("click", () => closeModal("vaultModal"));
+  $("vaultCancelBtn")?.addEventListener("click", () => closeModal("vaultModal"));
 
   $("vGenPwBtn")?.addEventListener("click", async () => {
     try {
@@ -14037,7 +14041,7 @@ function openLiveViewport(profileId) {
         await api("/vault", { method: "POST", body: JSON.stringify(payload) });
         toast("凭证已加密保存");
       }
-      $("vaultModal").close();
+      closeModal("vaultModal");
       loadVault();
     } catch (err) { toast(err.message, true); }
   });
