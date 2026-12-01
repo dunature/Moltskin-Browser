@@ -4124,6 +4124,23 @@ def get_side_agent_thread(thread_id: str):
     return {"data": item}
 
 
+@app.patch("/api/v1/agent/threads/{thread_id}")
+def patch_side_agent_thread(thread_id: str, payload: dict[str, Any]):
+    title = payload.get("title") if "title" in payload else None
+    pinned = bool(payload["pinned"]) if "pinned" in payload and payload["pinned"] is not None else None
+    try:
+        item = side_agent.update_agent_thread(
+            thread_id,
+            title=str(title) if title is not None else None,
+            pinned=pinned,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_TITLE", "message": str(exc)}) from exc
+    if item is None:
+        raise HTTPException(404, detail={"code": "THREAD_NOT_FOUND", "message": "对话记录不存在"})
+    return {"data": item}
+
+
 @app.delete("/api/v1/agent/threads/{thread_id}")
 def delete_side_agent_thread(thread_id: str):
     return {"data": side_agent.delete_agent_thread(thread_id)}

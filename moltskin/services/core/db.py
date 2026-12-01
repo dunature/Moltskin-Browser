@@ -229,6 +229,8 @@ CREATE TABLE IF NOT EXISTS agent_window_memories (
 CREATE TABLE IF NOT EXISTS agent_threads (
   id              TEXT PRIMARY KEY,
   title           TEXT NOT NULL DEFAULT '新对话',
+  title_custom    INTEGER NOT NULL DEFAULT 0 CHECK (title_custom IN (0,1)),
+  pinned          INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0,1)),
   scope_profiles  TEXT NOT NULL DEFAULT '[]',
   messages_json   TEXT NOT NULL DEFAULT '[]',
   ui_events_json  TEXT NOT NULL DEFAULT '[]',
@@ -414,6 +416,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for name, ddl in (("latitude", "REAL"), ("longitude", "REAL")):
         if proxy_columns and name not in proxy_columns:
             conn.execute(f"ALTER TABLE proxies ADD COLUMN {name} {ddl}")
+
+    thread_columns = {row["name"] for row in conn.execute("PRAGMA table_info(agent_threads)")}
+    for name, ddl in (
+        ("title_custom", "INTEGER NOT NULL DEFAULT 0 CHECK (title_custom IN (0,1))"),
+        ("pinned", "INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0,1))"),
+    ):
+        if thread_columns and name not in thread_columns:
+            conn.execute(f"ALTER TABLE agent_threads ADD COLUMN {name} {ddl}")
 
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(profiles)")}
     additions = {

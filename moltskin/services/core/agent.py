@@ -975,28 +975,201 @@ def clear_window_memory(profile_id: str) -> dict[str, Any]:
 # Persistent Conversation Threads (`agent_threads`)
 # ---------------------------------------------------------------------------
 
+_TITLE_FILLER_PREFIX_RE = re.compile(
+    r"^(?:(?:嗯|呃|啊|哦|那个|你好|嗨|请问|麻烦|拜托)[，,、。！!\s]+|"
+    r"(?:请实际执行这一轮|请执行这一轮|请帮我|麻烦帮我|请你帮我|都给我|都帮我|帮我|给我|请你|请)\s*)+"
+)
+_WINDOW_SPOKEN_RE = re.compile(r"^(\d+\s*个窗口)呢[，,、\s]*(?:就是)?\s*(?:都给我|给我|都帮我|帮我)?\s*")
+_GENERIC_GREETINGS = {"你好", "您好", "hi", "hello", "在吗", "测试", "test"}
 
-def list_agent_threads(limit: int = 30) -> list[dict[str, Any]]:
+
+def _clean_auto_title(raw_text: str, max_len: int = 44) -> str:
+    s = re.sub(r"\s+", " ", (raw_text or "").strip())
+    s = re.sub(r"^(?:@#?\d+\s*\S+\s*)+", "", s).strip()
+    for _ in range(3):
+        nxt = _TITLE_FILLER_PREFIX_RE.sub("", s).strip()
+        nxt = _WINDOW_SPOKEN_RE.sub(r"\1", nxt).strip()
+        if nxt == s:
+            break
+        s = nxt
+    s = re.sub(r"[，,]\s*然后(?=.{4,})", "，", s)
+    s = re.sub(r"[，,]\s*(?:最后告诉我结果怎么样|我看一下|我看看|看看结果)[。！？!?]*$", "", s)
+    s = s.strip(" ，,、。；;：:")
+    if not s:
+        return "新对话"
+    # Prefer a crisp first sentence if it lands within a natural title length
+    for sep in ("。", "！", "!", "？", "?"):
+        idx = s.find(sep)
+        if 6 <= idx <= max_len:
+            s = s[:idx].strip(" ，,、；;")
+            break
+    if len(s) <= max_len:
+        return s
+    # Cut cleanly at a clause boundary near max_len instead of mid-phrase when possible
+    window = s[: max_len + 1]
+    best_cut = -1
+    for sep in ("，", ",", "；", ";", "—"):
+        pos = window.rfind(sep)
+        if pos >= 18:
+            best_cut = max(best_cut, pos)
+    if best_cut >= 18:
+        return s[:best_cut].rstrip(" ，,、；;")
+    return s[: max_len - 1].rstrip(" ，,、；;") + "…"
+
+
+def _clean_markdown_snippet(raw_text: str, max_len: int = 76) -> str:
+    if not raw_text:
+        return ""
+    cleaned = re.sub(r"```[\s\S]*?```", " ", raw_text)
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("|") or line.startswith("---") or line.startswith("> [!"):
+            continue
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        line = re.sub(r"^[-*•]\s+", "", line)
+        line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
+        line = re.sub(r"`([^`]+)`", r"\1", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = re.sub(r"\s+", " ", line).strip()
+        if len(line) >= 3:
+            return line if len(line) <= max_len else line[: max_len - 1].rstrip() + "…"
+    return ""
+
+
+def _summarize_thread_row(row: Any) -> dict[str, Any] | None:
+    keys = set(row.keys())
+    pinned = bool(row["pinned"]) if "pinned" in keys else False
+    title_custom = bool(row["title_custom"]) if "title_custom" in keys else False
+    try:
+        scope_raw = json.loads(row["scope_profiles"] or "[]")
+    except Exception:  # noqa: BLE001
+        scope_raw = []
+    scope: list[str] = [p for p in scope_raw if isinstance(p, str) and p] if isinstance(scope_raw, list) else []
+
+    try:
+        ui_events = json.loads(row["ui_events_json"] or "[]") if "ui_events_json" in keys else []
+    except Exception:  # noqa: BLE001
+        ui_events = []
+    if not isinstance(ui_events, list):
+        ui_events = []
+
+    try:
+        messages = json.loads(row["messages_json"] or "[]") if "messages_json" in keys else []
+    except Exception:  # noqa: BLE001
+        messages = []
+    if not isinstance(messages, list):
+        messages = []
+
+    user_texts: list[str] = []
+    bot_texts: list[str] = []
+    has_steps = False
+    for ev in ui_events:
+        if not isinstance(ev, dict):
+            continue
+        ev_type = ev.get("type")
+        if ev_type == "user":
+            txt = str(ev.get("text") or "").strip()
+            if txt:
+                user_texts.append(txt)
+            for pid in ev.get("pinned") or []:
+                if isinstance(pid, str) and pid and pid not in scope and len(scope) < 12:
+                    scope.append(pid)
+        elif ev_type == "bot_text":
+            txt = str(ev.get("text") or "").strip()
+            if txt:
+                bot_texts.append(txt)
+        elif ev_type in ("step", "card"):
+            has_steps = True
+
+    if not user_texts and messages:
+        for m in messages:
+            if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str):
+                txt = m["content"].strip()
+                if txt:
+                    user_texts.append(txt)
+    if not bot_texts and messages:
+        for m in messages:
+            if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), str):
+                txt = m["content"].strip()
+                if txt:
+                    bot_texts.append(txt)
+
+    raw_title = str(row["title"] or "").strip() or "新对话"
+    max_user_len = max((len(t) for t in user_texts), default=0)
+
+    # Filter out aborted single-keystroke / empty ghost threads that have no reply and no custom state
+    if (
+        not pinned
+        and not title_custom
+        and raw_title == "新对话"
+        and not bot_texts
+        and not has_steps
+        and max_user_len <= 2
+    ):
+        return None
+
+    display_title = raw_title
+    needs_rederive = (
+        not title_custom
+        and user_texts
+        and (
+            raw_title == "新对话"
+            or raw_title.endswith("…")
+            or bool(_TITLE_FILLER_PREFIX_RE.match(raw_title))
+        )
+    )
+    if needs_rederive:
+        # Pick first substantive non-greeting, non-numeric user prompt
+        chosen = next(
+            (
+                t
+                for t in user_texts
+                if len(t) >= 3 and not t.isdigit() and t.lower() not in _GENERIC_GREETINGS
+            ),
+            user_texts[0],
+        )
+        derived = _clean_auto_title(chosen)
+        if derived and derived != "新对话":
+            display_title = derived
+
+    preview = ""
+    for bt in reversed(bot_texts):
+        cand = _clean_markdown_snippet(bt)
+        if cand and cand != display_title and not cand.startswith(("你好。需要我做什么", "您好，需要我做什么")):
+            preview = cand
+            break
+
+    search_blob = " ".join(user_texts[:6])[:260]
+    return {
+        "id": row["id"],
+        "title": display_title,
+        "title_custom": title_custom,
+        "pinned": pinned,
+        "turn_count": len(user_texts),
+        "preview": preview,
+        "search_text": search_blob,
+        "scope_profiles": scope,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def list_agent_threads(limit: int = 50) -> list[dict[str, Any]]:
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, title, scope_profiles, created_at, updated_at FROM agent_threads ORDER BY updated_at DESC LIMIT ?",
+            """
+            SELECT id, title, title_custom, pinned, scope_profiles, messages_json, ui_events_json, created_at, updated_at
+            FROM agent_threads
+            ORDER BY pinned DESC, updated_at DESC
+            LIMIT ?
+            """,
             (max(1, min(limit, 100)),),
         ).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
-        try:
-            scope = json.loads(r["scope_profiles"] or "[]")
-        except Exception:  # noqa: BLE001
-            scope = []
-        out.append(
-            {
-                "id": r["id"],
-                "title": r["title"],
-                "scope_profiles": scope if isinstance(scope, list) else [],
-                "created_at": r["created_at"],
-                "updated_at": r["updated_at"],
-            }
-        )
+        item = _summarize_thread_row(r)
+        if item is not None:
+            out.append(item)
     return out
 
 
@@ -1005,6 +1178,7 @@ def get_agent_thread(thread_id: str) -> dict[str, Any] | None:
         row = conn.execute("SELECT * FROM agent_threads WHERE id=?", (thread_id,)).fetchone()
     if row is None:
         return None
+    summary = _summarize_thread_row(row)
     try:
         scope = json.loads(row["scope_profiles"] or "[]")
     except Exception:  # noqa: BLE001
@@ -1015,12 +1189,49 @@ def get_agent_thread(thread_id: str) -> dict[str, Any] | None:
         ui_events = []
     return {
         "id": row["id"],
-        "title": row["title"],
+        "title": summary["title"] if summary else (row["title"] or "新对话"),
+        "title_custom": bool(row["title_custom"]) if "title_custom" in row.keys() else False,
+        "pinned": bool(row["pinned"]) if "pinned" in row.keys() else False,
         "scope_profiles": scope if isinstance(scope, list) else [],
         "ui_events": ui_events if isinstance(ui_events, list) else [],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def update_agent_thread(
+    thread_id: str,
+    *,
+    title: str | None = None,
+    pinned: bool | None = None,
+) -> dict[str, Any] | None:
+    updates: list[str] = []
+    params: list[Any] = []
+    clean_title: str | None = None
+    if title is not None:
+        clean_title = re.sub(r"\s+", " ", str(title)).strip()[:60]
+        if not clean_title:
+            raise ValueError("对话标题不能为空")
+        updates.extend(["title=?", "title_custom=1"])
+        params.append(clean_title)
+    if pinned is not None:
+        updates.append("pinned=?")
+        params.append(1 if pinned else 0)
+    if not updates:
+        return get_agent_thread(thread_id)
+
+    with db.session() as conn:
+        cur = conn.execute(
+            f"UPDATE agent_threads SET {', '.join(updates)} WHERE id=?",
+            (*params, thread_id),
+        )
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute("SELECT * FROM agent_threads WHERE id=?", (thread_id,)).fetchone()
+
+    if clean_title is not None:
+        orchestrator.update_cached_session_title(thread_id, clean_title, custom=True)
+    return _summarize_thread_row(row) if row is not None else None
 
 
 def delete_agent_thread(thread_id: str) -> dict[str, Any]:
@@ -3427,6 +3638,7 @@ class PendingConfirmation:
 class AgentSession:
     session_id: str
     title: str = "新对话"
+    title_custom: bool = False
     pinned_profile_ids: list[str] = field(default_factory=list)
     touched_profile_ids: set[str] = field(default_factory=set)
     messages: list[dict[str, Any]] = field(default_factory=list)
@@ -3451,6 +3663,13 @@ class AgentOrchestrator:
             old = self._sessions.pop(session_id, None)
             if old:
                 old.cancel_event.set()
+
+    def update_cached_session_title(self, session_id: str, title: str, *, custom: bool = True) -> None:
+        with self._lock:
+            sess = self._sessions.get(session_id)
+            if sess is not None:
+                sess.title = title
+                sess.title_custom = custom
 
     def get_or_create_session(self, session_id: str = "") -> AgentSession:
         with self._lock:
@@ -3482,6 +3701,7 @@ class AgentOrchestrator:
                 hydrated = AgentSession(
                     session_id=row["id"],
                     title=row["title"] or "新对话",
+                    title_custom=bool(row["title_custom"]) if "title_custom" in row.keys() else False,
                     pinned_profile_ids=scope if isinstance(scope, list) else [],
                     messages=_sanitize_tool_call_history(msgs) if isinstance(msgs, list) else [],
                     ui_events=ui_evs if isinstance(ui_evs, list) else [],
@@ -3518,10 +3738,11 @@ class AgentOrchestrator:
             with db.session() as conn:
                 conn.execute(
                     """
-                    INSERT INTO agent_threads(id, title, scope_profiles, messages_json, ui_events_json, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO agent_threads(id, title, title_custom, scope_profiles, messages_json, ui_events_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
-                      title = excluded.title,
+                      title = CASE WHEN agent_threads.title_custom = 1 THEN agent_threads.title ELSE excluded.title END,
+                      title_custom = MAX(agent_threads.title_custom, excluded.title_custom),
                       scope_profiles = excluded.scope_profiles,
                       messages_json = excluded.messages_json,
                       ui_events_json = excluded.ui_events_json,
@@ -3530,6 +3751,7 @@ class AgentOrchestrator:
                     (
                         sess.session_id,
                         sess.title[:60],
+                        1 if sess.title_custom else 0,
                         json.dumps(sess.pinned_profile_ids, ensure_ascii=False),
                         json.dumps(trimmed_msgs, ensure_ascii=False),
                         json.dumps(slim_ui, ensure_ascii=False),
@@ -3608,8 +3830,15 @@ class AgentOrchestrator:
                     msg.pop("reasoning_content", None)
 
             clean_prompt = user_message.strip()
-            if sess.title == "新对话" and len(clean_prompt) >= 4 and not clean_prompt.isdigit():
-                sess.title = clean_prompt[:32] + ("…" if len(clean_prompt) > 32 else "")
+            if (
+                not sess.title_custom
+                and (sess.title == "新对话" or sess.title.lower() in _GENERIC_GREETINGS)
+                and len(clean_prompt) >= 2
+                and not clean_prompt.isdigit()
+            ):
+                derived = _clean_auto_title(clean_prompt)
+                if derived and derived != "新对话":
+                    sess.title = derived
 
             cfg = get_agent_config()
             eff_mode = mode if mode in AGENT_MODES else cfg["mode"]

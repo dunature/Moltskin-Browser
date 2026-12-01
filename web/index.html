@@ -2441,76 +2441,213 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-icon-btn .i { width: 15px; height: 15px; }
 .agent-head-sep { width: 1px; height: 14px; background: var(--ag-line); margin: 0 3px; }
 
-/* Conversation history */
+/* Conversation history (Codex / Linear / Cursor Command Switcher) */
 .thread-history {
-  --history-ink: #253348; --history-muted: #57677e; --history-blue: #4168a2;
-  --history-time-width: 42px; --history-rail: 9px; --history-gap: 8px; --history-pad: 10px;
   position: fixed; inset: var(--history-top, 54px) var(--history-right, 8px) auto auto; margin: 0;
-  width: min(444px, var(--history-width, 94vw)); max-height: min(570px, calc(100dvh - var(--history-top, 54px) - 10px));
-  padding: 0; overflow: hidden; background: #fff; color: var(--history-ink); border: 1px solid #d8dfe9;
-  border-radius: 15px; box-shadow: 0 5px 12px -6px #13203930, 0 20px 54px -13px #13203942;
+  width: min(444px, var(--history-width, 94vw));
+  max-height: min(540px, calc(100dvh - var(--history-top, 54px) - 12px));
+  padding: 0; overflow: hidden;
+  background: var(--ag-bg); color: var(--ag-text);
+  border: 1px solid var(--ag-line); border-radius: 11px;
+  box-shadow: 0 12px 32px -8px rgb(9 9 11 / 14%), 0 2px 6px rgb(9 9 11 / 5%);
+  font-family: "Inter", "Moltskin Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
 }
-.thread-history:popover-open { display: flex; flex-direction: column; }
-.thread-history-head { flex: none; padding: 14px 17px 13px; color: #f7f9ff; background: linear-gradient(114deg, #212c40, #303f5a 72%, #3d4c67); }
-.thread-history-heading { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; }
-.thread-history-heading h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: .02em; }
-.thread-history-emblem { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; color: #e6efff; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff26; }
-.thread-history-heading .agent-icon-btn { margin-left: auto; color: #c0cbdd; border-radius: 50%; }
-.thread-history-heading .agent-icon-btn:hover { background: #ffffff1c; color: #fff; }
-.thread-history-search { display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: 7px; color: #c1cde0; background: #ffffff0d; border: 1px solid #ffffff30; }
-.thread-history-search:focus-within { background: #ffffff14; border-color: #ffffff62; }
-.thread-history-search input { width: 100%; min-width: 0; height: 32px; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 12px; color: white; color-scheme: dark; }
-.thread-history-search input::placeholder { color: #cbd5e5; opacity: 1; }
-.thread-history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px 9px 9px; }
-.thread-history-group { display: flex; align-items: center; gap: 10px; margin: 12px var(--history-pad) 5px; font-size: 11.5px; font-weight: 600; color: var(--history-muted); }
-.thread-history-group::after { content: ""; height: 1px; background: #e9edf3; flex: 1; }
-.thread-history-row { position: relative; border-radius: 8px; }
-.thread-history-row::before {
-  content: ""; position: absolute; pointer-events: none; top: 0; bottom: 0;
-  left: calc(var(--history-pad) + var(--history-time-width) + var(--history-gap) + 4px); width: 1px; background: #e1e6ef;
+:root[data-mode="dark"] .thread-history {
+  box-shadow: 0 16px 40px -8px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 35%);
 }
-.thread-history-group + .thread-history-row::before { top: 18px; }
-.thread-history-row:last-child::before { bottom: auto; height: 18px; }
-.thread-history-group + .thread-history-row:last-child::before { display: none; }
-.thread-history-row:is(:hover,:focus-within) { background: #f5f7fa; }
-.thread-history-row:has([aria-current="true"]) { background: #eef3fb; }
+.thread-history:popover-open {
+  display: flex; flex-direction: column;
+  animation: historyPopIn .13s cubic-bezier(.2, .9, .3, 1);
+}
+@keyframes historyPopIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.thread-history-head {
+  flex: none; display: flex; align-items: center; gap: 7px;
+  height: 42px; padding: 0 9px 0 12px;
+  background: var(--ag-bg); border-bottom: 1px solid var(--ag-line-soft);
+}
+.thread-history-search {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  color: var(--ag-text-4); cursor: text;
+}
+.thread-history-search .i { width: 14px; height: 14px; flex: none; color: var(--ag-text-4); }
+.thread-history-search input {
+  width: 100%; min-width: 0; height: 30px; padding: 0; border: 0; outline: 0;
+  background: transparent; font: inherit; font-size: 12.5px; color: var(--ag-text);
+}
+.thread-history-search input::placeholder { color: var(--ag-text-4); opacity: 1; }
+.thread-history-clear {
+  width: 20px; height: 20px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--ag-text-4); cursor: pointer; flex: none;
+}
+.thread-history-clear:hover { background: var(--ag-muted-bg); color: var(--ag-text-2); }
+.thread-history-clear .i { width: 12px; height: 12px; }
+.thread-history-clear[hidden] { display: none !important; }
+.thread-history-new-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 8px;
+  border: 1px solid var(--ag-line); border-radius: 6px;
+  background: var(--ag-subtle); color: var(--ag-text-2);
+  font: inherit; font-size: 11.5px; font-weight: 540; white-space: nowrap; cursor: pointer; flex: none;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.thread-history-new-btn:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
+.thread-history-new-btn .i { width: 12.5px; height: 12.5px; color: var(--ag-text-3); }
+
+.thread-history-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 5px 6px 8px;
+  scrollbar-width: thin; scrollbar-color: var(--ag-line) transparent;
+}
+.thread-history-list::-webkit-scrollbar { width: 5px; height: 5px; }
+.thread-history-list::-webkit-scrollbar-track { background: transparent; }
+.thread-history-list::-webkit-scrollbar-thumb { background: rgb(161 161 170 / 38%); border-radius: 99px; }
+.thread-history-list::-webkit-scrollbar-thumb:hover { background: rgb(113 113 122 / 55%); }
+
+.thread-history-section + .thread-history-section { margin-top: 4px; }
+.thread-history-group {
+  margin: 0; padding: 6px 8px 3px;
+  font-size: 11px; font-weight: 550; color: var(--ag-text-4); letter-spacing: .01em;
+  user-select: none;
+}
+
+.thread-history-row {
+  position: relative; border-radius: 8px; margin: 1px 0;
+  transition: background .1s ease;
+}
+.thread-history-row:is(:hover, :focus-within) { background: var(--ag-subtle); }
+.thread-history-row.is-current { background: var(--ag-muted-bg); }
+.thread-history-row.is-current:is(:hover, :focus-within) { background: var(--ag-muted-bg); }
+
 .thread-history-open {
-  display: grid; grid-template-columns: var(--history-time-width) var(--history-rail) minmax(0, 1fr);
-  gap: var(--history-gap); align-items: start; width: 100%; padding: 9px 31px 9px var(--history-pad);
-  border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; gap: 3px;
+  width: 100%; padding: 8px 10px;
+  border: 0; border-radius: inherit; background: transparent; color: inherit;
+  text-align: left; cursor: pointer; font: inherit;
 }
-.thread-history-open:focus-visible { outline: 2px solid #7290b9; outline-offset: -2px; }
-.thread-history-time { color: var(--history-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
-.thread-history-dot { z-index: 1; justify-self: center; width: 7px; height: 7px; margin-top: 6px; border: 1.5px solid #a7b5c7; border-radius: 50%; background: #fff; }
-.thread-history-open[aria-current="true"] .thread-history-dot { border-color: var(--history-blue); background: var(--history-blue); box-shadow: 0 0 0 3px #dce7f7; }
-.thread-history-open[aria-current="true"] .thread-history-time { color: #365b92; }
-.thread-history-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere;
-  font-size: 13px; font-weight: 500; line-height: 20px; }
-.thread-history-info, .thread-history-scopes, .thread-history-confirm { margin-left: calc(var(--history-pad) + var(--history-time-width) + var(--history-rail) + 2 * var(--history-gap)); }
-.thread-history-info { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 0 8px 9px 0; }
-.thread-history-row:has(.thread-history-info) .thread-history-open { padding-bottom: 3px; }
-.thread-history-scope { display: inline-flex; align-items: center; gap: 4px; min-height: 23px; padding: 1px 6px; border: 1px solid #dfe5ed; border-radius: 5px; background: #f8fafc; color: var(--history-muted); cursor: pointer; font: inherit; font-size: 11px; }
-.thread-history-scope:is(:hover,[aria-expanded="true"]) { color: #294c7a; background: #edf3fc; border-color: #cbd8e9; }
-.thread-history-scope .i { width: 12px; height: 12px; }
-.thread-history-scope .i:last-child { width: 10px; height: 10px; }
-.thread-history-scope[aria-expanded="true"] .i:last-child { transform: rotate(180deg); }
-.thread-history-current { color: #365b92; font-size: 11px; font-weight: 550; }
-.thread-history-scopes { list-style: none; margin-top: -2px; margin-right: 13px; margin-bottom: 0; padding: 0 0 10px; }
-.thread-history-scopes li { padding: 2px 0 2px 8px; border-left: 2px solid #dce4ef; color: var(--history-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.thread-history-remove { position: absolute; top: 4px; right: 2px; opacity: 0; }
-.thread-history-row:is(:hover,:focus-within) .thread-history-remove { opacity: 1; }
-.thread-history-remove:is(:hover,:focus-visible) { background: #fceceb; color: var(--err); }
-.thread-history-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 1px 7px 9px 0; }
-.thread-history-confirm span { margin-right: auto; font-size: 12px; color: var(--history-muted); }
-.thread-history-state { margin: 0; padding: 22px 8px; text-align: center; color: var(--history-muted); font-size: 12px; }
-.thread-history-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 17px; background: #f8fafc; border-top: 1px solid #e7ecf2; color: var(--history-muted); font-size: 11px; }
-.thread-history-keys { display: inline-flex; align-items: center; gap: 3px; }
-.thread-history-keys kbd { min-width: 16px; height: 16px; padding: 0 3px; border: 1px solid #d8dfe9; border-bottom-width: 2px; border-radius: 4px; background: white; font: 11px/14px system-ui,sans-serif; text-align: center; }
-.thread-history-keys kbd:not(:first-child) { margin-left: 1px; }
-.thread-history-keys .key-enter { margin-left: 7px; }
+.thread-history-row:has(.thread-history-meta) .thread-history-open { padding-bottom: 4px; }
+.thread-history-open:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ag-text-4); }
+
+.thread-history-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+}
+.thread-history-title-wrap {
+  display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1;
+}
+.thread-history-pin-mark {
+  display: inline-flex; align-items: center; color: var(--ag-text-3); flex: none;
+}
+.thread-history-pin-mark .i { width: 11.5px; height: 11.5px; }
+.thread-history-title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: 540; line-height: 19px; color: var(--ag-text); letter-spacing: -.005em;
+}
+.thread-history-row.is-current .thread-history-title { font-weight: 600; }
+.thread-history-badge {
+  flex: none; height: 17px; padding: 0 5px; border-radius: 4px;
+  background: var(--ag-bg); border: 1px solid var(--ag-line);
+  color: var(--ag-text-3); font-size: 10px; font-weight: 550; line-height: 15px;
+}
+.thread-history-time {
+  flex: none; font-size: 11px; line-height: 18px; color: var(--ag-text-4);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: opacity .1s ease;
+}
+.thread-history-preview {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; line-height: 16px; color: var(--ag-text-3);
+}
+
+.thread-history-meta {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  padding: 0 10px 8px; cursor: pointer;
+}
+.thread-meta-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  max-width: 156px; height: 19px; padding: 0 6px;
+  border-radius: 4px; background: var(--ag-bg); border: 1px solid var(--ag-line-soft);
+  color: var(--ag-text-3); font-size: 10.5px; line-height: 17px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.thread-history-row:is(:hover, .is-current) .thread-meta-pill { border-color: var(--ag-line); }
+.thread-meta-turns {
+  font-size: 10.5px; color: var(--ag-text-4); font-variant-numeric: tabular-nums;
+  margin-right: 2px; white-space: nowrap;
+}
+.thread-win-more {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 5px;
+  border: 1px solid var(--ag-line-soft); border-radius: 4px;
+  background: transparent; color: var(--ag-text-3); font: inherit; font-size: 10.5px;
+  cursor: pointer; transition: background .12s, color .12s, border-color .12s;
+}
+.thread-win-more:hover { background: var(--ag-bg); border-color: var(--ag-line); color: var(--ag-text); }
+
+.thread-history-actions {
+  position: absolute; top: 5px; right: 6px;
+  display: flex; align-items: center; gap: 2px; padding-left: 6px; border-radius: 6px;
+  background: var(--ag-subtle);
+  opacity: 0; pointer-events: none; transition: opacity .1s ease;
+}
+.thread-history-row.is-current .thread-history-actions { background: var(--ag-muted-bg); }
+.thread-history-row:is(:hover, :focus-within):not(.is-renaming) .thread-history-actions,
+.thread-history-row.is-confirming .thread-history-actions {
+  opacity: 1; pointer-events: auto;
+}
+.thread-history-row:is(:hover, :focus-within):not(.is-renaming) .thread-history-time,
+.thread-history-row.is-confirming .thread-history-time {
+  opacity: 0;
+}
+.thread-act-btn {
+  width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--ag-text-3);
+  cursor: pointer; transition: background .12s, color .12s;
+}
+.thread-act-btn .i { width: 13px; height: 13px; }
+.thread-act-btn:hover { background: var(--ag-bg); color: var(--ag-text); box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+.thread-act-btn.active { color: var(--ag-text); }
+.thread-act-btn.danger:hover { background: #fef2f2; color: var(--ag-err); }
+:root[data-mode="dark"] .thread-act-btn.danger:hover { background: rgb(220 38 38 / 18%); color: #f87171; }
+
+.thread-del-pill {
+  height: 22px; padding: 0 7px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 550;
+  cursor: pointer; border: 1px solid transparent; white-space: nowrap;
+}
+.thread-del-pill.confirm { background: var(--ag-err); color: #fff; }
+.thread-del-pill.confirm:hover { filter: brightness(0.95); }
+.thread-del-pill.cancel { background: var(--ag-bg); border-color: var(--ag-line); color: var(--ag-text-2); }
+.thread-del-pill.cancel:hover { background: var(--ag-muted-bg); }
+
+.thread-rename-form {
+  display: flex; align-items: center; gap: 5px; padding: 6px 8px;
+}
+.thread-rename-input {
+  flex: 1; min-width: 0; height: 27px; padding: 0 8px;
+  border: 1px solid var(--ag-text-3); border-radius: 6px; outline: none;
+  background: var(--ag-bg); color: var(--ag-text); font: inherit; font-size: 12.5px;
+  box-shadow: var(--ag-ring);
+}
+
+.thread-history-state {
+  margin: 0; padding: 32px 16px; text-align: center;
+  color: var(--ag-text-4); font-size: 12px; line-height: 1.6;
+}
+.thread-history-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 12px; background: var(--ag-bg); border-top: 1px solid var(--ag-line-soft);
+  color: var(--ag-text-4); font-size: 11px;
+}
+.thread-history-keys { display: inline-flex; align-items: center; gap: 3px; color: var(--ag-text-4); }
+.thread-history-keys kbd {
+  min-width: 16px; height: 16px; padding: 0 4px;
+  border: 1px solid var(--ag-line); border-radius: 4px;
+  background: var(--ag-subtle); color: var(--ag-text-3);
+  font: 10.5px/14px "Inter", system-ui, sans-serif; text-align: center;
+}
+.thread-history-keys .key-sep { margin: 0 3px; opacity: .5; }
 @media (hover: none) {
-  .thread-history-remove { opacity: 1; }
-  .thread-history-scope { min-height: 27px; }
+  .thread-history-actions { opacity: 1; pointer-events: auto; position: static; padding: 0 10px 6px; justify-content: flex-end; background: transparent; }
+  .thread-history-row:is(:hover, :focus-within) .thread-history-time { opacity: 1; }
   .thread-history-keys { display: none; }
 }
 #agentThreadsBtn[aria-expanded="true"] { background: var(--ag-muted-bg); color: var(--ag-text); }
@@ -3562,6 +3699,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-finger" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0-8.5 8.5M20.5 12A8.5 8.5 0 0 0 12 3.5"/><path d="M7.5 20c.8-2.4 1.2-5 1.2-8a3.3 3.3 0 0 1 6.6 0c0 3-.3 5.6-1 8"/><path d="M4 15c.5-1.5.7-2.9.7-3a7.3 7.3 0 0 1 14.6 0c0 1.6-.2 3.2-.6 4.8"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M11.5 3.5H20v8.5l-8.6 8.6a1.5 1.5 0 0 1-2.1 0l-6.4-6.4a1.5 1.5 0 0 1 0-2.1z"/><circle cx="16.2" cy="7.8" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v4.5M9 10.6a2 2 0 0 1-1.1 1.8l-1.6.8A1.8 1.8 0 0 0 5.3 14.8V16h13.4v-1.2a1.8 1.8 0 0 0-1-1.6l-1.6-.8A2 2 0 0 1 15 10.6V5.5a1 1 0 0 1 1-1h.5V3.5h-9v1H8a1 1 0 0 1 1 1z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
@@ -4688,21 +4826,21 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </div>
 
-    <section class="thread-history" id="agentThreadHistory" popover="auto" role="dialog" aria-labelledby="agentHistoryHeading">
+    <section class="thread-history" id="agentThreadHistory" popover="auto" role="dialog" aria-label="历史对话">
       <header class="thread-history-head">
-        <div class="thread-history-heading">
-          <span class="thread-history-emblem" aria-hidden="true"><svg class="i"><use href="#i-history"/></svg></span>
-          <h2 id="agentHistoryHeading">历史对话</h2>
-          <button class="agent-icon-btn" type="button" aria-label="关闭历史对话" popovertarget="agentThreadHistory" popovertargetaction="hide"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-        </div>
-        <label class="thread-history-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
-          <input type="search" id="agentHistorySearch" aria-label="搜索最近对话" placeholder="搜索标题或窗口" autocomplete="off" autofocus>
+        <label class="thread-history-search">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="text" id="agentHistorySearch" aria-label="搜索历史对话" placeholder="搜索标题、回复摘要或关联窗口…" autocomplete="off" autofocus>
+          <button type="button" class="thread-history-clear" id="agentHistoryClearBtn" aria-label="清空搜索" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
         </label>
+        <button type="button" class="thread-history-new-btn" id="agentHistoryNewBtn" title="开启新对话">
+          <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新对话</span>
+        </button>
       </header>
       <div class="thread-history-list" id="agentHistoryList"></div>
       <footer class="thread-history-foot">
         <span id="agentHistoryCount" role="status"></span>
-        <span class="thread-history-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd class="key-enter">↵</kbd> 打开</span>
+        <span class="thread-history-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> 选择 <span class="key-sep">·</span> <kbd>↵</kbd> 打开 <span class="key-sep">·</span> <kbd>Esc</kbd> 关闭</span>
       </footer>
     </section>
     <div class="agent-panel agent-quick-cfg" id="agentQuickCfg" hidden>
@@ -12547,14 +12685,19 @@ $("agentMonitorRefreshBtn").onclick = async () => {
 /* ---------------- 历史对话列表切换 ---------------- */
 const threadHistory = $("agentThreadHistory");
 const historySearch = $("agentHistorySearch");
+const historyClearBtn = $("agentHistoryClearBtn");
+const historyNewBtn = $("agentHistoryNewBtn");
 const historyList = $("agentHistoryList");
 let historyItems = null;
 let historyRequest = 0;
 let historySelection = 0;
+let renamingThreadId = null;
+let confirmDeleteThreadId = null;
+const expandedThreadScopes = new Set();
 
 function placeThreadHistory() {
   const bar = $("agentThreadsBtn").closest(".agent-head").getBoundingClientRect();
-  threadHistory.style.setProperty("--history-top", `${bar.bottom + 4}px`);
+  threadHistory.style.setProperty("--history-top", `${bar.bottom + 5}px`);
   threadHistory.style.setProperty("--history-right", `${Math.max(8, document.documentElement.clientWidth - bar.right + 8)}px`);
   threadHistory.style.setProperty("--history-width", `${bar.width - 16}px`);
 }
@@ -12562,63 +12705,138 @@ new ResizeObserver(() => {
   if (threadHistory.matches(":popover-open")) placeThreadHistory();
 }).observe($("agentDock"));
 
+function formatHistoryTime(date, isToday, isYesterday, sameYear, inPinnedGroup) {
+  if (!Number.isFinite(date.getTime())) return "";
+  const hm = date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (isToday) return hm;
+  if (isYesterday) return inPinnedGroup ? `昨天 ${hm}` : hm;
+  const md = `${date.getMonth() + 1}/${date.getDate()}`;
+  return sameYear ? md : `${date.getFullYear()}/${md}`;
+}
+
 function renderThreadHistory() {
   if (!historyItems) return;
-  const query = historySearch.value.trim().toLocaleLowerCase();
+  const rawQuery = historySearch.value.trim();
+  if (historyClearBtn) historyClearBtn.hidden = !rawQuery;
+  const query = rawQuery.toLocaleLowerCase();
   const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const groups = new Map();
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const yesterdayStart = todayStart - 86400000;
+  const weekStart = todayStart - 6 * 86400000;
+
+  const groupOrder = ["置顶", "今天", "昨天", "近 7 天", "更早"];
+  const groups = new Map(groupOrder.map(g => [g, []]));
   let matches = 0;
+
   for (const thread of historyItems) {
     const title = thread.title || "新对话";
-    const windows = (thread.scope_profiles || []).map(id => {
-      const p = state.profiles.find(profile => profile.id === id);
-      return p ? `#${profileSeq(id)} ${p.name}` : "已移除窗口";
-    });
-    if (query && ![title, ...windows].some(s => s.toLocaleLowerCase().includes(query))) continue;
-    matches++;
-    const date = new Date(thread.updated_at || thread.created_at || "");
-    const dated = Number.isFinite(date.getTime());
-    let group = "日期未知";
-    if (dated) {
-      if (date.toDateString() === today.toDateString()) group = "今天";
-      else if (date.toDateString() === yesterday.toDateString()) group = "昨天";
-      else group = date.toLocaleDateString("zh-CN", {year: date.getFullYear() === today.getFullYear() ? undefined : "numeric", month: "long", day: "numeric"});
+    const preview = (thread.preview || "").trim();
+    const searchText = (thread.search_text || "").trim();
+    const windows = (thread.scope_profiles || [])
+      .map(id => {
+        const p = state.profiles.find(profile => profile.id === id);
+        return p ? `#${profileSeq(id)} ${p.name}` : "";
+      })
+      .filter(Boolean);
+
+    if (query && ![title, preview, searchText, ...windows].some(s => s.toLocaleLowerCase().includes(query))) {
+      continue;
     }
-    if (!groups.has(group)) groups.set(group, []);
-    const time = dated ? date.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"}) : "";
+    matches++;
+
+    const tsRaw = thread.updated_at || thread.created_at || "";
+    const date = new Date(tsRaw);
+    const dated = Number.isFinite(date.getTime());
+    const dayMs = dated ? new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() : NaN;
+    const isToday = dayMs === todayStart;
+    const isYesterday = dayMs === yesterdayStart;
+    const sameYear = dated && date.getFullYear() === today.getFullYear();
+
+    let group = "更早";
+    if (thread.pinned) group = "置顶";
+    else if (isToday) group = "今天";
+    else if (isYesterday) group = "昨天";
+    else if (dated && dayMs >= weekStart) group = "近 7 天";
+
+    const time = dated ? formatHistoryTime(date, isToday, isYesterday, sameYear, group === "置顶") : "";
     const current = thread.id === agentState.sessionId;
-    const scopeId = `history-windows-${encodeURIComponent(thread.id)}`;
-    groups.get(group).push(`<div class="thread-history-row">
+    const isRenaming = renamingThreadId === thread.id;
+    const isConfirming = confirmDeleteThreadId === thread.id;
+    const turnCount = Number(thread.turn_count || 0);
+    const expandedWins = expandedThreadScopes.has(thread.id);
+    const shownWins = expandedWins || windows.length <= 2 ? windows : windows.slice(0, 2);
+    const hiddenWinCount = windows.length - shownWins.length;
+    const hasMeta = turnCount > 1 || windows.length > 0;
+
+    if (isRenaming) {
+      groups.get(group).push(`<div class="thread-history-row is-renaming ${current ? 'is-current' : ''}" data-thread-id="${esc(thread.id)}">
+        <form class="thread-rename-form" data-rename-form="${esc(thread.id)}">
+          <input type="text" class="thread-rename-input" value="${esc(title)}" maxlength="60" aria-label="重命名对话" autocomplete="off">
+          <button type="submit" class="thread-act-btn" title="保存 (Enter)" aria-label="保存标题">${icon("check")}</button>
+          <button type="button" class="thread-act-btn" data-cancel-rename title="取消 (Esc)" aria-label="取消重命名">${icon("x")}</button>
+        </form>
+      </div>`);
+      continue;
+    }
+
+    groups.get(group).push(`<div class="thread-history-row ${current ? 'is-current' : ''} ${thread.pinned ? 'is-pinned' : ''} ${isConfirming ? 'is-confirming' : ''}" data-thread-id="${esc(thread.id)}">
       <button type="button" class="thread-history-open" data-load-thread="${esc(thread.id)}" ${current ? 'aria-current="true"' : ''}>
-        ${time ? `<time class="thread-history-time" datetime="${esc(thread.updated_at || thread.created_at)}">${esc(time)}</time>` : '<span class="thread-history-time"></span>'}
-        <span class="thread-history-dot" aria-hidden="true"></span>
-        <span class="thread-history-title">${esc(title)}</span>
+        <span class="thread-history-top">
+          <span class="thread-history-title-wrap">
+            ${thread.pinned && group !== "置顶" ? `<span class="thread-history-pin-mark" aria-hidden="true">${icon("pin")}</span>` : ""}
+            <span class="thread-history-title" title="${esc(title)}">${esc(title)}</span>
+            ${current ? '<span class="thread-history-badge">当前</span>' : ""}
+          </span>
+          ${time ? `<time class="thread-history-time" datetime="${esc(tsRaw)}">${esc(time)}</time>` : '<span class="thread-history-time"></span>'}
+        </span>
+        ${preview ? `<span class="thread-history-preview">${esc(preview)}</span>` : ""}
       </button>
-      ${windows.length || current ? `<div class="thread-history-info">
-        ${windows.length ? `<button type="button" class="thread-history-scope" data-history-scope aria-expanded="false" aria-controls="${esc(scopeId)}">${icon("window")}${windows.length} 个窗口${icon("chev")}</button>` : ""}
-        ${current ? '<span class="thread-history-current">当前对话</span>' : ""}
+      ${hasMeta ? `<div class="thread-history-meta" data-meta-load="${esc(thread.id)}">
+        ${turnCount > 1 ? `<span class="thread-meta-turns">${turnCount} 轮</span>` : ""}
+        ${shownWins.map(w => `<span class="thread-meta-pill" title="${esc(w)}">${esc(w)}</span>`).join("")}
+        ${hiddenWinCount > 0 ? `<button type="button" class="thread-win-more" data-expand-wins="${esc(thread.id)}" title="${esc(windows.slice(2).join(" · "))}">+${hiddenWinCount}</button>` : ""}
       </div>` : ""}
-      ${windows.length ? `<ul class="thread-history-scopes" id="${esc(scopeId)}" aria-label="关联窗口" hidden>${windows.map(name => `<li>${esc(name)}</li>`).join("")}</ul>` : ""}
-      <button type="button" class="agent-icon-btn thread-history-remove" data-del-thread="${esc(thread.id)}" aria-label="删除对话：${esc(title)}">${icon("trash")}</button>
+      <div class="thread-history-actions">
+        ${isConfirming ? `
+          <button type="button" class="thread-del-pill confirm" data-confirm-del="${esc(thread.id)}">删除</button>
+          <button type="button" class="thread-del-pill cancel" data-cancel-del>取消</button>
+        ` : `
+          <button type="button" class="thread-act-btn ${thread.pinned ? 'active' : ''}" data-pin-thread="${esc(thread.id)}" title="${thread.pinned ? '取消置顶' : '置顶对话'}" aria-label="${thread.pinned ? '取消置顶' : '置顶对话'}">${icon("pin")}</button>
+          <button type="button" class="thread-act-btn" data-rename-thread="${esc(thread.id)}" title="重命名" aria-label="重命名对话">${icon("edit")}</button>
+          <button type="button" class="thread-act-btn danger" data-del-thread="${esc(thread.id)}" title="删除" aria-label="删除对话">${icon("trash")}</button>
+        `}
+      </div>
     </div>`);
   }
-  historyList.innerHTML = Array.from(groups, ([label, rows]) =>
-    `<section><h3 class="thread-history-group">${esc(label)}</h3>${rows.join("")}</section>`).join("") ||
-    `<p class="thread-history-state" role="status">${query ? "没有匹配的对话" : "暂无历史对话"}</p>`;
-  $("agentHistoryCount").textContent = query ? `匹配 ${matches} / ${historyItems.length} 段对话` : `${matches} 段对话`;
+
+  const sectionsHtml = groupOrder
+    .filter(label => groups.get(label).length > 0)
+    .map(label => `<section class="thread-history-section"><h3 class="thread-history-group">${esc(label)}</h3>${groups.get(label).join("")}</section>`)
+    .join("");
+
+  historyList.innerHTML = sectionsHtml || `<p class="thread-history-state" role="status">${query ? "未找到匹配的对话记录" : "暂无历史对话，发送消息后将自动保存"}</p>`;
+  $("agentHistoryCount").textContent = query ? `匹配 ${matches} / ${historyItems.length} 段` : `共 ${matches} 段对话`;
+
+  if (renamingThreadId) {
+    const inp = historyList.querySelector(".thread-rename-input");
+    if (inp) {
+      inp.focus();
+      inp.select();
+    }
+  }
 }
 
 async function fetchThreadHistory() {
   const request = ++historyRequest;
   historyItems = null;
+  renamingThreadId = null;
+  confirmDeleteThreadId = null;
   $("agentHistoryCount").textContent = "";
-  historyList.innerHTML = '<p class="thread-history-state" role="status">正在加载对话…</p>';
+  historyList.innerHTML = '<p class="thread-history-state" role="status">加载中…</p>';
   try {
     const data = await api("/agent/threads");
     if (request !== historyRequest) return;
-    historyItems = data;
+    historyItems = Array.isArray(data) ? data : [];
     renderThreadHistory();
   } catch (err) {
     if (request !== historyRequest) return;
@@ -12632,14 +12850,55 @@ threadHistory.addEventListener("beforetoggle", event => {
   if (open) {
     placeThreadHistory();
     historySearch.value = "";
+    if (historyClearBtn) historyClearBtn.hidden = true;
     fetchThreadHistory();
   } else {
     ++historyRequest;
+    renamingThreadId = null;
+    confirmDeleteThreadId = null;
   }
 });
-historySearch.addEventListener("input", renderThreadHistory);
+
+historySearch.addEventListener("input", () => {
+  confirmDeleteThreadId = null;
+  renderThreadHistory();
+});
+if (historyClearBtn) {
+  historyClearBtn.addEventListener("click", event => {
+    event.preventDefault();
+    historySearch.value = "";
+    historyClearBtn.hidden = true;
+    renderThreadHistory();
+    historySearch.focus();
+  });
+}
+if (historyNewBtn) {
+  historyNewBtn.addEventListener("click", async () => {
+    if (agentState.streaming) return toast("请先停止当前回复，再新建对话。", true);
+    threadHistory.hidePopover();
+    await $("agentResetBtn").onclick();
+    $("agentPromptInput")?.focus();
+  });
+}
+
 threadHistory.addEventListener("keydown", event => {
-  if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.isComposing) return;
+  if (event.target.matches(".thread-rename-input") && event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    renamingThreadId = null;
+    renderThreadHistory();
+    historySearch.focus();
+    return;
+  }
+  if (confirmDeleteThreadId && event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    confirmDeleteThreadId = null;
+    renderThreadHistory();
+    return;
+  }
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
   const inSearch = event.target === historySearch;
   if (!inSearch && !event.target.matches("[data-load-thread]")) return;
   const entries = [...historyList.querySelectorAll("[data-load-thread]")];
@@ -12656,59 +12915,115 @@ threadHistory.addEventListener("keydown", event => {
     entries[0].click();
   }
 });
+
+historyList.addEventListener("submit", async event => {
+  const form = event.target.closest("[data-rename-form]");
+  if (!form) return;
+  event.preventDefault();
+  const id = form.dataset.renameForm;
+  const input = form.querySelector(".thread-rename-input");
+  const nextTitle = (input?.value || "").trim();
+  if (!nextTitle) return toast("请输入对话标题", true);
+  try {
+    const updated = await api(`/agent/threads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: nextTitle }),
+    });
+    if (historyItems) {
+      historyItems = historyItems.map(item => (item.id === id ? { ...item, ...updated, title: updated.title || nextTitle, title_custom: true } : item));
+    }
+    if (id === agentState.sessionId) {
+      agentState.title = updated?.title || nextTitle;
+    }
+    renamingThreadId = null;
+    renderThreadHistory();
+  } catch (err) {
+    toast(err.message || "重命名失败", true);
+  }
+});
+
 historyList.addEventListener("click", async event => {
   const button = event.target.closest("button");
-  if (!button) return;
-  if (button.hasAttribute("data-history-retry")) { fetchThreadHistory(); return; }
-  const row = button.closest(".thread-history-row");
-  if (!row) return;
-  if (button.hasAttribute("data-history-scope")) {
-    const details = $(button.getAttribute("aria-controls"));
-    details.hidden = !details.hidden;
-    button.setAttribute("aria-expanded", String(!details.hidden));
+  if (button?.hasAttribute("data-history-retry")) {
+    fetchThreadHistory();
     return;
   }
-  const remove = row.querySelector("[data-del-thread]");
-  const id = remove.dataset.delThread;
-  if (button.hasAttribute("data-load-thread")) {
+  const row = event.target.closest(".thread-history-row");
+  if (!row) return;
+  const id = row.dataset.threadId;
+
+  if (button?.hasAttribute("data-expand-wins")) {
+    event.stopPropagation();
+    expandedThreadScopes.add(id);
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-cancel-rename")) {
+    renamingThreadId = null;
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-rename-thread")) {
+    confirmDeleteThreadId = null;
+    renamingThreadId = id;
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-pin-thread")) {
+    const currentItem = historyItems?.find(item => item.id === id);
+    if (!currentItem) return;
+    const nextPinned = !currentItem.pinned;
+    try {
+      const updated = await api(`/agent/threads/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ pinned: nextPinned }),
+      });
+      if (historyItems) {
+        historyItems = historyItems
+          .map(item => (item.id === id ? { ...item, ...updated, pinned: nextPinned } : item))
+          .sort((a, b) => (Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))) || String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+      }
+      renderThreadHistory();
+    } catch (err) {
+      toast(err.message || "置顶状态更新失败", true);
+    }
+    return;
+  }
+  if (button?.hasAttribute("data-del-thread")) {
+    if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
+    renamingThreadId = null;
+    confirmDeleteThreadId = id;
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-cancel-del")) {
+    confirmDeleteThreadId = null;
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-confirm-del")) {
+    if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
+    button.disabled = true;
+    try {
+      await api(`/agent/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (id === agentState.sessionId) await $("agentResetBtn").onclick();
+      if (historyItems) historyItems = historyItems.filter(item => item.id !== id);
+      confirmDeleteThreadId = null;
+      if (threadHistory.matches(":popover-open")) {
+        renderThreadHistory();
+        if (!threadHistory.contains(document.activeElement)) historySearch.focus();
+      }
+      toast("对话已删除");
+    } catch (err) {
+      button.disabled = false;
+      toast(err.message || "删除失败，请重试", true);
+    }
+    return;
+  }
+  if (button?.hasAttribute("data-load-thread") || event.target.closest("[data-meta-load]")) {
     if (agentState.streaming && id !== agentState.sessionId) return toast("请先停止当前回复，再切换对话。", true);
     threadHistory.hidePopover();
     if (id !== agentState.sessionId) await loadSavedAgentThread(id);
-    return;
-  }
-  if (button.hasAttribute("data-history-cancel")) {
-    button.parentElement.remove();
-    remove.focus();
-    return;
-  }
-  if (button === remove) {
-    if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
-    historyList.querySelector(".thread-history-confirm")?.remove();
-    row.insertAdjacentHTML("beforeend", `<div class="thread-history-confirm">
-      <span>删除后无法恢复</span><button type="button" class="btn small" data-history-cancel>取消</button>
-      <button type="button" class="btn small danger" data-history-delete>删除对话</button></div>`);
-    row.querySelector("[data-history-cancel]").focus();
-    return;
-  }
-  if (!button.hasAttribute("data-history-delete")) return;
-  if (agentState.streaming && id === agentState.sessionId) return toast("请先停止当前回复，再删除对话。", true);
-  button.disabled = true;
-  try {
-    await api(`/agent/threads/${encodeURIComponent(id)}`, {method:"DELETE"});
-    if (id === agentState.sessionId) await $("agentResetBtn").onclick();
-    if (historyItems) historyItems = historyItems.filter(item => item.id !== id);
-    if (threadHistory.matches(":popover-open")) {
-      renderThreadHistory();
-      if (!threadHistory.contains(document.activeElement)) historySearch.focus();
-    }
-    toast("对话已删除");
-  } catch (err) {
-    button.disabled = false;
-    const message = row.querySelector(".thread-history-confirm span");
-    if (message) {
-      message.setAttribute("role", "alert");
-      message.textContent = err.message || "删除失败，请重试";
-    }
   }
 });
 
