@@ -379,6 +379,48 @@
   border-bottom: 1px solid var(--border-soft);
 }
 @media (max-width: 640px) { .st-quota-grid { grid-template-columns: 1fr; } }
+.upd-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.upd-meta { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.upd-ver-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.upd-brand { font-size: 14px; font-weight: 620; color: var(--text); letter-spacing: -.01em; }
+.upd-ver-pill {
+  display: inline-flex; align-items: center; height: 21px; padding: 0 7px;
+  border-radius: 5px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font-size: 11.5px; font-weight: 560; font-variant-numeric: tabular-nums;
+}
+.upd-status-tag {
+  display: inline-flex; align-items: center; height: 21px; padding: 0 8px;
+  border-radius: 5px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--muted); font-size: 11px; font-weight: 550;
+}
+.upd-status-tag.has-update {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.upd-desc { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.upd-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+.upd-progress-wrap {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-soft);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.upd-progress-track {
+  width: 100%; height: 6px; border-radius: 99px; background: var(--panel-2);
+  border: 1px solid var(--border-soft); overflow: hidden;
+}
+.upd-progress-fill {
+  height: 100%; width: 0%; border-radius: inherit; background: var(--accent);
+  transition: width .22s ease;
+}
+.upd-progress-msg { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.upd-notes {
+  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  font-size: 12px; color: var(--muted); line-height: 1.6; white-space: pre-line;
+}
+#page-settings [hidden] { display: none !important; }
 .st-quota-cell {
   display: flex; flex-direction: column; gap: 6px;
   padding: 10px 12px; border-radius: 10px;
@@ -4339,6 +4381,38 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </header>
       <div class="scroll">
         <div class="settings-grid">
+          <div class="panel" style="grid-column: 1 / -1" id="updatePanelCard">
+            <div class="panel-head st-panel-head">
+              <span>版本与软件更新</span>
+              <span class="st-panel-sub">无损升级 · 完整保留本地环境与登录态</span>
+            </div>
+            <div class="panel-body">
+              <div class="upd-bar">
+                <div class="upd-meta">
+                  <div class="upd-ver-row">
+                    <span class="upd-brand">Moltskin Desktop</span>
+                    <span class="upd-ver-pill mono" id="updCurVer" data-no-i18n>v0.9.0-beta.2</span>
+                    <span class="upd-status-tag" id="updStatusTag" hidden data-no-i18n></span>
+                  </div>
+                  <div class="upd-desc" id="updDescText">所有浏览器环境指纹、Cookie 登录态、代理 IP 与加密密钥均独立保存在本地数据目录，升级版本不会删除或重置任何数据。</div>
+                </div>
+                <div class="upd-actions">
+                  <button type="button" class="btn" id="updCheckBtn">
+                    <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>
+                    <span id="updCheckBtnText">检查更新</span>
+                  </button>
+                  <button type="button" class="btn primary" id="updInstallBtn" hidden>一键下载并更新</button>
+                  <a class="btn" id="updReleaseLink" href="https://github.com/yushui2022/Moltskin/releases" target="_blank" rel="noopener noreferrer" hidden>版本详情</a>
+                </div>
+              </div>
+              <div class="upd-progress-wrap" id="updProgressWrap" hidden>
+                <div class="upd-progress-track"><div class="upd-progress-fill" id="updProgressFill"></div></div>
+                <div class="upd-progress-msg" id="updProgressMsg" data-no-i18n></div>
+              </div>
+              <div class="upd-notes" id="updNotesBox" hidden data-no-i18n></div>
+            </div>
+          </div>
+
           <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-head">外观与语言</div>
             <div class="panel-body">
@@ -9985,10 +10059,146 @@ async function loadSettings() {
     $("dataDir").textContent = s.data_dir || "data/";
     syncSettingSwitches();
     renderEngine(engine);
+    loadUpdateStatus();
   } catch (err) {
     toast(err.message, true);
   }
 }
+
+let updatePollTimer = null;
+
+function formatUpdateBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (n <= 0) return "";
+  return `${Math.max(1, Math.round(n / (1024 * 1024)))} MB`;
+}
+
+function renderUpdateView(statusData, checkData) {
+  if (statusData?.current_version) {
+    $("updCurVer").textContent = `v${statusData.current_version}`;
+  }
+  const check = checkData || statusData?.last_check || null;
+  const job = statusData?.job || null;
+  const tagEl = $("updStatusTag");
+  const descEl = $("updDescText");
+  const installBtn = $("updInstallBtn");
+  const linkEl = $("updReleaseLink");
+  const notesEl = $("updNotesBox");
+  const progWrap = $("updProgressWrap");
+  const progFill = $("updProgressFill");
+  const progMsg = $("updProgressMsg");
+
+  const busy = job && ["downloading", "verifying", "applying"].includes(job.state);
+  $("updCheckBtn").disabled = Boolean(busy);
+
+  if (check) {
+    if (check.html_url) linkEl.href = check.html_url;
+    if (check.has_update) {
+      const sz = formatUpdateBytes(check.asset_size);
+      tagEl.hidden = false;
+      tagEl.className = "upd-status-tag has-update";
+      tagEl.textContent = `可升级至 v${check.latest_version}`;
+      descEl.textContent = `发现新版本 v${check.latest_version}${sz ? `（${sz}）` : ""}。升级仅替换客户端程序，全部浏览器窗口、Cookie 登录态与本地配置 100% 保留。`;
+      installBtn.hidden = false;
+      installBtn.disabled = Boolean(busy);
+      installBtn.textContent = check.can_auto_install ? "一键下载并安装" : "下载新版本安装包";
+      linkEl.hidden = false;
+      if (check.notes_summary) {
+        notesEl.hidden = false;
+        notesEl.textContent = check.notes_summary;
+      } else {
+        notesEl.hidden = true;
+      }
+    } else {
+      tagEl.hidden = false;
+      tagEl.className = "upd-status-tag";
+      tagEl.textContent = "已是最新版本";
+      descEl.textContent = "当前运行版本已是最新发行版；所有窗口指纹、Cookie 登录态与代理数据均独立存储于本地数据目录。";
+      installBtn.hidden = true;
+      linkEl.hidden = true;
+      notesEl.hidden = true;
+    }
+  }
+
+  if (job && job.state !== "idle") {
+    if (["downloading", "verifying", "applying", "ready_manual"].includes(job.state)) {
+      progWrap.hidden = false;
+      progFill.style.width = `${Math.max(2, Math.min(100, Number(job.percent || 0)))}%`;
+      progMsg.textContent = job.message || "正在处理更新…";
+    } else if (job.state === "error") {
+      progWrap.hidden = false;
+      progFill.style.width = "0%";
+      progMsg.textContent = job.error || "下载更新失败，请重试或点击「版本详情」手动下载";
+    }
+  } else {
+    progWrap.hidden = true;
+  }
+}
+
+async function loadUpdateStatus() {
+  try {
+    const statusData = await api("/system/update/status");
+    renderUpdateView(statusData, null);
+    if (statusData?.job && ["downloading", "verifying", "applying"].includes(statusData.job.state)) {
+      scheduleUpdatePolling();
+    }
+  } catch (_) {}
+}
+
+function scheduleUpdatePolling() {
+  if (updatePollTimer) return;
+  updatePollTimer = setInterval(async () => {
+    try {
+      const statusData = await api("/system/update/status");
+      renderUpdateView(statusData, null);
+      const st = statusData?.job?.state;
+      if (!["downloading", "verifying", "applying"].includes(st)) {
+        clearInterval(updatePollTimer);
+        updatePollTimer = null;
+        if (st === "ready_manual") toast("新版本安装包已下载校验完成");
+        if (st === "error" && statusData?.job?.error) toast(statusData.job.error, true);
+      }
+    } catch (_) {
+      // During macOS self-update apply, daemon restarts briefly — wait for reload
+    }
+  }, 900);
+}
+
+$("updCheckBtn").onclick = async () => {
+  const btn = $("updCheckBtn");
+  const txt = $("updCheckBtnText");
+  btn.disabled = true;
+  txt.textContent = "正在检查…";
+  try {
+    const checkData = await api("/system/update/check", { method: "POST" });
+    const statusData = await api("/system/update/status");
+    renderUpdateView(statusData, checkData);
+    if (checkData.has_update) {
+      toast(`发现新版本 v${checkData.latest_version}`);
+    } else {
+      toast(`当前已是最新版本 v${checkData.current_version}`);
+    }
+  } catch (err) {
+    toast(err.message || "检查更新失败", true);
+  } finally {
+    btn.disabled = false;
+    txt.textContent = "检查更新";
+  }
+};
+
+$("updInstallBtn").onclick = async () => {
+  const btn = $("updInstallBtn");
+  btn.disabled = true;
+  try {
+    await api("/system/update/install", { method: "POST" });
+    const statusData = await api("/system/update/status");
+    renderUpdateView(statusData, null);
+    scheduleUpdatePolling();
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message || "启动更新失败", true);
+  }
+};
 
 function renderEngine(engine) {
   $("sManagerHint").textContent = engine.dashboard_startup_available === false ? "本机已禁用启动时打开本地页面。" :

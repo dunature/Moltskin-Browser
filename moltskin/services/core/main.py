@@ -57,6 +57,7 @@ from . import (
     selftest,
     social_accounts,
     state_sync,
+    updater,
     vault as secret_vault,
     window_manager,
     workbench_location,
@@ -709,6 +710,32 @@ def index():
 @app.post("/api/v1/system/prepare-quit")
 def prepare_system_quit():
     return {"data": launcher.stop_all_active(actor="app-quit")}
+
+
+@app.get("/api/v1/system/update/status")
+def get_system_update_status():
+    return {"data": updater.manager.current_info()}
+
+
+@app.post("/api/v1/system/update/check")
+def check_system_update():
+    try:
+        return {"data": updater.manager.check_for_updates()}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            502,
+            detail={"code": "UPDATE_CHECK_FAILED", "message": f"检查新版本失败，请确认网络可访问 GitHub（{exc}）"},
+        ) from exc
+
+
+@app.post("/api/v1/system/update/install")
+def install_system_update():
+    try:
+        return {"data": updater.manager.start_install()}
+    except ValueError as exc:
+        raise HTTPException(409, detail={"code": "UPDATE_NOT_AVAILABLE", "message": str(exc)}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, detail={"code": "UPDATE_INSTALL_FAILED", "message": str(exc)}) from exc
 
 
 @app.get("/runtime.html", response_class=HTMLResponse)
