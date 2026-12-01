@@ -1447,9 +1447,10 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 
 /* ---------------- KPI / home (Architectural Studio Overview) ---------------- */
 .quota.in-scroll { margin: 0 0 14px; }
-.home-grid { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 960px) { .home-grid { grid-template-columns: 1fr; } }
-#page-home .scroll { padding-inline: var(--page-gutter); padding-bottom: 28px; }
+#page-home .scroll { container-type: inline-size; padding-inline: var(--page-gutter); padding-bottom: 28px; }
+@container (max-width: 780px) { .home-grid { grid-template-columns: 1fr; } }
 .home-measurements {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 10px 16px; margin-bottom: 14px; padding: 11px 16px; border-radius: 10px;
@@ -1504,17 +1505,20 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .mini-row .sub .mono { font-size: 11px; color: var(--muted); }
 .mini-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .hlog-row {
-  display: grid; grid-template-columns: 124px minmax(0, 1fr) auto;
-  align-items: center; gap: 12px; padding: 9.5px 16px;
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 10px 16px;
   transition: background .12s ease;
 }
 .hlog-row:hover { background: var(--panel-2); }
 .hlog-row + .hlog-row { border-top: 1px solid var(--border-soft); }
-.hlog-act {
-  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
-  font-size: 12.5px; font-weight: 560; color: var(--text); white-space: nowrap;
+.hlog-line {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1;
 }
-.hlog-act > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.hlog-act {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  font-size: 13px; font-weight: 560; color: var(--text); white-space: nowrap;
+}
+.hlog-sep { color: var(--border); font-size: 12px; flex: none; user-select: none; }
 .hlog-target {
   min-width: 0; font-size: 12.5px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2430,7 +2434,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   box-shadow: -4px 6px 18px rgb(9 9 11 / 12%);
 }
 .agent-edge-handle[hidden] { display: none !important; }
-.shell:has(#agentDock.open) #openSideAgentBtn { display: none; }
+.shell:has(#agentDock.open) :is(#openSideAgentBtn, #homeHeroAgentBtn) { display: none; }
 
 /* Dock shell */
 .agent-dock {
@@ -10378,17 +10382,25 @@ const _AGENT_TOOL_ZH = {
   create_profile: "新建浏览器窗口",
 };
 
-function formatHomeLogContext(l, baseTarget) {
+function formatHomeLogEntry(l) {
   let detailObj = null;
   if (l.detail && typeof l.detail === "object") detailObj = l.detail;
   else if (typeof l.detail === "string" && l.detail.startsWith("{")) {
     try { detailObj = JSON.parse(l.detail); } catch (_) { detailObj = null; }
   }
+  const baseTarget = resolveLogTargetLabel(l);
   const toolRaw = detailObj?.tool ? String(detailObj.tool) : "";
   const toolZh = toolRaw ? (_AGENT_TOOL_ZH[toolRaw] || toolRaw) : "";
-  if (toolZh && baseTarget && baseTarget !== "系统工作区") return `${baseTarget} · ${toolZh}`;
-  if (toolZh) return toolZh;
-  return baseTarget;
+  if (l.action === "agent.tool" && toolZh) {
+    return {
+      actText: toolZh,
+      targetText: baseTarget === "系统工作区" ? "AI 中控" : baseTarget,
+    };
+  }
+  return {
+    actText: actionLabel(l.action),
+    targetText: baseTarget,
+  };
 }
 
 function renderHome() {
@@ -10473,20 +10485,23 @@ async function loadHomeLogs() {
     const rawRows = body?.data || [];
     const grouped = [];
     for (const l of rawRows) {
-      const target = formatHomeLogContext(l, resolveLogTargetLabel(l));
+      const { actText, targetText } = formatHomeLogEntry(l);
       const prev = grouped[grouped.length - 1];
-      if (prev && prev.log.action === l.action && prev.target === target) {
+      if (prev && prev.actText === actText && prev.target === targetText) {
         prev.count += 1;
       } else {
-        grouped.push({ log: l, target, count: 1 });
+        grouped.push({ log: l, actText, target: targetText, count: 1 });
       }
       if (grouped.length >= 8) break;
     }
     $("homeLogs").innerHTML = grouped.length
-      ? grouped.map(({ log: l, target, count }) => {
+      ? grouped.map(({ log: l, actText, target, count }) => {
           return `<div class="hlog-row">
-            <span class="hlog-act"><span>${esc(actionLabel(l.action))}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</span>
-            <span class="hlog-target" title="${esc(target)}">${esc(target)}</span>
+            <div class="hlog-line">
+              <span class="hlog-act"><span>${esc(actText)}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</span>
+              <span class="hlog-sep" aria-hidden="true">·</span>
+              <span class="hlog-target" title="${esc(target)}">${esc(target)}</span>
+            </div>
             <span class="log-time">${esc(relTime(l.created_at))}</span>
           </div>`;
         }).join("")
