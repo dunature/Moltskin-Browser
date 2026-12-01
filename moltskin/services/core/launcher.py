@@ -712,6 +712,29 @@ def stop(session_id: str, actor: str = "local") -> dict:
     return {"session_id": session_id, "state": result["state"] if result else "stopped"}
 
 
+def stop_all_active(actor: str = "shutdown") -> dict:
+    """Gracefully stop all running browser environments and checkpoint SQLite."""
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT id, profile_id FROM sessions WHERE state IN ('starting', 'running', 'stopping') ORDER BY started_at DESC"
+        ).fetchall()
+    stopped_ids: list[str] = []
+    errors: list[dict[str, str]] = []
+    for row in rows:
+        sid = row["id"]
+        try:
+            stop(sid, actor=actor)
+            stopped_ids.append(sid)
+        except Exception as exc:  # noqa: BLE001
+            errors.append({"session_id": sid, "error": str(exc)})
+    try:
+        with db.session() as conn:
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"stopped_count": len(stopped_ids), "stopped_sessions": stopped_ids, "errors": errors}
+
+
 def status(profile_id: str) -> dict:
     with db.session() as conn:
         profile = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()

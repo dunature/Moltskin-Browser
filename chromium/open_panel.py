@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 import secrets
+import signal
 import socket
 import subprocess
 import sys
@@ -193,24 +194,164 @@ def open_manager(port: int, data: Path) -> None:
         raise RuntimeError(f"Chromium has not opened the manager yet. See {log.name}.")
 
 
+def service_status(port: int, data: Path) -> dict:
+    if not service_matches(port, data):
+        return {"online": False, "running_profiles": 0, "port": port}
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1.5)
+    try:
+        token = (data / "api.token").read_text(encoding="utf-8").strip()
+        conn.request("GET", "/api/v1/stats", headers={"Authorization": f"Bearer {token}"})
+        resp = conn.getresponse()
+        if resp.status == 200:
+            payload = json.loads(resp.read(8192))
+            stats = payload.get("data", payload) if isinstance(payload, dict) else {}
+            return {
+                "online": True,
+                "running_profiles": int(stats.get("running", 0) or 0),
+                "total_profiles": int(stats.get("profiles", 0) or 0),
+                "port": port,
+            }
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    return {"online": True, "running_profiles": 0, "port": port}
+
+
+def _terminate_pid(pid: int, timeout_sec: float = 4.0) -> None:
+    if pid <= 1:
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.1)
+
+
+def quit_manager(port: int, data: Path) -> None:
+    """Gracefully flush & close active browser profiles, Control Panel window, and local daemon."""
+    if service_matches(port, data):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
+        try:
+            token = (data / "api.token").read_text(encoding="utf-8").strip()
+            conn.request("POST", "/api/v1/system/prepare-quit", headers={"Authorization": f"Bearer {token}"})
+            conn.getresponse().read(4096)
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            conn.close()
+
+    saved_port = data / "manager-port"
+    for prof_name in ("manager-desktop", "manager-browser"):
+        prof = data / prof_name
+        if prof.is_dir() and native.chromium_owns_directory(prof):
+            try:
+                pid_str = manager_pid(prof, port, saved_port)
+                if pid_str and pid_str.isdigit():
+                    _terminate_pid(int(pid_str), timeout_sec=4.0)
+            except Exception:  # noqa: BLE001
+                pass
+
+    pid_file = data / "daemon.pid"
+    if pid_file.is_file():
+        try:
+            daemon_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            _terminate_pid(daemon_pid, timeout_sec=5.0)
+        except (OSError, ValueError):
+            pass
+        try:
+            pid_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _port_is_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def resolve_panel_port(data: Path) -> int:
+    explicit = os.environ.get("MOLTSKIN_PORT", "").strip()
+    if explicit:
+        port = int(explicit)
+        if not 1 <= port <= 65535:
+            raise ValueError("MOLTSKIN_PORT must be between 1 and 65535")
+        return port
+
+    saved_port_file = data / "manager-port"
+    saved: int | None = None
+    if saved_port_file.is_file():
+        try:
+            cand_saved = int(saved_port_file.read_text(encoding="utf-8").strip())
+            if 1 <= cand_saved <= 65535:
+                saved = cand_saved
+        except (OSError, ValueError):
+            saved = None
+
+    if saved is not None and service_matches(saved, data):
+        return saved
+
+    candidates = [8765] + [p for p in range(8766, 8799) if p != saved]
+    if saved is not None and saved != 8765:
+        for prof_name in ("manager-desktop", "manager-browser"):
+            if (data / prof_name).is_dir() and native.chromium_owns_directory(data / prof_name):
+                candidates = [saved, 8765] + [p for p in range(8766, 8799) if p != saved]
+                break
+
+    for cand in candidates:
+        if service_matches(cand, data):
+            return cand
+    for cand in candidates:
+        if _port_is_free(cand):
+            return cand
+    return saved or 8765
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--show-errors", action="store_true", help="show a macOS alert if launch fails")
+    parser.add_argument("--status", action="store_true", help="print JSON daemon status and exit")
+    parser.add_argument("--quit", action="store_true", help="gracefully stop running profiles, panel, and daemon")
     args = parser.parse_args()
     try:
-        port = int(os.environ.get("MOLTSKIN_PORT", "8765"))
-        if not 1 <= port <= 65535:
-            raise ValueError("MOLTSKIN_PORT must be between 1 and 65535")
+        data = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")).expanduser().resolve()
+        port = resolve_panel_port(data)
         if args.serve_fd is not None:
             sys.path.insert(0, str(ROOT))
-            import uvicorn
-            server = uvicorn.Server(uvicorn.Config("moltskin.services.core.main:app", host="127.0.0.1",
-                                                   port=port, access_log=False))
-            with socket.socket(fileno=args.serve_fd) as listener:
-                server.run(sockets=[listener])
+            data.mkdir(mode=0o700, parents=True, exist_ok=True)
+            pid_file = data / "daemon.pid"
+            pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+            try:
+                import uvicorn
+                server = uvicorn.Server(uvicorn.Config("moltskin.services.core.main:app", host="127.0.0.1",
+                                                       port=port, access_log=False))
+                with socket.socket(fileno=args.serve_fd) as listener:
+                    server.run(sockets=[listener])
+            finally:
+                try:
+                    if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
+                        pid_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
             return 0
-        data = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")).expanduser().resolve()
+        if args.status:
+            print(json.dumps(service_status(port, data), ensure_ascii=False))
+            return 0
+        if args.quit:
+            quit_manager(port, data)
+            return 0
         open_manager(port, data)
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:

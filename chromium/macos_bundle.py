@@ -118,7 +118,6 @@ def brand_app_bundle(
     desired_stamp = {
         "app_name": app_name,
         "bundle_id": bundle_id,
-        "icon_mtime_ns": icon_stat.st_mtime_ns if icon_stat else 0,
         "icon_size": icon_stat.st_size if icon_stat else 0,
         "requires_aqua": requires_aqua,
     }

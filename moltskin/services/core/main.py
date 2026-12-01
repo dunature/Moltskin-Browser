@@ -662,6 +662,11 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         stop_event.set()
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            try:
+                launcher.stop_all_active(actor="daemon-shutdown")
+            except Exception:  # noqa: BLE001
+                pass
 
 
 app = FastAPI(title="Moltskin", version=__version__, lifespan=lifespan)
@@ -699,6 +704,11 @@ async def cookie_import_error_handler(request: Request, exc: cookie_store.Cookie
 def index():
     html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
     return HTMLResponse(html.replace("__MOLTSKIN_TOKEN__", get_token()), headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/v1/system/prepare-quit")
+def prepare_system_quit():
+    return {"data": launcher.stop_all_active(actor="app-quit")}
 
 
 @app.get("/runtime.html", response_class=HTMLResponse)

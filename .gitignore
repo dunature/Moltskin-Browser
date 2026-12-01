@@ -15,6 +15,7 @@ __pycache__/
 
 # macos
 .DS_Store
+release/macos/dmg-DS_Store
 
 # logs / local artifacts
 *.log

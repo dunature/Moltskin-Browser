@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0-beta.2 — 2026-12-01
+
+### Added
+
+- **双击即用的独立客户端 `.dmg` 安装包与 macOS 原生菜单栏管家（`menubar_launcher.m` + `build_dmg.sh`）**：
+  - 将自研 `Moltskin Browser.app`（`Chromium 158.0.8127.88`）、自包含独立 `CPython 3.12` 运行时及全部依赖打包进单一可拖拽安装的 `Moltskin.app` 并生成标准 Retina 引导背景 `.dmg` 镜像（彻底告别 `Setup.command` / `Start Moltskin.command` 终端黑框及宿主机 Python 环境依赖，支持端口被占用时自动顺延绑定）。
+  - 内置原生 Cocoa 菜单栏状态常驻守护组件（`NSStatusItem`），支持实时显示活跃浏览器环境数、快捷重开控制台、直达本地数据目录，以及响应 `⌘Q` 与系统关机/重启（`NSWorkspaceWillPowerOffNotification`）的优雅落盘退出（`POST /api/v1/system/prepare-quit`，自动导出运行窗口实时 Cookie 并安全关闭实例与 SQLite WAL）。
+- **内核补丁链扩充至 `0001`–`0039`（39 项 C++ 根级隐私与一致性补丁）及跨平台移植文档（`WINDOWS_AGENT_GUIDE.md`）**：
+  - 补齐 Worker / Iframe / MediaCapabilities / WebGL / Intl / 语言时区一致性深水区补丁链，配套完整 Windows x64 构建与平台移植规范。
+- **跨境电商矩阵套件升级**：
+  - 新增 `TikTok Shop`、`Shopify`、`Shopee`、`Temu`、`eBay`、`Etsy`、`Walmart` 7 大跨境电商平台官方图标与卖家后台预设；新增代理 IP 多店铺防关联冲突检测接口（`GET /api/v1/proxies/conflicts`）与保留登录 Cookie 的安全清缓存能力（`POST /api/v1/profiles/clear-cache`）。
+- **登录页无感自动填表（账号 / 密码 / 实时 2FA）与密码保险箱联动**：
+  - 窗口运行期间后台自动识别单步/多步登录表单并静默填入已配置的账号、密码与实时 6 位 TOTP 动态码（窗口未单独填写时自动回退读取「密码保险箱」绑定凭证），精简列表冗余按钮。
+- **AI 中控全套交互体验升级**：
+  - **命令式历史对话切换器**：重构为极简无边框搜索栏，支持口语标题自动清洗、回复结论摘要预览、对话轮数与关联窗口标签展示，以及悬停置顶、原位回车重命名和无跳动删除确认（`PATCH /api/v1/agent/threads/{id}`）。
+  - **远程模型列表一键拉取与语音听写**：新增基于自定义 `Base URL` 自动拉取远端可用模型接口（`POST /api/v1/agent/fetch-models`），输入框新增流式语音听写按钮与运行/录音一键停止控制。
+  - **侧栏抽屉交互与 macOS 多屏窗口平铺修复**：新增右侧贴边折叠把手与标准 `440px` 默认宽度，修复 macOS 下宫格自动平铺被前景窗口遮挡的问题及列表行内快捷标签编辑弹窗。
+- **设置页用量分析（Codex Analytics 风格）与操作日志台账重构**：
+  - 重构 `7 天 / 30 天` 窗口活跃堆叠柱状图、三维拆解卡与模型 Token 趋势折线图；全面重做设置卡片与零横向溢出的操作审计日志表。
+
 ## 0.9.0-beta.1 — 2026-11-30
 
 ### Added
