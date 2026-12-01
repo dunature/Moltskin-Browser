@@ -31,7 +31,7 @@
 
 ## Live Multi-Window Orchestration
 
-Below is an unedited real-time desktop capture: **DeepSeek V4.1 Flash** concurrently orchestrates **5 isolated overseas fingerprint browsers** across static US (`48.45.79.140`, `America/New_York`) and Singapore (`144.225.200.9`, `Asia/Singapore`) ISP proxies — streaming 4 live 60fps viewports inside the studio wall while driving independent biometric cursors across CreepJS (`0% headless` / `0% stealth` static probe groups, Window-to-Worker parity, and proxy-aligned WebRTC IPv4 ICE candidates).
+A single prompt coordinates **5 isolated overseas browser environments** in parallel across US and Singapore residential proxies — streaming 4 live 60fps viewports side-by-side inside the workspace while driving independent human-like cursors in the background without stealing desktop focus.
 
 <p align="center">
   <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="Live 5-Window Concurrent AI Orchestration & CreepJS Verification">
@@ -54,15 +54,15 @@ Below is an unedited real-time desktop capture: **DeepSeek V4.1 Flash** concurre
 
 ## Product Visual Tour
 
-| Self-Consistent Fingerprint & Social Vault | Multi-Window Isolated-World Synchronizer |
+| Multi-Platform Social Profile & Auto-Login | Multi-Window Synchronizer & Unique Copy Broadcast |
 | :---: | :---: |
-| <img src="docs/screenshots/create-profile.png" alt="Create Profile & Fingerprint Preset"> | <img src="docs/screenshots/synchronizer.png" alt="Multi-Window Synchronizer"> |
-| One-click coherent `macOS` / `Windows` / `Linux` hardware presets, multi-platform brand badges, and encrypted 2FA TOTP vault. | Real-time Master-to-Follower click/scroll/input mirroring in isolated worlds plus per-window unique copy broadcasting. |
+| <img src="docs/screenshots/create-profile.png" alt="Multi-Platform Social Profile & Auto-Login"> | <img src="docs/screenshots/synchronizer.png" alt="Multi-Window Synchronizer"> |
+| Bind social & e-commerce platforms with coherent hardware presets and automatic non-paste credential & 2FA login fill. | Mirror Master clicks, scrolling, and navigation across Follower windows, or type unique captions into each account simultaneously. |
 
-| Proxy Inventory & Multi-Channel Health Probing | Smart Vendor `curl` Parser & Inline Assignment |
+| Encrypted Social Vault & Live 2FA Codes | Residential Proxy Pool & Smart `curl` Parser |
 | :---: | :---: |
-| <img src="docs/screenshots/proxies.png" alt="Proxy Pool Inventory"> | <img src="docs/screenshots/smart-proxy.png" alt="Smart Proxy Parser"> |
-| Encrypted HTTP / HTTPS / SOCKS5 pool with `IPinfo`, `Decodo`, `IP-API`, and offline MaxMind `.mmdb` GeoIP probing. | Paste raw vendor `curl -U ... -x ...` snippets directly; auto-aligns timezone, locale, geolocation, and WebRTC public IP. |
+| <img src="docs/screenshots/social-vault.png" alt="Encrypted Social Vault & Live 2FA Codes"> | <img src="docs/screenshots/proxies.png" alt="Residential Proxy Pool & Smart curl Parser"> |
+| Local `Fernet`-encrypted multi-account vault with live 6-digit TOTP codes, window bindings, and 1-click biometric autofill. | Paste raw vendor `curl -U ... -x ...` commands directly to parse credentials, probe exit latency, and auto-align region & timezone. |
 
 ---
 

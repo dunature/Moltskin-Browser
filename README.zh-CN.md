@@ -29,9 +29,9 @@
 
 ---
 
-## 真机实测 — 5 窗海外独立环境并发巡检
+## 多窗口并发实机演示
 
-下方为未剪辑的桌面真机实录：**DeepSeek V4.1 Flash** 同时调度绑定美国（`48.45.79.140` · `America/New_York`）与新加坡（`144.225.200.9` · `Asia/Singapore`）静态 ISP 代理的 **5 个独立指纹浏览器进程**——右侧 2×2 实时投屏墙内 **4 枚独立 AI 鼠标指针同步落点点击** CreepJS Workers 模块，静态自动化探针组显示 `0% headless` / `0% stealth`、主线程与 Worker 读数一致、WebRTC IPv4 公网候选地址与代理出口对齐。
+一句自然语言指令同时调度横跨美国与新加坡住宅代理的 **5 个独立海外社媒环境**——右侧 2×2 实时同屏墙流畅呈现 60fps 画面，多路独立拟人光标在后台同步完成浏览与交互，全程不弹窗、不抢占当前桌面焦点。
 
 <p align="center">
   <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="5 窗口并发 AI 拟人操控与 CreepJS 真机实测演示">
@@ -54,15 +54,15 @@
 
 ## 产品界面全景
 
-| 一键自洽真实硬件画像与多平台凭证托管 | 无痕隔离域多窗口同步器与差异化群发 |
+| 多平台社媒环境配置与自动登录托管 | 多窗口实时同步与差异化文案群发 |
 | :---: | :---: |
-| <img src="docs/screenshots/create-profile.png" alt="创建环境与自洽指纹预设"> | <img src="docs/screenshots/synchronizer.png" alt="多窗口同步器"> |
-| 一键生成逻辑自洽的 `macOS` / `Windows` / `Linux` 真实机型参数，支持多选社媒官方图标与本机加密 2FA 凭证库。 | 基于 `Page.createIsolatedWorld` 主从实时镜像点击/滚轮/输入，支持逐窗口分发不同文案防限流。 |
+| <img src="docs/screenshots/create-profile.png" alt="多平台社媒环境配置与自动登录托管"> | <img src="docs/screenshots/synchronizer.png" alt="多窗口同步器"> |
+| 支持多选主流海外社媒与电商平台图标，搭配自洽真机画像与零粘贴自动账密 / 2FA 登录填入。 | 主从实时镜像点击、滚轮与网页跳转，支持逐窗口仿真敲入不同文案防止多号限流。 |
 
-| 代理资产池与多渠道出口健康探测 | 代理商 `curl` 智能粘贴解析与行内秒换 IP |
+| 本地加密密码保险箱与实时 2FA 动态码 | 住宅代理池与代理商命令一键识别 |
 | :---: | :---: |
-| <img src="docs/screenshots/proxies.png" alt="代理池管理"> | <img src="docs/screenshots/smart-proxy.png" alt="智能代理解析"> |
-| 支持 HTTP / HTTPS / SOCKS5 加密存储，内置 `IPinfo`、`Decodo`、`IP-API` 与本地离线 MaxMind `.mmdb` 四渠道探测。 | 直接粘贴代理商后台复制的整段 `curl -U ... -x ...` 命令，一键自动对齐时区、语言、经纬度与 WebRTC 出口 IP。 |
+| <img src="docs/screenshots/social-vault.png" alt="本地加密密码保险箱与实时 2FA 动态码"> | <img src="docs/screenshots/proxies.png" alt="住宅代理池与代理商命令一键识别"> |
+| 本机 `Fernet` 加密保管多平台账号密码，支持窗口绑定、实时 6 位 2FA 验证码与一键填入。 | 直接粘贴代理商后台 `curl -U ... -x ...` 命令即可自动拆解填表、探测延迟并对齐出口国家与时区。 |
 
 ---
 

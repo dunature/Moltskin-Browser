@@ -1687,11 +1687,11 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .profile-editor.modal { width: 810px; height: min(662px, 88dvh); }
 .profile-editor .head { padding: 14px 20px; gap: 11px; font-size: 17px; font-weight: 600; }
 .profile-editor .window-emblem { font-size: 10px; --print-scale: .25; }
-.editor-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 127px minmax(0, 1fr); }
+.editor-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 144px minmax(0, 1fr); }
 .editor-nav { padding: 15px 8px; border-right: 1px solid var(--border-soft); background: var(--bg);
   display: flex; flex-direction: column; gap: 6px; overflow: auto; }
 .editor-nav button { flex: none; display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 0;
-  border-radius: var(--r-sm); background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
+  border-radius: var(--r-sm); background: transparent; color: var(--muted); text-align: left; cursor: pointer; white-space: nowrap; }
 .editor-nav button[hidden], .editor-section[hidden], .fingerprint-actions[hidden] { display: none; }
 .fingerprint-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .fingerprint-actions .hint { margin: 0; }
@@ -2337,7 +2337,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 .social-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .social-picker-grid {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
 }
 @media (max-width: 560px) { .social-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .social-opt-btn {
@@ -4196,10 +4196,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="scroll" style="padding-bottom:28px">
         <div class="card">
           <div class="vault-toolbar">
-            <div class="search" style="flex:1 1 220px;max-width:340px">
+            <label class="window-search" style="flex:1 1 240px;max-width:340px">
               <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
-              <input id="vaultSearch" type="search" placeholder="搜索站点、用户名、绑定窗口或备注…">
-            </div>
+              <input class="input" id="vaultSearch" type="search" placeholder="搜索站点、用户名、绑定窗口或备注…">
+            </label>
             <select class="select" id="vaultProfileFilter" style="width:auto;min-width:160px" aria-label="按窗口筛选">
               <option value="">全部窗口</option>
             </select>
@@ -5079,7 +5079,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <details class="editor-section" id="profileSocial" name="profile-sections">
           <summary><strong>社媒平台与账号托管（账密 / 2FA）</strong><span class="editor-summary" id="fSocialSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
           <div class="editor-fields">
-            <div class="field">
+            <div class="field full">
               <div class="social-picker-head">
                 <label id="fSocialPlatformsLabel">社媒 / 业务平台（支持多选）</label>
                 <button class="btn small" type="button" id="fApplyPlatformUrl" title="将所选平台主页设为自定义启动页">设为启动页</button>
@@ -5096,7 +5096,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <input class="input" id="fAccountPass" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="留空不修改已存密码">
               <span class="hint" id="fAccountPassHint">打开窗口后支持一键拟人节律自动填入，避免粘贴风控。</span>
             </div>
-            <div class="field">
+            <div class="field full">
               <label for="fTotpSecret">2FA 密钥（Base32 或 otpauth:// 链接）</label>
               <div class="field-row">
                 <input class="input" id="fTotpSecret" dir="ltr" spellcheck="false" autocomplete="off" style="flex:1" placeholder="例如 JBSWY3DPEHPK3PXP">
