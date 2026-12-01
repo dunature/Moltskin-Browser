@@ -661,6 +661,54 @@
   font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px;
 }
 
+/* Quick Tag Cell & Quick Tags Modal */
+.tags-cell {
+  display: flex; align-items: center; gap: 4px; min-width: 0; cursor: pointer;
+}
+.tags-cell-list {
+  display: flex; align-items: center; gap: 4px; overflow: hidden; white-space: nowrap; min-width: 0;
+}
+.tags-edit-btn {
+  width: 22px; height: 22px; border: 0; border-radius: 5px; padding: 0; flex: none;
+  background: transparent; color: var(--dim); display: inline-grid; place-items: center;
+  cursor: pointer; opacity: 0; transition: opacity .12s, background .12s, color .12s;
+}
+tr:hover .tags-edit-btn, .tags-cell:focus-within .tags-edit-btn { opacity: 1; }
+.tags-edit-btn:hover { background: var(--raised); color: var(--text); }
+.tags-edit-btn .i { width: 12.5px; height: 12.5px; }
+
+.qtag-box {
+  display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; padding: 8px 10px;
+  border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border-soft);
+  align-items: center;
+}
+.qtag-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px 0 9px;
+  border-radius: 6px; background: var(--panel); border: 1px solid var(--border);
+  font-size: 12px; font-weight: 500; color: var(--text);
+}
+.qtag-rm {
+  width: 16px; height: 16px; border: 0; border-radius: 4px; padding: 0;
+  background: transparent; color: var(--dim); display: inline-grid; place-items: center;
+  cursor: pointer; transition: background .12s, color .12s;
+}
+.qtag-rm:hover { background: var(--raised); color: #dc2626; }
+.qtag-rm .i { width: 10.5px; height: 10.5px; }
+.qtag-pool {
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.qtag-pick {
+  height: 25px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border-soft); background: var(--panel-2);
+  color: var(--muted); font-size: 12px; font-weight: 500;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.qtag-pick:hover { border-color: var(--border); color: var(--text); }
+.qtag-pick.on {
+  border-color: var(--accent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+
 /* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
 .proxy-flag-badge {
   position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
@@ -5802,6 +5850,37 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
+<dialog class="mask" id="quickTagsMask" aria-labelledby="quickTagsTitle">
+  <div class="modal" style="width:460px">
+    <div class="head">
+      <span id="quickTagsTitle">编辑标签</span>
+      <button class="x" type="button" data-close="quickTagsMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:14px">
+      <div class="muted" id="quickTagsProfileName" style="font-size:12px;margin-top:-4px"></div>
+      <div class="field">
+        <label>当前标签</label>
+        <div class="qtag-box" id="quickTagsCurrent"></div>
+      </div>
+      <div class="field">
+        <label for="quickTagsInput">新增标签</label>
+        <div style="display:flex;gap:6px">
+          <input class="input" id="quickTagsInput" maxlength="48" placeholder="输入新标签按回车添加，多个可用逗号分隔" style="flex:1">
+          <button class="btn small" type="button" id="quickTagsAddBtn">添加</button>
+        </div>
+      </div>
+      <div class="field" id="quickTagsPoolWrap">
+        <label>已有标签（点击快速增删）</label>
+        <div class="qtag-pool" id="quickTagsPool"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="quickTagsMask">取消</button>
+      <button class="btn primary" type="button" id="quickTagsSaveBtn">保存</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 const TOKEN = "__MOLTSKIN_TOKEN__";
 window.__MOLTSKIN_API_TOKEN__ = TOKEN;
@@ -6496,7 +6575,12 @@ function rowHtml(p, index) {
         <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${p.id}" data-seq="${profileSeq(p.id)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
       </div>
     </td>` : ""}
-    ${c.tags ? `<td><div style="display:flex;gap:3px;overflow:hidden;white-space:nowrap">${(p.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || '<span class="dim">—</span>'}</div></td>` : ""}
+    ${c.tags ? `<td>
+      <div class="tags-cell" data-action="quick-tags" data-id="${p.id}" title="点击编辑标签">
+        <div class="tags-cell-list">${(p.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || '<span class="dim">—</span>'}</div>
+        <button type="button" class="tags-edit-btn" data-action="quick-tags" data-id="${p.id}" aria-label="编辑标签" title="编辑标签">${icon("edit")}</button>
+      </div>
+    </td>` : ""}
     ${c.remark ? `<td class="muted ellipsis" title="${esc(p.remark || "")}">${esc(p.remark || "—")}</td>` : ""}
     ${c.created ? `<td class="muted nowrap">${esc(fmtTime(p.created_at))}</td>` : ""}
     ${c.config ? `<td>
@@ -6893,6 +6977,7 @@ async function handleProfileAction(e) {
   const { action, id } = el.dataset;
   if (action === "detail") return openDetail(id);
   if (action === "quick-proxy") return openQuickProxyModal(id, el.dataset.seq);
+  if (action === "quick-tags") return openQuickTagsModal(id);
   if (action === "copy-totp") return copyProfileTotp(id);
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
@@ -6932,6 +7017,7 @@ function openRowMenu(anchor, id) {
     <button data-cmd="warmup" data-id="${id}">${icon("cookie")}Cookie Robot 自动养号</button>
     <div class="sep"></div>
     <button data-cmd="edit" data-id="${id}">${icon("edit")}编辑环境</button>
+    <button data-cmd="quick-tags" data-id="${id}">${icon("tag")}编辑标签</button>
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
     <button data-cmd="duplicate" data-id="${id}">${icon("copy")}复制环境</button>
     <button data-cmd="randomize-chromium" data-id="${id}" ${running ? "disabled" : ""}>${icon("shuffle")}重新生成自洽画像</button>
@@ -6950,6 +7036,7 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "stop") return stopProfile(id);
   if (cmd === "detail") return openDetail(id);
   if (cmd === "edit") return openProfileModal(id);
+  if (cmd === "quick-tags") return openQuickTagsModal(id);
   if (cmd === "quick-proxy") return openQuickProxyModal(id);
   if (cmd === "autofill") return autofillProfileLogin(id);
   if (cmd === "copy-totp") return copyProfileTotp(id);
@@ -8970,6 +9057,106 @@ function syncQuickProxyLayout() {
   $("qpCustomInputs").hidden = !(source === "custom" && type !== "direct");
   $("qpTestBtn").querySelector("span").textContent = isDirect ? "检测本机 IP" : "检测代理";
 }
+
+let quickTagsState = { profileId: "", tags: [] };
+
+function renderQuickTagsModalUI() {
+  const curBox = $("quickTagsCurrent");
+  const poolWrap = $("quickTagsPoolWrap");
+  const poolBox = $("quickTagsPool");
+  if (!curBox || !poolBox) return;
+
+  if (!quickTagsState.tags.length) {
+    curBox.innerHTML = '<span class="dim" style="font-size:12px">暂未添加标签</span>';
+  } else {
+    curBox.innerHTML = quickTagsState.tags.map((t) =>
+      `<span class="qtag-chip">${esc(t)}<button type="button" class="qtag-rm" data-qtag-rm="${esc(t)}" aria-label="移除 ${esc(t)}"><svg class="i"><use href="#i-x"/></svg></button></span>`
+    ).join("");
+  }
+
+  const allSet = new Set();
+  (state.tags || []).forEach((it) => { if (it?.tag) allSet.add(it.tag); });
+  (state.profiles || []).forEach((p) => (p.tags || []).forEach((t) => { if (t) allSet.add(t); }));
+  quickTagsState.tags.forEach((t) => allSet.add(t));
+  const pool = [...allSet];
+  if (!pool.length) {
+    if (poolWrap) poolWrap.hidden = true;
+  } else {
+    if (poolWrap) poolWrap.hidden = false;
+    poolBox.innerHTML = pool.map((t) => {
+      const on = quickTagsState.tags.includes(t);
+      return `<button type="button" class="qtag-pick ${on ? "on" : ""}" data-qtag-toggle="${esc(t)}">${esc(t)}</button>`;
+    }).join("");
+  }
+}
+
+function addQuickTagsFromInput() {
+  const inp = $("quickTagsInput");
+  if (!inp) return;
+  const parts = inp.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return;
+  for (const t of parts) {
+    if (!quickTagsState.tags.includes(t)) quickTagsState.tags.push(t);
+  }
+  inp.value = "";
+  renderQuickTagsModalUI();
+}
+
+function openQuickTagsModal(profileId) {
+  const p = state.profiles.find((x) => x.id === profileId);
+  if (!p) return;
+  quickTagsState = { profileId, tags: [...(p.tags || [])] };
+  if ($("quickTagsProfileName")) {
+    $("quickTagsProfileName").textContent = `#${profileSeq(profileId)} · ${p.name}`;
+  }
+  if ($("quickTagsInput")) $("quickTagsInput").value = "";
+  renderQuickTagsModalUI();
+  openModal("quickTagsMask", $("quickTagsInput"));
+}
+
+$("quickTagsAddBtn")?.addEventListener("click", addQuickTagsFromInput);
+$("quickTagsInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    addQuickTagsFromInput();
+  }
+});
+$("quickTagsCurrent")?.addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-qtag-rm]");
+  if (!rm) return;
+  const tag = rm.dataset.qtagRm;
+  quickTagsState.tags = quickTagsState.tags.filter((t) => t !== tag);
+  renderQuickTagsModalUI();
+});
+$("quickTagsPool")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-qtag-toggle]");
+  if (!btn) return;
+  const tag = btn.dataset.qtagToggle;
+  if (quickTagsState.tags.includes(tag)) {
+    quickTagsState.tags = quickTagsState.tags.filter((t) => t !== tag);
+  } else {
+    quickTagsState.tags.push(tag);
+  }
+  renderQuickTagsModalUI();
+});
+$("quickTagsSaveBtn")?.addEventListener("click", async (e) => {
+  addQuickTagsFromInput();
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await api(`/profiles/${encodeURIComponent(quickTagsState.profileId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ tags: quickTagsState.tags }),
+    });
+    closeModal("quickTagsMask");
+    toast("标签已更新");
+    await refresh({ silent: true });
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 function openQuickProxyModal(profileId, seqLabel = "") {
   const p = state.profiles.find((x) => x.id === profileId);
