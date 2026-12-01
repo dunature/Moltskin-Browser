@@ -6,8 +6,6 @@
 
 ### Native Anti-Detect Fingerprint Browser · Multi-Window AI Studio
 
-**Built from source on a custom-patched Chromium `158.0.8127.88` C++ kernel (`0001`–`0041`) — native macOS & Windows desktop builds, local-first, zero telemetry, orchestrated in parallel by AI.**
-
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/release-v0.9.0--beta.2-0d9488?style=flat-square" alt="Release v0.9.0-beta.2"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/Chromium_Kernel-158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>

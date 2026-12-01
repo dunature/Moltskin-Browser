@@ -6,8 +6,6 @@
 
 ### 自研 Chromium 158 防关联指纹浏览器 · 内置多窗口 AI 并发编排中控
 
-**纯自研 41 项 C++ 内核补丁（`158.0.8127.88`）· macOS & Windows 原生双端 · 100% 本地加密存储 · 60fps 零跳前内嵌同屏墙 · 多窗口 AI 并发编排**
-
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.9.0--beta.2-0d9488?style=flat-square" alt="v0.9.0-beta.2"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/自研内核-Chromium_158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
