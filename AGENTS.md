@@ -170,7 +170,7 @@ Windows 构建产物不能直接用于 macOS，macOS `.app` 也不能在 Windows
 
 ## 4. 当前阶段：Windows 移植落地
 
-Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 推进。宿主层与打包脚本已完成，编译产物待本机生成：
+Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 推进。宿主层、编译与打包均已完成，产物位于 `G:\chromium-baseline\src\out\Moltskin` 和 `dist/Moltskin-158.0.8127.88-Windows-x64/`：
 
 - `platforms/windows.py`：Win32 进程/窗口/锁检测，`process_list` 走 PEB 命令行读取。
 - `moltskin/services/core/window_manager.py`：Windows 环境按命令行找回 PID，平铺后置顶窗口。
@@ -179,8 +179,17 @@ Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 推进。宿主层与打包脚本已�
 - `chromium/windows_support.py`：生成 `chromium/patches/0040-windows-support.patch`。
 - `chromium/build_windows.py`：按 39 个补丁逐个提交、导出 0040、`gn gen` + `autoninja`。
 - `chromium/windows_bundle.py`：`dist/Moltskin-<version>-Windows-x64/` 便携包与启动脚本。
+- `release/windows/launcher.cpp`：`Moltskin.exe` 双击入口，内置便携 Python 并打开控制面板。
 
-剩余工作：在 G 盘拉取 Chromium 158 基线并编译、Phase 4 实机回归、Phase 5 打包验收。
+便携包约定：
+
+- 浏览器运行时放在 `Browser/`，不能叫 `Chromium/`：Windows 不区分大小写，会和 Python 包 `chromium/` 合并。
+- `chrome.exe` 依赖同目录的 `<version>.manifest`（`chrome_elf.dll` 私有 SxS 程序集），打包必须带上。
+- 启动器会给 `Browser/` 授予 `ALL APPLICATION PACKAGES` 读取权限，ZIP 解压后 AppContainer 沙箱才能启动内核。
+
+已知 Windows 缺口：ICU 使用系统时区并忽略 `TZ`，per-window 时区伪装需要新增内核补丁；`test_chromium_region.py` 在 Windows 上标记为 xfail。
+
+剩余工作：Phase 4 实机指纹回归（时区补丁）、Phase 5 打包验收。
 
 ### 4.1 P0：数据与生命周期
 
