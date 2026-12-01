@@ -1487,28 +1487,45 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   display: flex; align-items: center; gap: 11px; padding: 10px 16px;
   transition: background .12s;
 }
-.mini-row:hover { background: #fafbfc; }
+.mini-row:hover { background: var(--panel-2); }
 .mini-row + .mini-row { border-top: 1px solid var(--border-soft); }
 .mini-row .grow { flex: 1; min-width: 0; }
 .mini-row .nm-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mini-row .home-seq {
   font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 560;
-  color: #64748b; font-variant-numeric: tabular-nums; flex: none;
+  color: var(--muted); font-variant-numeric: tabular-nums; flex: none;
 }
-.mini-row .nm { font-size: 13px; font-weight: 580; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-row .nm { font-size: 13px; font-weight: 560; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-row .home-acct {
-  font-size: 11px; color: #64748b; background: #f4f5f7; border-radius: 4px; padding: 0.5px 5px;
+  font-size: 11px; color: var(--muted); background: var(--panel-2); border-radius: 4px; padding: 0.5px 5px;
   max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none;
 }
 .mini-row .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-row .sub .mono { font-size: 11px; color: #475569; }
+.mini-row .sub .mono { font-size: 11px; color: var(--muted); }
 .mini-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.log-ico {
-  width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
-  background: #f4f5f7; border: 1px solid #e6e8ee; color: #475569;
+.hlog-row {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center; gap: 11px; padding: 10px 14px;
+  transition: background .12s ease;
 }
-.log-ico .i { width: 13px; height: 13px; stroke-width: 1.8; }
-.log-ico.ok { background: #f0fdf4; border-color: #dcfce7; color: #15803d; }
+.hlog-row:hover { background: var(--panel-2); }
+.hlog-row + .hlog-row { border-top: 1px solid var(--border-soft); }
+.hlog-cat {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 20px; padding: 0 6px; border-radius: 4px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  color: var(--muted); font-size: 10.5px; font-weight: 550; letter-spacing: .01em; white-space: nowrap;
+}
+.hlog-main { min-width: 0; display: flex; flex-direction: column; gap: 1.5px; }
+.hlog-title {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 13px; font-weight: 550; color: var(--text); line-height: 1.35;
+}
+.hlog-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hlog-target {
+  font-size: 11.5px; color: var(--muted); line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .log-time { font-size: 11px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 .panel-empty { padding: 34px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
 .panel-empty-clean {
@@ -3880,7 +3897,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <section class="quota in-scroll" id="kpis" aria-label="工作区指标概览"></section>
         <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
           <div class="home-meas-lead">
-            <span class="home-meas-ico" aria-hidden="true"><svg class="i"><use href="#i-sliders"/></svg></span>
             <div class="home-meas-copy">
               <h2 id="homeMeasurementTitle">内核指纹实测</h2>
               <p id="homeMeasurementHint">正在读取环境…</p>
@@ -10354,19 +10370,16 @@ function resolveLogTargetLabel(l) {
   return tid;
 }
 
-function logActionIcon(action) {
+function logCategoryBadge(action) {
   const a = String(action || "");
-  if (a.startsWith("agent.")) return { ico: "bolt", cls: "ok" };
-  if (a.startsWith("windows.")) return { ico: "window", cls: "" };
-  if (a.includes("launch") || a.includes("start")) return { ico: "play", cls: "ok" };
-  if (a.includes("stop") || a.includes("end")) return { ico: "stop", cls: "" };
-  if (a.includes("proxy")) return { ico: "globe", cls: "" };
-  if (a.includes("group")) return { ico: "folder", cls: "" };
-  if (a.includes("extension")) return { ico: "puzzle", cls: "" };
-  if (a.includes("schedule")) return { ico: "calendar", cls: "" };
-  if (a.includes("cookie")) return { ico: "cookie", cls: "" };
-  if (a.includes("create")) return { ico: "plus", cls: "ok" };
-  return { ico: "sliders", cls: "" };
+  if (a.startsWith("agent.")) return "AI";
+  if (a.startsWith("session.") || a.includes("launch") || a.includes("stop")) return "会话";
+  if (a.startsWith("profile.") || a.startsWith("windows.") || a.includes("cookie")) return "窗口";
+  if (a.includes("proxy")) return "代理";
+  if (a.includes("group")) return "分组";
+  if (a.includes("extension")) return "扩展";
+  if (a.includes("schedule")) return "定时";
+  return "系统";
 }
 
 function renderHome() {
@@ -10436,7 +10449,7 @@ function renderHome() {
           </div>
         </div>`;
       }).join("")
-    : `<div class="panel-empty-clean"><span class="empty-badge">${icon("window")}</span><strong>当前没有运行中的窗口</strong><span>在窗口列表中打开环境后会在此实时呈现</span></div>`;
+    : `<div class="panel-empty-clean"><strong>当前没有运行中的窗口</strong><span>在窗口列表中打开环境后会在此实时呈现</span></div>`;
 
   loadHomeLogs();
 }
@@ -10462,17 +10475,17 @@ async function loadHomeLogs() {
     }
     $("homeLogs").innerHTML = grouped.length
       ? grouped.map(({ log: l, target, count }) => {
-          const meta = logActionIcon(l.action);
-          return `<div class="mini-row">
-            <span class="log-ico ${meta.cls}">${icon(meta.ico)}</span>
-            <div class="grow">
-              <div class="nm">${esc(actionLabel(l.action))}${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</div>
-              <div class="sub">${esc(target)}</div>
+          const cat = logCategoryBadge(l.action);
+          return `<div class="hlog-row">
+            <span class="hlog-cat">${esc(cat)}</span>
+            <div class="hlog-main">
+              <div class="hlog-title"><span>${esc(actionLabel(l.action))}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</div>
+              <div class="hlog-target" title="${esc(target)}">${esc(target)}</div>
             </div>
             <span class="log-time">${esc(relTime(l.created_at))}</span>
           </div>`;
         }).join("")
-      : `<div class="panel-empty-clean"><span class="empty-badge">${icon("clock")}</span><strong>暂无操作记录</strong><span>启动、关闭或变更窗口配置后会在此留痕</span></div>`;
+      : `<div class="panel-empty-clean"><strong>暂无操作记录</strong><span>启动、关闭或变更窗口配置后会在此留痕</span></div>`;
   } catch (_) {
     $("homeLogs").innerHTML = '<div class="panel-empty">日志加载失败</div>';
   } finally {
