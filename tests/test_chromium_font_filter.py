@@ -47,6 +47,7 @@ FONT_WIDTHS = """() => {
 
 
 def test_launcher_enables_font_filter_for_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(chromium, "_host_platform_family", lambda: "macos")
     monkeypatch.setattr(
         chromium,
         "resolve_build",

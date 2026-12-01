@@ -11,6 +11,7 @@ from moltskin.services.core import chromium
 
 
 def test_launcher_passes_speech_language(tmp_path, monkeypatch):
+    monkeypatch.setattr(chromium, "_host_platform_family", lambda: "macos")
     monkeypatch.setattr(
         chromium,
         "resolve_build",

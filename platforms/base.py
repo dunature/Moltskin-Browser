@@ -10,8 +10,8 @@ class PlatformAdapter(ABC):
     """Small host boundary used by the product and Chromium build helpers.
 
     Platform-specific code belongs here instead of being spread across the
-    service. The Windows implementation can stay disabled until its native
-    Chromium package is available.
+    service. Each adapter enables Chromium once a native package for that host
+    has been built and packaged.
     """
 
     family: str

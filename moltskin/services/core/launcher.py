@@ -107,11 +107,19 @@ def _monitor(
 ) -> None:
     code = proc.wait()
     state = "stopped" if code in (0, -signal.SIGTERM) else "crashed"
-    if code in (-signal.SIGKILL, -signal.SIGINT):
+    if code in (-getattr(signal, "SIGKILL", 9), -signal.SIGINT):
         with db.session() as conn:
             session = conn.execute("SELECT state FROM sessions WHERE id=?", (session_id,)).fetchone()
         if session and session["state"] == "stopping":
-            state = "killed" if code == -signal.SIGKILL else "stopped"
+            state = "killed" if code == -getattr(signal, "SIGKILL", 9) else "stopped"
+    elif sys.platform == "win32" and state == "crashed":
+        # Windows reports TerminateProcess as a positive exit code. A browser
+        # that only exits after stop() asked it to is a killed session, not a
+        # crash; sessions that died while starting/running keep "crashed".
+        with db.session() as conn:
+            session = conn.execute("SELECT state FROM sessions WHERE id=?", (session_id,)).fetchone()
+        if session and session["state"] == "stopping":
+            state = "killed"
     _finish_session(
         session_id,
         profile_id,
@@ -142,7 +150,11 @@ def _chromium_directory(profile) -> Path:
 
 
 def capture_frontmost_pid() -> int:
-    """Capture exact macOS frontmost process PID (distinguishes Control Panel PID from Profile Browser PID)."""
+    """Capture the frontmost process PID (distinguishes the panel from profile windows)."""
+    if sys.platform == "win32":
+        from platforms.windows import foreground_pid
+
+        return foreground_pid()
     if sys.platform != "darwin":
         return 0
     try:
@@ -166,9 +178,26 @@ def capture_frontmost_pid() -> int:
 _objc_activate_fn = None
 
 
+def _activate_windows_panel() -> bool:
+    """Raise the Windows control panel window for its manager profile."""
+    from platforms.windows import WindowsPlatform
+
+    try:
+        pid = WindowsPlatform().find_profile_process(config.DATA_DIR / "manager-desktop")
+        if pid is None:
+            return False
+        from platforms.windows import bring_process_to_front
+
+        return bring_process_to_front(pid, timeout=0.4)
+    except OSError:
+        return False
+
+
 def activate_panel_window_fast() -> bool:
-    """Activate Moltskin desktop panel PID in-process via ctypes AppKit (<45ms, zero subprocess)."""
+    """Activate the Moltskin desktop panel in-process (<45ms, zero subprocess)."""
     global _objc_activate_fn
+    if sys.platform == "win32":
+        return _activate_windows_panel()
     if sys.platform != "darwin":
         return False
     try:
@@ -204,7 +233,19 @@ def activate_panel_window_fast() -> bool:
 
 
 def restore_frontmost_pid(pid: int, delay: float = 0.0) -> None:
-    """Re-activate exact frontmost PID via AppKit without Accessibility permissions."""
+    """Re-activate the exact frontmost PID without Accessibility permissions."""
+    if sys.platform == "win32":
+        if pid <= 0:
+            return
+        try:
+            if delay > 0:
+                time.sleep(delay)
+            from platforms.windows import bring_process_to_front
+
+            bring_process_to_front(pid, timeout=0.4)
+        except OSError:
+            pass
+        return
     if sys.platform != "darwin" or pid <= 0:
         return
     try:
@@ -762,9 +803,10 @@ def cleanup_browser_orphans() -> int:
     except OSError:
         return 0
 
-    root_prefix = str(config.PROFILES_DIR.resolve()) + "/"
+    root_prefix = str(config.PROFILES_DIR.resolve())
     owned_profile = re.compile(
-        r" --user-data-dir=(" + re.escape(root_prefix) + r"[^/\s]+) --no-first-run --no-default-browser-check(?: |$)"
+        r' --user-data-dir="?(' + re.escape(root_prefix) + r'[\\/][^\\/\s"]+)"? '
+        r"--no-first-run --no-default-browser-check(?: |$)"
     )
     cleaned = 0
     for pid, command_line in processes:

@@ -377,8 +377,14 @@ def audio_noise_seed(profile_id: str) -> int:
 def check_profile_version(profile_dir: Path, version: str, last_launched: str | None) -> None:
     """A newer Chromium major may already have upgraded files in this data directory."""
     versions = [last_launched] if last_launched else []
+    marker_path = profile_dir / "Last Version"
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     try:
-        fd = os.open(profile_dir / "Last Version", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        # Windows has no O_NOFOLLOW: refuse reparse points before opening so a
+        # planted link cannot make the launcher read an unrelated file.
+        if not hasattr(os, "O_NOFOLLOW") and not stat.S_ISREG(os.lstat(marker_path).st_mode):
+            raise ValueError("无法读取此环境的 Chromium 数据版本。")
+        fd = os.open(marker_path, flags)
     except FileNotFoundError:
         pass
     else:

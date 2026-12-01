@@ -156,17 +156,31 @@ platforms/
 
 | 项目 | macOS | Linux | Windows |
 |---|---|---|---|
-| Chromium 构建 | 已构建并实测 | 已构建并实测 | 未支持 |
-| 产品启动器 | 已支持 | 已支持 | 未支持 |
-| 面板/工具栏 | 已支持 | 已支持 | 待编译验证 |
-| 同系统画像 | 支持 | 支持 | 计划中 |
+| Chromium 构建 | 已构建并实测 | 已构建并实测 | 脚本就绪，待本机编译 |
+| 产品启动器 | 已支持 | 已支持 | 适配层已实现，待实机验收 |
+| 面板/工具栏 | 已支持 | 已支持 | `0040-windows-support` 生成器就绪，待编译验证 |
+| 同系统画像 | 支持 | 支持 | 适配层已实现，待编译验证 |
 | 跨系统 Windows 画像 | 部分支持 | 部分支持 | 不适用 |
 
-当前 `chromium.prepare_launch()` 明确拒绝 `win32`。Windows 构建产物不能直接用于 macOS，macOS `.app` 也不能在 Windows 运行。
+`platforms/windows.py` 已实现 `supports_chromium = True`，Windows 适配层包含 Win32 进程枚举、
+`WM_CLOSE` 优雅退出、`lockfile` 独占检测与窗口置顶。是否可真正启动浏览器仍取决于本机是否
+存在编译好的 `chrome.exe`（`MOLTSKIN_CHROMIUM_BINARY` 或打包目录）。
 
-## 4. 当前阶段：仓库健壮性
+Windows 构建产物不能直接用于 macOS，macOS `.app` 也不能在 Windows 运行。
 
-Windows 编译暂时不做。先把仓库质量和跨平台边界做好，再启动 Windows 构建。
+## 4. 当前阶段：Windows 移植落地
+
+Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 推进。宿主层与打包脚本已完成，编译产物待本机生成：
+
+- `platforms/windows.py`：Win32 进程/窗口/锁检测，`process_list` 走 PEB 命令行读取。
+- `moltskin/services/core/window_manager.py`：Windows 环境按命令行找回 PID，平铺后置顶窗口。
+- `moltskin/services/core/launcher.py`：前台窗口捕获、面板唤起与恢复的 `win32` 分支。
+- `chromium/open_panel.py`：Windows 服务拉起（子进程自行绑定端口）、`panel.lock` 跨平台加锁。
+- `chromium/windows_support.py`：生成 `chromium/patches/0040-windows-support.patch`。
+- `chromium/build_windows.py`：按 39 个补丁逐个提交、导出 0040、`gn gen` + `autoninja`。
+- `chromium/windows_bundle.py`：`dist/Moltskin-<version>-Windows-x64/` 便携包与启动脚本。
+
+剩余工作：在 G 盘拉取 Chromium 158 基线并编译、Phase 4 实机回归、Phase 5 打包验收。
 
 ### 4.1 P0：数据与生命周期
 
@@ -297,4 +311,4 @@ PY
 - 跨系统能力默认不污染同系统画像。
 - 不把生成的 Chromium 二进制提交进仓库。
 - 大改动后运行单元测试和原生回归，并在最终回复中报告真实结果。
-- 当前阶段优先修复健壮性，不提前开始 Windows 编译。
+- Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 执行，源码改动并回 `main`，不新建平台分支。

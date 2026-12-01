@@ -12,6 +12,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import sys
 import threading
 import zipfile
 
@@ -126,6 +127,8 @@ def test_crx3_and_crx2_unpacking_preserves_official_chrome_id_and_i18n(data_dir)
 
 
 def test_chromium_profile_extension_api_and_launch_args(data_dir, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("the fake Chromium runner is a POSIX shebang script; use a real build for Windows launches")
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token
 

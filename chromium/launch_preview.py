@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -16,6 +15,8 @@ if __package__:
     from . import native
 else:  # Direct invocation: python3 chromium/launch_preview.py
     import native
+
+from platforms import locks as file_locks
 
 # The non-default value and native switch for each environment policy.
 POLICIES = {
@@ -67,7 +68,7 @@ def launch(profile: Path, binary: Path, capabilities: frozenset[str], overrides:
     busy = f"profile {profile.name!r} is already open; quit its browser before relaunching"
     with (profile / "preview.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            file_locks.acquire(lock, blocking=False)
         except BlockingIOError:
             raise ValueError(busy) from None
         user_data = profile / "browser"

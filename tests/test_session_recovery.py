@@ -107,7 +107,10 @@ def test_recover_only_the_owned_chromium_main_with_a_spaced_data_path(session_ro
     assert signals == [(91, "chromium")]
 
 
-@pytest.mark.parametrize(("exit_code", "state"), [(-signal.SIGINT, "stopped"), (-signal.SIGKILL, "killed")])
+@pytest.mark.parametrize(
+    ("exit_code", "state"),
+    [(-signal.SIGINT, "stopped"), (-getattr(signal, "SIGKILL", 9), "killed")],
+)
 def test_requested_shutdown_signals_are_terminal_not_crashes(session_row, exit_code, state):
     sid = session_row(state="stopping")
     launcher._monitor(sid, "pf_test", Mock(wait=Mock(return_value=exit_code)), None)

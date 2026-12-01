@@ -71,6 +71,8 @@ def compute_window_bounds(
 
 
 def _read_profile_pid(profile_dir: Path) -> int | None:
+    if sys.platform == "win32":
+        return _windows_profile_pid(profile_dir)
     lock_path = profile_dir / "SingletonLock"
     try:
         target = os.readlink(lock_path)
@@ -79,6 +81,23 @@ def _read_profile_pid(profile_dir: Path) -> int | None:
         return pid if pid > 0 else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _windows_profile_pid(profile_dir: Path) -> int | None:
+    """Windows has no SingletonLock symlink; match the live command line."""
+    from platforms import current as host_platform
+
+    try:
+        processes = host_platform.process_list()
+    except OSError:
+        return None
+    candidates = [
+        pid
+        for pid, command in processes
+        if "--user-data-dir=" in command and " --type=" not in command
+        and host_platform.matches_process(profile_dir, pid)
+    ]
+    return min(candidates) if candidates else None
 
 
 def _raise_macos_browser_pids(pids: list[int]) -> None:
@@ -104,6 +123,17 @@ def _raise_macos_browser_pids(pids: list[int]) -> None:
             timeout=4.0,
         )
     except Exception:  # noqa: BLE001
+        pass
+
+
+def _raise_windows_browser_pids(pids: list[int]) -> None:
+    if sys.platform != "win32" or not pids:
+        return
+    from platforms.windows import bring_process_windows_to_front
+
+    try:
+        bring_process_windows_to_front(pids)
+    except OSError:
         pass
 
 
@@ -165,6 +195,7 @@ def arrange_browser_windows(
         except Exception as exc:  # noqa: BLE001
             results.append({"profile_id": profile_id, "ok": False, "error": str(exc), "bounds": bounds})
     _raise_macos_browser_pids(pids_to_raise)
+    _raise_windows_browser_pids(pids_to_raise)
     return results
 
 

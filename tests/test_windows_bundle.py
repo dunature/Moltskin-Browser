@@ -1,0 +1,116 @@
+"""Portable Windows bundle assembly (Phase 5 of the Windows guide)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from chromium import windows_bundle
+
+
+def _fake_runtime(tmp_path: Path) -> Path:
+    runtime = tmp_path / "out" / "Moltskin"
+    runtime.mkdir(parents=True)
+    for name in windows_bundle.REQUIRED_RUNTIME:
+        (runtime / name).write_bytes(b"x")
+    for name in ("chrome_pwa_launcher.exe", "vk_swiftshader.dll", "vk_swiftshader_icd.json", "dxcompiler.dll"):
+        (runtime / name).write_bytes(b"x")
+    (runtime / "chrome.pdb").write_bytes(b"x" * 10)
+    (runtime / "chrome_proxy.exe.pdb").write_bytes(b"x")
+    (runtime / "debug.log").write_text("ignore")
+    (runtime / "locales").mkdir()
+    for locale in ("en-US.pak", "zh-CN.pak", "fr.pak"):
+        (runtime / "locales" / locale).write_bytes(b"x")
+    (runtime / "gen").mkdir()
+    (runtime / "gen" / "leak.dll").write_bytes(b"x")
+    return runtime
+
+
+def _fake_control(root: Path) -> None:
+    (root / "moltskin" / "services").mkdir(parents=True)
+    (root / "moltskin" / "services" / "main.py").write_text("app = None")
+    (root / "moltskin" / "__pycache__").mkdir()
+    (root / "moltskin" / "__pycache__" / "main.pyc").write_bytes(b"x")
+    (root / "platforms").mkdir()
+    (root / "platforms" / "windows.py").write_text("class WindowsPlatform: ...")
+    (root / "platforms" / "windows.pyc").write_bytes(b"x")
+    (root / "chromium").mkdir()
+    (root / "chromium" / "open_panel.py").write_text("print('panel')")
+    (root / "chromium" / "libmoltskin_panel_dock.dylib").write_bytes(b"x")
+    (root / "chromium" / "patches").mkdir()
+    (root / "chromium" / "patches" / "0001.patch").write_text("diff")
+    (root / "web").mkdir()
+    (root / "web" / "index.html").write_text("<html>")
+    (root / "run.py").write_text("print('run')")
+    (root / "requirements.txt").write_text("fastapi")
+    (root / "LICENSE").write_text("MIT")
+    (root / "README.md").write_text("# Moltskin")
+
+
+def test_build_bundle_copies_runtime_and_control(tmp_path):
+    runtime = _fake_runtime(tmp_path)
+    root = tmp_path / "repo"
+    root.mkdir()
+    _fake_control(root)
+    destination = tmp_path / "dist" / "bundle"
+
+    report = windows_bundle.build_bundle(runtime, "158.0.8127.88", destination, root=root)
+
+    assert report.destination == destination
+    chromium_dir = destination / "Chromium"
+    assert (chromium_dir / "chrome.exe").is_file()
+    assert (chromium_dir / "locales" / "zh-CN.pak").is_file()
+    assert not (chromium_dir / "chrome.pdb").exists()
+    assert not (chromium_dir / "debug.log").exists()
+    assert not (chromium_dir / "gen").exists()
+    assert not (destination / "chromium" / "libmoltskin_panel_dock.dylib").exists()
+    assert not (destination / "chromium" / "patches").exists()
+    assert not (destination / "moltskin" / "__pycache__").exists()
+    assert (destination / "platforms" / "windows.py").is_file()
+    assert (destination / "web" / "index.html").is_file()
+    assert (destination / "VERSION").read_text(encoding="ascii").strip() == "158.0.8127.88"
+    assert windows_bundle.verify_bundle(destination) == []
+    assert report.size_bytes > 0
+
+
+def test_build_bundle_rejects_incomplete_runtime(tmp_path):
+    runtime = tmp_path / "out" / "Moltskin"
+    runtime.mkdir(parents=True)
+    (runtime / "chrome.exe").write_bytes(b"x")
+    with pytest.raises(windows_bundle.BundleError, match="missing"):
+        windows_bundle.build_bundle(runtime, "1.2.3.4", tmp_path / "dist", root=tmp_path)
+
+
+def test_runtime_files_keeps_optional_graphics_dependencies(tmp_path):
+    runtime = _fake_runtime(tmp_path)
+    names = {path.name for path in windows_bundle.runtime_files(runtime)}
+    assert {"vk_swiftshader.dll", "dxcompiler.dll", "chrome_pwa_launcher.exe"} <= names
+    assert "chrome.pdb" not in names
+
+
+def test_launchers_set_portable_environment(tmp_path):
+    destination = tmp_path / "bundle"
+    destination.mkdir()
+    windows_bundle.write_launchers(destination)
+    start = (destination / "Start Moltskin.bat").read_text(encoding="ascii")
+    assert "MOLTSKIN_CHROMIUM_BINARY=%~dp0Chromium\\chrome.exe" in start
+    assert "MOLTSKIN_DATA_DIR=%~dp0data" in start
+    assert "chromium\\open_panel.py" in start
+    setup = (destination / "Setup.bat").read_text(encoding="ascii")
+    assert "python -m venv .venv" in setup
+    assert "-r requirements.txt" in setup
+    vbs = (destination / "Start Moltskin.vbs").read_text(encoding="ascii")
+    assert "pythonw.exe" in vbs and ", 0, False" in vbs
+
+
+def test_bat_files_use_crlf_for_cmd(tmp_path):
+    destination = tmp_path / "bundle"
+    destination.mkdir()
+    windows_bundle.write_launchers(destination)
+    assert b"\r\n" in (destination / "Setup.bat").read_bytes()
+
+
+def test_main_requires_windows(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "argv", ["windows_bundle.py", str(tmp_path)])
+    assert windows_bundle.main() == 2

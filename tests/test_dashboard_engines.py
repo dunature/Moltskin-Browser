@@ -22,6 +22,8 @@ LIMIT_HARDWARE = "--moltskin-limit-hardware-reporting"
 
 @pytest.fixture
 def client(data_dir, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("the fake Chromium runner is a POSIX shebang script; use a real build for Windows launches")
     from moltskin.services.core import main
     from moltskin.services.core.security import get_token
 

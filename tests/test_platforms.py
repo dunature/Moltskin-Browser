@@ -44,11 +44,13 @@ def test_linux_resolves_plain_executable(tmp_path):
     assert LinuxPlatform().resolve_chromium_binary(binary) == binary
 
 
-def test_windows_adapter_is_disabled_until_packaged():
+def test_windows_adapter_is_enabled_for_native_build():
     adapter = WindowsPlatform()
     assert adapter.family == "windows"
-    assert adapter.supports_chromium is False
-    assert "Windows" in adapter.unsupported_chromium_message
+    assert adapter.supports_chromium is True
+    assert adapter.unsupported_chromium_message == ""
+    assert adapter.disposable_keychain_args() == []
+    assert adapter.chromium_catalog_glob() == "*/chrome.exe"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process checks")

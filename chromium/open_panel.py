@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
-import fcntl
 import hmac
 import http.client
 import json
@@ -16,11 +16,18 @@ import sys
 import time
 from pathlib import Path
 
+try:  # POSIX advisory locking
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None
+
 if __package__:
     from . import macos_bundle, native
 else:
     import macos_bundle
     import native
+
+from platforms import locks as file_locks
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVATE_MANAGER = """
@@ -49,6 +56,21 @@ function run(args) {
 """
 
 
+def _detached_kwargs() -> dict:
+    """Start a child that outlives this launcher on either platform."""
+    if sys.platform == "win32":
+        # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+        return {"creationflags": 0x00000200 | 0x00000008}
+    return {"start_new_session": True}
+
+
+@contextlib.contextmanager
+def _exclusive_lock(handle):
+    """Cross-platform exclusive lock for ``data/panel.lock``."""
+    with file_locks.exclusive(handle):
+        yield
+
+
 def service_matches(port: int, data: Path) -> bool:
     challenge = secrets.token_hex(16)
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
@@ -72,26 +94,44 @@ def service_matches(port: int, data: Path) -> bool:
         conn.close()
 
 
+def _service_env(port: int, data: Path) -> dict[str, str]:
+    return dict(os.environ, MOLTSKIN_PORT=str(port), MOLTSKIN_HOST="127.0.0.1",
+                MOLTSKIN_DATA_DIR=str(data), MOLTSKIN_MANAGER_URL=f"http://127.0.0.1:{port}")
+
+
 def ensure_service(port: int, data: Path, log) -> None:
     child = None
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if sys.platform == "win32":
+        # Windows cannot pass the listening socket to a child by file
+        # descriptor, so the child binds the port itself. The panel lock keeps
+        # a double click from racing two starters, and the health proof below
+        # rejects a foreign service on the same port.
         try:
-            listener.bind(("127.0.0.1", port))
-            listener.listen()
-        except OSError as exc:
-            if exc.errno != errno.EADDRINUSE:
-                raise
-        else:
-            env = dict(os.environ, MOLTSKIN_PORT=str(port), MOLTSKIN_HOST="127.0.0.1",
-                       MOLTSKIN_DATA_DIR=str(data), MOLTSKIN_MANAGER_URL=f"http://127.0.0.1:{port}")
-            fd = listener.fileno()
             child = subprocess.Popen(
-                [sys.executable, str(Path(__file__).resolve()), "--serve-fd", str(fd)],
-                cwd=ROOT, env=env, pass_fds=(fd,), start_new_session=True,
-                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                [sys.executable, str(Path(__file__).resolve()), "--serve"],
+                cwd=ROOT, env=_service_env(port, data), stdin=subprocess.DEVNULL, stdout=log,
+                stderr=subprocess.STDOUT, **_detached_kwargs(),
             )
-    deadline = time.monotonic() + (25 if child else 3)
+        except OSError as exc:
+            raise RuntimeError(f"The local Moltskin service could not be started: {exc}") from exc
+        deadline = time.monotonic() + 25
+    else:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                listener.bind(("127.0.0.1", port))
+                listener.listen()
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+            else:
+                fd = listener.fileno()
+                child = subprocess.Popen(
+                    [sys.executable, str(Path(__file__).resolve()), "--serve-fd", str(fd)],
+                    cwd=ROOT, env=_service_env(port, data), pass_fds=(fd,), start_new_session=True,
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                )
+        deadline = time.monotonic() + (25 if child else 3)
     while time.monotonic() < deadline:
         if service_matches(port, data):
             return
@@ -110,11 +150,33 @@ def ensure_service(port: int, data: Path, log) -> None:
     raise RuntimeError(f"The local Moltskin service did not start. See {log.name}.")
 
 
+def _process_command(pid: int) -> str:
+    if sys.platform == "win32":
+        from platforms import current as host_platform
+
+        return host_platform.process_command(pid) or ""
+    try:
+        command = subprocess.run(
+            ["ps", "-ww", "-p", str(pid), "-o", "command="],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return command.stdout if command.returncode == 0 else ""
+
+
 def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
     if not native.chromium_owns_directory(profile):
         return None
     if not saved_port.is_file() or saved_port.read_text().strip() != str(port):
         raise RuntimeError("Close the existing Moltskin manager window before changing its port.")
+    if sys.platform == "win32":
+        from platforms.windows import find_process_for_user_data
+
+        pid = find_process_for_user_data(profile)
+        if pid is None:
+            raise RuntimeError("The manager profile is in use by another browser.")
+        return str(pid)
     host, _, pid = os.readlink(profile / "SingletonLock").rpartition("-")
     if host != socket.gethostname() or not pid.isascii() or not pid.isdigit():
         raise RuntimeError("The manager profile is in use by another browser.")
@@ -124,74 +186,100 @@ def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
 def open_manager(port: int, data: Path) -> None:
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (data / "panel.lock").open("a") as lock, (data / "panel.log").open("a") as log:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        ensure_service(port, data, log)
-        saved_port = data / "manager-port"
-        app_switch = f"--app=http://127.0.0.1:{port}/#/windows"
-        profile = data / "manager-desktop"
-        previous = data / "manager-browser"
-        if not profile.exists() and previous.is_dir():
-            # Reuse the prior manager's display preferences on a cold upgrade.
-            # A still-open tabbed manager keeps its process and all its tabs.
-            pid = manager_pid(previous, port, saved_port)
-            if pid is None:
-                profile = previous
-            else:
-                command = subprocess.run(["ps", "-ww", "-p", pid, "-o", "command="],
-                                         capture_output=True, text=True, timeout=5, check=False)
-                if command.returncode == 0 and app_switch in command.stdout.split():
+        with _exclusive_lock(lock):
+            ensure_service(port, data, log)
+            saved_port = data / "manager-port"
+            app_switch = f"--app=http://127.0.0.1:{port}/#/windows"
+            profile = data / "manager-desktop"
+            previous = data / "manager-browser"
+            if not profile.exists() and previous.is_dir():
+                # Reuse the prior manager's display preferences on a cold upgrade.
+                # A still-open tabbed manager keeps its process and all its tabs.
+                pid = manager_pid(previous, port, saved_port)
+                if pid is None:
                     profile = previous
-        profile.mkdir(mode=0o700, exist_ok=True)
-        pid = manager_pid(profile, port, saved_port)
-        if pid and sys.platform == "darwin":
-            # A double click can arrive after the Chromium lock but before its first window.
-            result = subprocess.run(
-                ["/usr/bin/osascript", "-l", "JavaScript", "-e", ACTIVATE_MANAGER, pid, "3000"],
-                capture_output=True, text=True, timeout=5, check=False,
-            )
-            if result.returncode == 0 and result.stdout.strip() == "yes":
-                return
-        # A closed app window may still have a live Chromium singleton. Reopen
-        # using its existing bundle without changing files beneath that process.
-        panel_app = data / "Moltskin.app"
-        existing_panel = native.host_platform.resolve_chromium_binary(panel_app)
-        busy_panel = bool(pid) or (profile != previous and native.chromium_owns_directory(previous))
-        if sys.platform == "darwin" and not busy_panel and existing_panel.is_file():
-            # LaunchServices can launch the app directly using a different
-            # profile. Its main process and helpers also need the old bundle.
-            processes = subprocess.run(
-                ["/bin/ps", "-axww", "-o", "comm="], capture_output=True, text=True, timeout=5, check=True,
-            )
-            prefix = str(panel_app.resolve() / "Contents") + "/"
-            busy_panel = any(line.lstrip().startswith(prefix) for line in processes.stdout.splitlines())
-        if sys.platform == "darwin" and busy_panel and existing_panel.is_file():
-            panel_binary = existing_panel
-        else:
-            panel_binary, _ = native.probe(native.default_binary(), capability="moltskin-panel")
-            if sys.platform == "darwin" and not busy_panel:
-                panel_binary = macos_bundle.ensure_panel_app(panel_binary, data)
-        saved_port.write_text(str(port), encoding="utf-8")
-        panel_url = f"http://127.0.0.1:{port}/#/windows"
-        args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
-                "--no-first-run", "--no-default-browser-check", "--window-size=1680,980", f"--app={panel_url}"]
-        panel_env = os.environ.copy()
-        if sys.platform == "darwin":
-            dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
-            if dock_shim.is_file():
-                panel_env["DYLD_INSERT_LIBRARIES"] = str(dock_shim)
-                panel_env["MOLTSKIN_PANEL_UDD"] = str(profile)
-                panel_env["MOLTSKIN_PANEL_APP_URL"] = panel_url
-        child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                 env=panel_env, start_new_session=True)
-        # Release the launch lock once Chromium owns its user-data directory.
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            if native.chromium_owns_directory(profile):
-                return
-            if child.poll() is not None:
-                raise RuntimeError(f"The Chromium manager exited during startup. See {log.name}.")
-            time.sleep(0.1)
-        raise RuntimeError(f"Chromium has not opened the manager yet. See {log.name}.")
+                elif app_switch in _process_command(int(pid)).split():
+                    profile = previous
+            profile.mkdir(mode=0o700, exist_ok=True)
+            pid = manager_pid(profile, port, saved_port)
+            if pid and sys.platform == "win32":
+                from platforms.windows import bring_process_to_front
+
+                # A double click can arrive after the Chromium lock but before
+                # its first window exists.
+                if bring_process_to_front(int(pid), timeout=3.0):
+                    return
+            if pid and sys.platform == "darwin":
+                # A double click can arrive after the Chromium lock but before its first window.
+                result = subprocess.run(
+                    ["/usr/bin/osascript", "-l", "JavaScript", "-e", ACTIVATE_MANAGER, pid, "3000"],
+                    capture_output=True, text=True, timeout=5, check=False,
+                )
+                if result.returncode == 0 and result.stdout.strip() == "yes":
+                    return
+            # A closed app window may still have a live Chromium singleton. Reopen
+            # using its existing bundle without changing files beneath that process.
+            panel_app = data / "Moltskin.app"
+            existing_panel = native.host_platform.resolve_chromium_binary(panel_app)
+            busy_panel = bool(pid) or (profile != previous and native.chromium_owns_directory(previous))
+            if sys.platform == "darwin" and not busy_panel and existing_panel.is_file():
+                # LaunchServices can launch the app directly using a different
+                # profile. Its main process and helpers also need the old bundle.
+                processes = subprocess.run(
+                    ["/bin/ps", "-axww", "-o", "comm="], capture_output=True, text=True, timeout=5, check=True,
+                )
+                prefix = str(panel_app.resolve() / "Contents") + "/"
+                busy_panel = any(line.lstrip().startswith(prefix) for line in processes.stdout.splitlines())
+            if sys.platform == "darwin" and busy_panel and existing_panel.is_file():
+                panel_binary = existing_panel
+            else:
+                panel_binary, _ = native.probe(native.default_binary(), capability="moltskin-panel")
+                if sys.platform == "darwin" and not busy_panel:
+                    panel_binary = macos_bundle.ensure_panel_app(panel_binary, data)
+            saved_port.write_text(str(port), encoding="utf-8")
+            panel_url = f"http://127.0.0.1:{port}/#/windows"
+            args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
+                    "--no-first-run", "--no-default-browser-check", "--window-size=1680,980", f"--app={panel_url}"]
+            panel_env = os.environ.copy()
+            if sys.platform == "darwin":
+                dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
+                if dock_shim.is_file():
+                    panel_env["DYLD_INSERT_LIBRARIES"] = str(dock_shim)
+                    panel_env["MOLTSKIN_PANEL_UDD"] = str(profile)
+                    panel_env["MOLTSKIN_PANEL_APP_URL"] = panel_url
+            child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                     env=panel_env, **_detached_kwargs())
+            # Release the launch lock once Chromium owns its user-data directory.
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if native.chromium_owns_directory(profile):
+                    return
+                if child.poll() is not None:
+                    raise RuntimeError(f"The Chromium manager exited during startup. See {log.name}.")
+                time.sleep(0.1)
+            raise RuntimeError(f"Chromium has not opened the manager yet. See {log.name}.")
+
+
+def _serve(port: int, listener: socket.socket | None = None, data: Path | None = None) -> int:
+    sys.path.insert(0, str(ROOT))
+    pid_file = None
+    if data is not None:
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+        pid_file = data / "daemon.pid"
+        pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    try:
+        import uvicorn
+        server = uvicorn.Server(uvicorn.Config("moltskin.services.core.main:app", host="127.0.0.1",
+                                               port=port, access_log=False))
+        server.run(sockets=[listener] if listener is not None else None)
+    finally:
+        if pid_file is not None:
+            try:
+                if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
+                    pid_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return 0
 
 
 def service_status(port: int, data: Path) -> dict:
@@ -321,7 +409,8 @@ def resolve_panel_port(data: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve-fd", type=int, help=argparse.SUPPRESS)
-    parser.add_argument("--show-errors", action="store_true", help="show a macOS alert if launch fails")
+    parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--show-errors", action="store_true", help="show a native alert if launch fails")
     parser.add_argument("--status", action="store_true", help="print JSON daemon status and exit")
     parser.add_argument("--quit", action="store_true", help="gracefully stop running profiles, panel, and daemon")
     args = parser.parse_args()
@@ -329,23 +418,10 @@ def main() -> int:
         data = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")).expanduser().resolve()
         port = resolve_panel_port(data)
         if args.serve_fd is not None:
-            sys.path.insert(0, str(ROOT))
-            data.mkdir(mode=0o700, parents=True, exist_ok=True)
-            pid_file = data / "daemon.pid"
-            pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
-            try:
-                import uvicorn
-                server = uvicorn.Server(uvicorn.Config("moltskin.services.core.main:app", host="127.0.0.1",
-                                                       port=port, access_log=False))
-                with socket.socket(fileno=args.serve_fd) as listener:
-                    server.run(sockets=[listener])
-            finally:
-                try:
-                    if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
-                        pid_file.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            return 0
+            with socket.socket(fileno=args.serve_fd) as listener:
+                return _serve(port, listener, data)
+        if args.serve:
+            return _serve(port, data=data)
         if args.status:
             print(json.dumps(service_status(port, data), ensure_ascii=False))
             return 0
@@ -360,6 +436,9 @@ def main() -> int:
         if args.show_errors and sys.platform == "darwin":
             alert = 'on run argv\n display alert "Moltskin" message (item 1 of argv) as critical\nend run'
             subprocess.run(["/usr/bin/osascript", "-e", alert, message], check=False)
+        elif args.show_errors and sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, "Moltskin", 0x00000010)
         return 1
 
 
