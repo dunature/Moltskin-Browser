@@ -3653,6 +3653,20 @@ def autofill_profile_login(profile_id: str, payload: dict[str, Any] | None = Non
     password = (decrypt(row["account_password"]) or "") if row["account_password"] else ""
     totp_secret = (decrypt(row["totp_secret"]) or "") if row["totp_secret"] else ""
     if not (username or password or totp_secret):
+        with db.session() as conn:
+            try:
+                vrow = conn.execute(
+                    "SELECT username, password_enc, totp_secret_enc FROM vault_items WHERE profile_id = ? "
+                    "ORDER BY updated_at DESC LIMIT 1",
+                    (profile_id,),
+                ).fetchone()
+            except Exception:  # noqa: BLE001
+                vrow = None
+        if vrow is not None:
+            username = vrow["username"] or ""
+            password = (decrypt(vrow["password_enc"]) or "") if vrow["password_enc"] else ""
+            totp_secret = (decrypt(vrow["totp_secret_enc"]) or "") if vrow["totp_secret_enc"] else ""
+    if not (username or password or totp_secret):
         raise HTTPException(422, detail={"code": "NO_CREDENTIALS", "message": "该环境尚未保存账号、密码或 2FA 密钥"})
     try:
         res = social_accounts.autofill_credentials(

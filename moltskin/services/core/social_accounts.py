@@ -374,6 +374,10 @@ _DETECT_AUTH_FIELDS_JS = """
     username_selector: userEl ? cssSelector(userEl) : '',
     password_selector: passEl ? cssSelector(passEl) : '',
     otp_selector: otpEl ? cssSelector(otpEl) : '',
+    username_empty: userEl ? !String(userEl.value || '').trim() : false,
+    password_empty: passEl ? !String(passEl.value || '') : false,
+    otp_empty: otpEl ? !String(otpEl.value || '').trim() : false,
+    user_typing: [userEl, passEl, otpEl].some((el) => el && document.activeElement === el && String(el.value || '').length > 0),
     url: location.href,
   };
   return res;
@@ -449,6 +453,111 @@ def autofill_credentials(
         "filled_fields": filled_fields,
         "totp_code": totp_code,
     }
+
+
+_LOGIN_URL_HINT_RE = re.compile(
+    r"(login|signin|sign-in|log-in|auth|passport|account|session|sellercentral|oauth|sso)",
+    re.IGNORECASE,
+)
+
+
+def auto_autofill_open_tabs(
+    profile_dir: str,
+    *,
+    username: str = "",
+    password: str = "",
+    totp_secret: str = "",
+    seen_keys: set[str] | None = None,
+) -> list[str]:
+    """Non-intrusively auto-fill empty login fields across open browser tabs."""
+    if not (username or password or totp_secret):
+        return []
+    seen = seen_keys if seen_keys is not None else set()
+    filled_any: list[str] = []
+
+    with cdp.CDPBrowserSession(profile_dir, timeout=3.0) as session:
+        targets = session.list_pages()
+        candidates: list[tuple[str, dict[str, Any]]] = []
+        for t in targets:
+            url = str(t.get("url") or "")
+            if not url.startswith(("http://", "https://")) or "/workbench/" in url:
+                continue
+            tid = str(t.get("target_id") or "")
+            if not tid:
+                continue
+            try:
+                sid, _ = session.attach_page(tid)
+                detected = session.eval_isolated(sid, _DETECT_AUTH_FIELDS_JS) or {}
+            except Exception:  # noqa: BLE001
+                continue
+            if detected.get("user_typing"):
+                continue
+            has_pw_or_otp = bool(detected.get("password_selector") or detected.get("otp_selector"))
+            if not has_pw_or_otp and not _LOGIN_URL_HINT_RE.search(str(detected.get("url") or url)):
+                continue
+            candidates.append((tid, detected))
+
+    for tid, detected in candidates:
+        page_key = str(detected.get("url") or "").split("?")[0][:160]
+        if username and detected.get("username_selector") and detected.get("username_empty"):
+            ukey = f"{tid}:{page_key}:user"
+            if ukey not in seen:
+                seen.add(ukey)
+                try:
+                    cdp.fill(
+                        profile_dir,
+                        detected["username_selector"],
+                        username,
+                        target_id=tid,
+                        clear=False,
+                        submit=False,
+                        humanize_input=True,
+                        speed=1.35,
+                    )
+                    filled_any.append("username")
+                except Exception:  # noqa: BLE001
+                    seen.discard(ukey)
+
+        if password and detected.get("password_selector") and detected.get("password_empty"):
+            pkey = f"{tid}:{page_key}:pass"
+            if pkey not in seen:
+                seen.add(pkey)
+                try:
+                    cdp.fill(
+                        profile_dir,
+                        detected["password_selector"],
+                        password,
+                        target_id=tid,
+                        clear=False,
+                        submit=False,
+                        humanize_input=True,
+                        speed=1.35,
+                    )
+                    filled_any.append("password")
+                except Exception:  # noqa: BLE001
+                    seen.discard(pkey)
+
+        if totp_secret and detected.get("otp_selector") and detected.get("otp_empty"):
+            okey = f"{tid}:{page_key}:otp"
+            if okey not in seen:
+                seen.add(okey)
+                try:
+                    code = generate_totp(totp_secret)["code"]
+                    cdp.fill(
+                        profile_dir,
+                        detected["otp_selector"],
+                        code,
+                        target_id=tid,
+                        clear=False,
+                        submit=False,
+                        humanize_input=True,
+                        speed=1.35,
+                    )
+                    filled_any.append("totp")
+                except Exception:  # noqa: BLE001
+                    seen.discard(okey)
+
+    return filled_any
 
 
 def paste_as_human_typing(

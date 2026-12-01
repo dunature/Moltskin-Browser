@@ -14,7 +14,7 @@ import time
 
 from platforms import current as host_platform
 
-from . import bookmarks_warmup, cdp, chromium, config, cookies as cookie_store, db, extensions, geoip, observation
+from . import bookmarks_warmup, cdp, chromium, config, cookies as cookie_store, db, extensions, geoip, observation, social_accounts
 from .proxy_bridge import ProxyBridge, ProxyBridgeError
 from .proxy_settings import chromium_proxy_server
 from .secret_store import decrypt
@@ -240,6 +240,69 @@ def _clear_crash_exit_type(profile_dir: Path) -> None:
             prefs_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     except Exception:
         pass
+
+
+def _resolve_profile_credentials(profile_id: str) -> tuple[str, str, str]:
+    """Return `(username, password, totp_secret)` from profile fields or bound Vault item."""
+    try:
+        with db.session() as conn:
+            row = conn.execute(
+                "SELECT account_username, account_password, totp_secret FROM profiles WHERE id = ?",
+                (profile_id,),
+            ).fetchone()
+            if row is None:
+                return ("", "", "")
+            u = str(row["account_username"] or "").strip()
+            p = (decrypt(row["account_password"]) or "") if row["account_password"] else ""
+            t = (decrypt(row["totp_secret"]) or "") if row["totp_secret"] else ""
+            if u or p or t:
+                return (u, p, t)
+            try:
+                vrow = conn.execute(
+                    "SELECT username, password_enc, totp_secret_enc FROM vault_items WHERE profile_id = ? "
+                    "ORDER BY updated_at DESC LIMIT 1",
+                    (profile_id,),
+                ).fetchone()
+            except Exception:  # noqa: BLE001
+                vrow = None
+            if vrow is not None:
+                vu = str(vrow["username"] or "").strip()
+                vp = (decrypt(vrow["password_enc"]) or "") if vrow["password_enc"] else ""
+                vt = (decrypt(vrow["totp_secret_enc"]) or "") if vrow["totp_secret_enc"] else ""
+                return (vu, vp, vt)
+    except Exception:  # noqa: BLE001
+        pass
+    return ("", "", "")
+
+
+def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.Popen) -> None:
+    """Automatically fill login/password/2FA inputs whenever a login form appears in the window."""
+    seen_keys: set[str] = set()
+    delays = [1.8, 2.2, 3.0, 4.0]
+    step = 0
+    while proc.poll() is None:
+        wait_s = delays[step] if step < len(delays) else 4.5
+        step += 1
+        time.sleep(wait_s)
+        if proc.poll() is not None:
+            break
+        u, p, t = _resolve_profile_credentials(profile_id)
+        if not (u or p or t):
+            if step >= len(delays):
+                time.sleep(5.5)
+            continue
+        try:
+            filled = social_accounts.auto_autofill_open_tabs(
+                str(profile_dir),
+                username=u,
+                password=p,
+                totp_secret=t,
+                seen_keys=seen_keys,
+            )
+            if filled:
+                db.log("profile.autofill", profile_id, {"filled": filled, "auto": True})
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def launch(profile_id: str, actor: str = "local", *, background: bool = False) -> dict:
@@ -568,6 +631,13 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         kwargs={"headless": headless, "timeout": 3.0},
         daemon=True,
     ).start()
+
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        Thread(
+            target=_auto_autofill_watcher,
+            args=(profile_id, profile_dir, proc),
+            daemon=True,
+        ).start()
 
     db.log("profile.launch", profile_id, {"session_id": session_id}, actor=actor)
     return {
