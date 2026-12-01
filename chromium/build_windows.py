@@ -128,14 +128,21 @@ def build(checkout: Path, *, jobs: int, prepared: bool) -> None:
             raise ValueError("Use an empty directory or an existing Chromium gclient checkout")
         subprocess.run([GCLIENT, "config", "--name=src", SOURCE_URL], cwd=checkout, check=True)
     if not (src / ".git").exists():
-        raise ValueError(f"{src} is not a Git checkout")
-    state = baseline_state(src, pin["commit"])
+        # A fresh gclient checkout has no src/ until the first sync.
+        if (src.exists() and any(src.iterdir())) or prepared:
+            raise ValueError(f"{src} is not a Git checkout")
+        state = "pristine"
+    else:
+        state = baseline_state(src, pin["commit"])
     if state == "pristine":
         if not prepared:
             subprocess.run(
                 [GCLIENT, "sync", "--no-history", "--nohooks", "--revision", "src@" + pin["commit"]],
                 cwd=checkout, check=True,
             )
+            head = _head(src)
+            if head != pin["commit"]:
+                raise ValueError(f"{src} is at {head}, expected {pin['commit']} after sync")
         if not prepared:
             subprocess.run([GCLIENT, "runhooks"], cwd=src, check=True)
         series = sorted(
