@@ -582,6 +582,85 @@
 }
 .ai-cfg-foot-btns .btn svg { width: 13px; height: 13px; flex: none; }
 
+/* Refined Audit Logs Page (Linear / Vercel-style Clean Table + Chips) */
+.log-table {
+  width: 100%; border-collapse: collapse; table-layout: fixed;
+}
+.log-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--panel-2); color: var(--dim);
+  font-size: 11.5px; font-weight: 600; text-align: left;
+  padding: 10px 16px; border-bottom: 1px solid var(--border-soft);
+  white-space: nowrap;
+}
+.log-table tbody td {
+  padding: 11px 16px; border-bottom: 1px solid var(--border-soft);
+  font-size: 12.5px; color: var(--text); vertical-align: middle;
+}
+.log-table tbody tr {
+  transition: background .12s ease;
+}
+.log-table tbody tr:hover {
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+}
+.log-table tbody tr:last-child td { border-bottom: 0; }
+.log-time {
+  font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.log-act {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+}
+.log-dot {
+  width: 7px; height: 7px; border-radius: 999px; flex: none;
+  background: var(--accent);
+}
+.log-dot.ok { background: #10b981; }
+.log-dot.warn { background: #f59e0b; }
+.log-dot.err { background: #ef4444; }
+.log-act-txt {
+  font-weight: 550; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.log-target {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+}
+.log-target-name {
+  color: var(--text); font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.log-target-id {
+  font-size: 11.5px; color: var(--dim);
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.log-chips {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;
+}
+.log-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 6px; font-size: 11.5px; line-height: 1.45;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  color: var(--muted); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.log-chip.strong {
+  color: var(--text); font-weight: 500;
+}
+.log-chip.ok {
+  color: #059669;
+  background: color-mix(in srgb, #10b981 10%, var(--panel));
+  border-color: color-mix(in srgb, #10b981 26%, transparent);
+}
+.log-chip.err {
+  color: #dc2626;
+  background: color-mix(in srgb, #ef4444 10%, var(--panel));
+  border-color: color-mix(in srgb, #ef4444 26%, transparent);
+}
+.log-chip.mono {
+  font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11px;
+}
+
 /* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
 .proxy-flag-badge {
   position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
@@ -1816,7 +1895,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   border-radius: 15px; color: var(--accent-strong); background: var(--accent-soft); box-shadow: 0 0 0 6px #f8fafc; }
 .proxy-empty-mark .i { width: 24px; height: 24px; stroke-width: 1.5; }
 #page-proxies [hidden] { display: none; }
-:is(#page-proxies, #page-schedules, #page-logs) table.grid:has(tbody:empty) { display: none; }
+:is(#page-proxies, #page-schedules, #page-logs) :is(table.grid, table.log-table):has(tbody:empty) { display: none; }
 .proxy-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;
   padding: 16px; margin-bottom: 16px; border: 1px solid var(--accent-border); border-radius: var(--r-lg);
   background: var(--panel); box-shadow: var(--shadow-sm); }
@@ -3888,13 +3967,23 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>操作日志</h1>
-          <p>本机所有环境、代理与会话操作记录</p>
+          <p>本机所有环境、代理、保险箱与 AI 执行记录</p>
         </div>
         <div class="head-actions">
-          <select class="select" id="logAction" aria-label="按操作类型筛选日志" style="width:150px">
+          <div class="cx-seg" id="logFilterPills" role="tablist" aria-label="按操作类型筛选日志">
+            <button type="button" class="cx-seg-btn active" data-log-filter="">全部</button>
+            <button type="button" class="cx-seg-btn" data-log-filter="profile">环境</button>
+            <button type="button" class="cx-seg-btn" data-log-filter="proxy">代理</button>
+            <button type="button" class="cx-seg-btn" data-log-filter="vault">保险箱</button>
+            <button type="button" class="cx-seg-btn" data-log-filter="agent">AI 中控</button>
+            <button type="button" class="cx-seg-btn" data-log-filter="session">会话</button>
+          </div>
+          <select class="st-sr-select" id="logAction" aria-label="按操作类型筛选日志" tabindex="-1">
             <option value="">全部动作</option>
             <option value="profile">环境</option>
             <option value="proxy">代理</option>
+            <option value="vault">保险箱</option>
+            <option value="agent">AI 中控</option>
             <option value="group">分组</option>
             <option value="session">会话</option>
           </select>
@@ -3904,12 +3993,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="page-body" style="padding:0 var(--page-gutter) 20px">
         <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden">
           <div class="list-scroll" role="region" aria-label="操作日志列表" tabindex="0">
-            <table class="grid" style="min-width:820px">
+            <table class="log-table">
               <thead>
                 <tr>
-                  <th style="width:150px">时间</th>
-                  <th style="width:190px">动作</th>
-                  <th style="width:150px">对象</th>
+                  <th style="width:126px">时间</th>
+                  <th style="width:176px">动作</th>
+                  <th style="width:190px">对象</th>
                   <th>详情</th>
                 </tr>
               </thead>
@@ -5656,6 +5745,8 @@ const ACTION_LABEL = {
   "profile.randomize_chromium": "生成自洽画像",
   "profile.launch": "打开环境",
   "profile.stop": "关闭环境",
+  "profile.proxy_assign": "分配代理",
+  "profile.batch_update": "批量修改环境",
   "session.start": "会话开始",
   "session.stop": "会话结束",
   "session.crashed": "会话异常",
@@ -9210,6 +9301,103 @@ $("confirmBulkProxy").onclick = async () => {
 };
 
 /* ---------------- 日志 ---------------- */
+const LOG_TOOL_LABELS = {
+  snapshot_page: "页面快照",
+  navigate_page: "打开网页",
+  list_profiles: "读取窗口列表",
+  launch_profile: "启动窗口",
+  stop_profile: "关闭窗口",
+  click_element: "点击元素",
+  fill_input: "填写表单",
+  arrange_windows: "排列窗口",
+  check_proxies: "检测代理",
+};
+const LOG_LAYOUT_LABELS = {
+  grid: "网格平铺",
+  cascade: "层叠排列",
+  horizontal: "横向平铺",
+  vertical: "纵向平铺",
+};
+
+function resolveLogTarget(targetId) {
+  if (!targetId) return '<span class="log-target-id">—</span>';
+  const prof = (state.profiles || []).find((p) => p.id === targetId);
+  if (prof) {
+    return `<span class="log-target" title="${esc(targetId)}"><span class="log-target-name">${esc(prof.name)}</span></span>`;
+  }
+  const px = (state.proxies || []).find((p) => p.id === targetId);
+  if (px) {
+    return `<span class="log-target" title="${esc(targetId)}"><span class="log-target-name">${esc(px.name || px.host)}</span></span>`;
+  }
+  const grp = (state.groups || []).find((g) => g.id === targetId);
+  if (grp) {
+    return `<span class="log-target" title="${esc(targetId)}"><span class="log-target-name">${esc(grp.name)}</span></span>`;
+  }
+  if (targetId.startsWith("vt_")) {
+    return `<span class="log-target" title="${esc(targetId)}"><span class="log-target-id">凭证 #${esc(targetId.slice(3, 9))}</span></span>`;
+  }
+  return `<span class="log-target-id" title="${esc(targetId)}">${esc(targetId)}</span>`;
+}
+
+function logDotClass(action, parsed) {
+  if (parsed && parsed.ok === false) return "err";
+  if (/(delete|purge|trash|crashed|error|fail)/i.test(action)) return "err";
+  if (/(create|launch|start|restore|install|warmup)/i.test(action)) return "ok";
+  if (/(reveal|assign|reset|stop|reap)/i.test(action)) return "warn";
+  return "";
+}
+
+function formatLogDetailChips(rawDetail) {
+  if (!rawDetail) return '<span class="log-target-id">—</span>';
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawDetail);
+  } catch (_) {
+    return `<div class="log-chips"><span class="log-chip">${esc(rawDetail)}</span></div>`;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return `<div class="log-chips"><span class="log-chip">${esc(String(parsed ?? ""))}</span></div>`;
+  }
+  const chips = [];
+  if (typeof parsed.ok === "boolean") {
+    chips.push(`<span class="log-chip ${parsed.ok ? "ok" : "err"}">${parsed.ok ? "成功" : "失败"}</span>`);
+  }
+  if (parsed.title) {
+    chips.push(`<span class="log-chip strong" title="${esc(parsed.title)}">${esc(parsed.title)}</span>`);
+  }
+  if (parsed.name) {
+    chips.push(`<span class="log-chip strong" title="${esc(parsed.name)}">${esc(parsed.name)}</span>`);
+  }
+  if (parsed.tool) {
+    const tl = LOG_TOOL_LABELS[parsed.tool] || parsed.tool;
+    chips.push(`<span class="log-chip" title="${esc(parsed.tool)}">${esc(tl)}</span>`);
+  }
+  if (parsed.layout) {
+    chips.push(`<span class="log-chip">${esc(LOG_LAYOUT_LABELS[parsed.layout] || parsed.layout)}</span>`);
+  }
+  if (parsed.count != null) {
+    chips.push(`<span class="log-chip">${esc(parsed.count)} 项</span>`);
+  }
+  if (parsed.mode) {
+    chips.push(`<span class="log-chip">${esc(parsed.mode === "pool" ? "代理池分配" : parsed.mode)}</span>`);
+  }
+  if (parsed.proxy_id) {
+    const px = (state.proxies || []).find((p) => p.id === parsed.proxy_id);
+    chips.push(`<span class="log-chip">${esc(px ? (px.name || px.host) : `#${String(parsed.proxy_id).slice(3, 9)}`)}</span>`);
+  }
+  if (parsed.session_id) {
+    chips.push(`<span class="log-chip mono" title="${esc(parsed.session_id)}">会话 #${esc(String(parsed.session_id).slice(3, 9))}</span>`);
+  }
+  const handled = new Set(["ok", "title", "name", "tool", "layout", "count", "mode", "proxy_id", "session_id"]);
+  Object.entries(parsed).forEach(([k, v]) => {
+    if (handled.has(k)) return;
+    const str = Array.isArray(v) ? v.filter(Boolean).join(", ") : (v == null ? "" : String(v).trim());
+    if (!str) return;
+    chips.push(`<span class="log-chip" title="${esc(k + ": " + str)}">${esc(k)}: ${esc(str)}</span>`);
+  });
+  return chips.length ? `<div class="log-chips">${chips.join("")}</div>` : '<span class="log-target-id">—</span>';
+}
+
 async function loadLogs() {
   try {
     const params = new URLSearchParams({ page: state.logs.page, page_size: state.logs.pageSize });
@@ -9220,16 +9408,14 @@ async function loadLogs() {
     const rows = body?.data || [];
     $("logEmpty").style.display = rows.length ? "none" : "block";
     $("logRows").innerHTML = rows.map((l) => {
-      let detail = l.detail || "";
-      try {
-        const parsed = JSON.parse(detail || "{}");
-        detail = Object.entries(parsed).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join(" · ");
-      } catch (_) { /* 保留原文 */ }
+      let parsed = null;
+      try { parsed = JSON.parse(l.detail || "{}"); } catch (_) {}
+      const dotCls = logDotClass(l.action || "", parsed);
       return `<tr>
-        <td class="muted nowrap">${fmtTime(l.created_at)}</td>
-        <td>${esc(actionLabel(l.action))}<div class="dim mono" style="font-size:10.5px">${esc(l.action)}</div></td>
-        <td class="mono muted">${esc(l.target_id || "—")}</td>
-        <td class="muted" style="overflow-wrap:anywhere">${esc(detail)}</td>
+        <td class="log-time">${fmtTime(l.created_at)}</td>
+        <td><span class="log-act" title="${esc(l.action)}"><span class="log-dot ${dotCls}"></span><span class="log-act-txt">${esc(actionLabel(l.action))}</span></span></td>
+        <td>${resolveLogTarget(l.target_id)}</td>
+        <td>${formatLogDetailChips(l.detail)}</td>
       </tr>`;
     }).join("");
     const totalPages = Math.max(1, Math.ceil(state.logs.total / state.logs.pageSize));
@@ -9249,6 +9435,18 @@ $("refreshLogs").onclick = loadLogs;
 $("logAction").addEventListener("change", (e) => {
   state.logs.action = e.target.value;
   state.logs.page = 1;
+  loadLogs();
+});
+$("logFilterPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-log-filter]");
+  if (!btn) return;
+  const val = btn.getAttribute("data-log-filter") || "";
+  state.logs.action = val;
+  state.logs.page = 1;
+  if ($("logAction")) $("logAction").value = val;
+  document.querySelectorAll("#logFilterPills [data-log-filter]").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
   loadLogs();
 });
 
