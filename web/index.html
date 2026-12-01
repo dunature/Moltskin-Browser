@@ -704,22 +704,32 @@
   background: var(--panel); color: var(--text); font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px var(--border-soft);
 }
-.accent-dots { display: inline-flex; align-items: center; gap: 10px; padding: 2px 4px; }
+.accent-dots {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border-soft);
+}
 .accent-dot {
-  width: 22px; height: 22px; border-radius: 999px; border: 2px solid transparent; padding: 0;
-  cursor: pointer; position: relative; transition: transform .14s ease, box-shadow .14s ease;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 7px; border: 0;
+  background: transparent; color: var(--dim);
+  font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+  white-space: nowrap;
 }
-.accent-dot:hover { transform: scale(1.1); }
+.accent-dot:hover { color: var(--text); }
 .accent-dot.active {
-  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--dot-color, var(--accent));
+  background: var(--panel); color: var(--text); font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px var(--border-soft);
 }
-.accent-dot::after {
-  content: ""; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px;
-  border-radius: 999px; background: #ffffff; opacity: 0; transform: scale(0.5);
-  transition: opacity .14s, transform .14s;
+.accent-swatch {
+  width: 10px; height: 10px; border-radius: 999px; flex: none;
+  background: var(--dot-color, var(--accent));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%), 0 0 0 1px rgb(0 0 0 / 10%);
+  transition: transform .15s ease, box-shadow .15s ease;
 }
-.accent-dot.active::after { opacity: 1; transform: scale(1); }
+.accent-dot.active .accent-swatch {
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--dot-color, var(--accent)) 24%, transparent);
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -3956,11 +3966,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                   </div>
                   <div class="pref-ctrl">
                     <div class="accent-dots" role="radiogroup" aria-label="强调色">
-                      <button type="button" class="accent-dot active" data-accent-choice="blue" style="background:#2563eb;--dot-color:#2563eb" title="极简蓝" aria-label="极简蓝" role="radio" aria-checked="true"></button>
-                      <button type="button" class="accent-dot" data-accent-choice="emerald" style="background:#059669;--dot-color:#059669" title="翡翠绿" aria-label="翡翠绿" role="radio" aria-checked="false"></button>
-                      <button type="button" class="accent-dot" data-accent-choice="violet" style="background:#7c3aed;--dot-color:#7c3aed" title="暮光紫" aria-label="暮光紫" role="radio" aria-checked="false"></button>
-                      <button type="button" class="accent-dot" data-accent-choice="amber" style="background:#d97706;--dot-color:#d97706" title="暖琥珀" aria-label="暖琥珀" role="radio" aria-checked="false"></button>
-                      <button type="button" class="accent-dot" data-accent-choice="rose" style="background:#e11d48;--dot-color:#e11d48" title="珊瑚红" aria-label="珊瑚红" role="radio" aria-checked="false"></button>
+                      <button type="button" class="accent-dot active" data-accent-choice="blue" style="--dot-color:#2563eb" title="极简蓝" aria-label="极简蓝" role="radio" aria-checked="true"><span class="accent-swatch" aria-hidden="true"></span><span>极简蓝</span></button>
+                      <button type="button" class="accent-dot" data-accent-choice="emerald" style="--dot-color:#10b981" title="翡翠绿" aria-label="翡翠绿" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>翡翠绿</span></button>
+                      <button type="button" class="accent-dot" data-accent-choice="violet" style="--dot-color:#7c3aed" title="暮光紫" aria-label="暮光紫" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>暮光紫</span></button>
+                      <button type="button" class="accent-dot" data-accent-choice="amber" style="--dot-color:#f59e0b" title="暖琥珀" aria-label="暖琥珀" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>暖琥珀</span></button>
+                      <button type="button" class="accent-dot" data-accent-choice="rose" style="--dot-color:#f43f5e" title="珊瑚红" aria-label="珊瑚红" role="radio" aria-checked="false"><span class="accent-swatch" aria-hidden="true"></span><span>珊瑚红</span></button>
                     </div>
                   </div>
                 </div>
