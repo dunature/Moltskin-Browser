@@ -276,3 +276,13 @@ Moltskin/
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+---
+
+## Disclaimer & Compliance Notice
+
+1. **For Educational & Research Reference Only**: Moltskin is developed strictly for browser privacy engineering research, multi-environment isolation testing, and legitimate QA/automation study. **It is provided for educational and technical reference purposes only.**
+2. **Geographic & Regulatory Restriction**: **Use of this project in Mainland China (excluding Hong Kong, Macau, and Taiwan) in violation of applicable laws and regulations is strictly prohibited**, as is using this software to target, scrape, or automate any website, platform, or information system operating within Mainland China. Moltskin is solely a local browser environment tool and **does not include, bundle, or provide any circumvention, VPN, or proxy service**.
+3. **Lawful Use & Limitation of Liability**: Users must strictly comply with all applicable local laws, regulations, and third-party terms of service, and must never use this project for unauthorized access, fraud, spam, abuse, or illicit activities. This software is provided `"AS IS"` without warranty of any kind; by downloading, building, or running this project, you agree to assume full legal responsibility for your actions, and the authors and contributors shall bear no liability for any misuse or resulting damages.
+
+> **中文提示**：本项目仅供浏览器内核与自动化技术学习参考，**严禁在中国大陆地区违规使用，亦严禁针对中国大陆境内平台与系统使用**；软件不提供任何跨境网络服务，使用者须自行承担全部合规与法律责任。
