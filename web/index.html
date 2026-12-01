@@ -9407,17 +9407,12 @@ async function loadLogs() {
     state.logs.total = Number(res.headers.get("X-Total-Count") || 0);
     const rows = body?.data || [];
     $("logEmpty").style.display = rows.length ? "none" : "block";
-    $("logRows").innerHTML = rows.map((l) => {
-      let parsed = null;
-      try { parsed = JSON.parse(l.detail || "{}"); } catch (_) {}
-      const dotCls = logDotClass(l.action || "", parsed);
-      return `<tr>
+    $("logRows").innerHTML = rows.map((l) => `<tr>
         <td class="log-time">${fmtTime(l.created_at)}</td>
-        <td><span class="log-act" title="${esc(l.action)}"><span class="log-dot ${dotCls}"></span><span class="log-act-txt">${esc(actionLabel(l.action))}</span></span></td>
+        <td><span class="log-act" title="${esc(l.action)}"><span class="log-act-txt">${esc(actionLabel(l.action))}</span></span></td>
         <td>${resolveLogTarget(l.target_id)}</td>
         <td>${formatLogDetailChips(l.detail)}</td>
-      </tr>`;
-    }).join("");
+      </tr>`).join("");
     const totalPages = Math.max(1, Math.ceil(state.logs.total / state.logs.pageSize));
     $("logTotal").textContent = `共 ${state.logs.total} 条`;
     $("logPager").innerHTML = pagerHtml(state.logs.page, totalPages, "data-logpage", state.logs.pageSize);
