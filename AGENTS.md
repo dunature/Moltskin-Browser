@@ -187,9 +187,9 @@ Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 推进。宿主层、编译与打包�
 - `chrome.exe` 依赖同目录的 `<version>.manifest`（`chrome_elf.dll` 私有 SxS 程序集），打包必须带上。
 - 启动器会给 `Browser/` 授予 `ALL APPLICATION PACKAGES` 读取权限，ZIP 解压后 AppContainer 沙箱才能启动内核。
 
-已知 Windows 缺口：ICU 使用系统时区并忽略 `TZ`，per-window 时区伪装需要新增内核补丁；`test_chromium_region.py` 在 Windows 上标记为 xfail。
+Windows 时区：补丁 `0041-windows-timezone.patch` 在 ICU 初始化时读取 `TZ` 并 `adoptDefault`，per-window 时区与 macOS/Linux 一致；`test_chromium_region.py` 在 Windows 上通过。
 
-剩余工作：Phase 4 实机指纹回归（时区补丁）、Phase 5 打包验收。
+剩余工作：Phase 4 实机冒烟（多窗口 Cookie、移动画像、宫格平铺、保险箱、清缓存保登录）。
 
 ### 4.1 P0：数据与生命周期
 

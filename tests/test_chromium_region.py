@@ -2,7 +2,6 @@
 
 import json
 import os
-import sys
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from queue import Queue
@@ -35,12 +34,6 @@ WORKER = READINGS + b"onmessage = () => postMessage(readings());"
 
 
 @pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs the installed Chromium")
-@pytest.mark.xfail(
-    sys.platform == "win32",
-    reason="Windows Chromium's ICU uses the OS time zone and ignores TZ; "
-           "per-window timezone needs a kernel override (languages also keep the base tag)",
-    strict=False,
-)
 def test_per_window_region_survives_restart_and_resets(data_dir, monkeypatch):
     reports = Queue()
     navigation_agents = Queue()
@@ -106,9 +99,9 @@ def test_per_window_region_survives_restart_and_resets(data_dir, monkeypatch):
         b = create("B", chromium_user_agent=agent_b, browser_language="ja-JP", browser_timezone="Asia/Tokyo", browser_window_size="1280x800",
                    chromium_js_heap_mb=512)
         with run(a) as france, run(b) as japan:
-            assert france["page"] == {"userAgent": agent_a, "language": "fr-FR", "languages": ["fr-FR"],
+            assert france["page"] == {"userAgent": agent_a, "language": "fr-FR", "languages": ["fr-FR", "fr"],
                                       "locale": "fr-FR", "timezone": "Europe/Paris", "offset": -120}
-            assert japan["page"] == {"userAgent": agent_b, "language": "ja-JP", "languages": ["ja-JP"],
+            assert japan["page"] == {"userAgent": agent_b, "language": "ja-JP", "languages": ["ja-JP", "ja"],
                                      "locale": "ja-JP", "timezone": "Asia/Tokyo", "offset": -540}
             assert france["size"] == [1024, 768]
             assert japan["size"] == [1280, 800]
