@@ -33,6 +33,12 @@ MODULE = Path(__file__).resolve().parent
 OUTPUT = Path("out/Moltskin")
 ARGS_FILE = MODULE / "args.windows.gn"
 
+# depot_tools ships .bat shims on Windows. CreateProcess cannot resolve the
+# extensionless name, so every tool is invoked with its real suffix.
+GCLIENT = "gclient.bat"
+GN = "gn.bat"
+AUTONINJA = "autoninja.bat"
+
 
 def _git_ok(src: Path, *args: str, patch: Path | None = None) -> bool:
     command = ["git", *args]
@@ -120,18 +126,18 @@ def build(checkout: Path, *, jobs: int, prepared: bool) -> None:
             raise ValueError("--prepared requires a previously synced gclient checkout")
         if any(entry.name != ".moltskin-build.lock" for entry in checkout.iterdir()):
             raise ValueError("Use an empty directory or an existing Chromium gclient checkout")
-        subprocess.run(["gclient", "config", "--name=src", SOURCE_URL], cwd=checkout, check=True)
+        subprocess.run([GCLIENT, "config", "--name=src", SOURCE_URL], cwd=checkout, check=True)
     if not (src / ".git").exists():
         raise ValueError(f"{src} is not a Git checkout")
     state = baseline_state(src, pin["commit"])
     if state == "pristine":
         if not prepared:
             subprocess.run(
-                ["gclient", "sync", "--no-history", "--nohooks", "--revision", "src@" + pin["commit"]],
+                [GCLIENT, "sync", "--no-history", "--nohooks", "--revision", "src@" + pin["commit"]],
                 cwd=checkout, check=True,
             )
         if not prepared:
-            subprocess.run(["gclient", "runhooks"], cwd=src, check=True)
+            subprocess.run([GCLIENT, "runhooks"], cwd=src, check=True)
         series = sorted(
             patch for patch in (MODULE / "patches").glob("*.patch")
             if patch.name != windows_support.PATCH_PATH.name
@@ -157,8 +163,8 @@ def build(checkout: Path, *, jobs: int, prepared: bool) -> None:
 
     output = src / OUTPUT
     write_args(output)
-    subprocess.run(["gn", "gen", str(OUTPUT)], cwd=src, check=True)
-    subprocess.run(["autoninja", "-C", str(OUTPUT), "-j", str(jobs), "chrome"], cwd=src, check=True)
+    subprocess.run([GN, "gen", str(OUTPUT)], cwd=src, check=True)
+    subprocess.run([AUTONINJA, "-C", str(OUTPUT), "-j", str(jobs), "chrome"], cwd=src, check=True)
     binary, version, capabilities = native.probe_capabilities(output / "chrome.exe")
     if version != pin["version"]:
         raise ValueError(f"{binary} reports {version}, expected {pin['version']}")
@@ -179,7 +185,7 @@ def main() -> int:
         parser.error("--jobs must be positive")
     if sys.platform != "win32" or os.environ.get("PROCESSOR_ARCHITECTURE", "").lower() not in {"amd64", "x86_64"}:
         parser.error("run this build on Windows x64")
-    for tool in ("git", "gn", "autoninja", *(() if args.prepared else ("gclient",))):
+    for tool in ("git", GN, AUTONINJA, *(() if args.prepared else (GCLIENT,))):
         if not shutil.which(tool):
             parser.error(f"{tool} is missing from PATH; install git and depot_tools")
     checkout = args.checkout.expanduser().resolve()
