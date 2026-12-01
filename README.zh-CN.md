@@ -14,7 +14,7 @@
   <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_根级补丁-41_项隐私与防关联补丁-4f46e5?style=flat-square" alt="41 项 C++ 补丁"></a>
   <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_个无痕工具-18181b?style=flat-square" alt="57 个 MCP 工具"></a>
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-Apache_2.0-16a34a?style=flat-square" alt="Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
 
 <p>
@@ -276,7 +276,7 @@ Moltskin/
 
 ## 开源协议
 
-Apache License 2.0 — 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+MIT License — 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
 
 ---
 
