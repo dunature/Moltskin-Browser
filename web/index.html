@@ -2530,12 +2530,21 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-monitor-tabs { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .agent-monitor-tab {
   border: 0; background: transparent; color: var(--ag-text-3); border-radius: 6px;
-  height: 24px; padding: 0 8px; font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 5px; flex: none; transition: background .12s, color .12s;
+  height: 24px; padding: 0 5px 0 8px; font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; flex: none; transition: background .12s, color .12s;
 }
 .agent-monitor-tab:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
 .agent-monitor-tab.active { background: #fff; color: var(--ag-text); font-weight: 580; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 0 0 1px var(--ag-line); }
 .agent-monitor-tab.ai-tab { color: #5b21b6; font-weight: 580; }
+.mon-tab-close {
+  width: 15px; height: 15px; border: 0; border-radius: 4px; padding: 0;
+  background: transparent; color: var(--ag-text-3); display: inline-grid; place-items: center;
+  cursor: pointer; opacity: .55; transition: opacity .12s, background .12s, color .12s;
+}
+.agent-monitor-tab:hover .mon-tab-close,
+.agent-monitor-tab.active .mon-tab-close { opacity: .85; }
+.mon-tab-close:hover { opacity: 1 !important; background: rgba(15, 23, 42, .08); color: #dc2626; }
+.mon-tab-close .i { width: 10px; height: 10px; }
 .agent-monitor-dot { display: none; }
 .agent-monitor-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .agent-monitor-actions .agent-icon-btn { width: 24px; height: 24px; border-radius: 5px; }
@@ -2634,10 +2643,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .mon-open-btn {
   width: 19px; height: 19px; border: 0; border-radius: 4px; background: transparent;
   color: #71717a; display: inline-grid; place-items: center; cursor: pointer; flex: none;
-  opacity: .55; transition: opacity .12s, background .12s, color .12s;
+  opacity: .65; transition: opacity .12s, background .12s, color .12s;
 }
 .agent-monitor-cell:hover .mon-open-btn { opacity: 1; }
 .mon-open-btn:hover { background: #f1f5f9; color: #18181b; }
+.mon-open-btn.mon-close-btn:hover { background: #fee2e2; color: #dc2626; }
 .mon-open-btn .i { width: 11.5px; height: 11.5px; }
 
 /* AI Moving Cursor & Click Ripple Overlay */
@@ -3291,6 +3301,13 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 :root[data-mode="dark"] .mon-open-btn {
   color: #94a3b8;
+}
+:root[data-mode="dark"] .mon-open-btn:hover {
+  background: #243146; color: #f8fafc;
+}
+:root[data-mode="dark"] .mon-open-btn.mon-close-btn:hover,
+:root[data-mode="dark"] .mon-tab-close:hover {
+  background: rgba(239, 68, 68, 0.18); color: #f87171;
 }
 :root[data-mode="dark"] .agent-monitor-single,
 :root[data-mode="dark"] .agent-monitor-stage,
@@ -6788,7 +6805,7 @@ async function handleProfileAction(e) {
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
   if (action === "stop") return stopProfile(id);
-  if (action === "live-view") return openLiveViewport(id);
+  if (action === "live-view") return dockWindowInRightMonitor(id, { expandDock: true });
   if (action === "create") return openProfileModal();
   if (action === "export") return exportProfiles();
   if (action === "import") return $("importFile").click();
@@ -6975,6 +6992,9 @@ async function startProfile(id, opts = {}) {
     }
     if (visible()) closeModal("launchMask");
     toast(result?.state === "running" ? `「${profile.name}」已启动` : `「${profile.name}」已提交启动请求`);
+    await refresh({ silent: true });
+    dockWindowInRightMonitor(id, { expandDock: true });
+    return;
   } catch (err) {
     if (visible()) {
       $("launchTitle").textContent = "启动失败";
@@ -11911,17 +11931,75 @@ function upsertMonitorFrame(prof, imgDataUrl) {
   renderAgentMonitor();
 }
 
+function dockWindowInRightMonitor(profileId, opts = {}) {
+  const expandDock = opts.expandDock !== false;
+  const p = state.profiles.find((x) => x.id === profileId);
+  if (!p) return toast("未找到对应窗口", true);
+  if (p.status !== "running") return toast("请先启动该窗口", true);
+
+  agentState.monitorHiddenByUser = false;
+  if (expandDock && !agentState.open) {
+    toggleSideAgent(true, { userInitiated: true });
+  }
+  const prev = agentState.windowFrames.get(profileId);
+  agentState.windowFrames.set(profileId, {
+    profile: { ...p, seq: profileSeq(profileId) },
+    preview_image: prev?.preview_image || "",
+  });
+  agentState.activeMonitorPid = profileId;
+  if (agentState.windowFrames.size > 1 && !agentState.userChoseSingle) {
+    agentState.monitorGrid = true;
+  } else if (agentState.windowFrames.size <= 1) {
+    agentState.monitorGrid = false;
+  }
+  if ($("agentMonitorTabs")) $("agentMonitorTabs").dataset.sig = "";
+  if ($("agentMonitorGrid")) $("agentMonitorGrid").dataset.sig = "";
+  ensureMonitorLiveStream(profileId);
+  renderAgentMonitor();
+  // Kick off an immediate preview frame if none cached yet
+  if (!prev?.preview_image) {
+    api(`/agent/preview/${encodeURIComponent(profileId)}`, { method: "POST" })
+      .then((res) => {
+        if (res?.preview_image && agentState.windowFrames.has(profileId)) {
+          upsertMonitorFrame(res.profile || { ...p, seq: profileSeq(profileId) }, res.preview_image);
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+function removeWindowFromRightMonitor(profileId) {
+  if (!profileId) return;
+  teardownMonitorStream(profileId);
+  agentState.windowFrames.delete(profileId);
+  if ($("agentMonitorTabs")) $("agentMonitorTabs").dataset.sig = "";
+  if ($("agentMonitorGrid")) $("agentMonitorGrid").dataset.sig = "";
+  if (!agentState.windowFrames.size) {
+    agentState.activeMonitorPid = "";
+    agentState.monitorGrid = false;
+    $("agentLiveMonitor").hidden = true;
+    return;
+  }
+  if (!agentState.windowFrames.has(agentState.activeMonitorPid)) {
+    agentState.activeMonitorPid = agentState.windowFrames.keys().next().value || "";
+  }
+  if (agentState.windowFrames.size === 1) {
+    agentState.monitorGrid = false;
+  }
+  renderAgentMonitor();
+}
+
 function syncRunningWindowsToMonitor() {
   if (!Array.isArray(state.profiles) || !state.profiles.length) return;
   if (location.hostname === "panel.test") return;
   const byId = new Map(state.profiles.map((p) => [p.id, p]));
   let changed = false;
 
-  // 1) Remove closed windows unless actively controlled
+  // 1) Remove stopped windows from right monitor (unless actively controlled by AI)
   for (const [pid, item] of [...agentState.windowFrames.entries()]) {
     if (pid === "default") continue;
     const p = byId.get(pid);
-    if (p && p.status !== "running" && !isProfileAiActing(pid)) {
+    if ((!p || p.status !== "running") && !isProfileAiActing(pid)) {
       teardownMonitorStream(pid);
       agentState.windowFrames.delete(pid);
       changed = true;
@@ -11930,28 +12008,27 @@ function syncRunningWindowsToMonitor() {
     }
   }
 
-  // 2) Populate running windows cleanly into 1, 2, or 4 slots (avoid awkward 3-slot half row when 4 are running)
-  const running = [...state.profiles]
-    .filter((p) => p.status === "running")
-    .sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
-  const prioritized = [
-    ...running.filter((p) => agentState.pinnedIds.includes(p.id) || isProfileAiActing(p.id)),
-    ...running.filter((p) => !agentState.pinnedIds.includes(p.id) && !isProfileAiActing(p.id)),
-  ];
-  const targetCap = prioritized.length >= 4 ? 4 : (prioritized.length >= 2 ? 2 : prioritized.length);
-  for (const p of prioritized) {
-    if (agentState.windowFrames.size >= targetCap) break;
-    if (!agentState.windowFrames.has(p.id)) {
-      agentState.windowFrames.set(p.id, {
-        profile: { ...p, seq: profileSeq(p.id) },
-        preview_image: "",
-      });
-      changed = true;
+  // 2) Only auto-add windows when AI is actively operating them (never force idle windows open)
+  if (!agentState.monitorHiddenByUser) {
+    for (const p of state.profiles) {
+      if (p.status === "running" && isProfileAiActing(p.id) && !agentState.windowFrames.has(p.id)) {
+        agentState.windowFrames.set(p.id, {
+          profile: { ...p, seq: profileSeq(p.id) },
+          preview_image: "",
+        });
+        ensureMonitorLiveStream(p.id);
+        changed = true;
+      }
     }
-    ensureMonitorLiveStream(p.id);
   }
 
-  if (agentState.windowFrames.size >= 2 && !agentState.userChoseSingle) {
+  if (!agentState.windowFrames.size) {
+    $("agentLiveMonitor").hidden = true;
+    return;
+  }
+  if (agentState.windowFrames.size === 1) {
+    agentState.monitorGrid = false;
+  } else if (agentState.windowFrames.size >= 2 && !agentState.userChoseSingle) {
     agentState.monitorGrid = true;
   }
   if (!agentState.activeMonitorPid || !agentState.windowFrames.has(agentState.activeMonitorPid)) {
@@ -12024,13 +12101,20 @@ function renderAgentMonitor() {
     tabsBox.innerHTML = entries.map(([pid, item]) => {
       const p = item.profile || {};
       const name = String(p.name || pid);
-      const tag = `#${p.seq || "?"} ${name.length > 12 ? name.slice(0, 12) + "…" : name}`;
-      return `<button type="button" class="agent-monitor-tab" data-mon-pid="${esc(pid)}" title="${esc(name)}">
-        <i class="agent-monitor-dot"></i>${esc(tag)}
-      </button>`;
+      const tag = `#${p.seq || "?"} ${name.length > 10 ? name.slice(0, 10) + "…" : name}`;
+      return `<div class="agent-monitor-tab" data-mon-pid="${esc(pid)}" title="${esc(name)}">
+        <i class="agent-monitor-dot"></i><span>${esc(tag)}</span>
+        <button type="button" class="mon-tab-close" data-mon-close="${esc(pid)}" title="关闭此窗口画面" aria-label="关闭此窗口画面"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>`;
     }).join("");
     tabsBox.querySelectorAll("[data-mon-pid]").forEach((btn) => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        const closeBtn = e.target.closest("[data-mon-close]");
+        if (closeBtn) {
+          e.stopPropagation();
+          removeWindowFromRightMonitor(closeBtn.dataset.monClose);
+          return;
+        }
         agentState.activeMonitorPid = btn.dataset.monPid;
         agentState.monitorGrid = false;
         agentState.userChoseSingle = true;
@@ -12056,7 +12140,8 @@ function renderAgentMonitor() {
             ${monitorPlatformIcon(p)}
             <span class="mon-title" title="${esc(p.name || pid)}">${esc(p.name || pid)}</span>
             <span class="mon-ai-badge" hidden><i class="ai-anim"></i>AI</span>
-            <button type="button" class="mon-open-btn" data-mon-open="${esc(pid)}" title="放大进入内嵌可交互投屏" aria-label="打开内嵌操控"><svg class="i" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></button>
+            <button type="button" class="mon-open-btn" data-mon-open="${esc(pid)}" title="放大进入大屏可交互投屏" aria-label="放大操控"><svg class="i" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></button>
+            <button type="button" class="mon-open-btn mon-close-btn" data-mon-close="${esc(pid)}" title="关闭此画面" aria-label="关闭此画面"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
           </div>
           <div class="agent-monitor-stage">
             <img class="mon-live-img" src="${hasImg ? item.preview_image : ""}" alt="${esc(p.name || pid)}" ${hasImg ? "" : "hidden"}>
@@ -12067,6 +12152,12 @@ function renderAgentMonitor() {
       }).join("");
       grid.querySelectorAll("[data-mon-focus]").forEach((cell) => {
         cell.onclick = (e) => {
+          const closeBtn = e.target.closest("[data-mon-close]");
+          if (closeBtn) {
+            e.stopPropagation();
+            removeWindowFromRightMonitor(closeBtn.dataset.monClose);
+            return;
+          }
           const openBtn = e.target.closest("[data-mon-open]");
           if (openBtn) {
             e.stopPropagation();
@@ -12456,8 +12547,13 @@ $("agentCfgToggleBtn").onclick = () => {
 };
 $("agentHideMonitorBtn").onclick = () => {
   agentState.monitorHiddenByUser = true;
-  $("agentLiveMonitor").hidden = true;
   for (const pid of [...agentMonitorStreams.keys()]) teardownMonitorStream(pid);
+  agentState.windowFrames.clear();
+  agentState.activeMonitorPid = "";
+  agentState.monitorGrid = false;
+  if ($("agentMonitorTabs")) $("agentMonitorTabs").dataset.sig = "";
+  if ($("agentMonitorGrid")) $("agentMonitorGrid").dataset.sig = "";
+  $("agentLiveMonitor").hidden = true;
 };
 $("agentMonitorSingleStage").title = "点击打开内嵌实时操控视口（可直接点击、输入、扫码）";
 $("agentMonitorSingleStage").onclick = () => {
