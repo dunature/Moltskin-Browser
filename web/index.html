@@ -12804,12 +12804,6 @@ function toggleSideAgent(forceOpen, opts = {}) {
   if (opts.userInitiated && location.hostname !== "panel.test") {
     try { localStorage.setItem("moltskin.agentClosed", next ? "0" : "1"); } catch (_) {}
   }
-  if (next && !agentState._wideInit && window.innerWidth >= 1220) {
-    agentState._wideInit = true;
-    agentState.wide = true;
-    $("agentDock").classList.add("wide");
-    if ($("agentWideBtn")) $("agentWideBtn").classList.add("active");
-  }
   $("agentDock").classList.toggle("open", next);
   if ($("openSideAgentBtn")) {
     $("openSideAgentBtn").classList.toggle("active", next);
