@@ -364,6 +364,7 @@ class WindowsPlatform(PlatformAdapter):
         local_app_data = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
         installed = local_app_data / "Moltskin" / "Chromium" / "chrome.exe"
         candidates = [
+            root / "Browser" / "chrome.exe",
             root / "Chromium" / "chrome.exe",
             root / "Application" / "chrome.exe",
             root / "chrome.exe",

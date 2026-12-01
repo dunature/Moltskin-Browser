@@ -69,6 +69,11 @@ CONTROL_FILES = ("run.py", "requirements.txt", "LICENSE", "README.md")
 
 BUNDLE_NAME = "Moltskin-{version}-Windows-x64"
 
+# Windows is case-insensitive: a runtime directory named "Chromium" would merge
+# with the Python package "chromium/" and break imports. The release bundle
+# therefore stores the browser runtime under "Browser/".
+RUNTIME_DIR = "Browser"
+
 
 class BundleError(RuntimeError):
     pass
@@ -80,6 +85,7 @@ class BundleReport:
     runtime_files: int
     control_files: int
     size_bytes: int
+    launcher: bool = False
 
     @property
     def size_mb(self) -> float:
@@ -104,6 +110,10 @@ def runtime_files(runtime_dir: Path) -> list[Path]:
         for name in (*REQUIRED_RUNTIME, *OPTIONAL_RUNTIME)
         if (runtime_dir / name).is_file()
     ]
+    # chrome.exe embeds an SxS dependency on "<version>.manifest", which also
+    # declares chrome_elf.dll as a private assembly. Without this file Windows
+    # refuses to start chrome.exe ("side-by-side configuration is incorrect").
+    files.extend(sorted(runtime_dir.glob("*.manifest")))
     locales = runtime_dir / "locales"
     if locales.is_dir():
         files.extend(sorted(path for path in locales.glob("*.pak") if path.is_file()))
@@ -157,8 +167,14 @@ def start_bat() -> str:
         "@echo off",
         "setlocal",
         'cd /d "%~dp0"',
+        'if exist "%~dp0python\\pythonw.exe" (',
+        '  set "MOLTSKIN_CHROMIUM_BINARY=%~dp0Browser\\chrome.exe"',
+        '  set "MOLTSKIN_DATA_DIR=%~dp0data"',
+        '  start "" "%~dp0python\\pythonw.exe" "chromium\\open_panel.py" --show-errors',
+        "  exit /b",
+        ")",
         'if not exist ".venv\\Scripts\\pythonw.exe" call "%~dp0Setup.bat"',
-        'set "MOLTSKIN_CHROMIUM_BINARY=%~dp0Chromium\\chrome.exe"',
+        'set "MOLTSKIN_CHROMIUM_BINARY=%~dp0Browser\\chrome.exe"',
         'set "MOLTSKIN_DATA_DIR=%~dp0data"',
         '".venv\\Scripts\\pythonw.exe" "chromium\\open_panel.py" --show-errors',
         'if errorlevel 1 pause',
@@ -172,7 +188,11 @@ def start_vbs() -> str:
         'Set fso = CreateObject("Scripting.FileSystemObject")',
         "folder = fso.GetParentFolderName(WScript.ScriptFullName)",
         "shell.CurrentDirectory = folder",
-        'shell.Run """" & folder & "\\.venv\\Scripts\\pythonw.exe"" ""chromium\\open_panel.py"" --show-errors", 0, False',
+        'If fso.FileExists(folder & "\\Moltskin.exe") Then',
+        '  shell.Run """" & folder & "\\Moltskin.exe""", 0, False',
+        "Else",
+        '  shell.Run """" & folder & "\\python\\pythonw.exe"" ""chromium\\open_panel.py"" --show-errors", 0, False',
+        "End If",
         "",
     ])
 
@@ -209,12 +229,36 @@ def _copy_control(root: Path, destination: Path) -> int:
     return count
 
 
+PYTHON_EXCLUDED = {"test", "tests", "idlelib", "tkinter", "turtledemo", "lib2to3", "ensurepip", "pydoc_data"}
+
+
+def _python_ignore(directory: str, names: list[str]) -> set[str]:
+    ignored: set[str] = set()
+    parent = Path(directory)
+    for name in names:
+        path = parent / name
+        if name == "__pycache__" or path.suffix.lower() in {".pdb", ".pyo"}:
+            ignored.add(name)
+        elif parent.name == "Lib" and name in PYTHON_EXCLUDED:
+            ignored.add(name)
+    return ignored
+
+
+def _copy_python(python_dir: Path, destination: Path) -> None:
+    python_dir = Path(python_dir)
+    if not (python_dir / "pythonw.exe").is_file():
+        raise BundleError(f"{python_dir} is not a portable Python with pythonw.exe")
+    shutil.copytree(python_dir, destination, ignore=_python_ignore, dirs_exist_ok=True)
+
+
 def build_bundle(
     runtime_dir: Path,
     version: str = DEFAULT_VERSION,
     destination: Path | None = None,
     *,
     root: Path = ROOT,
+    python_dir: Path | None = None,
+    launcher: Path | None = None,
 ) -> BundleReport:
     """Assemble the portable Windows directory and return a size report."""
     root = Path(root)
@@ -225,23 +269,29 @@ def build_bundle(
         raise BundleError(
             f"{runtime_dir} is not a finished Chromium build (missing {', '.join(missing)})"
         )
+    if launcher is not None and not Path(launcher).is_file():
+        raise BundleError(f"launcher executable is missing: {launcher}")
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
-    runtime_count = _copy_runtime(runtime_dir, destination / "Chromium")
+    runtime_count = _copy_runtime(runtime_dir, destination / RUNTIME_DIR)
     control_count = _copy_control(root, destination)
+    if python_dir is not None:
+        _copy_python(Path(python_dir), destination / "python")
+    if launcher is not None:
+        shutil.copy2(Path(launcher), destination / "Moltskin.exe")
     (destination / "VERSION").write_text(f"{version}\n", encoding="ascii", newline="\r\n")
     write_launchers(destination)
     size = sum(path.stat().st_size for path in destination.rglob("*") if path.is_file())
-    return BundleReport(destination, runtime_count, control_count, size)
+    return BundleReport(destination, runtime_count, control_count, size, launcher=launcher is not None)
 
 
-def verify_bundle(destination: Path) -> list[str]:
+def verify_bundle(destination: Path, *, launcher: bool = False) -> list[str]:
     """Return missing expected entries (empty list means the bundle is complete)."""
     destination = Path(destination)
     expected = [
-        "Chromium/chrome.exe",
-        "Chromium/resources.pak",
+        f"{RUNTIME_DIR}/chrome.exe",
+        f"{RUNTIME_DIR}/resources.pak",
         "chromium/open_panel.py",
         "platforms/windows.py",
         "web/index.html",
@@ -249,7 +299,12 @@ def verify_bundle(destination: Path) -> list[str]:
         "Setup.bat",
         "Start Moltskin.bat",
     ]
-    return [name for name in expected if not (destination / name).is_file()]
+    if launcher:
+        expected.extend(["Moltskin.exe", "python/pythonw.exe"])
+    missing = [name for name in expected if not (destination / name).is_file()]
+    if not list((destination / RUNTIME_DIR).glob("*.manifest")):
+        missing.append(f"{RUNTIME_DIR}/*.manifest")
+    return missing
 
 
 def main() -> int:
@@ -257,13 +312,21 @@ def main() -> int:
     parser.add_argument("runtime", type=Path, help="Chromium output directory (out\\Moltskin)")
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"build version (default: {DEFAULT_VERSION})")
     parser.add_argument("--output", type=Path, help="destination directory")
+    parser.add_argument("--python", type=Path, help="portable Python root to embed (contains pythonw.exe)")
+    parser.add_argument("--launcher", type=Path, help="prebuilt Moltskin.exe launcher")
     args = parser.parse_args()
     if sys.platform != "win32":
         print("Run this packaging step on Windows x64: the bundle contains chrome.exe.", file=sys.stderr)
         return 2
     try:
-        report = build_bundle(args.runtime.expanduser().resolve(), args.version, args.output)
-        missing = verify_bundle(report.destination)
+        report = build_bundle(
+            args.runtime.expanduser().resolve(),
+            args.version,
+            args.output,
+            python_dir=args.python.expanduser().resolve() if args.python else None,
+            launcher=args.launcher.expanduser().resolve() if args.launcher else None,
+        )
+        missing = verify_bundle(report.destination, launcher=report.launcher)
         if missing:
             raise BundleError(f"bundle is incomplete: {', '.join(missing)}")
         print(
@@ -271,6 +334,8 @@ def main() -> int:
             f"{report.runtime_files} runtime files, {report.control_files} control files, "
             f"{report.size_mb} MB"
         )
+        if report.launcher:
+            print("Double-click Moltskin.exe to open the control panel.")
         if report.size_mb > 700:
             print("Warning: the runtime is larger than expected; check for debug symbols.", file=sys.stderr)
         return 0

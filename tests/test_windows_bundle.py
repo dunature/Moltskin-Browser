@@ -17,6 +17,9 @@ def _fake_runtime(tmp_path: Path) -> Path:
         (runtime / name).write_bytes(b"x")
     (runtime / "chrome.pdb").write_bytes(b"x" * 10)
     (runtime / "chrome_proxy.exe.pdb").write_bytes(b"x")
+    (runtime / "158.0.8127.88.manifest").write_text(
+        "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'/>"
+    )
     (runtime / "debug.log").write_text("ignore")
     (runtime / "locales").mkdir()
     for locale in ("en-US.pak", "zh-CN.pak", "fr.pak"):
@@ -57,9 +60,10 @@ def test_build_bundle_copies_runtime_and_control(tmp_path):
     report = windows_bundle.build_bundle(runtime, "158.0.8127.88", destination, root=root)
 
     assert report.destination == destination
-    chromium_dir = destination / "Chromium"
+    chromium_dir = destination / "Browser"
     assert (chromium_dir / "chrome.exe").is_file()
     assert (chromium_dir / "locales" / "zh-CN.pak").is_file()
+    assert (chromium_dir / "158.0.8127.88.manifest").is_file()
     assert not (chromium_dir / "chrome.pdb").exists()
     assert not (chromium_dir / "debug.log").exists()
     assert not (chromium_dir / "gen").exists()
@@ -96,12 +100,57 @@ def test_runtime_files_keeps_optional_graphics_dependencies(tmp_path):
     assert "VkLayer_khronos_validation.dll" not in names
 
 
+def test_build_bundle_embeds_python_and_launcher(tmp_path):
+    runtime = _fake_runtime(tmp_path)
+    root = tmp_path / "repo"
+    root.mkdir()
+    _fake_control(root)
+    python_dir = tmp_path / "python-portable"
+    python_dir.mkdir()
+    (python_dir / "python.exe").write_bytes(b"MZ")
+    (python_dir / "pythonw.exe").write_bytes(b"MZ")
+    (python_dir / "Lib" / "site-packages").mkdir(parents=True)
+    (python_dir / "Lib" / "test").mkdir()
+    (python_dir / "Lib" / "test" / "huge.py").write_bytes(b"x")
+    (python_dir / "Lib" / "site-packages" / "__pycache__").mkdir()
+    (python_dir / "Lib" / "site-packages" / "__pycache__" / "a.pyc").write_bytes(b"x")
+    launcher = tmp_path / "Moltskin.exe"
+    launcher.write_bytes(b"MZ")
+
+    destination = tmp_path / "bundle"
+    report = windows_bundle.build_bundle(
+        runtime, "158.0.8127.88", destination, root=root,
+        python_dir=python_dir, launcher=launcher,
+    )
+
+    assert report.launcher is True
+    assert (destination / "Moltskin.exe").is_file()
+    assert (destination / "python" / "pythonw.exe").is_file()
+    assert not (destination / "python" / "Lib" / "test").exists()
+    assert not (destination / "python" / "Lib" / "site-packages" / "__pycache__").exists()
+    assert windows_bundle.verify_bundle(destination, launcher=True) == []
+
+
+def test_build_bundle_rejects_python_without_pythonw(tmp_path):
+    runtime = _fake_runtime(tmp_path)
+    root = tmp_path / "repo"
+    root.mkdir()
+    _fake_control(root)
+    python_dir = tmp_path / "python-only"
+    python_dir.mkdir()
+    (python_dir / "python.exe").write_bytes(b"MZ")
+    with pytest.raises(windows_bundle.BundleError, match="pythonw"):
+        windows_bundle.build_bundle(
+            runtime, "1.2.3.4", tmp_path / "bundle", root=root, python_dir=python_dir
+        )
+
+
 def test_launchers_set_portable_environment(tmp_path):
     destination = tmp_path / "bundle"
     destination.mkdir()
     windows_bundle.write_launchers(destination)
     start = (destination / "Start Moltskin.bat").read_text(encoding="ascii")
-    assert "MOLTSKIN_CHROMIUM_BINARY=%~dp0Chromium\\chrome.exe" in start
+    assert "MOLTSKIN_CHROMIUM_BINARY=%~dp0Browser\\chrome.exe" in start
     assert "MOLTSKIN_DATA_DIR=%~dp0data" in start
     assert "chromium\\open_panel.py" in start
     setup = (destination / "Setup.bat").read_text(encoding="ascii")
