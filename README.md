@@ -7,10 +7,6 @@
 ### Native Anti-Detect Fingerprint Browser · Multi-Window AI Studio
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/release-v0.9.0--beta.2-0d9488?style=flat-square" alt="Release v0.9.0-beta.2"></a>
-  <a href="chromium/README.md"><img src="https://img.shields.io/badge/Chromium_Kernel-158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
-  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_Patches-41_Root_Patches-4f46e5?style=flat-square" alt="41 C++ Patches"></a>
-  <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_Stealth_Tools-18181b?style=flat-square" alt="57 MCP Tools"></a>
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -18,8 +14,6 @@
 <p>
   <strong>English</strong> ·
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="#live-multi-window-orchestration">Live Demo</a> ·
-  <a href="#1-chromium-c-kernel-architecture-00010041">41 C++ Patches</a> ·
   <a href="#ai-agent--57-tool-stealth-mcp">MCP &amp; Python SDK</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="docs/API.md">API Docs</a>
@@ -32,10 +26,6 @@
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 Product Showcase — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
-
-> **Desktop Downloads (Zero External Dependencies):**
-> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
-> - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ---
 
@@ -212,6 +202,10 @@ with MoltskinClient() as client:
 ---
 
 ## Quick Start
+
+> **Desktop Downloads (Zero External Dependencies):**
+> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized, Out-of-the-Box)
 1. Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2).

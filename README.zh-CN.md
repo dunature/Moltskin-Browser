@@ -7,10 +7,6 @@
 ### 自研 Chromium 158 防关联指纹浏览器 · 内置多窗口 AI 并发编排中控
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.9.0--beta.2-0d9488?style=flat-square" alt="v0.9.0-beta.2"></a>
-  <a href="chromium/README.md"><img src="https://img.shields.io/badge/自研内核-Chromium_158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
-  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_根级补丁-41_项隐私与防关联补丁-4f46e5?style=flat-square" alt="41 项 C++ 补丁"></a>
-  <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_个无痕工具-18181b?style=flat-square" alt="57 个 MCP 工具"></a>
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
@@ -18,8 +14,6 @@
 <p>
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
-  <a href="#真机实测--5-窗海外独立环境并发巡检">真机动图演示</a> ·
-  <a href="#1-自研-chromium-c-内核矩阵00010041">41 项内核补丁</a> ·
   <a href="#ai-agent-与-57-工具无痕-mcp">MCP 与 SDK</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/API.md">API 文档</a>
@@ -32,10 +26,6 @@
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 产品全景 — 自研防关联指纹浏览器与多窗口 AI 实时编排中控">
 </p>
-
-> **桌面安装包下载（零外部环境依赖，开箱即用）：**
-> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
-> - **Windows 10 / 11 x64（便携绿色一体包 `.zip`）**：下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)，解压后双击 **`Moltskin.exe`** 直开（内置自研内核与便携运行环境，不写注册表）· [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ---
 
@@ -213,6 +203,10 @@ with MoltskinClient() as client:
 ---
 
 ## 快速开始
+
+> **桌面安装包下载（零外部环境依赖，开箱即用）：**
+> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **Windows 10 / 11 x64（便携绿色一体包 `.zip`）**：下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)，解压后双击 **`Moltskin.exe`** 直开（内置自研内核与便携运行环境，不写注册表）· [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### 方式一：macOS Apple Silicon 独立客户端 `.dmg`（Apple 官方公证签名，拖拽即装）
 1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2) 下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)。
