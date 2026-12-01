@@ -4343,7 +4343,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                   </div>
                   <div class="ai-cfg-field">
                     <label class="ai-cfg-label" for="sAgentBaseUrl">接口地址（Base URL）</label>
-                    <input class="input" id="sAgentBaseUrl" dir="ltr" spellcheck="false" placeholder="https://api.deepseek.com">
+                    <div style="display:flex;gap:6px">
+                      <input class="input" id="sAgentBaseUrl" dir="ltr" spellcheck="false" placeholder="https://api.deepseek.com" style="flex:1;min-width:0">
+                      <button class="btn small" type="button" id="sFetchModelsBtn" style="flex:none;white-space:nowrap">拉取模型</button>
+                    </div>
                   </div>
                   <div class="ai-cfg-field" id="sAgentKeyField">
                     <label class="ai-cfg-label" for="sDeepseekKey" id="sAgentKeyLabel">
@@ -4530,6 +4533,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>
           <input id="agentQuickBaseUrl" type="url" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com">
         </label>
+        <button class="btn small" type="button" id="agentQuickFetchModelsBtn" style="flex:none;white-space:nowrap">拉取模型</button>
       </div>
       <div class="agent-row">
         <label class="agent-input-wrap" for="agentQuickKey">
@@ -11318,10 +11322,11 @@ function syncProviderFormScope(scope, providerId, preferredModel = "") {
     + `<option value="__custom__">自定义模型 ID…</option>`;
 
   const inPreset = presetModels.some((m) => m.id === activeMod);
-  const useCustom = prov.id === "custom" || (Boolean(activeMod) && !inPreset);
+  const hasFetched = Number(prov.fetched_count || 0) > 0;
+  const useCustom = (prov.id === "custom" && !hasFetched) || (Boolean(activeMod) && !inPreset);
   modSel.value = useCustom && !inPreset ? "__custom__" : (inPreset ? activeMod : (presetModels[0]?.id || "__custom__"));
   if (customWrap && customInput) {
-    const showCustom = prov.id === "custom" || modSel.value === "__custom__";
+    const showCustom = (prov.id === "custom" && !hasFetched) || modSel.value === "__custom__";
     customWrap.hidden = !showCustom;
     if (showCustom && activeMod && (!inPreset || prov.id === "custom")) {
       customInput.value = activeMod;
@@ -12502,7 +12507,9 @@ function bindProviderFormEvents(scope) {
   }
   if (modSel) {
     modSel.onchange = () => {
-      const showCustom = provSel?.value === "custom" || modSel.value === "__custom__";
+      const provObj = findAgentProvider(provSel?.value);
+      const hasFetched = Number(provObj?.fetched_count || 0) > 0;
+      const showCustom = (provSel?.value === "custom" && !hasFetched) || modSel.value === "__custom__";
       if (customWrap) customWrap.hidden = !showCustom;
       if (showCustom && customInput) customInput.focus();
     };
@@ -12556,9 +12563,10 @@ async function saveAgentProviderFrom(scope) {
 
 async function testAgentProviderFrom(scope, btn) {
   const hintEl = $(scope === "settings" ? "sAgentTestResult" : "agentQuickHintText");
+  const labelNode = btn.querySelector("span") || btn;
   btn.disabled = true;
-  const orig = btn.textContent;
-  btn.textContent = "测速中…";
+  const orig = labelNode.textContent;
+  labelNode.textContent = "测速中…";
   try {
     const { prov, finalModel, baseUrl, rawKey } = collectAgentFormPayload(scope);
     const res = await api("/agent/test", {
@@ -12578,14 +12586,62 @@ async function testAgentProviderFrom(scope, btn) {
     toast(err.message, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = orig;
+    labelNode.textContent = orig;
+  }
+}
+
+async function fetchAgentModelsFrom(scope, btn) {
+  const isSettings = scope === "settings";
+  const hintEl = $(isSettings ? "sAgentTestResult" : "agentQuickHintText");
+  const prov = $(isSettings ? "sAgentProvider" : "agentQuickProvider")?.value || agentState.provider;
+  const baseUrl = ($(isSettings ? "sAgentBaseUrl" : "agentQuickBaseUrl")?.value || "").trim();
+  const keyInput = $(isSettings ? "sDeepseekKey" : "agentQuickKey");
+  const rawKey = (keyInput?.value || "").trim();
+  const labelNode = btn.querySelector("span") || btn;
+  btn.disabled = true;
+  const orig = labelNode.textContent;
+  labelNode.textContent = "拉取中…";
+  try {
+    const res = await api("/agent/fetch-models", {
+      method: "POST",
+      body: JSON.stringify({
+        provider: prov,
+        base_url: baseUrl,
+        api_key: rawKey,
+      }),
+    });
+    if (keyInput && rawKey) keyInput.value = "";
+    if (res.config && Array.isArray(res.config.providers)) {
+      agentState.providers = res.config.providers;
+    }
+    const picked = $(isSettings ? "sDeepseekModel" : "agentQuickModel")?.value;
+    const fetchedIds = new Set((res.models || []).map((m) => m.id));
+    const preferMod = (picked && fetchedIds.has(picked)) ? picked : (res.models?.[0]?.id || "");
+    syncProviderFormScope(scope, prov, preferMod);
+    const otherScope = isSettings ? "quick" : "settings";
+    const otherProv = $(otherScope === "settings" ? "sAgentProvider" : "agentQuickProvider")?.value;
+    if (otherProv === prov) {
+      syncProviderFormScope(otherScope, prov, preferMod);
+    }
+    syncAgentModeUI();
+    const msg = `✓ 已从接口拉取 ${res.count} 个可用模型`;
+    if (hintEl) hintEl.textContent = msg;
+    toast(msg);
+  } catch (err) {
+    if (hintEl) hintEl.textContent = `✕ ${err.message}`;
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    labelNode.textContent = orig;
   }
 }
 
 $("agentQuickSaveBtn").onclick = () => saveAgentProviderFrom("quick");
 $("agentQuickTestBtn").onclick = (e) => testAgentProviderFrom("quick", e.currentTarget);
+$("agentQuickFetchModelsBtn").onclick = (e) => fetchAgentModelsFrom("quick", e.currentTarget);
 $("sSaveDeepseekBtn").onclick = () => saveAgentProviderFrom("settings");
 $("sTestDeepseekBtn").onclick = (e) => testAgentProviderFrom("settings", e.currentTarget);
+$("sFetchModelsBtn").onclick = (e) => fetchAgentModelsFrom("settings", e.currentTarget);
 
 $("agentResetBtn").onclick = async () => {
   ++historySelection;

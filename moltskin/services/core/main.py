@@ -4018,6 +4018,20 @@ def test_side_agent_connection(payload: dict[str, Any] | None = None):
         raise HTTPException(422, detail={"code": "AGENT_TEST_FAILED", "message": str(exc)}) from exc
 
 
+@app.post("/api/v1/agent/fetch-models")
+def fetch_side_agent_models(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        res = side_agent.fetch_provider_models(
+            provider_override=str(body.get("provider") or ""),
+            base_url_override=str(body.get("base_url") or ""),
+            api_key_override=str(body.get("api_key") or ""),
+        )
+        return {"data": res}
+    except side_agent.AgentError as exc:
+        raise HTTPException(422, detail={"code": "AGENT_FETCH_MODELS_FAILED", "message": str(exc)}) from exc
+
+
 @app.post("/api/v1/agent/reset")
 def reset_side_agent_session(payload: dict[str, Any] | None = None):
     sid = str((payload or {}).get("session_id") or "")

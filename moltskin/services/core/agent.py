@@ -216,10 +216,33 @@ def _load_decrypted_api_key() -> str:
     return _load_provider_api_key(prov)
 
 
-def _provider_models_with_custom(provider_id: str, active_model: str) -> list[dict[str, str]]:
+def _provider_models_with_custom(
+    provider_id: str,
+    active_model: str,
+    fetched_models: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
     meta = AGENT_PROVIDERS.get(provider_id) or AGENT_PROVIDERS["deepseek"]
-    models = [dict(m) for m in meta["models"]]
-    if active_model and not any(m["id"] == active_model for m in models):
+    preset_map = {m["id"]: m["label"] for m in meta["models"]}
+    models: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for fm in fetched_models or []:
+        mid = str((fm or {}).get("id") or "").strip()
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        lbl = preset_map.get(mid) or str(fm.get("label") or mid).strip() or mid
+        models.append({"id": mid, "label": lbl})
+    if not models:
+        for m in meta["models"]:
+            if m["id"] not in seen:
+                seen.add(m["id"])
+                models.append(dict(m))
+    elif provider_id != "custom":
+        for m in meta["models"]:
+            if m["id"] not in seen:
+                seen.add(m["id"])
+                models.append(dict(m))
+    if active_model and active_model not in seen:
         models.insert(0, {"id": active_model, "label": active_model})
     return models
 
@@ -240,12 +263,19 @@ def get_agent_config() -> dict[str, Any]:
         p_key = _load_provider_api_key(pid)
         custom_url = str(v_entry.get("base_url") or "").strip()
         eff_url = custom_url or meta["default_base_url"]
-        default_m = meta["models"][0]["id"] if meta["models"] else ""
+        raw_fetched = v_entry.get("fetched_models")
+        fetched_list = raw_fetched if isinstance(raw_fetched, list) else []
+        default_m = (
+            str(fetched_list[0].get("id") or "")
+            if fetched_list and isinstance(fetched_list[0], dict)
+            else (meta["models"][0]["id"] if meta["models"] else "")
+        )
         saved_m = str(v_entry.get("model") or "").strip()
         if pid == "deepseek" and not saved_m:
             legacy_m = str(db.get_setting(SETTING_MODEL, "deepseek-chat") or "deepseek-chat")
             saved_m = legacy_m if legacy_m in DEEPSEEK_MODELS else "deepseek-chat"
         sel_m = saved_m or default_m
+        merged_models = _provider_models_with_custom(pid, sel_m, fetched_list)
         providers_out.append(
             {
                 "id": pid,
@@ -258,7 +288,8 @@ def get_agent_config() -> dict[str, Any]:
                 "has_api_key": bool(p_key),
                 "masked_key": _mask_secret(p_key),
                 "selected_model": sel_m,
-                "models": _provider_models_with_custom(pid, sel_m),
+                "fetched_count": len(fetched_list),
+                "models": merged_models,
             }
         )
 
@@ -421,6 +452,147 @@ def _anthropic_messages_url(base_url: str) -> str:
     if b.endswith("/v1"):
         return f"{b}/messages"
     return f"{b}/v1/messages"
+
+
+def _candidate_models_urls(base_url: str) -> list[str]:
+    b = (base_url or "").strip().rstrip("/")
+    for suffix in ("/chat/completions", "/messages", "/completions"):
+        if b.endswith(suffix):
+            b = b[: -len(suffix)].rstrip("/")
+    if b.endswith("/models"):
+        return [b]
+    urls = [f"{b}/models"]
+    if not b.endswith(("/v1", "/v3", "/openai", "/v1beta")):
+        urls.append(f"{b}/v1/models")
+    if any(h in b.lower() for h in ("//127.0.0.1", "//localhost", "//[::1]")):
+        origin = re.sub(r"/v1$", "", b)
+        tag_url = f"{origin}/api/tags"
+        if tag_url not in urls:
+            urls.append(tag_url)
+    return urls
+
+
+def _extract_models_from_payload(payload: Any, *, strip_models_prefix: bool = False) -> list[dict[str, str]]:
+    raw_items: list[Any] = []
+    if isinstance(payload, list):
+        raw_items = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("data"), list):
+            raw_items = payload["data"]
+        elif isinstance(payload.get("models"), list):
+            raw_items = payload["models"]
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        if isinstance(item, str):
+            mid = item.strip()
+            label = mid
+        elif isinstance(item, dict):
+            mid = str(item.get("id") or item.get("model") or item.get("name") or "").strip()
+            label = str(item.get("display_name") or item.get("displayName") or item.get("name") or mid).strip()
+        else:
+            continue
+        if strip_models_prefix and mid.startswith("models/"):
+            mid = mid[len("models/") :]
+        if not mid or mid in seen or len(mid) > 160:
+            continue
+        seen.add(mid)
+        if label == f"models/{mid}":
+            label = mid
+        out.append({"id": mid, "label": label or mid})
+        if len(out) >= 300:
+            break
+    return out
+
+
+def fetch_provider_models(
+    *,
+    provider_override: str = "",
+    base_url_override: str = "",
+    api_key_override: str = "",
+) -> dict[str, Any]:
+    target = resolve_model_target(
+        "",
+        provider_override=provider_override,
+        base_url_override=base_url_override,
+    )
+    prov_id = target["provider"]
+    prov_name = target["provider_name"]
+    base_url = (base_url_override or "").strip() or target["base_url"]
+    if not base_url or not base_url.startswith(("http://", "https://")):
+        raise AgentError("请先填写以 http:// 或 https:// 开头的接口地址（Base URL）")
+
+    key = (api_key_override or "").strip() or target["api_key"]
+    headers: dict[str, str] = {"Accept": "application/json"}
+    if key:
+        if target["protocol"] == "anthropic":
+            headers["x-api-key"] = key
+            headers["anthropic-version"] = "2023-06-01"
+        else:
+            headers["Authorization"] = f"Bearer {key}"
+    if prov_id == "openrouter":
+        headers["X-Title"] = "Moltskin Studio"
+
+    candidates = _candidate_models_urls(base_url)
+    last_err = ""
+    models: list[dict[str, str]] = []
+
+    try:
+        with httpx.Client(timeout=15.0, follow_redirects=True, trust_env=_should_trust_env(base_url)) as client:
+            for url in candidates:
+                resp = client.get(url, headers=headers)
+                if resp.status_code in (401, 403):
+                    if not key:
+                        raise AgentError(f"该接口需要填写有效的 {prov_name} API Key 后才能拉取模型列表")
+                    raise AgentError(f"{prov_name} 鉴权失败（HTTP {resp.status_code}），请检查 API Key 是否正确")
+                if resp.status_code >= 400:
+                    last_err = f"HTTP {resp.status_code} ({url})"
+                    continue
+                try:
+                    data = resp.json()
+                except ValueError:
+                    last_err = f"返回内容非 JSON ({url})"
+                    continue
+                models = _extract_models_from_payload(
+                    data,
+                    strip_models_prefix=(target["protocol"] == "openai"),
+                )
+                if models:
+                    break
+    except httpx.HTTPError as exc:
+        raise AgentError(f"连接接口地址失败：{exc}") from exc
+
+    if not models:
+        detail = f"（{last_err}）" if last_err else ""
+        raise AgentError(f"未从该接口地址获取到可用模型列表{detail}")
+
+    # Persist fetched models (and base_url / api_key if supplied) into provider vault
+    vault = _load_provider_vault()
+    entry = dict(vault.get(prov_id) or {})
+    default_u = AGENT_PROVIDERS[prov_id]["default_base_url"]
+    if base_url_override and base_url_override.strip():
+        clean_b = base_url_override.strip()
+        entry["base_url"] = "" if clean_b == default_u else clean_b[:300]
+    if api_key_override and api_key_override.strip():
+        enc_key = encrypt(api_key_override.strip()) or ""
+        entry["api_key"] = enc_key
+        if prov_id == "deepseek":
+            db.set_setting(SETTING_API_KEY, enc_key)
+    entry["fetched_models"] = models
+    cur_model = str(entry.get("model") or "").strip()
+    fetched_ids = {m["id"] for m in models}
+    if not cur_model or cur_model not in fetched_ids:
+        entry["model"] = models[0]["id"]
+    vault[prov_id] = entry
+    db.set_setting(SETTING_PROVIDER_VAULT, vault)
+
+    return {
+        "provider": prov_id,
+        "provider_name": prov_name,
+        "count": len(models),
+        "models": models,
+        "config": get_agent_config(),
+    }
 
 
 def test_deepseek_connection(
