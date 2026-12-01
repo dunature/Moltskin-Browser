@@ -2365,16 +2365,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .btn.agent-trigger.active kbd { background: #ffffff; border-color: #dbe0e8; color: #475569; }
 .agent-edge-handle {
   position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 55;
-  display: flex; flex-direction: column; align-items: center; gap: 7px;
-  width: 12px; padding: 14px 0; border: 1px solid #d4d4d8; border-right: 0; overflow: hidden;
-  border-radius: 8px 0 0 8px; background: #ffffff; color: #27272a;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  width: 28px; padding: 12px 5px; border: 1px solid var(--border, #d4d4d8); border-right: 0; overflow: hidden;
+  border-radius: 9px 0 0 9px; background: var(--panel, #ffffff); color: var(--text, #27272a);
   font-size: 11px; font-weight: 560; letter-spacing: .06em; cursor: pointer; white-space: nowrap;
-  box-shadow: -2px 4px 14px rgb(9 9 11 / 8%);
-  writing-mode: vertical-rl; transition: width .15s ease, padding .15s ease, background .15s ease;
+  box-shadow: -3px 4px 14px rgb(9 9 11 / 8%);
+  writing-mode: vertical-rl; transition: width .15s ease, padding .15s ease, background .15s ease, box-shadow .15s ease;
 }
-.agent-edge-handle .i { width: 14px; height: 14px; color: #52525b; writing-mode: horizontal-tb; flex: none; }
-.agent-edge-handle:hover, .agent-edge-handle:focus-visible { width: 30px; padding: 14px 7px; background: #fafafa; color: #09090b; }
+.agent-edge-handle .i { width: 14px; height: 14px; color: var(--muted, #52525b); writing-mode: horizontal-tb; flex: none; }
+.agent-edge-handle:hover, .agent-edge-handle:focus-visible {
+  width: 32px; padding: 12px 7px; background: var(--panel-2, #fafafa); color: var(--text, #09090b);
+  box-shadow: -4px 6px 18px rgb(9 9 11 / 12%);
+}
 .agent-edge-handle[hidden] { display: none !important; }
+.shell:has(#agentDock.open) #openSideAgentBtn { display: none; }
 
 /* Dock shell */
 .agent-dock {
@@ -2382,7 +2386,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   background: var(--ag-bg); border-left: 1px solid var(--ag-line); border-top: 1px solid var(--ag-line); flex-direction: column;
   color: var(--ag-text); font-family: "Inter", "Moltskin Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
 }
-.agent-dock.open { display: flex; }
+.agent-dock.open {
+  display: flex;
+  animation: agDockSlideIn .17s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes agDockSlideIn {
+  from { opacity: 0.6; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 @media (min-width: 981px) {
   .shell:has(#agentDock.open) { grid-template-columns: var(--side) minmax(0, 1fr) var(--agent-w); }
   .shell:has(#agentDock.open.wide) { grid-template-columns: var(--side) minmax(0, 1fr) min(640px, 50vw); }
@@ -2400,18 +2411,30 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-dock .btn.small.primary:hover { background: #27272a; border-color: #27272a; }
 .agent-dock .btn.small .i { width: 13.5px; height: 13.5px; }
 
-/* Minimalist Top Bar (no logo box, calm typography, crisp 16px Lucide actions) */
+/* Minimalist Top Bar (clear identity + fold-right affordance) */
 .agent-head {
-  display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px 0 14px;
+  display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--ag-line); background: var(--ag-bg); flex: none;
 }
 .agent-head-title {
-  display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto;
+  display: flex; align-items: center; gap: 7px; min-width: 0; margin-right: auto;
+}
+.agent-head-brand {
+  font-size: 13px; font-weight: 600; color: var(--ag-text); letter-spacing: -.01em; white-space: nowrap; flex: none;
 }
 .agent-head-title strong {
-  font-size: 13px; font-weight: 600; color: var(--ag-text); letter-spacing: -.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;
+  font-size: 12px; font-weight: 500; color: var(--ag-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px;
+  padding-left: 7px; border-left: 1px solid var(--ag-line);
 }
+.agent-collapse-pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px;
+  border: 1px solid var(--ag-line); border-radius: 6px; background: var(--ag-subtle);
+  color: var(--ag-text-2); font-size: 11.5px; font-weight: 540; cursor: pointer;
+  margin-left: 3px; transition: background .12s, color .12s, border-color .12s;
+}
+.agent-collapse-pill:hover { background: var(--ag-muted-bg); color: var(--ag-text); }
+.agent-collapse-pill .i { width: 13.5px; height: 13.5px; color: var(--ag-text-3); }
 .agent-head-actions { display: flex; align-items: center; gap: 1px; flex: none; }
 .agent-icon-btn {
   width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px;
@@ -3049,15 +3072,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 .agent-composer textarea::placeholder { color: #94a3b8; }
 .agent-composer-bar {
-  display: flex; align-items: center; gap: 6px; padding: 4px 9px 8px;
-  flex-wrap: nowrap; min-width: 0;
+  display: flex; align-items: center; gap: 5px; padding: 4px 9px 8px;
+  flex-wrap: wrap; min-width: 0;
 }
 .agent-model-select {
   height: 26px; border: 0; border-radius: 7px; background: transparent; color: #475569;
-  font-size: 11.5px; font-weight: 540; padding: 0 18px 0 7px; cursor: pointer; appearance: none; -webkit-appearance: none;
-  flex: 0 1 144px; width: 144px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; font-weight: 540; padding: 0 17px 0 6px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  flex: 1 1 92px; max-width: 156px; min-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 4px center; background-size: 12px;
+  background-repeat: no-repeat; background-position: right 3px center; background-size: 12px;
   transition: background-color .12s, color .12s;
 }
 .agent-model-select:hover { background-color: #f1f5f9; color: #0f172a; }
@@ -3727,11 +3750,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button class="toolgroup-btn" id="bookmarksBtn" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>书签预设</button>
             <button class="toolgroup-btn icon-only" id="moreToolsBtn" type="button" aria-haspopup="menu" title="导入、导出与回收站" aria-label="更多操作"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
           </div>
-          <button class="btn agent-trigger" id="openSideAgentBtn" type="button" title="切换 AI 中控面板 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg><span>AI 中控</span><kbd>⌘J</kbd></button>
           <div class="split">
             <button class="btn primary" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
             <button class="btn primary caret-btn" id="createMenuBtn" title="更多创建方式" aria-label="更多创建方式"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
           </div>
+          <button class="btn agent-trigger" id="openSideAgentBtn" type="button" title="从右侧展开 AI 中控栏 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg><span>AI 中控</span><kbd>⌘J</kbd></button>
         </div>
       </header>
 
@@ -4658,15 +4681,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="agent-resize-grip" id="agentResizeGrip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调节中控宽度（左右方向键调节，双击恢复默认）" title="拖动调节宽度，双击恢复默认"></div>
     <div class="agent-head">
       <div class="agent-head-title">
+        <span class="agent-head-brand">AI 中控</span>
         <strong id="agentTitleText" hidden></strong>
       </div>
       <div class="agent-head-actions">
         <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录" aria-expanded="false" aria-haspopup="dialog" aria-controls="agentThreadHistory" popovertarget="agentThreadHistory"><svg class="i"><use href="#i-history"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏视图" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="模型与 API 设置" aria-label="配置模型与 API"><svg class="i"><use href="#i-sliders"/></svg></button>
-        <span class="agent-head-sep" aria-hidden="true"></span>
         <button class="agent-icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
-        <button class="agent-icon-btn" type="button" id="agentCollapseBtn" title="收起侧栏 (⌘J)" aria-label="收起右侧中控栏"><svg class="i"><use href="#i-panel-right"/></svg></button>
+        <button class="agent-collapse-pill" type="button" id="agentCollapseBtn" title="向右收起 AI 中控栏 (⌘J)" aria-label="收起右侧中控栏"><span>收起</span><svg class="i"><use href="#i-panel-right"/></svg></button>
       </div>
     </div>
 
@@ -4798,7 +4821,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </aside>
 </div>
 
-<button type="button" class="agent-edge-handle" id="agentEdgeHandle" title="展开 AI 中控 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg>中控</button>
+<button type="button" class="agent-edge-handle" id="agentEdgeHandle" title="从右侧拉出 AI 中控栏 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg><span>AI 中控</span></button>
 
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
@@ -5643,9 +5666,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="body single" style="display:flex;flex-direction:column;gap:12px">
       <p class="hint" style="margin:0">添加的书签会在窗口启动时无损同步至浏览器书签栏（同时完整保留你在窗口内手动收藏的书签）。</p>
       <div style="display:grid;grid-template-columns:1.1fr 1.8fr 0.9fr 1fr auto;gap:6px;align-items:end">
-        <div class="field"><label for="bmTitle">名称</label><input class="input" id="bmTitle" placeholder="TikTok 创作者后台"></div>
-        <div class="field"><label for="bmUrl">网址</label><input class="input" id="bmUrl" dir="ltr" spellcheck="false" placeholder="https://tiktok.com/creator"></div>
-        <div class="field"><label for="bmFolder">文件夹（可选）</label><input class="input" id="bmFolder" placeholder="社媒后台"></div>
+        <div class="field"><label for="bmTitle">名称</label><input class="input" id="bmTitle" autocomplete="off" placeholder="TikTok 创作者后台"></div>
+        <div class="field"><label for="bmUrl">网址</label><input class="input" id="bmUrl" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://tiktok.com/creator"></div>
+        <div class="field"><label for="bmFolder">文件夹（可选）</label><input class="input" id="bmFolder" autocomplete="off" placeholder="社媒后台"></div>
         <div class="field"><label for="bmGroup">适用范围</label><select class="select" id="bmGroup"><option value="">全部窗口</option></select></div>
         <button class="btn primary" type="button" id="bmAddBtn">添加</button>
       </div>
