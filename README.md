@@ -6,14 +6,14 @@
 
 ### Native Anti-Detect Fingerprint Browser · Multi-Window AI Studio
 
-**Built from source on a custom-patched Chromium `158.0.8127.88` C++ kernel (`0001`–`0039`) — local-first, zero telemetry, orchestrated in parallel by AI.**
+**Built from source on a custom-patched Chromium `158.0.8127.88` C++ kernel (`0001`–`0041`) — native macOS & Windows desktop builds, local-first, zero telemetry, orchestrated in parallel by AI.**
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2"><img src="https://img.shields.io/badge/release-v0.9.0--beta.2-0d9488?style=flat-square" alt="Release v0.9.0-beta.2"></a>
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/release-v0.9.0--beta.2-0d9488?style=flat-square" alt="Release v0.9.0-beta.2"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/Chromium_Kernel-158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
-  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_Patches-39_Root_Patches-4f46e5?style=flat-square" alt="39 C++ Patches"></a>
+  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_Patches-41_Root_Patches-4f46e5?style=flat-square" alt="41 C++ Patches"></a>
   <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_Stealth_Tools-18181b?style=flat-square" alt="57 MCP Tools"></a>
-  <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
+  <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-16a34a?style=flat-square" alt="License"></a>
 </p>
 
@@ -21,7 +21,7 @@
   <strong>English</strong> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="#live-multi-window-orchestration">Live Demo</a> ·
-  <a href="#chromium-c-kernel-architecture-00010033">33 C++ Patches</a> ·
+  <a href="#1-chromium-c-kernel-architecture-00010041">41 C++ Patches</a> ·
   <a href="#ai-agent--57-tool-stealth-mcp">MCP &amp; Python SDK</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="docs/API.md">API Docs</a>
@@ -35,7 +35,9 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 Product Showcase — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
 
-> **macOS Apple Silicon Notarized Desktop App (`v0.9.0-beta.2` `.dmg`):** Download `Moltskin-0.9.0-beta.2-macOS-arm64.dmg` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2), drag **`Moltskin`** into **`Applications`**, and double-click to launch (zero external dependencies) — see [Changelog](CHANGELOG.md).
+> **Desktop Downloads (Zero External Dependencies):**
+> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ---
 
@@ -53,7 +55,7 @@ Below is an unedited real-time desktop capture: **DeepSeek V4.1 Flash** concurre
 
 | Capability | Stock Playwright / Chrome MCP | Closed-Source Anti-Detect SaaS | **Moltskin (`v0.9`)** |
 | :--- | :--- | :--- | :--- |
-| **Browser Engine** | Unpatched stock Chromium | Opaque proprietary binary | **Open-source `158.0.8127.88` + 33 auditable C++ patches** |
+| **Browser Engine** | Unpatched stock Chromium | Opaque proprietary binary | **Open-source `158.0.8127.88` + 41 auditable C++ patches** |
 | **Data & Credentials** | Plaintext scripts / env vars | Cloud-synced profile vaults | **100% Local-First SQLite (WAL) + `Fernet` encryption** |
 | **CDP & Anti-Bot Stealth** | Enables `Runtime.enable` & `webdriver` | External Selenium/Puppeteer hooks | **Zero-`Runtime.enable` isolated-world CDP + Blink root stealth** |
 | **Input Biometrics** | `0ms` instant teleport & clipboard paste | Basic macro replay | **Fitts's Law minimum-jerk arcs, Gaussian hitboxes & digraph typing** |
@@ -80,7 +82,7 @@ Below is an unedited real-time desktop capture: **DeepSeek V4.1 Flash** concurre
 
 ```mermaid
 flowchart TB
-    subgraph UI["Desktop Studio Plane · Moltskin.app"]
+    subgraph UI["Desktop Studio Plane · Moltskin.app / Moltskin.exe"]
         direction LR
         Panel["Environment & Proxy Ledger<br/>Social Vault · 2FA · Synchronizer"]
         Viewport["60fps Binary WebSocket Live Wall<br/>1-Click Takeover · Dual AI Cursors"]
@@ -95,11 +97,11 @@ flowchart TB
         Vault["SQLite WAL + Fernet Vault<br/>Offline MaxMind GeoIP"]
     end
 
-    subgraph Kernel["Isolated Browser Processes · Moltskin Browser.app (Chromium 158.0.8127.88)"]
+    subgraph Kernel["Isolated Browser Processes · Moltskin Chromium (158.0.8127.88)"]
         direction LR
         W1["Window #1 · TikTok US<br/>Apple M3 · US ISP · WebRTC Aligned"]
         W2["Window #2 · X Dev<br/>Apple M1 Pro · US ISP · Unique Canvas"]
-        W3["Window #3 · Instagram<br/>MacBook Air · US ISP · Unique Audio"]
+        W3["Window #3 · Instagram<br/>Windows 11 · US ISP · Unique Audio"]
         W4["Window #4 · YouTube SG<br/>Mac Studio · SG ISP · Asia/Singapore"]
     end
 
@@ -112,18 +114,18 @@ flowchart TB
 
 ## Five Engineering Pillars
 
-### 1. Chromium C++ Kernel Architecture (`0001`–`0033`)
+### 1. Chromium C++ Kernel Architecture (`0001`–`0041`)
 
-Every profile runs in its own OS process and `user_data_dir` backed by 33 surgical C++ patches compiled directly into Chromium `158.0.8127.88`:
+Every profile runs in its own OS process and `user_data_dir` backed by **41 surgical C++ patches** compiled directly into Chromium `158.0.8127.88`:
 
 | Patch Domain | Patch IDs | Root-Level Mechanism |
 | :--- | :--- | :--- |
-| **Platform, Brand & High-Entropy UA-CH** | `0006` `0011` `0027` `0033` | Spec-verified hardware presets (exact Apple Silicon core counts & `@2` Retina scales); full `Sec-CH-UA` high-entropy metadata without triggering `kUACHOverrideBlank`; suppresses `HeadlessChrome` in headless launches. |
-| **Edge-Aware Canvas & WebGL/WebGPU** | `0007` `0012` `0013` `0029` | Deterministic `±1` pixel noise strictly on anti-aliased edges/glyphs (preserving solid fills byte-for-byte); WebGPU `adapter.info` alignment & dynamic symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` simulation for cross-OS presets. |
-| **Silence-Preserving Audio & Hardware** | `0005` `0014` `0017` `0026` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode` while keeping silent frames exact zero; coherent `hardwareConcurrency`, `deviceMemory` & storage quota jitter. |
-| **Locale, Fonts, Speech & Media** | `0001` `0002` `0018` `0024` | Per-window `Accept-Language`, Blink ICU locale, dynamic timezone/locale re-sync when proxy exit regions change (`locale_auto`), cross-OS font family allowlisting, and virtualized media device labels. |
-| **Geolocation & WebRTC ICE Alignment** | `0003` `0004` `0031` | Deterministic coordinate micro-jitter around proxy exit GeoIP (`Permissions` synced to `granted`); disables non-proxied UDP and rewrites WebRTC IPv4 public ICE candidates/SDP to the proxy exit IP (`--moltskin-webrtc-public-ip`). |
-| **CDP Stealth & Dual-App macOS Bundle** | `0009` `0030` `0032` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); splits `Moltskin.app` console from `Moltskin Browser.app` with native Dock window badges (`1`, `2`, …). |
+| **Platform, UA-CH & Mobile Emulation** | `0006` `0011` `0027` `0033` `0038` `0039` | Spec-verified desktop presets, full `Sec-CH-UA` high-entropy metadata without `kUACHOverrideBlank`, headless stealth, plus Android / iOS touch, viewport, plugins & speech voice emulation. |
+| **Edge-Aware Canvas & WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | Deterministic `±1` pixel noise strictly on anti-aliased edges/glyphs (preserving solid fills byte-for-byte); WebGPU `adapter.info` alignment & dynamic symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` simulation. |
+| **Silence-Preserving Audio & Hardware** | `0008` `0014` `0015` `0025` `0028` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode` while keeping silent frames exact zero; coherent `hardwareConcurrency`, `deviceMemory` & storage quota jitter. |
+| **Cross-Platform Timezone, Fonts & Speech** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | Per-window `Accept-Language`, Blink ICU locale, default voice alignment, per-profile Windows ICU `TZ` override (preventing host registry timezone leaks), and cross-OS font family allowlisting. |
+| **Geolocation, WebRTC & Port-Scan Shield** | `0004` `0005` `0031` `0034` `0037` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 ICE candidate rewrite + IPv6 relay enforcement; built-in loopback port-scan protection (`--moltskin-port-scan-protection`). |
+| **CDP Stealth & Native macOS / Windows Shell** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); native macOS dual-app Dock badges and native Windows panel/workbench toolbar integration. |
 
 > **Engineering Scope & Host-OS Fidelity Note:** Same-host native OS profiles (`macOS Apple Silicon` on macOS, `Windows` on Windows, `Linux` on Linux) are generated by default and recommended for strict anti-fraud environments, as underlying GPU rasterization and font glyph metrics run natively on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL1/2 limits, extension lists, `WEBGL_debug_shaders` signatures, and CSS font-family visibility as a compatibility layer, without emulating a foreign OS graphics driver or TrueType rasterizer. Full verification matrix & known boundaries: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
@@ -213,12 +215,17 @@ with MoltskinClient() as client:
 
 ## Quick Start
 
-### Option 1: macOS Apple Silicon Desktop `.dmg` (Recommended, Out-of-the-Box)
-1. Download the Apple-signed & notarized `Moltskin-0.9.0-beta.2-macOS-arm64.dmg` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2).
+### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized, Out-of-the-Box)
+1. Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2).
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
-3. Double-click **`Moltskin`** in Applications or Launchpad to open the desktop studio (fully self-contained with bundled runtime, custom Chromium 158 kernel, and native Menu Bar supervisor).
+3. Double-click **`Moltskin`** in Applications or Launchpad to launch the desktop studio (fully self-contained with custom Chromium 158 kernel, native Menu Bar supervisor, and built-in lossless updater).
 
-### Option 2: Run from Source (macOS / Linux)
+### Option 2: Windows 10 / 11 x64 Portable `.zip` (Zero-Install, Out-of-the-Box)
+1. Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1).
+2. Extract the archive to any writable folder (ASCII path without spaces recommended; keep the internal `data\` folder when manually upgrading to preserve all profiles and Cookies).
+3. Double-click **`Moltskin.exe`** to launch the desktop studio (bundled custom Chromium 158 + portable Python 3.11, zero registry writes; if Windows SmartScreen prompts on first run, click *More info → Run anyway*).
+
+### Option 3: Run from Source (macOS / Windows / Linux)
 
 ```bash
 git clone https://github.com/yushui2022/Moltskin.git
@@ -227,7 +234,7 @@ cd Moltskin
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 
-# Point to your compiled Moltskin Chromium app bundle or binary (see chromium/README.md):
+# Point to your compiled Moltskin Chromium bundle or binary (see chromium/README.md):
 export MOLTSKIN_CHROMIUM_BINARY="/path/to/Moltskin Browser.app"
 
 # Launch native desktop control panel + local service:
@@ -255,13 +262,13 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
-├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, macOS app bundler & Dock shim
-│   └── patches/              # 0001..0033 C++ kernel privacy & anti-correlation patches
+├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, macOS/Windows bundlers & isolation shims
+│   └── patches/              # 0001..0041 (41 C++ kernel privacy & anti-correlation patches)
 ├── moltskin/
-│   ├── services/core/        # FastAPI daemon, parallel Side Agent, 60fps live_view, ProxyBridge, stealth CDP & MCP
+│   ├── services/core/        # FastAPI daemon, parallel Side Agent, 60fps live_view, ProxyBridge, stealth CDP, updater & MCP
 │   └── client.py             # Python SDK client
-├── platforms/                # Host OS process & lock adapters (macOS / Linux / Windows)
-├── release/macos/            # Standalone macOS arm64 release packager
+├── platforms/                # Host OS process, window & lock adapters (macOS / Windows / Linux)
+├── release/                  # macOS notarized DMG packager (release/macos/) & Windows launcher (release/windows/)
 ├── web/                      # Zero-build studio UI (index.html), browser start page (workbench.html) & offline fonts
 └── tests/                    # API, UI, biometric stealth & real-kernel fingerprint regression tests
 ```

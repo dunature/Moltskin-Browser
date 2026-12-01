@@ -6,14 +6,14 @@
 
 ### 自研 Chromium 158 防关联指纹浏览器 · 内置多窗口 AI 并发编排中控
 
-**纯自研 39 项 C++ 内核补丁（`158.0.8127.88`）· 100% 本地加密存储 · 60fps 零跳前内嵌同屏墙 · 多窗口独立记忆与拟人并发操控**
+**纯自研 41 项 C++ 内核补丁（`158.0.8127.88`）· macOS & Windows 原生双端 · 100% 本地加密存储 · 60fps 零跳前内嵌同屏墙 · 多窗口 AI 并发编排**
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2"><img src="https://img.shields.io/badge/版本-v0.9.0--beta.2-0d9488?style=flat-square" alt="v0.9.0-beta.2"></a>
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.9.0--beta.2-0d9488?style=flat-square" alt="v0.9.0-beta.2"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/自研内核-Chromium_158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
-  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_根级补丁-39_项隐私与防关联补丁-4f46e5?style=flat-square" alt="39 项 C++ 补丁"></a>
+  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_根级补丁-41_项隐私与防关联补丁-4f46e5?style=flat-square" alt="41 项 C++ 补丁"></a>
   <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_个无痕工具-18181b?style=flat-square" alt="57 个 MCP 工具"></a>
-  <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
+  <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-Apache_2.0-16a34a?style=flat-square" alt="Apache 2.0"></a>
 </p>
 
@@ -21,7 +21,7 @@
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
   <a href="#真机实测--5-窗海外独立环境并发巡检">真机动图演示</a> ·
-  <a href="#自研-chromium-c-内核矩阵00010033">33 项内核补丁</a> ·
+  <a href="#1-自研-chromium-c-内核矩阵00010041">41 项内核补丁</a> ·
   <a href="#ai-agent-与-57-工具无痕-mcp">MCP 与 SDK</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/API.md">API 文档</a>
@@ -35,7 +35,9 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 产品全景 — 自研防关联指纹浏览器与多窗口 AI 实时编排中控">
 </p>
 
-> **macOS Apple Silicon 签名公证独立客户端（`v0.9.0-beta.2` `.dmg`）：** 前往 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2) 下载 `Moltskin-0.9.0-beta.2-macOS-arm64.dmg`，拖入 `Applications` 双击图标即开即用（零外部环境依赖），详见 [更新日志](CHANGELOG.md)。
+> **桌面安装包下载（零外部环境依赖，开箱即用）：**
+> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **Windows 10 / 11 x64（便携绿色一体包 `.zip`）**：下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)，解压后双击 **`Moltskin.exe`** 直开（内置自研内核与便携运行环境，不写注册表）· [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ---
 
@@ -53,7 +55,7 @@
 
 | 核心维度 | 普通 Playwright / Chrome MCP | 闭源云端指纹浏览器 SaaS | **Moltskin (`v0.9`)** |
 | :--- | :--- | :--- | :--- |
-| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 33 项可审计 C++ 补丁** |
+| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 41 项可审计 C++ 补丁** |
 | **账号与密钥主权** | 明文脚本或环境变量 | 账密、Cookie 同步至厂商云端 | **100% 本地优先 SQLite (WAL) + 本机 `Fernet` 加密** |
 | **协议层反检测隐身** | 开启 `Runtime.enable`，暴露 `webdriver` | 外部 WebDriver / 端口易被扫描 | **C++ 根级剥离自动化特征 + 硬性封禁 `Runtime.enable` 隔离域操控** |
 | **输入行为生物特征** | `0ms` 瞬移点击、触发剪贴板 `paste` 风控 | 简单机械录制回放 | **费茨定律最小急动度手腕弧线、高斯落点、双字母组零粘贴敲字** |
@@ -80,7 +82,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph UI["桌面端工作台层 · Moltskin.app"]
+    subgraph UI["桌面端工作台层 · Moltskin.app / Moltskin.exe"]
         direction LR
         Panel["多账号环境与代理台账<br/>社媒凭证库 · 2FA 动态码 · 同步器"]
         Viewport["60fps 二进制 WebSocket 同屏墙<br/>一键大屏接管 · 多路独立 AI 鼠标"]
@@ -95,11 +97,11 @@ flowchart TB
         Vault["SQLite WAL + Fernet 密钥库<br/>离线 MaxMind GeoIP 库"]
     end
 
-    subgraph Kernel["进程级隔离指纹实例层 · Moltskin Browser.app (Chromium 158.0.8127.88)"]
+    subgraph Kernel["进程级隔离指纹实例层 · Moltskin Chromium (158.0.8127.88)"]
         direction LR
         W1["#1 TikTok 美区主号<br/>Apple M3 · 美东 ISP · WebRTC 对齐"]
         W2["#2 X 开发者官号<br/>Apple M1 Pro · 美东 ISP · 独立 Canvas 微噪"]
-        W3["#3 Instagram 穿搭号<br/>MacBook Air · 美东 ISP · 独立 Audio 微噪"]
+        W3["#3 Instagram 穿搭号<br/>Windows 11 · 美东 ISP · 独立 Audio 微噪"]
         W4["#4 YouTube 评测号<br/>Mac Studio · 狮城 ISP · Asia/Singapore"]
     end
 
@@ -112,18 +114,18 @@ flowchart TB
 
 ## 五大核心工程支柱
 
-### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0033`）
+### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0041`）
 
-每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `158.0.8127.88` 源码树的 **33 项 C++ 补丁**提供底层硬件自洽与防关联隔离：
+每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `158.0.8127.88` 源码树的 **41 项 C++ 补丁**提供底层硬件自洽与防关联隔离：
 
 | 补丁能力域 | 补丁编号 | C++ 根级实现机制 |
 | :--- | :--- | :--- |
-| **真机规格平台画像与高熵 UA-CH** | `0006` `0011` `0027` `0033` | 严格校准 Apple Silicon 真机核数与 Retina `@2` 缩放规格；完整构造 `Sec-CH-UA` 品牌序列与高熵头，规避上游 `kUACHOverrideBlank` 置空漏洞，无头模式剥离 `HeadlessChrome` 标识。 |
-| **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块与已知像素保持原样）；同步 WebGPU 适配器信息，跨系统模式按输入 GLSL 动态生成保留符号的 D3D11 HLSL 调试源码。 |
-| **保静音 Audio 微噪与硬件防关联** | `0005` `0014` `0017` `0026` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的确定性微扰（静音帧严格保持精确零值）；CPU 核数、内存档位与磁盘配额微抖动一致。 |
-| **动态时区跟随、字体过滤与媒体隐私** | `0001` `0002` `0018` `0024` | 按窗口同步 `Accept-Language` 与 Blink ICU 区域；代理切换出口国家时自动跟随刷新窗口时区与语言（手动锁定除外）；跨系统字体族白名单过滤与虚拟音视频设备清单。 |
-| **代理经纬度微抖动与 WebRTC IPv4 对齐** | `0003` `0004` `0031` | 按代理出口经纬度注入每窗口固定微抖动并同步 `Permissions`；禁用非代理 UDP，并将 WebRTC STUN/SDP 中的 IPv4 公网候选地址重写为代理出口 IP（`--moltskin-webrtc-public-ip`）。 |
-| **无痕反爬隐身与 macOS 双应用分离** | `0009` `0030` `0032` | Blink 根级关闭 `AutomationControlled`（主线程与 Worker `navigator.webdriver` 为 `false`）；将控制台 `Moltskin.app` 与指纹实例 `Moltskin Browser.app` 分离并支持原生 Dock 序号角标。 |
+| **真机规格平台画像与移动仿真** | `0006` `0011` `0027` `0033` `0038` `0039` | 严格校准桌面真机核数与缩放规格，完整构造 `Sec-CH-UA` 高熵头并剥离 `HeadlessChrome`；支持 Android / iOS 触控视口、插件列表与移动语音库仿真。 |
+| **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块保持原样）；同步 WebGPU 适配器信息与动态 D3D11 HLSL 调试源码。 |
+| **保静音 Audio 微噪与硬件防关联** | `0008` `0014` `0015` `0025` `0028` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的确定性微扰（静音帧严格保持精确零值）；CPU 核数、内存档位与磁盘配额微抖动一致。 |
+| **双端独立时区、字体过滤与语音对齐** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | 按窗口同步 `Accept-Language`、Blink ICU 区域与默认语音（含 Windows ICU 进程级 `TZ` 独立时区接管，杜绝读取系统注册表时区）；跨系统字体白名单过滤。 |
+| **经纬度微抖动、WebRTC 与端口扫描防护** | `0004` `0005` `0031` `0034` `0037` | 按代理出口经纬度注入微抖动；重写 WebRTC IPv4 公网候选并管控 IPv6 中继；内置本地回环端口扫描防护（`--moltskin-port-scan-protection`）。 |
+| **无痕反爬隐身与 macOS / Windows 原生外壳** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Blink 根级关闭 `AutomationControlled`（主线程与 Worker `webdriver` 为 `false`）；原生支持 macOS 双应用分离角标与 Windows 原生面板/工作台工具栏。 |
 
 > **同宿主原生画像与跨系统边界说明**：默认与推荐方案为**同宿主原生系统画像**（macOS 宿主使用 Apple Silicon 原生画像、Windows 宿主使用 Windows 原生画像），此时 GPU 底层光栅化、原生着色器后端与系统字形度量完全自洽。跨系统预设属于接口层兼容模拟（对齐 UA-CH、WebGL 参数/扩展白名单、动态着色器符号与 CSS 字体族列表），不改变宿主底层图形驱动像素输出与共用字体文件度量。逐项实测范围与已知边界见：[chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
 
@@ -214,12 +216,17 @@ with MoltskinClient() as client:
 
 ## 快速开始
 
-### 方式一：macOS Apple Silicon 独立客户端 `.dmg`（推荐，双击即用）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2) 下载经 Apple 官方公证签名的 `Moltskin-0.9.0-beta.2-macOS-arm64.dmg`。
+### 方式一：macOS Apple Silicon 独立客户端 `.dmg`（Apple 官方公证签名，拖拽即装）
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2) 下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)。
 2. 双击打开镜像，将 **`Moltskin`** 拖入右侧 **`Applications`** 文件夹。
-3. 在「应用程序」或启动台中双击 **`Moltskin`** 即可直接进入工作台（已完整内置自研内核与独立运行环境，右上角菜单栏常驻管家支持状态查看与 `⌘Q` / 关机优雅落盘）。
+3. 在「应用程序」或启动台中双击 **`Moltskin`** 即可直接进入工作台（内置自研内核、独立运行环境、右上角菜单栏常驻管家，以及设置页一键无损版本升级）。
 
-### 方式二：从源码运行（macOS / Linux）
+### 方式二：Windows 10 / 11 x64 便携客户端 `.zip`（免安装绿色包，双击直开）
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1) 下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)。
+2. 解压完整压缩包到任意可写目录（建议路径不含中文和空格；后续手动更新版本时保留目录内的 `data\` 文件夹即可无损继承全部环境与登录态）。
+3. 双击 **`Moltskin.exe`** 直接打开桌面工作台（内置自研 Chromium 158 与便携 Python 3.11，无需安装 Python，不写注册表；若首次触发 SmartScreen 提示，点击「更多信息 → 仍要运行」即可）。
+
+### 方式三：从源码运行（macOS / Windows / Linux）
 
 ```bash
 git clone https://github.com/yushui2022/Moltskin.git
@@ -228,7 +235,7 @@ cd Moltskin
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 
-# 指定自研 Moltskin Chromium 路径（编译指南见 chromium/README.md）：
+# 指定自研 Moltskin Chromium 路径（macOS .app 或 Windows Browser\chrome.exe，编译指南见 chromium/README.md）：
 export MOLTSKIN_CHROMIUM_BINARY="/path/to/Moltskin Browser.app"
 
 # 启动独立桌面工作台与本地守护服务：
@@ -256,13 +263,13 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
-├── chromium/                 # Chromium 158.0.8127.88 构建脚本、macOS 双应用打包与 Dock 进程隔离组件
-│   └── patches/              # 0001..0033 共 33 项 C++ 内核级隐私与硬件自洽防关联补丁
+├── chromium/                 # Chromium 158.0.8127.88 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
+│   └── patches/              # 0001..0041 共 41 项 C++ 内核级隐私与硬件自洽防关联补丁
 ├── moltskin/
-│   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP 与 MCP
+│   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP、更新器与 MCP
 │   └── client.py             # Python SDK 客户端
-├── platforms/                # 跨平台进程与目录锁适配层（macOS / Linux / Windows）
-├── release/macos/            # macOS arm64 独立免编译体验包构建脚本
+├── platforms/                # 跨平台进程、窗口与目录锁适配层（macOS / Windows / Linux）
+├── release/                  # macOS 签名公证 DMG（release/macos/）与 Windows 原生启动器（release/windows/）
 ├── web/                      # 零构建工作台前端（index.html）、独立指纹起始页（workbench.html）与离线字体
 └── tests/                    # API、UI、拟人隐身操控与真实浏览器内核逐项指纹回归测试集
 ```
