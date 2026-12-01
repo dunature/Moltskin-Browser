@@ -83,9 +83,17 @@ def test_build_bundle_rejects_incomplete_runtime(tmp_path):
 
 def test_runtime_files_keeps_optional_graphics_dependencies(tmp_path):
     runtime = _fake_runtime(tmp_path)
+    (runtime / "mksnapshot.exe").write_bytes(b"x" * 10)
+    (runtime / "v8_context_snapshot_generator.exe").write_bytes(b"x" * 10)
+    (runtime / "siso_trace.0.json").write_text("{}")
+    (runtime / "VkLayer_khronos_validation.dll").write_bytes(b"x")
     names = {path.name for path in windows_bundle.runtime_files(runtime)}
     assert {"vk_swiftshader.dll", "dxcompiler.dll", "chrome_pwa_launcher.exe"} <= names
     assert "chrome.pdb" not in names
+    assert "mksnapshot.exe" not in names
+    assert "v8_context_snapshot_generator.exe" not in names
+    assert "siso_trace.0.json" not in names
+    assert "VkLayer_khronos_validation.dll" not in names
 
 
 def test_launchers_set_portable_environment(tmp_path):

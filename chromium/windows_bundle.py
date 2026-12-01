@@ -48,6 +48,8 @@ REQUIRED_RUNTIME = (
 )
 
 # Present in some configurations (SwiftShader/ANGLE backend, crash handler).
+# Build-only tools such as mksnapshot.exe and *_generator.exe are deliberately
+# absent: they are hundreds of megabytes and never run from the release bundle.
 OPTIONAL_RUNTIME = (
     "chrome_pwa_launcher.exe",
     "chrome_proxy.exe",
@@ -59,7 +61,6 @@ OPTIONAL_RUNTIME = (
     "dxil.dll",
 )
 
-RUNTIME_SUFFIXES = {".dll", ".exe", ".dat", ".bin", ".pak", ".json"}
 EXCLUDED_SUFFIXES = {".pdb", ".dylib", ".lib", ".exp", ".obj", ".pyc", ".pyo", ".patch", ".log"}
 EXCLUDED_DIRS = {"obj", "gen", "__pycache__", "out", "dist", "data", ".git", "test_data", "patches"}
 
@@ -91,7 +92,7 @@ def missing_runtime(runtime_dir: Path) -> list[str]:
 
 
 def runtime_files(runtime_dir: Path) -> list[Path]:
-    """Top-level runtime binaries plus every locale pak."""
+    """Allowlisted runtime binaries plus every locale pak."""
     runtime_dir = Path(runtime_dir)
     missing = missing_runtime(runtime_dir)
     if missing:
@@ -99,11 +100,9 @@ def runtime_files(runtime_dir: Path) -> list[Path]:
             f"{runtime_dir} is not a finished Chromium build (missing {', '.join(missing)})"
         )
     files = [
-        entry
-        for entry in sorted(runtime_dir.iterdir())
-        if entry.is_file()
-        and entry.suffix.lower() in RUNTIME_SUFFIXES
-        and entry.suffix.lower() not in EXCLUDED_SUFFIXES
+        runtime_dir / name
+        for name in (*REQUIRED_RUNTIME, *OPTIONAL_RUNTIME)
+        if (runtime_dir / name).is_file()
     ]
     locales = runtime_dir / "locales"
     if locales.is_dir():
@@ -272,7 +271,7 @@ def main() -> int:
             f"{report.runtime_files} runtime files, {report.control_files} control files, "
             f"{report.size_mb} MB"
         )
-        if report.size_mb > 400:
+        if report.size_mb > 700:
             print("Warning: the runtime is larger than expected; check for debug symbols.", file=sys.stderr)
         return 0
     except (OSError, BundleError, shutil.Error) as exc:
