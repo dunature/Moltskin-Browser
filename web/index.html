@@ -352,6 +352,134 @@
   color: var(--dim); font-size: 11px;
 }
 
+/* Modern macOS / Linear-style Settings Panels (Runtime & Proxy) */
+.st-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.st-panel-title {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.st-panel-ico {
+  width: 24px; height: 24px; border-radius: 7px; flex: none;
+  display: inline-grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.st-panel-ico.proxy {
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  color: #10b981;
+}
+.st-panel-ico svg { width: 13.5px; height: 13.5px; }
+.st-panel-sub {
+  font-size: 11.5px; font-weight: 450; color: var(--dim);
+}
+.st-quota-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  padding-bottom: 14px; margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-soft);
+}
+@media (max-width: 640px) { .st-quota-grid { grid-template-columns: 1fr; } }
+.st-quota-cell {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  transition: border-color .15s ease;
+}
+.st-quota-cell:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.st-quota-label {
+  font-size: 11.5px; font-weight: 500; color: var(--dim);
+}
+.st-quota-input-wrap {
+  display: flex; align-items: baseline; gap: 5px;
+}
+.st-quota-input {
+  width: 100%; min-width: 0; border: 0; outline: 0; padding: 0;
+  background: transparent; color: var(--text);
+  font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+.st-quota-unit {
+  font-size: 11px; color: var(--dim); flex: none;
+}
+.st-list {
+  display: flex; flex-direction: column;
+}
+.st-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.st-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.st-row:first-child { padding-top: 2px; }
+.st-row.col {
+  flex-direction: column; align-items: stretch; gap: 8px;
+}
+.st-row-info {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;
+}
+.st-row-label {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 550; color: var(--text); line-height: 1.35;
+}
+.st-row-desc {
+  font-size: 11.5px; color: var(--dim); line-height: 1.45;
+}
+.st-rec-pill {
+  font-size: 10.5px; font-weight: 600; color: #10b981;
+  padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, #10b981 12%, transparent);
+}
+.st-switch {
+  position: relative; width: 38px; height: 22px; border-radius: 999px; flex: none;
+  border: 1px solid var(--border); background: var(--raised);
+  cursor: pointer; padding: 0;
+  transition: background .18s ease, border-color .18s ease;
+}
+.st-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 999px;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+.st-switch[aria-checked="true"] {
+  background: var(--accent); border-color: var(--accent);
+}
+.st-switch[aria-checked="true"]::after {
+  transform: translateX(16px);
+}
+.st-switch:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+.st-inline-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 10px;
+}
+@media (max-width: 640px) { .st-inline-grid { grid-template-columns: 1fr; } }
+.st-input-box {
+  display: flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 10px; border-radius: 8px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  transition: border-color .15s ease, background .15s ease;
+}
+.st-input-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--panel);
+}
+.st-input-box input {
+  width: 100%; min-width: 0; border: 0; outline: 0; padding: 0;
+  background: transparent; color: var(--text); font-size: 12.5px;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+.st-input-box input::placeholder { color: var(--dim); opacity: 0.75; }
+.st-input-suffix {
+  font-size: 11px; color: var(--dim); flex: none;
+}
+.st-sr-select {
+  position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+}
+
 /* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
 .proxy-flag-badge {
   position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
@@ -3875,38 +4003,120 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
 
           <div class="panel">
-            <div class="panel-head">运行</div>
+            <div class="panel-head st-panel-head">
+              <span class="st-panel-title">
+                <span class="st-panel-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                </span>
+                <span>运行</span>
+              </span>
+              <span class="st-panel-sub">并发与启动行为</span>
+            </div>
             <div class="panel-body">
-              <div class="field"><label for="sMax">最大同时运行</label><input class="input" id="sMax" type="number" min="1" max="200"></div>
-              <div class="field"><label for="sHeadless">默认无头模式</label>
-                <select class="select" id="sHeadless"><option value="false">否（显示窗口）</option><option value="true">是（后台运行）</option></select>
+              <div class="st-quota-grid">
+                <label class="st-quota-cell" for="sMax">
+                  <span class="st-quota-label">最大同时运行</span>
+                  <span class="st-quota-input-wrap">
+                    <input class="st-quota-input" id="sMax" type="number" min="1" max="200">
+                    <span class="st-quota-unit">个</span>
+                  </span>
+                </label>
+                <label class="st-quota-cell" for="sProfileLimit">
+                  <span class="st-quota-label">环境上限</span>
+                  <span class="st-quota-input-wrap">
+                    <input class="st-quota-input" id="sProfileLimit" type="number" min="1">
+                    <span class="st-quota-unit">个</span>
+                  </span>
+                </label>
+                <label class="st-quota-cell" for="sDailyLimit">
+                  <span class="st-quota-label">每日打开上限</span>
+                  <span class="st-quota-input-wrap">
+                    <input class="st-quota-input" id="sDailyLimit" type="number" min="1">
+                    <span class="st-quota-unit">次</span>
+                  </span>
+                </label>
               </div>
-              <div class="field"><label for="sManager">启动时打开本地页面</label>
-                <select class="select" id="sManager" aria-describedby="sManagerHint"><option value="true">是</option><option value="false">否</option></select>
-                <div class="hint" id="sManagerHint">适用于启动页面选择「沿用默认设置」的环境。</div>
+
+              <div class="st-list">
+                <div class="st-row">
+                  <div class="st-row-info">
+                    <span class="st-row-label">默认无头模式</span>
+                    <span class="st-row-desc">开启后浏览器在后台静默运行，不弹出桌面窗口</span>
+                  </div>
+                  <select class="st-sr-select" id="sHeadless" tabindex="-1"><option value="false">否（显示窗口）</option><option value="true">是（后台运行）</option></select>
+                  <button type="button" class="st-switch" role="switch" aria-checked="false" data-bind-select="sHeadless" aria-label="默认无头模式"></button>
+                </div>
+
+                <div class="st-row">
+                  <div class="st-row-info">
+                    <span class="st-row-label">启动时打开本地页面</span>
+                    <span class="st-row-desc" id="sManagerHint">适用于启动页面选择「沿用默认设置」的环境。</span>
+                  </div>
+                  <select class="st-sr-select" id="sManager" aria-describedby="sManagerHint" tabindex="-1"><option value="true">是</option><option value="false">否</option></select>
+                  <button type="button" class="st-switch" role="switch" aria-checked="true" data-bind-select="sManager" aria-label="启动时打开本地页面"></button>
+                </div>
               </div>
-              <div class="field"><label for="sProfileLimit">环境上限</label><input class="input" id="sProfileLimit" type="number" min="1"></div>
-              <div class="field"><label for="sDailyLimit">每日打开上限</label><input class="input" id="sDailyLimit" type="number" min="1"></div>
             </div>
           </div>
 
           <div class="panel">
-            <div class="panel-head">代理</div>
+            <div class="panel-head st-panel-head">
+              <span class="st-panel-title">
+                <span class="st-panel-ico proxy" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </span>
+                <span>代理与安全</span>
+              </span>
+              <span class="st-panel-sub">出口检测与防探测</span>
+            </div>
             <div class="panel-body">
-              <div class="field"><label for="sProxyUrl">检测地址</label><input class="input" id="sProxyUrl" type="url" spellcheck="false" placeholder="https://ipinfo.io/json"></div>
-              <div class="field"><label for="sProxyHealth">巡检间隔（分钟）</label><input class="input" id="sProxyHealth" type="number" min="0" max="1440">
-                <div class="hint">0 = 关闭后台巡检</div>
-              </div>
-              <div class="field"><label for="sRequireProxy">启动前必须代理可用</label>
-                <select class="select" id="sRequireProxy"><option value="false">否</option><option value="true">是</option></select>
-              </div>
-              <div class="field"><label for="sPortScan">本地端口扫描防护</label>
-                <select class="select" id="sPortScan"><option value="true">开启（推荐）</option><option value="false">关闭</option></select>
-                <div class="hint">拦截外部网页通过 HTTP / WebSocket 探测本机 127.0.0.1 / localhost 端口</div>
-              </div>
-              <div class="field"><label for="sPortScanAllow">放行本地端口（可选）</label>
-                <input class="input" id="sPortScanAllow" type="text" spellcheck="false" placeholder="如 3000,8080">
-                <div class="hint">仅允许外部网页访问的本机端口，英文逗号分隔</div>
+              <div class="st-list">
+                <div class="st-row col">
+                  <div class="st-inline-grid">
+                    <div class="st-row-info">
+                      <label class="st-row-label" for="sProxyUrl">出口检测地址</label>
+                      <div class="st-input-box" style="margin-top:5px">
+                        <input id="sProxyUrl" type="url" spellcheck="false" placeholder="https://ipinfo.io/json">
+                      </div>
+                    </div>
+                    <div class="st-row-info">
+                      <label class="st-row-label" for="sProxyHealth">巡检间隔</label>
+                      <div class="st-input-box" style="margin-top:5px">
+                        <input id="sProxyHealth" type="number" min="0" max="1440">
+                        <span class="st-input-suffix">分钟</span>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="st-row-desc">巡检间隔设为 0 可关闭后台自动巡检</span>
+                </div>
+
+                <div class="st-row">
+                  <div class="st-row-info">
+                    <span class="st-row-label">启动前必须代理可用</span>
+                    <span class="st-row-desc">代理连通性检测失败时阻止开窗，避免直连暴露真实 IP</span>
+                  </div>
+                  <select class="st-sr-select" id="sRequireProxy" tabindex="-1"><option value="false">否</option><option value="true">是</option></select>
+                  <button type="button" class="st-switch" role="switch" aria-checked="false" data-bind-select="sRequireProxy" aria-label="启动前必须代理可用"></button>
+                </div>
+
+                <div class="st-row">
+                  <div class="st-row-info">
+                    <span class="st-row-label">本地端口扫描防护 <span class="st-rec-pill">推荐</span></span>
+                    <span class="st-row-desc">拦截外部网页通过 HTTP / WebSocket 探测本机 127.0.0.1 / localhost 端口</span>
+                  </div>
+                  <select class="st-sr-select" id="sPortScan" tabindex="-1"><option value="true">开启（推荐）</option><option value="false">关闭</option></select>
+                  <button type="button" class="st-switch" role="switch" aria-checked="true" data-bind-select="sPortScan" aria-label="本地端口扫描防护"></button>
+                </div>
+
+                <div class="st-row col">
+                  <div class="st-row-info">
+                    <label class="st-row-label" for="sPortScanAllow">放行本地端口（可选）</label>
+                    <span class="st-row-desc">仅允许外部网页访问的本机端口，英文逗号分隔</span>
+                  </div>
+                  <div class="st-input-box">
+                    <input id="sPortScanAllow" type="text" spellcheck="false" placeholder="如 3000,8080">
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -8887,6 +9097,22 @@ $("logAction").addEventListener("change", (e) => {
 
 /* ---------------- 设置 ---------------- */
 let settingsCache = null;
+function syncSettingSwitches() {
+  document.querySelectorAll(".st-switch[data-bind-select]").forEach((btn) => {
+    const sel = $(btn.getAttribute("data-bind-select"));
+    if (sel) btn.setAttribute("aria-checked", sel.value === "true" ? "true" : "false");
+  });
+}
+document.addEventListener("click", (ev) => {
+  const sw = ev.target && ev.target.closest && ev.target.closest(".st-switch[data-bind-select]");
+  if (!sw) return;
+  const sel = $(sw.getAttribute("data-bind-select"));
+  if (!sel) return;
+  const next = sel.value !== "true";
+  sel.value = next ? "true" : "false";
+  sw.setAttribute("aria-checked", next ? "true" : "false");
+});
+
 async function loadSettings() {
   try {
     const [s, engine] = await Promise.all([api("/settings"), api("/engine")]);
@@ -8903,6 +9129,7 @@ async function loadSettings() {
     $("sPortScan").value = String(s.port_scan_protection ?? true);
     $("sPortScanAllow").value = s.port_scan_allowlist ?? "";
     $("dataDir").textContent = s.data_dir || "data/";
+    syncSettingSwitches();
     renderEngine(engine);
   } catch (err) {
     toast(err.message, true);
