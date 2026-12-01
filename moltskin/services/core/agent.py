@@ -595,6 +595,76 @@ def fetch_provider_models(
     }
 
 
+def transcribe_audio_base64(
+    audio_b64: str,
+    *,
+    mime_type: str = "audio/webm",
+    lang: str = "zh",
+) -> dict[str, Any]:
+    import base64
+
+    raw_b64 = (audio_b64 or "").strip()
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    if not raw_b64:
+        raise AgentError("未接收到录音数据")
+    try:
+        audio_bytes = base64.b64decode(raw_b64)
+    except Exception as exc:  # noqa: BLE001
+        raise AgentError("录音数据解码失败") from exc
+    if len(audio_bytes) < 200:
+        raise AgentError("录音时间太短，请按住或点击麦克风说话后再停止")
+
+    cfg = get_agent_config()
+    candidates: list[dict[str, Any]] = []
+    # Prefer openai / custom / openrouter / active provider if key exists
+    order = ["openai", "custom", cfg["provider"]]
+    seen_p: set[str] = set()
+    for pid in order + [p["id"] for p in cfg["providers"]]:
+        if pid in seen_p:
+            continue
+        seen_p.add(pid)
+        p_info = next((p for p in cfg["providers"] if p["id"] == pid), None)
+        if not p_info or not p_info.get("has_api_key") or p_info.get("protocol") == "anthropic":
+            continue
+        key = _load_provider_api_key(pid)
+        if key:
+            candidates.append({"id": pid, "name": p_info["name"], "base_url": p_info["base_url"], "key": key})
+
+    ext = "mp4" if "mp4" in mime_type else ("ogg" if "ogg" in mime_type else ("wav" if "wav" in mime_type else "webm"))
+    short_lang = (lang or "zh").split("-")[0].lower()
+
+    last_err = ""
+    for cand in candidates:
+        b = cand["base_url"].strip().rstrip("/")
+        for sfx in ("/chat/completions", "/completions"):
+            if b.endswith(sfx):
+                b = b[: -len(sfx)].rstrip("/")
+        url = f"{b}/audio/transcriptions" if b.endswith(("/v1", "/v3", "/openai")) else f"{b}/v1/audio/transcriptions"
+        try:
+            with httpx.Client(timeout=25.0, trust_env=_should_trust_env(url)) as client:
+                resp = client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {cand['key']}"},
+                    data={"model": "whisper-1", "language": short_lang},
+                    files={"file": (f"voice.{ext}", audio_bytes, mime_type or "audio/webm")},
+                )
+            if resp.status_code < 400:
+                body = resp.json()
+                txt = str(body.get("text") or "").strip()
+                if txt:
+                    return {"text": txt, "provider": cand["id"]}
+            else:
+                last_err = f"{cand['name']} HTTP {resp.status_code}"
+        except Exception as exc:  # noqa: BLE001
+            last_err = str(exc)
+
+    raise AgentError(
+        "当前浏览器内核未启用系统语音识别，且已配置的模型接口不支持 Whisper 语音转写"
+        + (f"（{last_err}）" if last_err else "（可在 OpenAI 或兼容中转接口中配置支持 whisper-1 的密钥，或使用 Chrome / Safari 打开控制台进行免密钥实时听写）")
+    )
+
+
 def test_deepseek_connection(
     api_key_override: str = "",
     model_override: str = "",

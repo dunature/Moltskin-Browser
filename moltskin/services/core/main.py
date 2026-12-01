@@ -4032,6 +4032,20 @@ def fetch_side_agent_models(payload: dict[str, Any] | None = None):
         raise HTTPException(422, detail={"code": "AGENT_FETCH_MODELS_FAILED", "message": str(exc)}) from exc
 
 
+@app.post("/api/v1/agent/transcribe")
+def transcribe_side_agent_voice(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        res = side_agent.transcribe_audio_base64(
+            str(body.get("audio_base64") or ""),
+            mime_type=str(body.get("mime_type") or "audio/webm"),
+            lang=str(body.get("lang") or "zh-CN"),
+        )
+        return {"data": res}
+    except side_agent.AgentError as exc:
+        raise HTTPException(422, detail={"code": "AGENT_TRANSCRIBE_FAILED", "message": str(exc)}) from exc
+
+
 @app.post("/api/v1/agent/reset")
 def reset_side_agent_session(payload: dict[str, Any] | None = None):
     sid = str((payload or {}).get("session_id") or "")

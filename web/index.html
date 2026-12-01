@@ -3016,21 +3016,43 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   box-shadow: 0 1px 2.5px rgb(15 23 42 / 8%), 0 0 0 0.5px rgb(15 23 42 / 5%);
 }
 .agent-composer-spacer { flex: 1 1 0; min-width: 2px; }
-.agent-send-btn, .agent-stop-btn {
+.agent-composer-actions {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0;
+}
+.agent-send-btn, .agent-stop-btn, .agent-voice-btn {
   width: 28px; height: 28px; border: 0; border-radius: 999px; display: grid; place-items: center; cursor: pointer;
-  flex-shrink: 0; margin-left: auto;
-  background: #e4e7ec; color: #94a3b8;
+  flex-shrink: 0; padding: 0;
   transition: background .15s ease, color .15s ease, transform .12s ease, box-shadow .15s ease;
+}
+.agent-send-btn {
+  background: #e4e7ec; color: #94a3b8;
 }
 .agent-composer.has-text .agent-send-btn, .agent-send-btn:hover {
   background: #18181b; color: #ffffff;
   box-shadow: 0 2px 6px rgb(9 9 11 / 18%);
 }
 .agent-composer.has-text .agent-send-btn:hover { background: #27272a; transform: translateY(-0.5px); }
-.agent-send-btn[hidden], .agent-stop-btn[hidden] { display: none !important; }
-.agent-send-btn .i, .agent-stop-btn .i { width: 14px; height: 14px; }
-.agent-stop-btn { background: #18181b; color: #ffffff; border: 0; }
-.agent-stop-btn:hover { background: #27272a; }
+.agent-voice-btn {
+  background: #18181b; color: #ffffff;
+  box-shadow: 0 1px 4px rgb(9 9 11 / 14%);
+}
+.agent-voice-btn:hover { background: #27272a; transform: translateY(-0.5px); }
+.agent-voice-btn .voice-svg { width: 16px; height: 16px; display: block; }
+.agent-voice-btn.recording .vb { transform-box: fill-box; transform-origin: center; }
+.agent-voice-btn.recording .vb-1 { animation: agVoiceWave .62s ease-in-out infinite alternate; }
+.agent-voice-btn.recording .vb-2 { animation: agVoiceWave .48s ease-in-out .12s infinite alternate; }
+.agent-voice-btn.recording .vb-3 { animation: agVoiceWave .56s ease-in-out .24s infinite alternate; }
+@keyframes agVoiceWave {
+  0% { transform: scaleY(0.52); }
+  100% { transform: scaleY(1.28); }
+}
+.agent-stop-btn {
+  background: #eceef2; color: #ef4444;
+}
+.agent-stop-btn:hover { background: #e2e5ec; color: #dc2626; }
+.agent-send-btn[hidden], .agent-stop-btn[hidden], .agent-voice-btn[hidden] { display: none !important; }
+.agent-send-btn .i { width: 14px; height: 14px; }
+.agent-stop-btn .i { width: 13px; height: 13px; }
 .agent-mode-hint { display: none; }
 
 @media (max-width: 980px) {
@@ -3307,8 +3329,21 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 :root[data-mode="dark"] .agent-send-btn {
   background: #243146; color: #94a3b8;
 }
+:root[data-mode="dark"] .agent-composer.has-text .agent-send-btn,
 :root[data-mode="dark"] .agent-send-btn.ready {
   background: #3b82f6; color: #ffffff;
+}
+:root[data-mode="dark"] .agent-voice-btn {
+  background: #f1f5f9; color: #0f172a;
+}
+:root[data-mode="dark"] .agent-voice-btn:hover {
+  background: #ffffff;
+}
+:root[data-mode="dark"] .agent-stop-btn {
+  background: #243146; color: #f87171;
+}
+:root[data-mode="dark"] .agent-stop-btn:hover {
+  background: #2d3d56; color: #fca5a5;
 }
 :root[data-mode="dark"] .agent-welcome h3,
 :root[data-mode="dark"] .agent-welcome p { color: #94a3b8; }
@@ -4605,8 +4640,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button type="button" data-agent-mode="auto" title="Solo 全自主并发执行，全程无需人工介入">Solo模式</button>
           </div>
           <span class="agent-composer-spacer"></span>
-          <button type="button" class="agent-stop-btn" id="agentStopBtn" title="停止生成" aria-label="停止" hidden><svg class="i"><use href="#i-stop"/></svg></button>
-          <button type="button" class="agent-send-btn" id="agentSendBtn" title="发送 (Enter)" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
+          <div class="agent-composer-actions">
+            <button type="button" class="agent-voice-btn" id="agentVoiceBtn" title="语音输入指令" aria-label="语音输入">
+              <svg class="voice-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect class="vb vb-1" x="5.2" y="9.8" width="2.2" height="6.8" rx="1.1" fill="currentColor"/>
+                <rect class="vb vb-2" x="9.6" y="7.0" width="2.2" height="11.8" rx="1.1" fill="currentColor"/>
+                <rect class="vb vb-3" x="14.0" y="10.8" width="2.2" height="5.8" rx="1.1" fill="currentColor"/>
+                <path class="vb-star" d="M18.3 3.6l.95 2.15 2.15.95-2.15.95-.95 2.15-.95-2.15-2.15-.95 2.15-.95.95-2.15z" fill="currentColor"/>
+              </svg>
+            </button>
+            <button type="button" class="agent-stop-btn" id="agentStopBtn" title="停止" aria-label="停止" hidden><svg class="i"><use href="#i-stop"/></svg></button>
+            <button type="button" class="agent-send-btn" id="agentSendBtn" title="发送 (Enter)" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
+          </div>
         </div>
       </div>
       <div class="agent-mode-hint" id="agentModeHint"></div>
@@ -12674,13 +12719,210 @@ function scrollAgentBottom() {
   box.scrollTop = box.scrollHeight;
 }
 
+const voiceState = {
+  recording: false,
+  mode: "", // "speech" | "media"
+  recog: null,
+  mediaRec: null,
+  mediaStream: null,
+  chunks: [],
+  baseText: "",
+  finalText: "",
+  origPlaceholder: "",
+};
+
+function syncComposerActionButtons() {
+  const busy = Boolean(agentState.streaming);
+  const rec = Boolean(voiceState.recording);
+  const sendBtn = $("agentSendBtn");
+  const stopBtn = $("agentStopBtn");
+  const voiceBtn = $("agentVoiceBtn");
+  if (sendBtn) sendBtn.hidden = busy || rec;
+  if (stopBtn) {
+    stopBtn.hidden = !(busy || rec);
+    stopBtn.title = rec ? "停止录音" : "停止生成";
+  }
+  if (voiceBtn) {
+    voiceBtn.classList.toggle("recording", rec);
+    voiceBtn.title = rec ? "正在听写（点击完成）" : "语音输入指令";
+  }
+}
+
 function setAgentStreaming(busy) {
   agentState.streaming = busy;
-  $("agentSendBtn").hidden = busy;
-  $("agentStopBtn").hidden = !busy;
+  syncComposerActionButtons();
+}
+
+function getSpeechLangTag() {
+  const uiLang = (window.MoltskinI18n && window.MoltskinI18n.getLang && window.MoltskinI18n.getLang()) || "zh-CN";
+  const map = { "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", es: "es-ES", pt: "pt-BR", fr: "fr-FR" };
+  return map[uiLang] || "zh-CN";
+}
+
+function cleanupVoiceMedia() {
+  if (voiceState.mediaStream) {
+    voiceState.mediaStream.getTracks().forEach((t) => t.stop());
+    voiceState.mediaStream = null;
+  }
+  voiceState.mediaRec = null;
+}
+
+async function startMediaRecorderFallback() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast("当前浏览器环境不支持麦克风录音", true);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceState.mediaStream = stream;
+    voiceState.chunks = [];
+    const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
+    const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    voiceState.mediaRec = mr;
+    voiceState.mode = "media";
+    voiceState.recording = true;
+    const inp = $("agentInput");
+    if (inp) {
+      voiceState.origPlaceholder = voiceState.origPlaceholder || inp.placeholder;
+      inp.placeholder = "正在录音，说完点击右侧红色按钮转写…";
+    }
+    syncComposerActionButtons();
+
+    mr.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) voiceState.chunks.push(ev.data);
+    };
+    mr.onstop = async () => {
+      const usedMime = mr.mimeType || "audio/webm";
+      const blob = new Blob(voiceState.chunks, { type: usedMime });
+      cleanupVoiceMedia();
+      voiceState.recording = false;
+      syncComposerActionButtons();
+      if (inp && voiceState.origPlaceholder) inp.placeholder = voiceState.origPlaceholder;
+      if (blob.size < 200) return;
+      try {
+        toast("正在识别语音…");
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onloadend = () => resolve(String(r.result || ""));
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+        const res = await api("/agent/transcribe", {
+          method: "POST",
+          body: JSON.stringify({ audio_base64: b64, mime_type: usedMime, lang: getSpeechLangTag() }),
+        });
+        if (res?.text && inp) {
+          const sep = inp.value && !/\s$/.test(inp.value) ? " " : "";
+          inp.value = inp.value + sep + res.text;
+          syncAgentComposerInputState();
+          inp.focus();
+        }
+      } catch (err) {
+        toast(err.message || "语音识别失败", true);
+      }
+    };
+    mr.start();
+  } catch (err) {
+    cleanupVoiceMedia();
+    voiceState.recording = false;
+    syncComposerActionButtons();
+    toast("无法访问麦克风，请允许麦克风权限", true);
+  }
+}
+
+function stopVoiceDictation() {
+  if (!voiceState.recording) return;
+  if (voiceState.mode === "speech" && voiceState.recog) {
+    try { voiceState.recog.stop(); } catch (_) {}
+    voiceState.recog = null;
+  } else if (voiceState.mode === "media" && voiceState.mediaRec && voiceState.mediaRec.state !== "inactive") {
+    try { voiceState.mediaRec.stop(); } catch (_) {}
+    return; // mr.onstop resets state after uploading
+  }
+  voiceState.recording = false;
+  const inp = $("agentInput");
+  if (inp && voiceState.origPlaceholder) inp.placeholder = voiceState.origPlaceholder;
+  syncComposerActionButtons();
+  if (inp) inp.focus();
+}
+
+function toggleVoiceDictation() {
+  if (agentState.streaming) return;
+  if (voiceState.recording) {
+    stopVoiceDictation();
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const inp = $("agentInput");
+  if (!SR) {
+    startMediaRecorderFallback();
+    return;
+  }
+  try {
+    const recog = new SR();
+    recog.lang = getSpeechLangTag();
+    recog.continuous = true;
+    recog.interimResults = true;
+    voiceState.recog = recog;
+    voiceState.mode = "speech";
+    voiceState.recording = true;
+    voiceState.baseText = inp ? inp.value : "";
+    voiceState.finalText = "";
+    if (inp) {
+      voiceState.origPlaceholder = voiceState.origPlaceholder || inp.placeholder;
+      inp.placeholder = "正在听写，直接说话即可转为文字…";
+    }
+    syncComposerActionButtons();
+
+    recog.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const seg = ev.results[i][0]?.transcript || "";
+        if (ev.results[i].isFinal) voiceState.finalText += seg;
+        else interim += seg;
+      }
+      if (inp) {
+        const sep = voiceState.baseText && !/\s$/.test(voiceState.baseText) ? " " : "";
+        inp.value = voiceState.baseText + (voiceState.finalText || interim ? sep : "") + voiceState.finalText + interim;
+        syncAgentComposerInputState();
+      }
+    };
+    recog.onerror = (ev) => {
+      const code = ev?.error || "";
+      voiceState.recog = null;
+      voiceState.recording = false;
+      if (inp && voiceState.origPlaceholder) inp.placeholder = voiceState.origPlaceholder;
+      syncComposerActionButtons();
+      if (code === "network" || code === "service-not-allowed") {
+        startMediaRecorderFallback();
+        return;
+      }
+      if (code && code !== "aborted" && code !== "no-speech") {
+        toast(code === "not-allowed" ? "请在系统或浏览器中允许麦克风权限" : `语音听写中断：${code}`, true);
+      }
+    };
+    recog.onend = () => {
+      if (voiceState.mode === "speech" && voiceState.recording) {
+        voiceState.recording = false;
+        voiceState.recog = null;
+        if (inp && voiceState.origPlaceholder) inp.placeholder = voiceState.origPlaceholder;
+        syncComposerActionButtons();
+        if (inp) inp.focus();
+      }
+    };
+    recog.start();
+  } catch (_) {
+    startMediaRecorderFallback();
+  }
 }
 
 async function stopAgentStream() {
+  if (voiceState.recording) {
+    stopVoiceDictation();
+    return;
+  }
   if (agentState.abortCtrl) {
     agentState.abortCtrl.abort();
     agentState.abortCtrl = null;
@@ -12691,6 +12933,7 @@ async function stopAgentStream() {
   setAgentStreaming(false);
 }
 $("agentStopBtn").onclick = stopAgentStream;
+$("agentVoiceBtn").onclick = toggleVoiceDictation;
 
 /* ---------------- Streaming-Safe GFM Markdown Renderer & Clean Cards ---------------- */
 function renderAgentInlineMd(rawLine) {
@@ -13254,6 +13497,7 @@ function syncAgentComposerInputState() {
 }
 
 async function sendAgentPrompt(customText) {
+  if (voiceState.recording) stopVoiceDictation();
   if (agentState.streaming) return;
   const text = (typeof customText === "string" ? customText : $("agentInput").value).trim();
   if (!text) return;
