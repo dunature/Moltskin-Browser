@@ -14,8 +14,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="${MOLTSKIN_VERSION:-$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/moltskin/__init__.py")}"
 ARCH="$(uname -m)"
-SIGN_ID="${APPLE_SIGN_IDENTITY:--}"
 UV_BIN="${UV_BIN:-$(command -v uv || echo "$HOME/.local/bin/uv")}"
+
+# Auto-detect Developer ID Application identity in Keychain when APPLE_SIGN_IDENTITY is unset
+if [[ -z "${APPLE_SIGN_IDENTITY:-}" ]]; then
+  DETECTED_DEV_ID="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)"
+  SIGN_ID="${DETECTED_DEV_ID:--}"
+else
+  SIGN_ID="$APPLE_SIGN_IDENTITY"
+fi
+NOTARY_PROFILE="${APPLE_NOTARY_PROFILE:-}"
+if [[ -z "$NOTARY_PROFILE" && "$SIGN_ID" == Developer\ ID\ Application:* ]]; then
+  if xcrun notarytool history --keychain-profile "moltskin-notary" >/dev/null 2>&1; then
+    NOTARY_PROFILE="moltskin-notary"
+  fi
+fi
 
 if [[ "$ARCH" != "arm64" && "$ARCH" != "x86_64" ]]; then
   echo "Unsupported macOS architecture: $ARCH" >&2
@@ -198,23 +211,50 @@ cp "$ROOT/run.py" "$ROOT/LICENSE" "$ROOT/NOTICE" "$APP_CODE_DIR/"
 ditto "$CHROMIUM" "$RES_DIR/Moltskin Browser.app"
 "$ROOT/release/macos/make_icon.sh" "$RES_DIR/Moltskin Browser.app" "$ROOT/web/logo-browser.png" "Moltskin Browser" "org.moltskin.browser"
 
-# 8. Clean extended attributes & sign inside-out
+# 8. Clean extended attributes & sign inside-out (Apple Notarization compliant)
 echo "==> Signing nested binaries & application bundle (identity: $SIGN_ID)..."
 xattr -cr "$APP_STAGE"
+ENTITLEMENTS="$ROOT/release/macos/entitlements.plist"
 
-SIGN_FLAGS=(--force --sign "$SIGN_ID")
+LIB_SIGN_FLAGS=(--force --sign "$SIGN_ID")
+EXE_SIGN_FLAGS=(--force --sign "$SIGN_ID")
 if [[ "$SIGN_ID" != "-" ]]; then
-  SIGN_FLAGS+=(--timestamp --options runtime)
+  LIB_SIGN_FLAGS+=(--timestamp)
+  EXE_SIGN_FLAGS+=(--timestamp --options runtime --entitlements "$ENTITLEMENTS")
 fi
 
+# 8a. Sign Python & app shared libraries (.dylib / .so) and Python Mach-O binary
 while IFS= read -r -d '' bin_file; do
-  /usr/bin/codesign "${SIGN_FLAGS[@]}" "$bin_file" >/dev/null 2>&1 || true
+  /usr/bin/codesign "${LIB_SIGN_FLAGS[@]}" "$bin_file" >/dev/null 2>&1 || true
 done < <(find "$PY_STAGE" "$APP_CODE_DIR" -type f \( -name '*.dylib' -o -name '*.so' \) -print0)
+/usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$PY_STAGE/bin/python3.12"
 
-/usr/bin/codesign "${SIGN_FLAGS[@]}" "$PY_STAGE/bin/python3.12"
-/usr/bin/codesign --force --deep --sign "$SIGN_ID" "$RES_DIR/Moltskin Browser.app"
-/usr/bin/codesign "${SIGN_FLAGS[@]}" "$MACOS_DIR/Moltskin"
-/usr/bin/codesign "${SIGN_FLAGS[@]}" "$APP_STAGE"
+# 8b. Sign Moltskin Browser.app strictly inside-out (Libraries -> Standalone Helpers -> Helper .apps -> Framework -> Outer .app)
+BROWSER_APP="$RES_DIR/Moltskin Browser.app"
+FW_VER_DIR="$(find "$BROWSER_APP/Contents/Frameworks/Chromium Framework.framework/Versions" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+if [[ -n "$FW_VER_DIR" && -d "$FW_VER_DIR" ]]; then
+  if [[ -d "$FW_VER_DIR/Libraries" ]]; then
+    while IFS= read -r -d '' dylib_f; do
+      /usr/bin/codesign "${LIB_SIGN_FLAGS[@]}" "$dylib_f"
+    done < <(find "$FW_VER_DIR/Libraries" -type f -name '*.dylib' -print0)
+  fi
+  if [[ -d "$FW_VER_DIR/Helpers" ]]; then
+    for helper_bin in app_mode_loader chrome_crashpad_handler web_app_shortcut_copier; do
+      if [[ -f "$FW_VER_DIR/Helpers/$helper_bin" ]]; then
+        /usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$FW_VER_DIR/Helpers/$helper_bin"
+      fi
+    done
+    while IFS= read -r -d '' helper_app; do
+      /usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$helper_app"
+    done < <(find "$FW_VER_DIR/Helpers" -mindepth 1 -maxdepth 1 -type d -name '*.app' -print0)
+  fi
+  /usr/bin/codesign "${LIB_SIGN_FLAGS[@]}" "$BROWSER_APP/Contents/Frameworks/Chromium Framework.framework"
+fi
+/usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$BROWSER_APP"
+
+# 8c. Sign outer Moltskin.app
+/usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$MACOS_DIR/Moltskin"
+/usr/bin/codesign "${EXE_SIGN_FLAGS[@]}" "$APP_STAGE"
 /usr/bin/codesign --verify --strict "$APP_STAGE"
 
 ditto "$APP_STAGE" "$APP_OUT"
@@ -234,9 +274,10 @@ VOL_NAME="Moltskin"
 hdiutil detach "/Volumes/$VOL_NAME" -force -quiet 2>/dev/null || true
 hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_ROOT" -fs HFS+ -ov -format UDZO -imagekey zlib-level=9 "$DMG_OUT" >/dev/null
 
-if [[ -n "${APPLE_NOTARY_PROFILE:-}" && "$SIGN_ID" != "-" ]]; then
-  echo "==> Submitting DMG for Apple notarization..."
-  xcrun notarytool submit "$DMG_OUT" --keychain-profile "$APPLE_NOTARY_PROFILE" --wait
+if [[ -n "$NOTARY_PROFILE" && "$SIGN_ID" != "-" ]]; then
+  echo "==> Signing DMG & submitting for Apple notarization (profile: $NOTARY_PROFILE)..."
+  /usr/bin/codesign --force --sign "$SIGN_ID" --timestamp "$DMG_OUT"
+  xcrun notarytool submit "$DMG_OUT" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG_OUT"
 fi
 

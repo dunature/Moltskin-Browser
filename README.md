@@ -6,12 +6,12 @@
 
 ### Native Anti-Detect Fingerprint Browser · Multi-Window AI Studio
 
-**Built from source on a custom-patched Chromium `158.0.8127.88` C++ kernel (`0001`–`0033`) — local-first, zero telemetry, orchestrated in parallel by AI.**
+**Built from source on a custom-patched Chromium `158.0.8127.88` C++ kernel (`0001`–`0039`) — local-first, zero telemetry, orchestrated in parallel by AI.**
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1"><img src="https://img.shields.io/badge/release-v0.9.0--beta.1-0d9488?style=flat-square" alt="Release v0.9.0-beta.1"></a>
+  <a href="https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2"><img src="https://img.shields.io/badge/release-v0.9.0--beta.2-0d9488?style=flat-square" alt="Release v0.9.0-beta.2"></a>
   <a href="chromium/README.md"><img src="https://img.shields.io/badge/Chromium_Kernel-158.0.8127.88-2563eb?style=flat-square" alt="Chromium 158.0.8127.88"></a>
-  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_Patches-33_Root_Patches-4f46e5?style=flat-square" alt="33 C++ Patches"></a>
+  <a href="chromium/fingerprint-coverage.md"><img src="https://img.shields.io/badge/C%2B%2B_Patches-39_Root_Patches-4f46e5?style=flat-square" alt="39 C++ Patches"></a>
   <a href="docs/API.md"><img src="https://img.shields.io/badge/MCP_%26_SDK-57_Stealth_Tools-18181b?style=flat-square" alt="57 MCP Tools"></a>
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-16a34a?style=flat-square" alt="License"></a>
@@ -35,7 +35,7 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 Product Showcase — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
 
-> **macOS Apple Silicon Public Beta (`v0.9.0-beta.1`):** Download and run out of the box from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1) — see [Release Notes](docs/release-notes-0.9.0-beta.1.md), [macOS Beta Guide](docs/release-macos-alpha.md), and [Changelog](CHANGELOG.md).
+> **macOS Apple Silicon Notarized Desktop App (`v0.9.0-beta.2` `.dmg`):** Download `Moltskin-0.9.0-beta.2-macOS-arm64.dmg` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2), drag **`Moltskin`** into **`Applications`**, and double-click to launch (zero external dependencies) — see [Changelog](CHANGELOG.md).
 
 ---
 
@@ -213,10 +213,10 @@ with MoltskinClient() as client:
 
 ## Quick Start
 
-### Option 1: macOS Apple Silicon Release Bundle (Out-of-the-Box)
-1. Download and extract `Moltskin-0.9.0-beta.1-macOS-arm64.zip` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.1).
-2. Double-click **`Setup.command`** once to initialize the local `.venv`.
-3. Double-click **`Start Moltskin.command`** to launch the native **`Moltskin`** studio window (or run **`Install Moltskin.command`** to install `Moltskin.app` into `~/Applications`).
+### Option 1: macOS Apple Silicon Desktop `.dmg` (Recommended, Out-of-the-Box)
+1. Download the Apple-signed & notarized `Moltskin-0.9.0-beta.2-macOS-arm64.dmg` from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2).
+2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
+3. Double-click **`Moltskin`** in Applications or Launchpad to open the desktop studio (fully self-contained with bundled runtime, custom Chromium 158 kernel, and native Menu Bar supervisor).
 
 ### Option 2: Run from Source (macOS / Linux)
 
