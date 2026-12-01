@@ -1504,29 +1504,22 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .mini-row .sub .mono { font-size: 11px; color: var(--muted); }
 .mini-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .hlog-row {
-  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center; gap: 11px; padding: 10px 14px;
+  display: grid; grid-template-columns: 124px minmax(0, 1fr) auto;
+  align-items: center; gap: 12px; padding: 9.5px 16px;
   transition: background .12s ease;
 }
 .hlog-row:hover { background: var(--panel-2); }
 .hlog-row + .hlog-row { border-top: 1px solid var(--border-soft); }
-.hlog-cat {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 20px; padding: 0 6px; border-radius: 4px;
-  background: var(--panel-2); border: 1px solid var(--border-soft);
-  color: var(--muted); font-size: 10.5px; font-weight: 550; letter-spacing: .01em; white-space: nowrap;
+.hlog-act {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: 12.5px; font-weight: 560; color: var(--text); white-space: nowrap;
 }
-.hlog-main { min-width: 0; display: flex; flex-direction: column; gap: 1.5px; }
-.hlog-title {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  font-size: 13px; font-weight: 550; color: var(--text); line-height: 1.35;
-}
-.hlog-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hlog-act > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .hlog-target {
-  font-size: 11.5px; color: var(--muted); line-height: 1.35;
+  min-width: 0; font-size: 12.5px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.log-time { font-size: 11px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.log-time { font-size: 11.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 .panel-empty { padding: 34px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
 .panel-empty-clean {
   padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
@@ -10370,16 +10363,32 @@ function resolveLogTargetLabel(l) {
   return tid;
 }
 
-function logCategoryBadge(action) {
-  const a = String(action || "");
-  if (a.startsWith("agent.")) return "AI";
-  if (a.startsWith("session.") || a.includes("launch") || a.includes("stop")) return "会话";
-  if (a.startsWith("profile.") || a.startsWith("windows.") || a.includes("cookie")) return "窗口";
-  if (a.includes("proxy")) return "代理";
-  if (a.includes("group")) return "分组";
-  if (a.includes("extension")) return "扩展";
-  if (a.includes("schedule")) return "定时";
-  return "系统";
+const _AGENT_TOOL_ZH = {
+  list_profiles: "读取窗口列表",
+  launch_profile: "启动窗口",
+  stop_profile: "关闭窗口",
+  batch_launch_profiles: "批量启动窗口",
+  batch_dispatch_windows: "多窗口并发执行",
+  compare_windows_snapshots: "多窗口快照对比",
+  snapshot_window: "读取页面快照",
+  navigate_window: "跳转页面地址",
+  click_element: "点击页面元素",
+  fill_element: "填写表单内容",
+  update_window_memory: "更新窗口记忆",
+  create_profile: "新建浏览器窗口",
+};
+
+function formatHomeLogContext(l, baseTarget) {
+  let detailObj = null;
+  if (l.detail && typeof l.detail === "object") detailObj = l.detail;
+  else if (typeof l.detail === "string" && l.detail.startsWith("{")) {
+    try { detailObj = JSON.parse(l.detail); } catch (_) { detailObj = null; }
+  }
+  const toolRaw = detailObj?.tool ? String(detailObj.tool) : "";
+  const toolZh = toolRaw ? (_AGENT_TOOL_ZH[toolRaw] || toolRaw) : "";
+  if (toolZh && baseTarget && baseTarget !== "系统工作区") return `${baseTarget} · ${toolZh}`;
+  if (toolZh) return toolZh;
+  return baseTarget;
 }
 
 function renderHome() {
@@ -10464,24 +10473,20 @@ async function loadHomeLogs() {
     const rawRows = body?.data || [];
     const grouped = [];
     for (const l of rawRows) {
-      const target = resolveLogTargetLabel(l);
+      const target = formatHomeLogContext(l, resolveLogTargetLabel(l));
       const prev = grouped[grouped.length - 1];
       if (prev && prev.log.action === l.action && prev.target === target) {
         prev.count += 1;
       } else {
         grouped.push({ log: l, target, count: 1 });
       }
-      if (grouped.length >= 7) break;
+      if (grouped.length >= 8) break;
     }
     $("homeLogs").innerHTML = grouped.length
       ? grouped.map(({ log: l, target, count }) => {
-          const cat = logCategoryBadge(l.action);
           return `<div class="hlog-row">
-            <span class="hlog-cat">${esc(cat)}</span>
-            <div class="hlog-main">
-              <div class="hlog-title"><span>${esc(actionLabel(l.action))}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</div>
-              <div class="hlog-target" title="${esc(target)}">${esc(target)}</div>
-            </div>
+            <span class="hlog-act"><span>${esc(actionLabel(l.action))}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</span>
+            <span class="hlog-target" title="${esc(target)}">${esc(target)}</span>
             <span class="log-time">${esc(relTime(l.created_at))}</span>
           </div>`;
         }).join("")
