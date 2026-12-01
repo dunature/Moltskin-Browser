@@ -480,6 +480,108 @@
   position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
 }
 
+/* Refined AI Model & API Settings Card */
+.ai-cfg-wrap {
+  display: flex; flex-direction: column; gap: 16px;
+}
+.ai-cfg-box {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px;
+  padding: 14px 16px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+}
+@media (max-width: 720px) { .ai-cfg-box { grid-template-columns: 1fr; } }
+.ai-cfg-field {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.ai-cfg-field.full { grid-column: 1 / -1; }
+.ai-cfg-label {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 12px; font-weight: 550; color: var(--muted);
+}
+.ai-enc-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10.5px; font-weight: 550; color: #10b981;
+  padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, #10b981 10%, transparent);
+}
+.ai-enc-tag svg { width: 10px; height: 10px; }
+.ai-cfg-box .select,
+.ai-cfg-box .input {
+  height: 36px; border-radius: 8px;
+  background: var(--panel); border-color: var(--border-soft);
+}
+.ai-key-wrap {
+  position: relative; display: flex; align-items: center;
+}
+.ai-key-wrap .input {
+  width: 100%; padding-right: 36px;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12.5px;
+}
+.ai-key-eye {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px; border-radius: 6px; border: 0;
+  background: transparent; color: var(--dim);
+  display: inline-grid; place-items: center; cursor: pointer;
+  transition: background .14s ease, color .14s ease;
+}
+.ai-key-eye:hover { background: var(--raised); color: var(--text); }
+.ai-key-eye svg { width: 14px; height: 14px; }
+
+.ai-mode-sec {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.ai-mode-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+}
+@media (max-width: 720px) { .ai-mode-grid { grid-template-columns: 1fr; } }
+.ai-mode-card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  padding: 11px 13px; border-radius: 10px; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.ai-mode-card:hover { border-color: var(--border); background: var(--panel); }
+.ai-mode-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.ai-mode-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.ai-mode-name {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+}
+.ai-mode-name svg { width: 13.5px; height: 13.5px; color: var(--dim); flex: none; }
+.ai-mode-card.active .ai-mode-name svg { color: var(--accent); }
+.ai-mode-dot {
+  width: 14px; height: 14px; border-radius: 999px; flex: none;
+  border: 1.5px solid var(--border); background: var(--panel);
+  position: relative; transition: border-color .15s ease, background .15s ease;
+}
+.ai-mode-card.active .ai-mode-dot {
+  border-color: var(--accent); background: var(--accent);
+}
+.ai-mode-card.active .ai-mode-dot::after {
+  content: ""; position: absolute; inset: 3px; border-radius: 999px; background: #fff;
+}
+.ai-mode-desc {
+  font-size: 11.5px; color: var(--dim); line-height: 1.45;
+}
+
+.ai-cfg-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border-soft);
+}
+.ai-cfg-foot-btns {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto;
+}
+.ai-cfg-foot-btns .btn {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.ai-cfg-foot-btns .btn svg { width: 13px; height: 13px; flex: none; }
+
 /* Refined Proxy Flag Badge, Compact Schedule Preset Bar & Activity Polish */
 .proxy-flag-badge {
   position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
@@ -4154,44 +4256,104 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
 
           <div class="panel" style="grid-column: 1 / -1">
-            <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <span>AI 中控模型与 API 接口</span>
+            <div class="panel-head st-panel-head" style="flex-wrap:wrap">
+              <span class="st-panel-title">
+                <span class="st-panel-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
+                </span>
+                <span>AI 中控模型与 API 接口</span>
+              </span>
               <span class="agent-pill warn" id="sAgentKeyBadge" style="font-weight:500;white-space:nowrap">未配置密钥</span>
             </div>
-            <div class="panel-body" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end">
-              <div class="field">
-                <label for="sAgentProvider">模型服务商</label>
-                <select class="select" id="sAgentProvider"></select>
-              </div>
-              <div class="field">
-                <label for="sDeepseekModel">默认模型</label>
-                <select class="select" id="sDeepseekModel"></select>
-              </div>
-              <div class="field" id="sAgentCustomModelWrap" style="grid-column: 1 / -1" hidden>
-                <label for="sAgentCustomModel">自定义模型名称（Model ID）</label>
-                <input class="input" id="sAgentCustomModel" dir="ltr" spellcheck="false" placeholder="例如 gpt-4o / claude-sonnet-4-20250514 / ep-2026xxxx / qwen-max">
-              </div>
-              <div class="field">
-                <label for="sAgentBaseUrl">接口地址（Base URL）</label>
-                <input class="input" id="sAgentBaseUrl" dir="ltr" spellcheck="false" placeholder="https://api.deepseek.com">
-              </div>
-              <div class="field">
-                <label for="sAgentDefaultMode">默认安全执行模式</label>
-                <select class="select" id="sAgentDefaultMode">
-                  <option value="confirm_account">审批模式 · 账号与发布均需确认</option>
-                  <option value="confirm_publish">自动模式 · 仅最终发布前确认</option>
-                  <option value="auto">Solo模式 · 全程自主并发免确认</option>
-                </select>
-              </div>
-              <div class="field" id="sAgentKeyField" style="grid-column: 1 / -1">
-                <label for="sDeepseekKey" id="sAgentKeyLabel">API Key（各服务商独立 Fernet 加密保存）</label>
-                <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-…（留空保持已存密钥）">
-              </div>
-              <div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:2px">
-                <span class="hint" id="sAgentTestResult" style="flex:1 1 220px">切换服务商不会覆盖其他厂商已存密钥，亦支持填写中转或本地 Ollama 地址</span>
-                <div style="display:flex;gap:8px;flex-shrink:0;margin-left:auto">
-                  <button class="btn small" type="button" id="sTestDeepseekBtn">测试接口连通</button>
-                  <button class="btn small primary" type="button" id="sSaveDeepseekBtn">保存 AI 配置</button>
+            <div class="panel-body">
+              <div class="ai-cfg-wrap">
+                <div class="ai-cfg-box">
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="sAgentProvider">模型服务商</label>
+                    <select class="select" id="sAgentProvider"></select>
+                  </div>
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="sDeepseekModel">默认模型</label>
+                    <select class="select" id="sDeepseekModel"></select>
+                  </div>
+                  <div class="ai-cfg-field full" id="sAgentCustomModelWrap" hidden>
+                    <label class="ai-cfg-label" for="sAgentCustomModel">自定义模型名称（Model ID）</label>
+                    <input class="input" id="sAgentCustomModel" dir="ltr" spellcheck="false" placeholder="例如 gpt-4o / claude-sonnet-4-20250514 / ep-2026xxxx / qwen-max">
+                  </div>
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="sAgentBaseUrl">接口地址（Base URL）</label>
+                    <input class="input" id="sAgentBaseUrl" dir="ltr" spellcheck="false" placeholder="https://api.deepseek.com">
+                  </div>
+                  <div class="ai-cfg-field" id="sAgentKeyField">
+                    <label class="ai-cfg-label" for="sDeepseekKey" id="sAgentKeyLabel">
+                      <span>API Key</span>
+                      <span class="ai-enc-tag">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <span>Fernet 加密</span>
+                      </span>
+                    </label>
+                    <div class="ai-key-wrap">
+                      <input class="input" id="sDeepseekKey" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="sk-…（留空保持已存密钥）">
+                      <button type="button" class="ai-key-eye" id="sDeepseekKeyToggle" title="显示/隐藏密钥" aria-label="显示/隐藏密钥">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ai-mode-sec">
+                  <span class="ai-cfg-label">默认安全执行模式</span>
+                  <select class="st-sr-select" id="sAgentDefaultMode" tabindex="-1">
+                    <option value="confirm_account">审批模式 · 账号与发布均需确认</option>
+                    <option value="confirm_publish">自动模式 · 仅最终发布前确认</option>
+                    <option value="auto">Solo模式 · 全程自主并发免确认</option>
+                  </select>
+                  <div class="ai-mode-grid" id="sAgentModeCards" role="radiogroup" aria-label="默认安全执行模式">
+                    <button type="button" class="ai-mode-card" data-ai-mode="confirm_account" role="radio" aria-checked="false">
+                      <span class="ai-mode-top">
+                        <span class="ai-mode-name">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          <span>审批模式</span>
+                        </span>
+                        <span class="ai-mode-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="ai-mode-desc">账号登录与内容发布均需人工确认</span>
+                    </button>
+                    <button type="button" class="ai-mode-card" data-ai-mode="confirm_publish" role="radio" aria-checked="false">
+                      <span class="ai-mode-top">
+                        <span class="ai-mode-name">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                          <span>自动模式</span>
+                        </span>
+                        <span class="ai-mode-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="ai-mode-desc">常规操作自动执行，仅最终发布前确认</span>
+                    </button>
+                    <button type="button" class="ai-mode-card" data-ai-mode="auto" role="radio" aria-checked="false">
+                      <span class="ai-mode-top">
+                        <span class="ai-mode-name">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          <span>Solo 模式</span>
+                        </span>
+                        <span class="ai-mode-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="ai-mode-desc">全程自主并发执行，适合批量矩阵任务</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="ai-cfg-foot">
+                  <span class="hint" id="sAgentTestResult" style="flex:1 1 220px">切换服务商不会覆盖其他厂商已存密钥，亦支持填写中转或本地 Ollama 地址</span>
+                  <div class="ai-cfg-foot-btns">
+                    <button class="btn small" type="button" id="sTestDeepseekBtn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                      <span>测试接口连通</span>
+                    </button>
+                    <button class="btn small primary" type="button" id="sSaveDeepseekBtn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span>保存 AI 配置</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -9105,12 +9267,31 @@ function syncSettingSwitches() {
 }
 document.addEventListener("click", (ev) => {
   const sw = ev.target && ev.target.closest && ev.target.closest(".st-switch[data-bind-select]");
-  if (!sw) return;
-  const sel = $(sw.getAttribute("data-bind-select"));
-  if (!sel) return;
-  const next = sel.value !== "true";
-  sel.value = next ? "true" : "false";
-  sw.setAttribute("aria-checked", next ? "true" : "false");
+  if (sw) {
+    const sel = $(sw.getAttribute("data-bind-select"));
+    if (!sel) return;
+    const next = sel.value !== "true";
+    sel.value = next ? "true" : "false";
+    sw.setAttribute("aria-checked", next ? "true" : "false");
+    return;
+  }
+  const modeCard = ev.target && ev.target.closest && ev.target.closest("#sAgentModeCards .ai-mode-card[data-ai-mode]");
+  if (modeCard) {
+    const val = modeCard.getAttribute("data-ai-mode");
+    const sel = $("sAgentDefaultMode");
+    if (sel && val) sel.value = val;
+    document.querySelectorAll("#sAgentModeCards .ai-mode-card").forEach((c) => {
+      const on = c === modeCard;
+      c.classList.toggle("active", on);
+      c.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    return;
+  }
+  const eyeBtn = ev.target && ev.target.closest && ev.target.closest("#sDeepseekKeyToggle");
+  if (eyeBtn) {
+    const inp = $("sDeepseekKey");
+    if (inp) inp.type = inp.type === "password" ? "text" : "password";
+  }
 });
 
 async function loadSettings() {
@@ -11058,7 +11239,14 @@ function syncAgentModeUI() {
     btn.classList.toggle("active", btn.dataset.agentMode === agentState.mode);
   });
   if ($("agentModeHint")) $("agentModeHint").textContent = AGENT_MODE_HINTS[agentState.mode] || "";
-  if ($("sAgentDefaultMode")) $("sAgentDefaultMode").value = agentState.mode;
+  if ($("sAgentDefaultMode")) {
+    $("sAgentDefaultMode").value = agentState.mode;
+    document.querySelectorAll("#sAgentModeCards .ai-mode-card").forEach((c) => {
+      const on = c.getAttribute("data-ai-mode") === agentState.mode;
+      c.classList.toggle("active", on);
+      c.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
   renderComposerModelSelect();
   if ($("agentTitleText")) {
     const hasTurns = Boolean($("agentTimeline")?.children.length);
