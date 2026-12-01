@@ -3736,8 +3736,9 @@ def arrange_windows_endpoint(payload: dict[str, Any] | None = None):
         gap=int(body.get("gap") if body.get("gap") is not None else 8),
         columns=int(body.get("columns") or 0),
     )
-    db.log("windows.arrange", None, {"count": len(arranged), "layout": body.get("layout") or "grid"})
-    return {"data": {"count": len(arranged), "items": arranged}}
+    ok_count = sum(1 for item in arranged if item.get("ok"))
+    db.log("windows.arrange", None, {"count": ok_count, "layout": body.get("layout") or "grid"})
+    return {"data": {"count": ok_count, "items": arranged}}
 
 
 @app.get("/api/v1/synchronizer/status")

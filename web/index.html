@@ -11015,13 +11015,18 @@ pop.addEventListener("click", async (e) => {
   const layout = btn.dataset.arrange;
   closePop();
   try {
-    const sw = window.screen?.availWidth || 1728;
-    const sh = Math.max(600, (window.screen?.availHeight || 1050) - 28);
+    const sx = Math.round(window.screen?.availLeft ?? 0);
+    const sy = Math.max(25, Math.round(window.screen?.availTop ?? 28));
+    const sw = Math.round(window.screen?.availWidth || 1728);
+    const sh = Math.max(480, Math.round(window.screen?.availHeight || 1020));
+    const runningSelected = [...state.selected].filter((id) => state.profiles.some((p) => p.id === id && p.status === "running"));
+    const payload = { layout, screen_x: sx, screen_y: sy, screen_width: sw, screen_height: sh };
+    if (runningSelected.length) payload.profile_ids = runningSelected;
     const res = await api("/windows/arrange", {
       method: "POST",
-      body: JSON.stringify({ layout, screen_width: sw, screen_height: sh }),
+      body: JSON.stringify(payload),
     });
-    toast(`已按${layout === "grid" ? "宫格" : layout === "horizontal" ? "并排" : "层叠"}排列 ${res.count} 个窗口`);
+    toast(`已按${layout === "grid" ? "宫格" : layout === "horizontal" ? "并排" : "层叠"}排列并置顶 ${res.count} 个窗口`);
   } catch (err) { toast(err.message, true); }
 });
 
@@ -11107,10 +11112,12 @@ $("syncCenterBtn").onclick = async () => {
 $("syncTileGridBtn").onclick = async () => {
   const ids = selectedSyncWindowIds(true);
   try {
-    const sw = window.screen?.availWidth || 1728;
-    const sh = Math.max(600, (window.screen?.availHeight || 1050) - 28);
-    const res = await api("/windows/arrange", { method: "POST", body: JSON.stringify({ layout: "grid", profile_ids: ids, screen_width: sw, screen_height: sh }) });
-    toast(`已宫格排列 ${res.count} 个窗口`);
+    const sx = Math.round(window.screen?.availLeft ?? 0);
+    const sy = Math.max(25, Math.round(window.screen?.availTop ?? 28));
+    const sw = Math.round(window.screen?.availWidth || 1728);
+    const sh = Math.max(480, Math.round(window.screen?.availHeight || 1020));
+    const res = await api("/windows/arrange", { method: "POST", body: JSON.stringify({ layout: "grid", profile_ids: ids, screen_x: sx, screen_y: sy, screen_width: sw, screen_height: sh }) });
+    toast(`已宫格排列并置顶 ${res.count} 个窗口`);
   } catch (err) { toast(err.message, true); }
 };
 $("syncToggleBtn").onclick = async () => {

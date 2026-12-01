@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import math
+import os
 from pathlib import Path
+import subprocess
+import sys
 import threading
 from typing import Any, Callable
 
@@ -67,6 +70,43 @@ def compute_window_bounds(
     return rects
 
 
+def _read_profile_pid(profile_dir: Path) -> int | None:
+    lock_path = profile_dir / "SingletonLock"
+    try:
+        target = os.readlink(lock_path)
+        pid_str = target.rsplit("-", 1)[-1]
+        pid = int(pid_str)
+        return pid if pid > 0 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _raise_macos_browser_pids(pids: list[int]) -> None:
+    if sys.platform != "darwin" or not pids:
+        return
+    pid_list = ",".join(str(int(p)) for p in pids if int(p) > 0)
+    if not pid_list:
+        return
+    jxa = (
+        'ObjC.import("AppKit");'
+        f"var pids=[{pid_list}];"
+        "for(var i=0;i<pids.length;i++){"
+        "var app=$.NSRunningApplication.runningApplicationWithProcessIdentifier(pids[i]);"
+        "if(app&&!app.isTerminated){app.unhide();app.activateWithOptions(3);}"
+        "}"
+    )
+    try:
+        subprocess.run(
+            ["osascript", "-l", "JavaScript", "-e", jxa],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=4.0,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def arrange_browser_windows(
     targets: list[tuple[str, Path]],
     *,
@@ -78,7 +118,7 @@ def arrange_browser_windows(
     gap: int = 8,
     columns: int = 0,
 ) -> list[dict[str, Any]]:
-    """Position and resize running browser windows via CDP `Browser.setWindowBounds`."""
+    """Position, resize, and raise running browser windows via CDP + native OS activation."""
     if not targets:
         return []
     rects = compute_window_bounds(
@@ -92,6 +132,7 @@ def arrange_browser_windows(
         columns=columns,
     )
     results: list[dict[str, Any]] = []
+    pids_to_raise: list[int] = []
     for (profile_id, profile_dir), bounds in zip(targets, rects):
         try:
             with cdp.CDPBrowserSession(profile_dir, timeout=5.0) as session:
@@ -107,9 +148,23 @@ def arrange_browser_windows(
                     "Browser.setWindowBounds",
                     {"windowId": win_id, "bounds": bounds},
                 )
+                try:
+                    attached = session.call(
+                        "Target.attachToTarget",
+                        {"targetId": page["target_id"], "flatten": True},
+                    )
+                    sid = attached.get("sessionId")
+                    if sid:
+                        session.call("Page.bringToFront", session_id=sid)
+                except Exception:  # noqa: BLE001
+                    pass
+                pid = _read_profile_pid(profile_dir)
+                if pid:
+                    pids_to_raise.append(pid)
                 results.append({"profile_id": profile_id, "ok": True, "window_id": win_id, "bounds": bounds})
         except Exception as exc:  # noqa: BLE001
             results.append({"profile_id": profile_id, "ok": False, "error": str(exc), "bounds": bounds})
+    _raise_macos_browser_pids(pids_to_raise)
     return results
 
 
