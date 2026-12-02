@@ -305,6 +305,9 @@ def test_saved_memory_card_is_read_only_and_quick_cfg_removed(panel):
     panel.locator("#fAccountPass").fill("wmt-pass-456!")
     panel.locator("#confirmProfile").click()
     expect(row.locator(".cred-pending-pill")).to_have_count(0)
+    expect(row.locator(".social-pill")).to_have_count(2)
+    expect(row).to_contain_text("@x_official")
+    expect(row).to_contain_text("seller@walmar")
 
 
 def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):
