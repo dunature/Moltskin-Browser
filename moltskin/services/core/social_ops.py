@@ -13,8 +13,11 @@ from datetime import datetime, timedelta
 import hashlib
 import io
 import json
+import mimetypes
 import os
+from pathlib import Path
 import re
+import shutil
 import threading
 import time
 from typing import Any
@@ -136,12 +139,164 @@ def effective_due_timestamp(task_id: str, scheduled_at: str, jitter_minutes: int
 
 
 # ---------------------------------------------------------------------------
-# 1. Operations Calendar & Time-Sliced Execution
+# 1. Local Social Media Asset Vault & Time-Sliced Calendar
 # ---------------------------------------------------------------------------
+
+ALLOWED_MEDIA_EXTS: dict[str, str] = {
+    ".mp4": "video",
+    ".mov": "video",
+    ".webm": "video",
+    ".m4v": "video",
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".png": "image",
+    ".webp": "image",
+    ".gif": "image",
+}
+_SAFE_ASSET_RE = re.compile(r"^med_[a-f0-9]{12}_[A-Za-z0-9._-]+$")
+_MAX_MEDIA_BYTES = 512 * 1024 * 1024  # 512 MB per local video/image
+
+
+def media_dir() -> Path:
+    d = config.DATA_DIR / "social_assets"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _sanitize_media_filename(name: str) -> tuple[str, str]:
+    raw_base = Path(name or "asset").name
+    ext = Path(raw_base).suffix.lower()
+    if ext not in ALLOWED_MEDIA_EXTS:
+        raise ValueError(f"不支持的社媒素材格式 '{ext or '无后缀'}'（支持 mp4/mov/webm/jpg/png/webp/gif）")
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(raw_base).stem).strip("_")[:48] or "media"
+    return f"{stem}{ext}", ALLOWED_MEDIA_EXTS[ext]
+
+
+def _asset_info_from_stored(stored_path: Path, display_name: str | None = None) -> dict[str, Any]:
+    ext = stored_path.suffix.lower()
+    kind = ALLOWED_MEDIA_EXTS.get(ext, "image")
+    mime = mimetypes.guess_type(stored_path.name)[0] or ("video/mp4" if kind == "video" else "image/png")
+    fname = display_name or stored_path.name.split("_", 2)[-1]
+    return {
+        "id": stored_path.name,
+        "filename": fname,
+        "kind": kind,
+        "mime": mime,
+        "size_bytes": stored_path.stat().st_size,
+        "url": f"/api/v1/social-ops/media/{stored_path.name}",
+    }
+
+
+def save_media_bytes(filename: str, content: bytes) -> dict[str, Any]:
+    if not content:
+        raise ValueError("上传的素材文件为空")
+    if len(content) > _MAX_MEDIA_BYTES:
+        raise ValueError("单个素材文件不能超过 512MB")
+    safe_tail, _ = _sanitize_media_filename(filename)
+    digest = hashlib.sha256(content).hexdigest()[:12]
+    stored_name = f"med_{digest}_{safe_tail}"
+    dest = media_dir() / stored_name
+    if not dest.exists():
+        dest.write_bytes(content)
+    return _asset_info_from_stored(dest, display_name=Path(filename).name)
+
+
+def ingest_local_media_file(file_path: str) -> dict[str, Any]:
+    """Copy a local video/image (e.g. rendered by Claude Code or Codex) into Moltskin's media vault."""
+    src = Path(str(file_path or "").strip()).expanduser().resolve()
+    if not src.is_file():
+        raise ValueError(f"本地素材文件不存在：{file_path}")
+    size = src.stat().st_size
+    if size <= 0:
+        raise ValueError(f"本地素材文件为空：{file_path}")
+    if size > _MAX_MEDIA_BYTES:
+        raise ValueError("单个素材文件不能超过 512MB")
+    safe_tail, _ = _sanitize_media_filename(src.name)
+    h = hashlib.sha256()
+    with src.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    digest = h.hexdigest()[:12]
+    stored_name = f"med_{digest}_{safe_tail}"
+    dest = media_dir() / stored_name
+    if not dest.exists():
+        shutil.copy2(src, dest)
+    return _asset_info_from_stored(dest, display_name=src.name)
+
+
+def get_media_file_path(asset_id: str) -> tuple[Path, str]:
+    clean = (asset_id or "").strip()
+    if not _SAFE_ASSET_RE.match(clean):
+        raise KeyError("素材 ID 无效")
+    target = (media_dir() / clean).resolve()
+    if target.parent != media_dir().resolve() or not target.is_file():
+        raise KeyError("素材文件不存在")
+    mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    return target, mime
+
+
+def resolve_media_local_paths(media_urls: list[str]) -> list[str]:
+    """Resolve stored `/api/v1/social-ops/media/...` URLs (or local paths) back to real files for CDP upload."""
+    resolved: list[str] = []
+    prefix = "/api/v1/social-ops/media/"
+    for item in media_urls or []:
+        raw = str(item or "").strip()
+        if not raw:
+            continue
+        if raw.startswith(prefix):
+            asset_id = raw[len(prefix) :].split("?", 1)[0]
+            try:
+                p, _ = get_media_file_path(asset_id)
+                resolved.append(str(p))
+            except KeyError:
+                continue
+        elif not raw.startswith(("http://", "https://")):
+            cand = Path(raw).expanduser()
+            if cand.is_file():
+                resolved.append(str(cand.resolve()))
+    return resolved
+
+
+def _normalize_media_urls_input(payload: dict[str, Any]) -> list[str]:
+    urls: list[str] = []
+    raw_urls = payload.get("media_urls")
+    if isinstance(raw_urls, list):
+        for u in raw_urls:
+            s = str(u or "").strip()
+            if not s:
+                continue
+            if s.startswith(("/api/v1/social-ops/media/", "http://", "https://")):
+                urls.append(s)
+            else:
+                staged = ingest_local_media_file(s)
+                urls.append(staged["url"])
+    raw_paths = payload.get("media_paths")
+    if isinstance(raw_paths, list):
+        for fp in raw_paths:
+            s = str(fp or "").strip()
+            if not s:
+                continue
+            staged = ingest_local_media_file(s)
+            if staged["url"] not in urls:
+                urls.append(staged["url"])
+    return urls
+
+
+def _describe_media_url(u: str) -> dict[str, str]:
+    clean = str(u or "").split("?", 1)[0]
+    fname = clean.rsplit("/", 1)[-1]
+    if fname.startswith("med_") and fname.count("_") >= 2:
+        fname = fname.split("_", 2)[2]
+    ext = Path(fname).suffix.lower()
+    kind = ALLOWED_MEDIA_EXTS.get(ext, "video" if ext in {".mp4", ".mov", ".webm"} else "image")
+    return {"url": u, "filename": fname, "kind": kind}
+
 
 def _hydrate_calendar_row(row: Any) -> dict[str, Any]:
     d = dict(row)
-    d["media_urls"] = json.loads(d.get("media_urls") or "[]")
+    urls = json.loads(d.get("media_urls") or "[]")
+    d["media_urls"] = urls
+    d["media_items"] = [_describe_media_url(u) for u in urls]
     d["swap_out_after"] = bool(d.get("swap_out_after", 1))
     return d
 
@@ -237,7 +392,7 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
                 else PLATFORM_HOME_URLS.get(platform, "")
             )
 
-        media_urls = payload.get("media_urls") if isinstance(payload.get("media_urls"), list) else []
+        media_urls = _normalize_media_urls_input(payload)
         jitter_min = max(0, min(int(payload.get("jitter_minutes", 10)), 180))
         slice_min = max(1, min(int(payload.get("slice_duration_min", 8)), 120))
         swap_after = 1 if payload.get("swap_out_after", True) else 0
@@ -296,8 +451,8 @@ def update_calendar_task(task_id: str, payload: dict[str, Any]) -> dict[str, Any
             fields["slice_duration_min"] = max(1, min(int(payload["slice_duration_min"]), 120))
         if "swap_out_after" in payload:
             fields["swap_out_after"] = 1 if payload["swap_out_after"] else 0
-        if "media_urls" in payload and isinstance(payload["media_urls"], list):
-            fields["media_urls"] = json.dumps(payload["media_urls"], ensure_ascii=False)
+        if "media_urls" in payload or "media_paths" in payload:
+            fields["media_urls"] = json.dumps(_normalize_media_urls_input(payload), ensure_ascii=False)
         if fields:
             fields["updated_at"] = db.now()
             assign = ", ".join(f"{k}=?" for k in fields)
@@ -314,6 +469,59 @@ def delete_calendar_task(task_id: str) -> bool:
     with db.session() as conn:
         deleted = conn.execute("DELETE FROM ops_calendar_tasks WHERE id=?", (task_id,)).rowcount
     return bool(deleted)
+
+
+def batch_create_calendar_tasks(payload: dict[str, Any]) -> dict[str, Any]:
+    """Batch schedule multiple video/image + caption posts with automatic staggered timing."""
+    raw_items = payload.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        raise ValueError("请至少提供 1 条待排期的视频或图文素材")
+    if len(raw_items) > 60:
+        raise ValueError("单次最多批量排入 60 条素材任务")
+
+    default_profile_id = str(payload.get("profile_id") or "").strip() or None
+    default_platform = str(payload.get("platform") or "TikTok").strip() or "TikTok"
+    interval_min = max(5, min(int(payload.get("interval_minutes") or 720), 10080))
+    jitter_min = max(0, min(int(payload.get("jitter_minutes", 12)), 180))
+    swap_after = bool(payload.get("swap_out_after", True))
+
+    raw_start = str(payload.get("start_at") or "").strip()
+    try:
+        base_dt = datetime.fromisoformat(raw_start) if raw_start else (datetime.now().astimezone() + timedelta(hours=1))
+    except ValueError:
+        base_dt = datetime.now().astimezone() + timedelta(hours=1)
+
+    created: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict):
+            continue
+        sched_str = str(item.get("scheduled_at") or "").strip()
+        if not sched_str:
+            slot_dt = base_dt + timedelta(minutes=idx * interval_min)
+            sched_str = slot_dt.strftime("%Y-%m-%dT%H:%M")
+        raw_title = str(item.get("title") or "").strip()
+        body_txt = str(item.get("content_body") or "").strip()
+        if not raw_title:
+            raw_title = (body_txt.splitlines()[0][:48] if body_txt else f"社媒素材排期 #{idx + 1}")
+        task_payload = {
+            "domain": "social",
+            "task_type": str(item.get("task_type") or "post"),
+            "profile_id": item.get("profile_id") or default_profile_id,
+            "platform": item.get("platform") or default_platform,
+            "scheduled_at": sched_str,
+            "title": raw_title,
+            "content_body": body_txt,
+            "media_urls": item.get("media_urls") if isinstance(item.get("media_urls"), list) else [],
+            "media_paths": item.get("media_paths") if isinstance(item.get("media_paths"), list) else [],
+            "target_url": str(item.get("target_url") or "").strip(),
+            "jitter_minutes": int(item.get("jitter_minutes", jitter_min)),
+            "slice_duration_min": int(item.get("slice_duration_min", 10)),
+            "swap_out_after": item.get("swap_out_after", swap_after),
+            "force_override_lock": bool(payload.get("force_override_lock", False)),
+        }
+        created.append(create_calendar_task(task_payload))
+
+    return {"created_count": len(created), "tasks": created}
 
 
 def execute_calendar_task(task_id: str) -> dict[str, Any]:
@@ -386,6 +594,16 @@ def execute_calendar_task(task_id: str) -> dict[str, Any]:
             elif task_type == "post":
                 studio_url = task["target_url"] or PLATFORM_STUDIO_URLS.get(platform, "https://x.com/compose/post")
                 cdp.navigate(profile_dir, studio_url, wait_until="domcontentloaded", timeout=20.0)
+                local_files = resolve_media_local_paths(json.loads(task["media_urls"] or "[]"))
+                uploaded_ok = False
+                if local_files:
+                    time.sleep(1.0)
+                    try:
+                        cdp.set_file_input(profile_dir, local_files)
+                        uploaded_ok = True
+                        time.sleep(0.8)
+                    except Exception:  # noqa: BLE001
+                        uploaded_ok = False
                 body = (task["content_body"] or "").strip()
                 typed_ok = False
                 if body:
@@ -396,9 +614,14 @@ def execute_calendar_task(task_id: str) -> dict[str, Any]:
                             break
                         except Exception:  # noqa: BLE001
                             continue
+                parts_done = []
+                if uploaded_ok:
+                    parts_done.append(f"挂入 {len(local_files)} 个本地素材")
+                if typed_ok:
+                    parts_done.append("拟人敲入文案草稿")
                 summary = (
-                    f"已打开 {platform} 创作者页面并拟人敲入文案草稿（待确认发布）"
-                    if typed_ok
+                    f"已打开 {platform} 创作者页面并{'、'.join(parts_done)}（待确认发布）"
+                    if parts_done
                     else f"已就绪 {platform} 创作者发布页（{studio_url}）"
                 )
             else:

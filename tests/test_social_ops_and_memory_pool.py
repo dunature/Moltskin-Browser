@@ -280,3 +280,88 @@ def test_social_warmup_cold_start_lock_and_graduation(api):
         },
     )
     assert allowed_post.status_code == 201
+
+
+def test_media_vault_batch_calendar_and_mcp_tools(api, tmp_path, monkeypatch):
+    from moltskin.services.core import cdp, launcher, mcp_server, security
+
+    # 1. Stage local .mp4 via file_path (Claude Code / Codex path) and raw stream upload (UI drag-drop path)
+    vid_file = tmp_path / "codex_hook_01.mp4"
+    vid_file.write_bytes(b"\x00\x00\x00\x18ftypmp42codex-demo-video")
+
+    staged = api.post("/api/v1/social-ops/media", json={"file_path": str(vid_file)})
+    assert staged.status_code == 201
+    vid_asset = staged.json()["data"]
+    assert vid_asset["kind"] == "video"
+    assert vid_asset["url"].startswith("/api/v1/social-ops/media/med_")
+
+    # Streamed binary upload (browser drag-and-drop)
+    streamed = api.post(
+        "/api/v1/social-ops/media?filename=cover_slide.png",
+        content=b"\x89PNG\r\n\x1a\ndemo-cover",
+        headers={"Content-Type": "image/png"},
+    )
+    assert streamed.status_code == 201
+    img_asset = streamed.json()["data"]
+    assert img_asset["kind"] == "image"
+
+    # Query-token preview URL works for <video>/<img> while unauthenticated requests get 401
+    raw_client = TestClient(main.app)
+    assert raw_client.get(vid_asset["url"]).status_code == 401
+    assert raw_client.get(f"{vid_asset['url']}?token={security.get_token()}").status_code == 200
+
+    # 2. Batch schedule staggered posts with media_paths + captions
+    win = api.post(
+        "/api/v1/profiles",
+        json={"name": "Creator US", "social_platform": "tiktok", "account_username": "@creator_us"},
+    ).json()["data"]
+
+    batch = api.post(
+        "/api/v1/social-ops/calendar/batch",
+        json={
+            "profile_id": win["id"],
+            "platform": "TikTok",
+            "start_at": "2026-12-15T20:00",
+            "interval_minutes": 720,
+            "items": [
+                {
+                    "title": "Hook Video 1",
+                    "content_body": "Wait until the end! #tiktokmade",
+                    "media_paths": [str(vid_file)],
+                },
+                {
+                    "title": "Carousel 2",
+                    "content_body": "Swipe for breakdown #growth",
+                    "media_urls": [img_asset["url"]],
+                },
+            ],
+        },
+    )
+    assert batch.status_code == 201
+    created_tasks = batch.json()["data"]["tasks"]
+    assert len(created_tasks) == 2
+    assert created_tasks[0]["media_items"][0]["kind"] == "video"
+    assert created_tasks[1]["scheduled_at"] == "2026-12-16T08:00"
+
+    # 3. Verify time-sliced post execution injects staged media via cdp.set_file_input + types caption
+    uploaded_calls: list[list[str]] = []
+    monkeypatch.setattr(launcher, "launch", lambda *a, **kw: {"session_id": "s_mock"})
+    monkeypatch.setattr(cdp, "navigate", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(cdp, "set_file_input", lambda _d, files, **kw: (uploaded_calls.append(list(files)) or {"uploaded_count": len(files)}))
+    monkeypatch.setattr(cdp, "fill", lambda *a, **kw: {"typed": 10})
+
+    ran = api.post(f"/api/v1/social-ops/calendar/{created_tasks[0]['id']}/run", json={}).json()["data"]
+    assert "挂入 1 个本地素材" in ran["summary"]
+    assert len(uploaded_calls) == 1
+    assert uploaded_calls[0][0].endswith("codex_hook_01.mp4")
+
+    # 4. Verify MCP server registers all Claude Code / Codex media & calendar tools
+    for fn_name in (
+        "upload_file_to_page",
+        "stage_social_media",
+        "schedule_social_post",
+        "batch_schedule_social_posts",
+        "list_social_calendar",
+        "run_social_calendar_task",
+    ):
+        assert callable(getattr(mcp_server, fn_name, None))

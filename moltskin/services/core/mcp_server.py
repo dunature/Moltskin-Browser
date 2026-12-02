@@ -137,9 +137,12 @@ mcp = MCPServer(
         "1. Discover or create an environment (`list_profiles`, `create_profile`), optionally binding a raw "
         "vendor/curl proxy snippet via `assign_profile_proxy` or `proxy_text`.\n"
         "2. Start the window (`launch_profile`), then inspect & drive pages stealthily (`navigate_page`, "
-        "`snapshot_page`, `wait_for_page`, `click_page`, `hover_page`, `fill_page`, `scroll_page`, "
-        "`press_key`, `navigate_history`, `evaluate_page`, `screenshot_page`).\n"
-        "3. `snapshot_page` runs in an isolated world (zero Runtime.enable) and redacts password values; "
+        "`snapshot_page`, `wait_for_page`, `click_page`, `hover_page`, `fill_page`, `upload_file_to_page`, "
+        "`scroll_page`, `press_key`, `navigate_history`, `evaluate_page`, `screenshot_page`).\n"
+        "3. Push AI-generated videos/images and captions directly into the Social Calendar (`stage_social_media`, "
+        "`schedule_social_post`, `batch_schedule_social_posts`, `list_social_calendar`, `run_social_calendar_task`), "
+        "which automatically attaches media to Studio upload inputs via stealth DOM.setFileInputFiles.\n"
+        "4. `snapshot_page` runs in an isolated world (zero Runtime.enable) and redacts password values; "
         "`screenshot_page` returns a native MCP Image block for visual inspection."
     ),
 )
@@ -1054,6 +1057,188 @@ def manage_bookmarks(
     if action == "delete":
         return _request("DELETE", f"/bookmarks/{bookmark_id}")
     raise ValueError(f"Unsupported bookmark action: {action}")
+
+
+# ---------------------------------------------------------------------------
+# Social Media Asset Staging, Calendar Scheduling & Direct File Upload
+# (Designed for Claude Code, Codex & AI Video/Content Pipelines)
+# ---------------------------------------------------------------------------
+
+
+def _stage_local_or_remote_media(
+    *,
+    file_path: str = "",
+    filename: str = "",
+    data_base64: str = "",
+) -> dict[str, Any]:
+    api_url, _ = _resolve_connection()
+    is_local_daemon = "127.0.0.1" in api_url or "localhost" in api_url
+    clean_path = str(file_path or "").strip()
+    if clean_path:
+        src = Path(clean_path).expanduser().resolve()
+        if is_local_daemon and src.is_file():
+            return _request("POST", "/social-ops/media", json={"file_path": str(src)})
+        if src.is_file():
+            return _request(
+                "POST",
+                "/social-ops/media",
+                params={"filename": src.name},
+                content=src.read_bytes(),
+                headers={"Content-Type": "application/octet-stream"},
+            )
+        # Fallback: path may exist on the Moltskin host machine directly
+        return _request("POST", "/social-ops/media", json={"file_path": clean_path})
+    if data_base64:
+        return _request(
+            "POST",
+            "/social-ops/media",
+            json={"filename": filename or "media.mp4", "data_base64": data_base64},
+        )
+    raise ValueError("Provide either `file_path` (path to .mp4/.mov/.png/.jpg/.webp) or `data_base64`.")
+
+
+@mcp.tool()
+def upload_file_to_page(
+    profile_id: str,
+    file_paths: list[str],
+    selector: str = "input[type='file']",
+    target_id: str = "",
+) -> dict[str, Any]:
+    """Attach local video/image files directly into a running browser tab's `<input type='file'>` via stealth CDP DOM.setFileInputFiles (zero Runtime.enable).
+
+    Works across React, Shadow DOM, and iframes (TikTok Studio, YouTube Studio, X, Instagram, Reddit).
+    """
+    return _request(
+        "POST",
+        f"/profiles/{profile_id}/pages/upload",
+        json={"files": file_paths, "selector": selector, "target_id": target_id},
+    )
+
+
+@mcp.tool()
+def stage_social_media(
+    file_path: str = "",
+    filename: str = "",
+    data_base64: str = "",
+) -> dict[str, Any]:
+    """Ingest a rendered video (`.mp4`/`.mov`/`.webm`) or image (`.png`/`.jpg`/`.webp`/`.gif`) into Moltskin's local media vault.
+
+    Returns `{id, filename, kind, mime, size_bytes, url}` ready for `schedule_social_post` or `batch_schedule_social_posts`.
+    """
+    return _stage_local_or_remote_media(file_path=file_path, filename=filename, data_base64=data_base64)
+
+
+@mcp.tool()
+def schedule_social_post(
+    title: str,
+    content_body: str = "",
+    media_paths: list[str] | None = None,
+    media_urls: list[str] | None = None,
+    profile_id: str = "",
+    platform: str = "TikTok",
+    scheduled_at: str = "",
+    target_url: str = "",
+    jitter_minutes: int = 12,
+    slice_duration_min: int = 10,
+    swap_out_after: bool = True,
+    run_now: bool = False,
+) -> dict[str, Any]:
+    """Push a finished video/image post + caption/hashtags from Claude Code or Codex into Moltskin's Social Calendar (`#/social-calendar`).
+
+    - Pass `media_paths=["/abs/path/to/video.mp4"]` (automatically staged into Moltskin's media vault) and/or `media_urls`.
+    - `scheduled_at`: ISO local time `YYYY-MM-DDTHH:MM` (defaults to current time if omitted).
+    - Set `run_now=True` to immediately launch the profile in a time-slice, open the platform's creator upload page,
+      inject the video/images into `<input type='file'>`, and human-type `content_body`.
+    """
+    staged_urls: list[str] = list(media_urls or [])
+    for fp in media_paths or []:
+        if str(fp or "").strip():
+            asset = _stage_local_or_remote_media(file_path=str(fp).strip())
+            if asset["url"] not in staged_urls:
+                staged_urls.append(asset["url"])
+    created = _request(
+        "POST",
+        "/social-ops/calendar",
+        json={
+            "domain": "social",
+            "task_type": "post",
+            "title": title,
+            "content_body": content_body,
+            "media_urls": staged_urls,
+            "profile_id": profile_id or None,
+            "platform": platform,
+            "scheduled_at": scheduled_at,
+            "target_url": target_url,
+            "jitter_minutes": jitter_minutes,
+            "slice_duration_min": slice_duration_min,
+            "swap_out_after": swap_out_after,
+        },
+    )
+    if run_now:
+        exec_res = _request("POST", f"/social-ops/calendar/{created['id']}/run", json={})
+        return {"task": created, "execution": exec_res}
+    return created
+
+
+@mcp.tool()
+def batch_schedule_social_posts(
+    items: list[dict[str, Any]],
+    profile_id: str = "",
+    platform: str = "TikTok",
+    start_at: str = "",
+    interval_minutes: int = 720,
+    jitter_minutes: int = 12,
+    swap_out_after: bool = True,
+) -> dict[str, Any]:
+    """Batch-push multiple generated videos/images + captions into the Social Calendar with automatic staggered intervals.
+
+    Each element in `items` supports `{title, content_body, media_paths: [...], media_urls: [...], scheduled_at?, profile_id?, platform?}`.
+    """
+    normalized_items: list[dict[str, Any]] = []
+    for raw in items:
+        entry = dict(raw)
+        urls = list(entry.get("media_urls") or [])
+        for fp in entry.pop("media_paths", None) or []:
+            if str(fp or "").strip():
+                asset = _stage_local_or_remote_media(file_path=str(fp).strip())
+                if asset["url"] not in urls:
+                    urls.append(asset["url"])
+        entry["media_urls"] = urls
+        normalized_items.append(entry)
+    return _request(
+        "POST",
+        "/social-ops/calendar/batch",
+        json={
+            "items": normalized_items,
+            "profile_id": profile_id or None,
+            "platform": platform,
+            "start_at": start_at,
+            "interval_minutes": interval_minutes,
+            "jitter_minutes": jitter_minutes,
+            "swap_out_after": swap_out_after,
+        },
+    )
+
+
+@mcp.tool()
+def list_social_calendar(
+    month: str = "",
+    profile_id: str = "",
+    status: str = "all",
+) -> list[dict[str, Any]]:
+    """List scheduled or completed social posts and warm-up tasks in the Social Calendar (`month`: `YYYY-MM`)."""
+    params: dict[str, Any] = {"domain": "social", "status": status}
+    if month:
+        params["month"] = month
+    if profile_id:
+        params["profile_id"] = profile_id
+    return _request("GET", "/social-ops/calendar", params=params)
+
+
+@mcp.tool()
+def run_social_calendar_task(task_id: str) -> dict[str, Any]:
+    """Immediately execute a scheduled Social Calendar task inside a managed time-slice (attaches media & types caption)."""
+    return _request("POST", f"/social-ops/calendar/{task_id}/run", json={})
 
 
 if __name__ == "__main__":

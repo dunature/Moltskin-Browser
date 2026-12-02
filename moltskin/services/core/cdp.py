@@ -1649,6 +1649,107 @@ def evaluate(
         return {"target_id": target["target_id"], "result": result}
 
 
+def set_file_input(
+    profile_dir: str | Path,
+    files: list[str | Path],
+    *,
+    selector: str = "input[type='file']",
+    target_id: str = "",
+) -> dict[str, Any]:
+    """Attach local video/image files to a file input via DOM.setFileInputFiles (zero Runtime.enable)."""
+    if not files:
+        raise CDPError("EMPTY_FILES", "请至少提供 1 个本地素材文件", 422)
+    clean_paths: list[str] = []
+    has_video = False
+    for raw in files:
+        p = Path(raw).expanduser().resolve()
+        if not p.is_file():
+            raise CDPError("FILE_NOT_FOUND", f"本地素材文件不存在：{raw}", 404)
+        if p.suffix.lower() in {".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv"}:
+            has_video = True
+        clean_paths.append(str(p))
+
+    sel = (selector or "input[type='file']").strip() or "input[type='file']"
+    with CDPBrowserSession(profile_dir) as sess:
+        sid, target = sess.attach_page(target_id)
+        doc = sess.call("DOM.getDocument", {"depth": -1, "pierce": True}, session_id=sid)
+        root = doc.get("root") or {}
+        root_id = int(root.get("nodeId") or 0)
+
+        chosen_node_id: int | None = None
+        chosen_backend_id: int | None = None
+
+        if root_id and sel != "input[type='file']":
+            try:
+                q = sess.call("DOM.querySelector", {"nodeId": root_id, "selector": sel}, session_id=sid)
+                nid = int(q.get("nodeId") or 0)
+                if nid > 0:
+                    chosen_node_id = nid
+            except Exception:
+                chosen_node_id = None
+
+        if chosen_node_id is None:
+            # Walk pierced DOM + ShadowRoots + iframes to find best <input type="file">
+            candidates: list[tuple[int, int]] = []
+
+            def _walk(node: dict[str, Any]) -> None:
+                if str(node.get("nodeName") or "").upper() == "INPUT":
+                    attrs_raw = node.get("attributes") or []
+                    attrs = {
+                        str(attrs_raw[i]).lower(): str(attrs_raw[i + 1])
+                        for i in range(0, len(attrs_raw) - 1, 2)
+                    }
+                    if attrs.get("type", "").lower() == "file":
+                        accept = attrs.get("accept", "").lower()
+                        score = 1
+                        if has_video and ("video" in accept or ".mp4" in accept or not accept):
+                            score = 3 if "video" in accept or ".mp4" in accept else 2
+                        elif not has_video and ("image" in accept or not accept):
+                            score = 3 if "image" in accept else 2
+                        bid = int(node.get("backendNodeId") or 0)
+                        if bid > 0:
+                            candidates.append((score, bid))
+                for child in node.get("children") or []:
+                    _walk(child)
+                for sr in node.get("shadowRoots") or []:
+                    _walk(sr)
+                if isinstance(node.get("contentDocument"), dict):
+                    _walk(node["contentDocument"])
+
+            _walk(root)
+            if candidates:
+                candidates.sort(key=lambda x: x[0], reverse=True)
+                chosen_backend_id = candidates[0][1]
+
+        if chosen_node_id is None and chosen_backend_id is None and root_id:
+            try:
+                q = sess.call(
+                    "DOM.querySelector",
+                    {"nodeId": root_id, "selector": "input[type='file']"},
+                    session_id=sid,
+                )
+                nid = int(q.get("nodeId") or 0)
+                if nid > 0:
+                    chosen_node_id = nid
+            except Exception:
+                pass
+
+        if chosen_node_id is None and chosen_backend_id is None:
+            raise CDPError("FILE_INPUT_NOT_FOUND", "当前页面未找到文件上传控件 (<input type='file'>)", 422)
+
+        params: dict[str, Any] = {"files": clean_paths}
+        if chosen_backend_id is not None:
+            params["backendNodeId"] = chosen_backend_id
+        else:
+            params["nodeId"] = chosen_node_id
+        sess.call("DOM.setFileInputFiles", params, session_id=sid)
+        return {
+            "target_id": target["target_id"],
+            "uploaded_count": len(clean_paths),
+            "files": [Path(p).name for p in clean_paths],
+        }
+
+
 def minimize_browser_window(profile_dir: str | Path) -> bool:
     """Minimize external Chromium OS window so background Agent work never covers Moltskin."""
     try:

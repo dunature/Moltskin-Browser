@@ -964,7 +964,69 @@ class MoltskinClient:
     def delete_bookmark(self, bookmark_id: str) -> dict[str, Any]:
         return self._request("DELETE", f"/bookmarks/{bookmark_id}")
 
+    def upload_files(
+        self,
+        profile_id: str,
+        files: list[str],
+        *,
+        selector: str = "input[type='file']",
+        target_id: str = "",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/upload",
+            json={"files": files, "selector": selector, "target_id": target_id},
+        )
+
+    def stage_social_media(self, file_path: str) -> dict[str, Any]:
+        p = Path(file_path).expanduser().resolve()
+        if "127.0.0.1" in self.base_url or "localhost" in self.base_url:
+            return self._request("POST", "/social-ops/media", json={"file_path": str(p)})
+        return self._request(
+            "POST",
+            "/social-ops/media",
+            params={"filename": p.name},
+            content=p.read_bytes(),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    def schedule_social_post(
+        self,
+        title: str,
+        *,
+        content_body: str = "",
+        media_paths: list[str] | None = None,
+        media_urls: list[str] | None = None,
+        profile_id: str | None = None,
+        platform: str = "TikTok",
+        scheduled_at: str = "",
+        jitter_minutes: int = 12,
+        swap_out_after: bool = True,
+    ) -> dict[str, Any]:
+        urls = list(media_urls or [])
+        for fp in media_paths or []:
+            staged = self.stage_social_media(fp)
+            if staged["url"] not in urls:
+                urls.append(staged["url"])
+        return self._request(
+            "POST",
+            "/social-ops/calendar",
+            json={
+                "domain": "social",
+                "task_type": "post",
+                "title": title,
+                "content_body": content_body,
+                "media_urls": urls,
+                "profile_id": profile_id,
+                "platform": platform,
+                "scheduled_at": scheduled_at,
+                "jitter_minutes": jitter_minutes,
+                "swap_out_after": swap_out_after,
+            },
+        )
+
     # MCP-matching method aliases for ergonomic parity ------------------------
+    upload_file_to_page = upload_files
     navigate_page = navigate
     snapshot_page = snapshot
     click_page = click

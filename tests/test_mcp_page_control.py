@@ -22,7 +22,7 @@ from moltskin.services.core import cdp, humanize, mcp_server
 def test_mcp_exposes_complete_agent_toolset():
     tools = mcp_server.mcp._tool_manager.list_tools()
     tool_names = {tool.name for tool in tools}
-    assert len(tool_names) == 57
+    assert len(tool_names) == 63
     expected = {
         # Profile lifecycle & state
         "list_profiles",
@@ -71,6 +71,13 @@ def test_mcp_exposes_complete_agent_toolset():
         "broadcast_windows",
         "warmup_profile",
         "manage_bookmarks",
+        # Social media asset vault, file upload & calendar scheduling for Claude Code / Codex
+        "upload_file_to_page",
+        "stage_social_media",
+        "schedule_social_post",
+        "batch_schedule_social_posts",
+        "list_social_calendar",
+        "run_social_calendar_task",
     }
     assert expected <= tool_names
 

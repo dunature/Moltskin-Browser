@@ -688,8 +688,14 @@ app = FastAPI(title="Moltskin", version=__version__, lifespan=lifespan)
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/v1") and path != "/api/v1/health":
+        expected_tok = get_token()
         auth = request.headers.get("authorization", "")
-        if auth != f"Bearer {get_token()}":
+        query_tok = (
+            request.query_params.get("token", "")
+            if request.method in ("GET", "HEAD") and path.startswith("/api/v1/social-ops/media/")
+            else ""
+        )
+        if auth != f"Bearer {expected_tok}" and query_tok != expected_tok:
             return JSONResponse(
                 status_code=401,
                 content={"error": {"code": "UNAUTHORIZED", "message": "token 无效"}},
@@ -3377,6 +3383,34 @@ def fill_profile_page(profile_id: str, payload: dict[str, Any]):
         _raise_cdp_error(exc)
 
 
+@app.post("/api/v1/profiles/{profile_id}/pages/upload")
+def upload_profile_page_files(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    raw_files = payload.get("files") or payload.get("file_paths") or []
+    if isinstance(raw_files, str):
+        raw_files = [raw_files]
+    resolved_files: list[str] = []
+    for item in raw_files:
+        s = str(item or "").strip()
+        if not s:
+            continue
+        if s.startswith("/api/v1/social-ops/media/"):
+            resolved_files.extend(social_ops.resolve_media_local_paths([s]))
+        else:
+            resolved_files.append(s)
+    try:
+        return {
+            "data": cdp.set_file_input(
+                directory,
+                resolved_files,
+                selector=str(payload.get("selector") or "input[type='file']"),
+                target_id=str(payload.get("target_id") or ""),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
 @app.post("/api/v1/profiles/{profile_id}/pages/press")
 def press_profile_page(profile_id: str, payload: dict[str, Any]):
     directory = _running_chromium_dir(profile_id)
@@ -4665,6 +4699,47 @@ def api_create_calendar_task(payload: dict[str, Any]):
         return {"data": social_ops.create_calendar_task(payload)}
     except ValueError as exc:
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/calendar/batch", status_code=201)
+def api_batch_create_calendar_tasks(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.batch_create_calendar_tasks(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/media", status_code=201)
+async def api_upload_social_media(request: Request, filename: str = ""):
+    ctype = (request.headers.get("content-type") or "").lower()
+    try:
+        if "application/json" in ctype:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("请求体须为 JSON 对象")
+            file_path = str(body.get("file_path") or "").strip()
+            if file_path:
+                return {"data": social_ops.ingest_local_media_file(file_path)}
+            b64 = str(body.get("data_base64") or "").strip()
+            fname = str(body.get("filename") or filename or "media.mp4").strip()
+            if not b64:
+                raise ValueError("请提供 file_path 或 data_base64")
+            raw_bytes = base64.b64decode(b64)
+            return {"data": social_ops.save_media_bytes(fname, raw_bytes)}
+        fname = (filename or request.headers.get("x-filename") or "upload.mp4").strip()
+        raw_bytes = await request.body()
+        return {"data": social_ops.save_media_bytes(fname, raw_bytes)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_MEDIA", "message": str(exc)}})
+
+
+@app.get("/api/v1/social-ops/media/{asset_id}")
+def api_get_social_media_asset(asset_id: str):
+    try:
+        target, mime = social_ops.get_media_file_path(asset_id)
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    return FileResponse(target, media_type=mime)
 
 
 @app.patch("/api/v1/social-ops/calendar/{task_id}")

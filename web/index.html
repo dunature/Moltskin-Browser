@@ -1221,6 +1221,55 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .cal-item.done { opacity: .62; }
 .cal-item-time { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 10px; color: var(--muted); flex: none; }
 .cal-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; }
+.cal-item-media-tag {
+  display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border-radius: 3px;
+  background: var(--accent-soft); color: var(--accent-strong); font-size: 9.5px; font-weight: 600; flex: none;
+}
+.cal-cell.drag-over {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.media-dropzone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 14px 12px; border: 1.5px dashed var(--border); border-radius: 9px;
+  background: var(--panel-2); color: var(--muted); text-align: center; cursor: pointer;
+  transition: border-color .14s, background .14s, color .14s;
+}
+.media-dropzone:hover, .media-dropzone.drag-over {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--panel)); color: var(--text);
+}
+.media-dropzone strong { font-size: 12.5px; font-weight: 580; color: var(--text); }
+.media-dropzone span { font-size: 11.5px; color: var(--dim); }
+.cal-media-grid {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+}
+.cal-media-grid:empty { display: none; }
+.cal-media-card {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px;
+  border-radius: 7px; border: 1px solid var(--border); background: var(--panel); max-width: 240px;
+}
+.cal-media-thumb {
+  width: 44px; height: 32px; border-radius: 5px; object-fit: cover; background: #0f172a; flex: none; display: block;
+}
+.cal-media-meta { display: flex; flex-direction: column; min-width: 0; font-size: 11.5px; }
+.cal-media-name { font-weight: 540; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-media-sub { font-size: 10.5px; color: var(--dim); }
+.cal-media-rm {
+  width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--dim);
+  display: inline-grid; place-items: center; cursor: pointer; flex: none; padding: 0;
+}
+.cal-media-rm:hover { background: var(--panel-2); color: var(--err); }
+.cbm-queue {
+  display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto;
+  padding: 4px 1px;
+}
+.cbm-row {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel);
+}
+.cbm-row-thumb {
+  width: 64px; height: 48px; border-radius: 6px; object-fit: cover; background: #0f172a; display: block;
+}
 
 /* Memory Pool & Radar Cards */
 .mem-policy-bar {
@@ -5354,6 +5403,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button class="toolgroup-btn icon-only" type="button" id="calNextMonthBtn" aria-label="下个月"><svg class="i"><use href="#i-right"/></svg></button>
             <button class="toolgroup-btn" type="button" id="calTodayBtn">本月</button>
           </div>
+          <button class="btn" type="button" id="calBatchImportBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量拖入素材</button>
           <button class="btn primary" type="button" id="calCreateTaskBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建排期</button>
         </div>
       </header>
@@ -6101,9 +6151,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <label for="calTaskSliceMin">时间片驻留上限（分钟）</label>
         <input class="input" type="number" id="calTaskSliceMin" min="1" max="120" value="8">
       </div>
+      <div class="field full" id="calMediaFieldWrap">
+        <label>视频 / 图片与文案素材（支持拖拽直传或 Claude Code / Codex MCP 自动推入）</label>
+        <div class="media-dropzone" id="calMediaDropzone" tabindex="0" role="button" aria-label="拖入或选择本地视频图片与文案文件">
+          <strong>拖拽本地视频 (.mp4/.mov)、图片 (.jpg/.png/.webp) 或 .txt/.md 文案到此</strong>
+          <span>点击可多选本地文件；若拖入 .txt/.md 文案将自动填入下方正文框，到点自动注入网页上传控件</span>
+          <input type="file" id="calMediaFileInput" multiple accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,.txt,.md" hidden>
+        </div>
+        <div class="cal-media-grid" id="calMediaList"></div>
+      </div>
       <div class="field full">
         <label for="calTaskContent">发布文案 / 养号赛道关键词（可选，采用零粘贴仿真敲入）</label>
-        <textarea class="input" id="calTaskContent" rows="3" placeholder="输入发帖正文、#标签 或本轮站内搜索互动的垂直关键词…"></textarea>
+        <textarea class="input" id="calTaskContent" rows="3" placeholder="输入发帖正文、#标签 或直接把 .txt 文案文件拖进上方区域自动读取…"></textarea>
       </div>
       <div class="field full">
         <label for="calTaskUrl">指定打开 URL（留空自动匹配对应平台创作者后台或推荐流）</label>
@@ -6117,6 +6176,61 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="foot">
       <button type="button" class="btn" data-close="calendarTaskMask">取消</button>
       <button type="submit" class="btn primary">保存排期</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 批量拖入视频 / 图文与错峰自动排期弹窗 -->
+<dialog class="mask" id="calBatchMediaMask" aria-labelledby="calBatchMediaTitle">
+  <form class="modal" id="calBatchMediaForm" style="width:min(680px, 95vw);max-width:680px">
+    <div class="head">
+      <span id="calBatchMediaTitle">批量拖入视频 / 图文素材自动排期</span>
+      <button type="button" class="x" data-close="calBatchMediaMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body" style="gap:12px">
+      <div class="field">
+        <label for="cbmProfile">目标指纹窗口</label>
+        <select class="select" id="cbmProfile"></select>
+      </div>
+      <div class="field">
+        <label for="cbmPlatform">目标社媒平台</label>
+        <select class="select" id="cbmPlatform">
+          <option value="TikTok">TikTok</option>
+          <option value="X">X (Twitter)</option>
+          <option value="Instagram">Instagram</option>
+          <option value="YouTube">YouTube</option>
+          <option value="Reddit">Reddit</option>
+          <option value="LinkedIn">LinkedIn</option>
+          <option value="Facebook">Facebook</option>
+          <option value="Pinterest">Pinterest</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="cbmStartAt">首条排期时间</label>
+        <input class="input" type="datetime-local" id="cbmStartAt" required>
+      </div>
+      <div class="field">
+        <label for="cbmIntervalHours">每条错峰间隔（小时）</label>
+        <input class="input" type="number" id="cbmIntervalHours" min="1" max="168" value="12">
+      </div>
+      <div class="field full">
+        <div class="media-dropzone" id="cbmDropzone" tabindex="0" role="button" aria-label="批量拖入视频图片与同名文案">
+          <strong>一次框选或拖入多个视频 (.mp4/.mov)、图片与同名 .txt/.md 文案</strong>
+          <span>同名视频与文案（如 hook_01.mp4 + hook_01.txt）会自动配对成一条排期；也支持 Claude Code / Codex 通过 MCP 工具 batch_schedule_social_posts 自动批量投递</span>
+          <input type="file" id="cbmFileInput" multiple accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,.txt,.md" hidden>
+        </div>
+      </div>
+      <div class="field full">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <label style="margin:0">待排入队列明细</label>
+          <span class="muted" id="cbmCountLabel" style="font-size:12px">尚未拖入素材</span>
+        </div>
+        <div class="cbm-queue" id="cbmQueueList"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="calBatchMediaMask">取消</button>
+      <button type="submit" class="btn primary" id="cbmSubmitBtn">一键错峰排入月历</button>
     </div>
   </form>
 </dialog>
@@ -18009,6 +18123,87 @@ function openLiveViewport(profileId) {
     cancelled: ["已取消", ""],
   };
 
+  let calModalMedia = [];
+  let cbmQueueItems = [];
+
+  function mediaPreviewUrl(u) {
+    if (!u) return "";
+    if (String(u).startsWith("/api/v1/social-ops/media/")) {
+      return `${u}${u.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}`;
+    }
+    return u;
+  }
+
+  function fmtMediaSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (!n) return "";
+    if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  async function uploadSocialMediaFile(file) {
+    const res = await fetch(`/api/v1/social-ops/media?filename=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + TOKEN,
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: file,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error?.message || "素材上传失败");
+    return body.data;
+  }
+
+  function renderCalModalMediaList() {
+    const box = $("calMediaList");
+    if (!box) return;
+    box.innerHTML = calModalMedia.map((m, idx) => {
+      const thumb = m.kind === "video"
+        ? `<video class="cal-media-thumb" src="${esc(mediaPreviewUrl(m.url))}" muted preload="metadata"></video>`
+        : `<img class="cal-media-thumb" src="${esc(mediaPreviewUrl(m.url))}" alt="" loading="lazy">`;
+      const sub = [m.kind === "video" ? "视频" : "图片", fmtMediaSize(m.size_bytes)].filter(Boolean).join(" · ");
+      return `<div class="cal-media-card">
+        ${thumb}
+        <div class="cal-media-meta">
+          <span class="cal-media-name" title="${esc(m.filename || "")}">${esc(m.filename || "素材")}</span>
+          <span class="cal-media-sub">${esc(sub)}</span>
+        </div>
+        <button type="button" class="cal-media-rm" data-cal-med-rm="${idx}" aria-label="移除素材" title="移除素材">${icon("x")}</button>
+      </div>`;
+    }).join("");
+  }
+
+  async function ingestFilesIntoCalModal(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const textFiles = files.filter((f) => /\.(txt|md)$/i.test(f.name));
+    const mediaFiles = files.filter((f) => !/\.(txt|md)$/i.test(f.name));
+    for (const tf of textFiles) {
+      const txt = (await tf.text()).trim();
+      if (txt) {
+        $("calTaskContent").value = $("calTaskContent").value.trim()
+          ? `${$("calTaskContent").value.trim()}\n\n${txt}`
+          : txt;
+        if (!$("calTaskTitle").value.trim()) {
+          $("calTaskTitle").value = tf.name.replace(/\.[^.]+$/, "").slice(0, 80);
+        }
+      }
+    }
+    for (const mf of mediaFiles) {
+      try {
+        const uploaded = await uploadSocialMediaFile(mf);
+        calModalMedia.push(uploaded);
+        if (!$("calTaskTitle").value.trim()) {
+          $("calTaskTitle").value = mf.name.replace(/\.[^.]+$/, "").slice(0, 80);
+        }
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+    renderCalModalMediaList();
+  }
+
   function openCalendarTaskModal(prefill = {}) {
     $("calTaskProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
     $("calTaskId").value = prefill.id || "";
@@ -18032,6 +18227,15 @@ function openLiveViewport(profileId) {
     $("calTaskContent").value = prefill.content_body || "";
     $("calTaskUrl").value = prefill.target_url || "";
     $("calTaskSwapAfter").checked = prefill.swap_out_after !== false;
+    calModalMedia = Array.isArray(prefill.media_items) && prefill.media_items.length
+      ? prefill.media_items.map((x) => ({ ...x }))
+      : (prefill.media_urls || []).map((u) => ({
+          url: u,
+          filename: String(u).split("/").pop(),
+          kind: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) ? "video" : "image",
+        }));
+    renderCalModalMediaList();
+    if ($("calMediaFileInput")) $("calMediaFileInput").value = "";
     openModal("calendarTaskMask");
   }
 
@@ -18083,8 +18287,14 @@ function openLiveViewport(profileId) {
       const pillsHtml = dayItems.slice(0, 4).map((item) => {
         const hm = String(item.scheduled_at || "").slice(11, 16) || "00:00";
         const doneCls = item.status === "completed" ? "done" : "";
+        const mItems = item.media_items || [];
+        const hasVid = mItems.some((m) => m.kind === "video");
+        const mediaTag = mItems.length
+          ? `<span class="cal-item-media-tag">${hasVid ? "视频" : `${mItems.length}图`}</span>`
+          : "";
         return `<button type="button" class="cal-item type-${esc(item.task_type)} ${doneCls}" data-cal-edit="${esc(item.id)}" title="${esc(`${hm} [${item.platform}] ${item.title}`)}">
           <span class="cal-item-time">${esc(hm)}</span>
+          ${mediaTag}
           <span class="cal-item-title">${esc(item.platform)} · ${esc(item.title)}</span>
         </button>`;
       }).join("");
@@ -18114,9 +18324,18 @@ function openLiveViewport(profileId) {
               <div style="font-weight:560">${esc(t.platform)} · ${esc(t.profile_name ? `#${profileSeq(t.profile_id)} ${t.profile_name}` : "未绑定窗口")}</div>
               ${t.account_username ? `<div class="muted" style="font-size:11px">${esc(t.account_username)}</div>` : ""}
             </td>
-            <td style="max-width:240px">
-              <div style="font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</div>
-              ${t.content_body ? `<div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.content_body)}</div>` : ""}
+            <td style="max-width:260px">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                ${(t.media_items && t.media_items.length)
+                  ? (t.media_items[0].kind === "video"
+                      ? `<video class="cal-media-thumb" src="${esc(mediaPreviewUrl(t.media_items[0].url))}" muted preload="metadata"></video>`
+                      : `<img class="cal-media-thumb" src="${esc(mediaPreviewUrl(t.media_items[0].url))}" alt="" loading="lazy">`)
+                  : ""}
+                <div style="min-width:0">
+                  <div style="font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</div>
+                  ${t.content_body ? `<div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.content_body)}</div>` : ""}
+                </div>
+              </div>
             </td>
             <td class="nowrap">${t.swap_out_after ? '<span class="ops-badge ok">跑完休眠省内存</span>' : '<span class="ops-badge">保持常驻</span>'}</td>
             <td style="max-width:220px">
@@ -18167,6 +18386,191 @@ function openLiveViewport(profileId) {
   });
   $("calCreateTaskBtn")?.addEventListener("click", () => openCalendarTaskModal());
 
+  // Single-task dropzone & direct day-cell drag-and-drop
+  function bindDropSurface(el, onFiles) {
+    if (!el) return;
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      el.classList.add("drag-over");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("drag-over");
+      if (e.dataTransfer?.files?.length) onFiles(e.dataTransfer.files);
+    });
+  }
+
+  $("calMediaDropzone")?.addEventListener("click", () => $("calMediaFileInput")?.click());
+  $("calMediaDropzone")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      $("calMediaFileInput")?.click();
+    }
+  });
+  $("calMediaFileInput")?.addEventListener("change", (e) => {
+    if (e.target.files?.length) ingestFilesIntoCalModal(e.target.files);
+    e.target.value = "";
+  });
+  bindDropSurface($("calMediaDropzone"), (files) => ingestFilesIntoCalModal(files));
+  $("calMediaList")?.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-cal-med-rm]");
+    if (!rm) return;
+    calModalMedia.splice(Number(rm.dataset.calMedRm), 1);
+    renderCalModalMediaList();
+  });
+
+  // Drag video/image/caption directly onto any day cell in the calendar month grid
+  $("calMonthGrid")?.addEventListener("dragover", (e) => {
+    const cell = e.target.closest(".cal-cell");
+    if (!cell) return;
+    e.preventDefault();
+    document.querySelectorAll("#calMonthGrid .cal-cell.drag-over").forEach((c) => {
+      if (c !== cell) c.classList.remove("drag-over");
+    });
+    cell.classList.add("drag-over");
+  });
+  $("calMonthGrid")?.addEventListener("dragleave", (e) => {
+    const cell = e.target.closest(".cal-cell");
+    if (cell && !cell.contains(e.relatedTarget)) cell.classList.remove("drag-over");
+  });
+  $("calMonthGrid")?.addEventListener("drop", async (e) => {
+    const cell = e.target.closest(".cal-cell");
+    document.querySelectorAll("#calMonthGrid .cal-cell.drag-over").forEach((c) => c.classList.remove("drag-over"));
+    if (!cell || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    openCalendarTaskModal({ scheduled_at: `${cell.dataset.calDay}T20:00` });
+    await ingestFilesIntoCalModal(e.dataTransfer.files);
+  });
+
+  // Batch drag-and-drop media + matching .txt/.md caption modal
+  function renderCbmQueue() {
+    const list = $("cbmQueueList");
+    if (!list) return;
+    if ($("cbmCountLabel")) {
+      $("cbmCountLabel").textContent = cbmQueueItems.length
+        ? `共 ${cbmQueueItems.length} 条待排期素材`
+        : "尚未拖入素材";
+    }
+    list.innerHTML = cbmQueueItems.map((it, idx) => {
+      const m0 = it.media[0];
+      const thumb = m0
+        ? (m0.kind === "video"
+            ? `<video class="cbm-row-thumb" src="${esc(mediaPreviewUrl(m0.url))}" muted preload="metadata"></video>`
+            : `<img class="cbm-row-thumb" src="${esc(mediaPreviewUrl(m0.url))}" alt="" loading="lazy">`)
+        : `<div class="cbm-row-thumb" style="display:grid;place-items:center;color:#94a3b8;font-size:11px">纯文本</div>`;
+      return `<div class="cbm-row" data-cbm-idx="${idx}">
+        ${thumb}
+        <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+          <input class="input" data-cbm-title="${idx}" value="${esc(it.title)}" placeholder="排期标题" style="height:28px;font-size:12px">
+          <textarea class="input" data-cbm-body="${idx}" rows="2" placeholder="发布正文与 #标签（可选）" style="font-size:12px">${esc(it.content_body)}</textarea>
+        </div>
+        <button type="button" class="cal-media-rm" data-cbm-rm="${idx}" aria-label="移除">${icon("x")}</button>
+      </div>`;
+    }).join("");
+  }
+
+  async function ingestFilesIntoBatchModal(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const textByStem = new Map();
+    const mediaFiles = [];
+    for (const f of files) {
+      const stem = f.name.replace(/\.[^.]+$/, "").toLowerCase();
+      if (/\.(txt|md)$/i.test(f.name)) {
+        textByStem.set(stem, (await f.text()).trim());
+      } else {
+        mediaFiles.push({ file: f, stem, rawStem: f.name.replace(/\.[^.]+$/, "") });
+      }
+    }
+    const usedStems = new Set();
+    for (const mf of mediaFiles) {
+      try {
+        const uploaded = await uploadSocialMediaFile(mf.file);
+        const pairedTxt = textByStem.get(mf.stem) || "";
+        if (pairedTxt) usedStems.add(mf.stem);
+        cbmQueueItems.push({
+          title: mf.rawStem.slice(0, 80) || "社媒素材发布",
+          content_body: pairedTxt,
+          media: [uploaded],
+        });
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+    for (const [stem, txt] of textByStem.entries()) {
+      if (!usedStems.has(stem) && txt) {
+        cbmQueueItems.push({ title: stem.slice(0, 80), content_body: txt, media: [] });
+      }
+    }
+    renderCbmQueue();
+  }
+
+  $("calBatchImportBtn")?.addEventListener("click", () => {
+    $("cbmProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
+    $("cbmProfile").value = state.profiles[0]?.id || "";
+    const now = new Date();
+    now.setHours(20, 0, 0, 0);
+    const pad = (n) => String(n).padStart(2, "0");
+    $("cbmStartAt").value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T20:00`;
+    cbmQueueItems = [];
+    renderCbmQueue();
+    openModal("calBatchMediaMask");
+  });
+
+  $("cbmDropzone")?.addEventListener("click", () => $("cbmFileInput")?.click());
+  $("cbmFileInput")?.addEventListener("change", (e) => {
+    if (e.target.files?.length) ingestFilesIntoBatchModal(e.target.files);
+    e.target.value = "";
+  });
+  bindDropSurface($("cbmDropzone"), (files) => ingestFilesIntoBatchModal(files));
+
+  $("cbmQueueList")?.addEventListener("input", (e) => {
+    const tEl = e.target.closest("[data-cbm-title]");
+    if (tEl && cbmQueueItems[tEl.dataset.cbmTitle]) cbmQueueItems[tEl.dataset.cbmTitle].title = tEl.value;
+    const bEl = e.target.closest("[data-cbm-body]");
+    if (bEl && cbmQueueItems[bEl.dataset.cbmBody]) cbmQueueItems[bEl.dataset.cbmBody].content_body = bEl.value;
+  });
+  $("cbmQueueList")?.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-cbm-rm]");
+    if (!rm) return;
+    cbmQueueItems.splice(Number(rm.dataset.cbmRm), 1);
+    renderCbmQueue();
+  });
+
+  $("calBatchMediaForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!cbmQueueItems.length) {
+      return toast("请先拖入或选择至少 1 个视频、图片或文案文件", true);
+    }
+    const btn = $("cbmSubmitBtn");
+    btn.disabled = true;
+    try {
+      const intervalMin = Math.max(60, (Number($("cbmIntervalHours").value) || 12) * 60);
+      const res = await api("/social-ops/calendar/batch", {
+        method: "POST",
+        body: JSON.stringify({
+          profile_id: $("cbmProfile").value || null,
+          platform: $("cbmPlatform").value,
+          start_at: $("cbmStartAt").value,
+          interval_minutes: intervalMin,
+          items: cbmQueueItems.map((it) => ({
+            title: it.title.trim() || "社媒素材排期",
+            content_body: it.content_body,
+            media_urls: it.media.map((m) => m.url),
+          })),
+        }),
+      });
+      closeModal("calBatchMediaMask");
+      toast(`已错峰排入 ${res.created_count} 条社媒素材任务`);
+      window.loadSocialCalendar();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $("calendarTaskForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("calTaskId").value;
@@ -18180,6 +18584,7 @@ function openLiveViewport(profileId) {
       jitter_minutes: Number($("calTaskJitter").value) || 0,
       slice_duration_min: Number($("calTaskSliceMin").value) || 8,
       content_body: $("calTaskContent").value,
+      media_urls: calModalMedia.map((m) => m.url),
       target_url: $("calTaskUrl").value.trim(),
       swap_out_after: $("calTaskSwapAfter").checked,
     };
