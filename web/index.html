@@ -719,6 +719,64 @@ tr:hover .tags-edit-btn, .tags-cell:focus-within .tags-edit-btn { opacity: 1; }
 .tags-edit-btn:hover { background: var(--raised); color: var(--text); }
 .tags-edit-btn .i { width: 12.5px; height: 12.5px; }
 
+/* Quick Group Cell & Modals */
+.group-cell {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; cursor: pointer;
+}
+.group-cell-pill {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0;
+  color: var(--muted); font-size: 12.5px; border-radius: 5px; padding: 2px 6px; margin-left: -6px;
+  transition: background .12s, color .12s;
+}
+.group-cell:hover .group-cell-pill { background: var(--panel-2); color: var(--text); }
+.group-cell-pill.assigned {
+  margin-left: 0; background: var(--panel-2); border: 1px solid var(--border-soft);
+  color: var(--text); font-size: 12px; font-weight: 500; padding: 2px 7px;
+}
+.group-cell-pill .i { width: 12px; height: 12px; color: var(--muted); flex: none; }
+.group-edit-btn {
+  width: 22px; height: 22px; border: 0; border-radius: 5px; padding: 0; flex: none;
+  background: transparent; color: var(--dim); display: inline-grid; place-items: center;
+  cursor: pointer; opacity: 0; transition: opacity .12s, background .12s, color .12s;
+}
+tr:hover .group-edit-btn, .group-cell:focus-within .group-edit-btn { opacity: 1; }
+.group-edit-btn:hover { background: var(--raised); color: var(--text); }
+.group-edit-btn .i { width: 12.5px; height: 12.5px; }
+.card-group-link {
+  border: 0; background: transparent; padding: 0 3px; margin: 0 -3px; border-radius: 4px;
+  color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted var(--border);
+}
+.card-group-link:hover { color: var(--accent); background: var(--panel-2); }
+.qgrp-list {
+  display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto;
+  padding: 4px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border-soft);
+}
+.qgrp-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+  color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.qgrp-item:hover { background: var(--panel); }
+.qgrp-item.active {
+  background: var(--panel); border-color: var(--accent);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%); font-weight: 560;
+}
+.qgrp-item .qgrp-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.qgrp-item .qgrp-main .i { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.qgrp-item.active .qgrp-main .i { color: var(--accent); }
+.qgrp-item .qgrp-cnt { font-size: 11.5px; color: var(--dim); flex: none; }
+.gmem-list {
+  display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto;
+  padding: 6px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+}
+.gmem-row {
+  display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--border-soft); cursor: pointer; font-size: 12.5px;
+}
+.gmem-row:hover { border-color: var(--border); }
+.gmem-row.checked { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
+
 .qtag-box {
   display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; padding: 8px 10px;
   border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border-soft);
@@ -4324,6 +4382,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <div class="empty-actions">
               <button class="btn primary" id="windowEmptyCreate" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
               <button class="btn" id="windowEmptyImport" data-action="import"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>导入配置</button>
+              <button class="btn primary" id="windowEmptyAssignGroup" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>移入现有窗口</button>
               <button class="btn" id="windowEmptyReset" hidden>查看全部环境</button>
             </div>
           </div>
@@ -7695,6 +7754,60 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
+<!-- 行内快捷设置分组 / 批量移动分组弹窗 -->
+<dialog class="mask" id="quickGroupMask" aria-labelledby="quickGroupTitle">
+  <div class="modal" style="width:min(440px, 94vw)">
+    <div class="head">
+      <span id="quickGroupTitle">移动分组</span>
+      <button class="x" type="button" data-close="quickGroupMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:14px">
+      <div class="muted" id="quickGroupTarget" style="font-size:12px;margin-top:-4px"></div>
+      <div class="field">
+        <label>选择目标分组</label>
+        <div class="qgrp-list" id="quickGroupList" role="listbox" aria-label="可选分组"></div>
+      </div>
+      <div class="field">
+        <label for="quickGroupNewInput">或直接新建分组并移入</label>
+        <div style="display:flex;gap:6px">
+          <input class="input" id="quickGroupNewInput" maxlength="48" placeholder="输入新分组名称（例如：TikTok美区矩阵）" style="flex:1">
+          <button class="btn small" type="button" id="quickGroupCreateBtn">新建并选中</button>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="quickGroupMask">取消</button>
+      <button class="btn primary" type="button" id="quickGroupSaveBtn">保存分组</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 分组管理：勾选添加/移出组内浏览器窗口弹窗 -->
+<dialog class="mask" id="groupMembersMask" aria-labelledby="groupMembersTitle">
+  <div class="modal" style="width:min(520px, 95vw)">
+    <div class="head">
+      <span id="groupMembersTitle">管理分组成员</span>
+      <button class="x" type="button" data-close="groupMembersMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <input class="input" type="search" id="groupMembersSearch" placeholder="搜索窗口名称、账号或备注…" style="flex:1;min-width:160px;height:30px;font-size:12.5px">
+        <div style="display:flex;gap:5px;align-items:center">
+          <button class="btn small" type="button" id="gmemSelectUngrouped">勾选未分组</button>
+          <button class="btn small" type="button" id="gmemSelectAll">全选</button>
+          <button class="btn small ghost" type="button" id="gmemClearAll">清空</button>
+        </div>
+      </div>
+      <div class="gmem-list" id="groupMembersList"></div>
+      <div class="muted" id="groupMembersSummary" style="font-size:12px"></div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="groupMembersMask">取消</button>
+      <button class="btn primary" type="button" id="groupMembersSaveBtn">保存成员归属</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 const TOKEN = "__MOLTSKIN_TOKEN__";
 window.__MOLTSKIN_API_TOKEN__ = TOKEN;
@@ -8402,7 +8515,12 @@ function rowHtml(p, index) {
       </div>
     </td>
     ${c.sequence ? `<td class="dim">${profileSeq(p.id)}</td>` : ""}
-    ${c.group ? `<td class="muted ellipsis" title="${esc(p.group?.name || "未分组")}">${esc(p.group?.name || "未分组")}</td>` : ""}
+    ${c.group ? `<td>
+      <div class="group-cell" data-action="quick-group" data-id="${p.id}" title="点击调整所属分组">
+        <span class="group-cell-pill ${p.group ? "assigned" : ""}">${p.group ? icon("folder") : ""}<span class="ellipsis">${esc(p.group?.name || "未分组")}</span></span>
+        <button type="button" class="group-edit-btn" data-action="quick-group" data-id="${p.id}" aria-label="修改分组" title="修改分组">${icon("edit")}</button>
+      </div>
+    </td>` : ""}
     ${c.proxy ? `<td>
       <div class="ip-cell">
         ${proxy.badgeHtml || `<span class="badge">${proxy.flag || icon("globe")}</span>`}
@@ -8459,7 +8577,7 @@ function cardHtml(p) {
       <input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}">
       <div class="grow">
         <button type="button" class="env-card-name" data-action="detail" data-id="${p.id}" aria-haspopup="dialog">${esc(p.name)}</button>
-        <div class="env-card-sub">${engineName(p)} · ${esc(p.group?.name || "未分组")}</div>
+        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-group" data-id="${p.id}" title="点击调整所属分组">${esc(p.group?.name || "未分组")}</button></div>
       </div>
       ${statusHtml(p)}
     </div>
@@ -8512,11 +8630,23 @@ function renderList() {
   $("empty").hidden = !empty;
   if (empty) {
     const filteredOut = state.profiles.length > 0;
-    $("windowEmptyTitle").textContent = filteredOut ? "没有匹配的环境" : "还没有浏览器环境";
-    $("windowEmptyHint").textContent = filteredOut
-      ? "试试其他关键词，或清除当前筛选条件。" : "为第一个 Moltskin Chromium 环境命名，或一键生成自洽指纹画像。";
+    const activeGrp = (filteredOut && state.groupId && state.groupId !== "__none__" && !state.search.trim() && !state.tag)
+      ? (state.groups || []).find((g) => g.id === state.groupId)
+      : null;
+    if (activeGrp) {
+      $("windowEmptyTitle").textContent = `分组「${activeGrp.name}」还没有移入窗口`;
+      $("windowEmptyHint").textContent = "点击下方按钮将现有浏览器窗口勾选归入此分组，或查看全部环境。";
+    } else {
+      $("windowEmptyTitle").textContent = filteredOut ? "没有匹配的环境" : "还没有浏览器环境";
+      $("windowEmptyHint").textContent = filteredOut
+        ? "试试其他关键词，或清除当前筛选条件。" : "为第一个 Moltskin Chromium 环境命名，或一键生成自洽指纹画像。";
+    }
     $("windowEmptyCreate").hidden = filteredOut;
     $("windowEmptyImport").hidden = filteredOut;
+    if ($("windowEmptyAssignGroup")) {
+      $("windowEmptyAssignGroup").hidden = !activeGrp;
+      $("windowEmptyAssignGroup").dataset.groupId = activeGrp ? activeGrp.id : "";
+    }
     $("windowEmptyReset").hidden = !filteredOut;
   }
 
@@ -8707,6 +8837,9 @@ $("groupFilterBtn").onclick = (e) => {
     state.groups.length ? '<div class="sep"></div>' : "",
     ...state.groups.map((g) => `<button data-group-pick="${g.id}">
       <span style="flex:1">${esc(g.name)}</span><span class="dim">${g.profile_count ?? ""}</span></button>`),
+    '<div class="sep"></div>',
+    `<button data-group-new-from-filter="1">${icon("plus")}新建分组并移入窗口…</button>`,
+    `<button data-group-goto-manage="1">${icon("folder")}前往分组管理</button>`,
   ];
   openPop(e.currentTarget, `<div class="scroll-list">${items.join("")}</div>`, { align: "right" });
 };
@@ -8721,9 +8854,27 @@ $("tagFilterBtn").onclick = (e) => {
   openPop(e.currentTarget, `<div class="scroll-list">${items.join("")}</div>`, { align: "right" });
 };
 
-pop.addEventListener("click", (e) => {
+pop.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-group-pick]");
   const t = e.target.closest("[data-tag-pick]");
+  const newGrpFromFilter = e.target.closest("[data-group-new-from-filter]");
+  const gotoGrpManage = e.target.closest("[data-group-goto-manage]");
+  if (newGrpFromFilter) {
+    closePop();
+    const name = await askText({ title: "新建分组", label: "分组名称" });
+    if (!name || !name.trim()) return;
+    try {
+      const grp = await api("/groups", { method: "POST", body: JSON.stringify({ name: name.trim() }) });
+      await refresh({ silent: true });
+      openGroupMembersModal(grp.id);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  if (gotoGrpManage) {
+    closePop();
+    go("groups");
+    return;
+  }
   if (g) {
     state.groupId = g.dataset.groupPick;
     state.pageNo = 1;
@@ -8817,6 +8968,7 @@ async function handleProfileAction(e) {
   if (!el) return;
   const { action, id } = el.dataset;
   if (action === "detail") return openDetail(id);
+  if (action === "quick-group") return openQuickGroupModal([id]);
   if (action === "quick-proxy") return openQuickProxyModal(id, el.dataset.seq);
   if (action === "quick-tags") return openQuickTagsModal(id);
   if (action === "copy-totp") return copyProfileTotp(id);
@@ -8860,6 +9012,7 @@ function openRowMenu(anchor, id) {
     <button data-cmd="toggle-pin-resident" data-id="${id}">${icon("pin")}${p.pinned_resident ? "取消常驻锁定" : "常驻锁定（豁免自动换出）"}</button>
     <div class="sep"></div>
     <button data-cmd="edit" data-id="${id}">${icon("edit")}编辑环境</button>
+    <button data-cmd="quick-group" data-id="${id}">${icon("folder")}移动分组</button>
     <button data-cmd="quick-tags" data-id="${id}">${icon("tag")}编辑标签</button>
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
     <button data-cmd="duplicate" data-id="${id}">${icon("copy")}复制环境</button>
@@ -8879,6 +9032,7 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "stop") return stopProfile(id);
   if (cmd === "detail") return openDetail(id);
   if (cmd === "edit") return openProfileModal(id);
+  if (cmd === "quick-group") return openQuickGroupModal([id]);
   if (cmd === "quick-tags") return openQuickTagsModal(id);
   if (cmd === "quick-proxy") return openQuickProxyModal(id);
   if (cmd === "autofill") return autofillProfileLogin(id);
@@ -8936,6 +9090,9 @@ async function runBatch(action) {
   if (action === "launch" || action === "stop") {
     await runBatchJob(action, ids);
     return;
+  }
+  if (action === "move") {
+    return openQuickGroupModal(ids, { fromBatch: true });
   }
 
   if (action === "trash") {
@@ -10407,6 +10564,7 @@ function renderGroups() {
       <td class="muted mono nowrap" style="font-size:12px">${esc(fmtTime(g.created_at))}</td>
       <td>
         <div class="action-cell">
+          <button class="btn small" type="button" data-group-members="${esc(g.id)}">管理窗口</button>
           <button class="btn small" type="button" data-group-open="${esc(g.id)}">查看</button>
           <button class="btn small" type="button" data-group-rename="${esc(g.id)}">重命名</button>
           <button class="icon-btn danger" type="button" data-group-del="${esc(g.id)}" aria-label="删除分组">${icon("trash")}</button>
@@ -10440,9 +10598,14 @@ $("newGroupBtn").onclick = async () => {
 };
 
 $("groupRows").addEventListener("click", async (e) => {
+  const membersBtn = e.target.closest("[data-group-members]");
   const rename = e.target.closest("[data-group-rename]");
   const del = e.target.closest("[data-group-del]");
   const open = e.target.closest("[data-group-open]");
+  if (membersBtn) {
+    openGroupMembersModal(membersBtn.dataset.groupMembers);
+    return;
+  }
   if (open) {
     state.groupId = open.dataset.groupOpen;
     go("windows");
@@ -11028,6 +11191,246 @@ $("quickTagsSaveBtn")?.addEventListener("click", async (e) => {
     closeModal("quickTagsMask");
     toast("标签已更新");
     await refresh({ silent: true });
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------------- 行内快捷改分组 & 分组成员管理 ---------------- */
+let quickGroupState = { profileIds: [], selectedGroupId: "", fromBatch: false };
+
+function renderQuickGroupModalUI() {
+  const listEl = $("quickGroupList");
+  if (!listEl) return;
+  const groups = state.groups || [];
+  const allProfs = state.profiles || [];
+  const ungroupedCnt = allProfs.filter((p) => !p.group).length;
+  const items = [
+    { id: "", name: "未分组（不归属任何分组）", cnt: ungroupedCnt, isNone: true },
+    ...groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      cnt: g.profile_count ?? allProfs.filter((p) => p.group?.id === g.id).length,
+      isNone: false,
+    })),
+  ];
+  listEl.innerHTML = items.map((item) => {
+    const active = String(item.id) === String(quickGroupState.selectedGroupId);
+    return `<button type="button" class="qgrp-item ${active ? "active" : ""}" role="option" aria-selected="${active}" data-qgrp-pick="${esc(item.id)}">
+      <span class="qgrp-main">${icon("folder")}<span class="ellipsis">${esc(item.name)}</span></span>
+      <span class="qgrp-cnt">${item.cnt} 窗口${active ? " · 当前选中" : ""}</span>
+    </button>`;
+  }).join("");
+}
+
+function openQuickGroupModal(ids, { fromBatch = false } = {}) {
+  const cleanIds = Array.isArray(ids) ? ids.filter(Boolean) : [ids].filter(Boolean);
+  if (!cleanIds.length) return;
+  const first = state.profiles.find((x) => x.id === cleanIds[0]);
+  const initialGroupId = cleanIds.length === 1 ? (first?.group?.id || "") : (first?.group?.id || "");
+  quickGroupState = { profileIds: cleanIds, selectedGroupId: initialGroupId, fromBatch };
+  if ($("quickGroupTitle")) {
+    $("quickGroupTitle").textContent = cleanIds.length > 1 ? `批量移动分组（${cleanIds.length} 个窗口）` : "移动分组";
+  }
+  if ($("quickGroupTarget")) {
+    $("quickGroupTarget").textContent = cleanIds.length === 1 && first
+      ? `#${profileSeq(first.id)} · ${first.name}`
+      : `已选 ${cleanIds.length} 个浏览器环境`;
+  }
+  if ($("quickGroupNewInput")) $("quickGroupNewInput").value = "";
+  renderQuickGroupModalUI();
+  openModal("quickGroupMask", (state.groups || []).length ? undefined : $("quickGroupNewInput"));
+}
+
+$("quickGroupList")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-qgrp-pick]");
+  if (!btn) return;
+  quickGroupState.selectedGroupId = btn.dataset.qgrpPick || "";
+  renderQuickGroupModalUI();
+});
+
+$("quickGroupList")?.addEventListener("dblclick", (e) => {
+  const btn = e.target.closest("[data-qgrp-pick]");
+  if (!btn) return;
+  quickGroupState.selectedGroupId = btn.dataset.qgrpPick || "";
+  $("quickGroupSaveBtn")?.click();
+});
+
+async function createInlineQuickGroup() {
+  const raw = ($("quickGroupNewInput")?.value || "").trim();
+  if (!raw) return null;
+  const existing = (state.groups || []).find((g) => (g.name || "").trim() === raw);
+  if (existing) {
+    quickGroupState.selectedGroupId = existing.id;
+    $("quickGroupNewInput").value = "";
+    renderQuickGroupModalUI();
+    return existing.id;
+  }
+  const created = await api("/groups", { method: "POST", body: JSON.stringify({ name: raw }) });
+  state.groups = [...(state.groups || []), { ...created, profile_count: 0 }];
+  fillSelects();
+  quickGroupState.selectedGroupId = created.id;
+  $("quickGroupNewInput").value = "";
+  renderQuickGroupModalUI();
+  return created.id;
+}
+
+$("quickGroupCreateBtn")?.addEventListener("click", async (e) => {
+  const raw = ($("quickGroupNewInput")?.value || "").trim();
+  if (!raw) {
+    $("quickGroupNewInput")?.focus();
+    return toast("请先输入新分组名称", true);
+  }
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await createInlineQuickGroup();
+    toast(`已创建并选中分组「${raw}」`);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("quickGroupNewInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    $("quickGroupSaveBtn")?.click();
+  }
+});
+
+$("quickGroupSaveBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    if (($("quickGroupNewInput")?.value || "").trim()) {
+      await createInlineQuickGroup();
+    }
+    const targetGroupId = quickGroupState.selectedGroupId || null;
+    const ids = quickGroupState.profileIds;
+    if (ids.length === 1 && !quickGroupState.fromBatch) {
+      await api(`/profiles/${encodeURIComponent(ids[0])}`, {
+        method: "PATCH",
+        body: JSON.stringify({ group_id: targetGroupId }),
+      });
+    } else {
+      await api("/profiles/batch", {
+        method: "POST",
+        body: JSON.stringify({ action: "move", ids, group_id: targetGroupId }),
+      });
+      if (quickGroupState.fromBatch) state.selected.clear();
+    }
+    const gName = targetGroupId ? ((state.groups || []).find((g) => g.id === targetGroupId)?.name || "目标分组") : "未分组";
+    closeModal("quickGroupMask");
+    toast(targetGroupId ? `已归入分组「${gName}」` : "已移出分组（设为未分组）");
+    await refresh({ silent: true });
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+let groupMembersState = { groupId: "", groupName: "", selectedIds: new Set(), search: "" };
+
+function renderGroupMembersModalUI() {
+  const box = $("groupMembersList");
+  if (!box) return;
+  const q = (groupMembersState.search || "").trim().toLowerCase();
+  const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+  const visible = q
+    ? sorted.filter((p) => [p.name, p.account_username, p.remark, p.group?.name].some((v) => String(v || "").toLowerCase().includes(q)))
+    : sorted;
+  if (!visible.length) {
+    box.innerHTML = `<div class="panel-empty-clean" style="padding:24px 12px"><span>${sorted.length ? "没有匹配的浏览器窗口" : "还没有创建浏览器窗口"}</span></div>`;
+  } else {
+    box.innerHTML = visible.map((p) => {
+      const checked = groupMembersState.selectedIds.has(p.id);
+      const otherGrp = p.group && p.group.id !== groupMembersState.groupId ? p.group.name : "";
+      const curNote = p.group?.id === groupMembersState.groupId
+        ? `<span class="tag" style="margin:0">已在当前组</span>`
+        : otherGrp
+          ? `<span class="tag" style="margin:0">原属：${esc(otherGrp)}</span>`
+          : `<span class="dim" style="font-size:11.5px">未分组</span>`;
+      return `<label class="gmem-row ${checked ? "checked" : ""}">
+        <input type="checkbox" data-gmem-id="${esc(p.id)}" ${checked ? "checked" : ""}>
+        <span class="mono dim" style="font-size:11.5px">#${profileSeq(p.id)}</span>
+        <span style="font-weight:550;flex:1;min-width:0" class="ellipsis">${esc(p.name)}${p.account_username ? ` <span class="muted" style="font-weight:400">(${esc(p.account_username)})</span>` : ""}</span>
+        ${curNote}
+      </label>`;
+    }).join("");
+  }
+  if ($("groupMembersSummary")) {
+    $("groupMembersSummary").textContent = `已勾选 ${groupMembersState.selectedIds.size} / ${(state.profiles || []).length} 个窗口归入「${groupMembersState.groupName}」`;
+  }
+}
+
+function openGroupMembersModal(groupId) {
+  const grp = (state.groups || []).find((g) => g.id === groupId);
+  if (!grp) return;
+  const inGrp = (state.profiles || []).filter((p) => p.group?.id === groupId).map((p) => p.id);
+  groupMembersState = {
+    groupId,
+    groupName: grp.name,
+    selectedIds: new Set(inGrp),
+    search: "",
+  };
+  if ($("groupMembersTitle")) $("groupMembersTitle").textContent = `管理分组成员 · ${grp.name}`;
+  if ($("groupMembersSearch")) $("groupMembersSearch").value = "";
+  renderGroupMembersModalUI();
+  openModal("groupMembersMask", $("groupMembersSearch"));
+}
+
+$("windowEmptyAssignGroup")?.addEventListener("click", (e) => {
+  const gid = e.currentTarget.dataset.groupId || state.groupId;
+  if (gid && gid !== "__none__") openGroupMembersModal(gid);
+});
+
+$("groupMembersSearch")?.addEventListener("input", (e) => {
+  groupMembersState.search = e.target.value;
+  renderGroupMembersModalUI();
+});
+
+$("groupMembersList")?.addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-gmem-id]");
+  if (!cb) return;
+  if (cb.checked) groupMembersState.selectedIds.add(cb.dataset.gmemId);
+  else groupMembersState.selectedIds.delete(cb.dataset.gmemId);
+  renderGroupMembersModalUI();
+});
+
+$("gmemSelectUngrouped")?.addEventListener("click", () => {
+  for (const p of state.profiles || []) {
+    if (!p.group || p.group.id === groupMembersState.groupId) groupMembersState.selectedIds.add(p.id);
+  }
+  renderGroupMembersModalUI();
+});
+
+$("gmemSelectAll")?.addEventListener("click", () => {
+  for (const p of state.profiles || []) groupMembersState.selectedIds.add(p.id);
+  renderGroupMembersModalUI();
+});
+
+$("gmemClearAll")?.addEventListener("click", () => {
+  groupMembersState.selectedIds.clear();
+  renderGroupMembersModalUI();
+});
+
+$("groupMembersSaveBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await api(`/groups/${encodeURIComponent(groupMembersState.groupId)}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ profile_ids: [...groupMembersState.selectedIds] }),
+    });
+    closeModal("groupMembersMask");
+    toast(`已更新分组「${groupMembersState.groupName}」（共 ${res.profile_count} 个窗口）`);
+    await refresh({ silent: true });
+    if (state.page === "groups") renderGroups();
   } catch (err) {
     toast(err.message, true);
   } finally {

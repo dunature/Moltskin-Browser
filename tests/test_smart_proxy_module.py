@@ -275,4 +275,55 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
         expect(page.locator("#quickProxyMask")).not_to_be_visible()
         expect(row.locator(".addr")).to_have_text("48.45.79.140")
         expect(row.locator(".geo")).to_contain_text("美国(US)")
+
+        # Closed-loop inline group assignment & group member management
+        expect(row.locator(".group-cell-pill")).to_have_text("未分组")
+        row.locator(".group-cell").click()
+        expect(page.locator("#quickGroupMask")).to_be_visible()
+        page.locator("#quickGroupNewInput").fill("美区核心店群")
+        page.locator("#quickGroupSaveBtn").click()
+        expect(page.locator("#quickGroupMask")).not_to_be_visible()
+        expect(row.locator(".group-cell-pill")).to_contain_text("美区核心店群")
+
         browser.close()
+
+
+def test_group_members_sync_and_batch_move_api(data_dir):
+    db.init_db()
+    headers = {"Authorization": f"Bearer {get_token()}"}
+    with TestClient(main.app, headers=headers) as client:
+        p1 = client.post("/api/v1/profiles", json={"name": "Win A"}).raise_for_status().json()["data"]["id"]
+        p2 = client.post("/api/v1/profiles", json={"name": "Win B"}).raise_for_status().json()["data"]["id"]
+        p3 = client.post("/api/v1/profiles", json={"name": "Win C"}).raise_for_status().json()["data"]["id"]
+        grp = client.post("/api/v1/groups", json={"name": "TK 矩阵组"}).raise_for_status().json()["data"]
+
+        synced = (
+            client.put(f"/api/v1/groups/{grp['id']}/members", json={"profile_ids": [p1, p2]})
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert synced["profile_count"] == 2
+        items = {x["id"]: x for x in client.get("/api/v1/profiles").raise_for_status().json()["data"]["items"]}
+        assert items[p1]["group"]["id"] == grp["id"]
+        assert items[p2]["group"]["id"] == grp["id"]
+        assert items[p3]["group"] is None
+
+        # Remove p1 and add p3 via members sync
+        synced2 = (
+            client.put(f"/api/v1/groups/{grp['id']}/members", json={"profile_ids": [p2, p3]})
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert synced2["profile_count"] == 2
+        items2 = {x["id"]: x for x in client.get("/api/v1/profiles").raise_for_status().json()["data"]["items"]}
+        assert items2[p1]["group"] is None
+        assert items2[p3]["group"]["id"] == grp["id"]
+
+        # Batch move back to ungrouped ("") normalizes to NULL cleanly
+        client.post(
+            "/api/v1/profiles/batch",
+            json={"action": "move", "ids": [p2, p3], "group_id": ""},
+        ).raise_for_status()
+        items3 = {x["id"]: x for x in client.get("/api/v1/profiles").raise_for_status().json()["data"]["items"]}
+        assert items3[p2]["group"] is None
+        assert items3[p3]["group"] is None

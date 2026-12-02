@@ -1921,11 +1921,14 @@ def batch_profiles(payload: BatchRequest):
                                 "error": {"code": exc.code, "message": exc.message}})
 
     elif action == "move":
+        target_gid = (payload.group_id or "").strip() or None
         with db.session() as conn:
+            if target_gid and not conn.execute("SELECT 1 FROM groups WHERE id=?", (target_gid,)).fetchone():
+                raise HTTPException(404, detail={"code": "GROUP_NOT_FOUND", "message": "目标分组不存在"})
             for profile_id in payload.ids:
                 conn.execute(
                     "UPDATE profiles SET group_id=?, updated_at=? WHERE id=?",
-                    (payload.group_id, db.now(), profile_id),
+                    (target_gid, db.now(), profile_id),
                 )
                 results.append({"id": profile_id, "ok": True})
 
@@ -2199,6 +2202,32 @@ def delete_group(group_id: str):
         conn.execute("DELETE FROM groups WHERE id=?", (group_id,))
     db.log("group.delete", group_id, {})
     return {"data": {"id": group_id, "deleted": True}}
+
+
+@app.put("/api/v1/groups/{group_id}/members")
+def set_group_members(group_id: str, payload: dict[str, Any]):
+    raw_ids = payload.get("profile_ids")
+    if not isinstance(raw_ids, list):
+        raise HTTPException(422, detail={"code": "INVALID_PROFILE_IDS", "message": "profile_ids 须为数组"})
+    clean_ids = list(dict.fromkeys(str(x).strip() for x in raw_ids if str(x).strip()))
+    ts = db.now()
+    with db.session() as conn:
+        grp = conn.execute("SELECT id, name FROM groups WHERE id=?", (group_id,)).fetchone()
+        if not grp:
+            raise HTTPException(404, detail={"code": "GROUP_NOT_FOUND", "message": "分组不存在"})
+        conn.execute(
+            "UPDATE profiles SET group_id=NULL, updated_at=? WHERE group_id=?",
+            (ts, group_id),
+        )
+        if clean_ids:
+            placeholders = ",".join("?" for _ in clean_ids)
+            conn.execute(
+                f"UPDATE profiles SET group_id=?, updated_at=? WHERE id IN ({placeholders})",
+                (group_id, ts, *clean_ids),
+            )
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM profiles WHERE group_id=?", (group_id,)).fetchone()["c"]
+    db.log("group.members", group_id, {"count": cnt})
+    return {"data": {"id": group_id, "name": grp["name"], "profile_count": cnt}}
 
 
 @app.get("/api/v1/tags")
