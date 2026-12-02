@@ -329,7 +329,9 @@ def test_group_members_sync_and_batch_move_api(data_dir):
         assert items3[p3]["group"] is None
 
 
-def test_starter_groups_seed_once_and_respect_user_deletion(data_dir, monkeypatch):
+def test_starter_groups_and_social_profiles_seed_once_and_respect_user_deletion(data_dir, monkeypatch):
+    from pathlib import Path
+
     monkeypatch.delenv("MOLTSKIN_DISABLE_STARTER_GROUPS", raising=False)
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     db.init_db()
@@ -338,14 +340,38 @@ def test_starter_groups_seed_once_and_respect_user_deletion(data_dir, monkeypatc
         assert names == [
             "社媒 · 矩阵主号",
             "社媒 · 冷启动养号",
+            "社媒 · 社群私域",
             "电商 · 独立防关联店铺",
             "采集 · 轮转号池",
         ]
-        conn.execute("DELETE FROM groups WHERE id='grp_preset_scraper_pool'")
+        prof_rows = conn.execute(
+            "SELECT p.id, p.name, p.social_platform, p.startup_page, p.startup_urls, p.user_data_dir, g.name AS group_name "
+            "FROM profiles p LEFT JOIN groups g ON g.id = p.group_id ORDER BY p.id ASC"
+        ).fetchall()
+        assert len(prof_rows) == 10
+        assert [r["social_platform"] for r in prof_rows] == [
+            "tiktok", "x", "instagram", "youtube", "facebook",
+            "linkedin", "reddit", "pinterest", "discord", "telegram",
+        ]
+        assert prof_rows[0]["name"] == "TikTok · 短视频主号"
+        assert prof_rows[0]["group_name"] == "社媒 · 矩阵主号"
+        assert prof_rows[6]["name"] == "Reddit · 社区口碑号"
+        assert prof_rows[6]["group_name"] == "社媒 · 冷启动养号"
+        assert prof_rows[8]["name"] == "Discord · 社群管理号"
+        assert prof_rows[8]["group_name"] == "社媒 · 社群私域"
+        for r in prof_rows:
+            assert r["startup_page"] == "custom"
+            assert Path(r["user_data_dir"]).is_dir()
 
-    # Re-running init_db must NOT resurrect a starter group deleted by the user
+        conn.execute("DELETE FROM groups WHERE id='grp_preset_scraper_pool'")
+        conn.execute("DELETE FROM profiles WHERE id='pf_starter_soc_10'")
+
+    # Re-running init_db must NOT resurrect a starter group or starter social window deleted by the user
     db.init_db()
     with db.session() as conn:
         names_after = [r["name"] for r in conn.execute("SELECT name FROM groups ORDER BY sort_order").fetchall()]
         assert "采集 · 轮转号池" not in names_after
-        assert len(names_after) == 3
+        assert len(names_after) == 4
+        profs_after = [r["id"] for r in conn.execute("SELECT id FROM profiles ORDER BY id ASC").fetchall()]
+        assert "pf_starter_soc_10" not in profs_after
+        assert len(profs_after) == 9

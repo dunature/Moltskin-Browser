@@ -608,13 +608,118 @@ def init_db() -> None:
                 (key, json.dumps(value)),
             )
         ensure_default_groups(conn)
+        ensure_default_social_profiles(conn)
 
 
 DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
     ("grp_preset_social_main", "社媒 · 矩阵主号", 10),
     ("grp_preset_social_warmup", "社媒 · 冷启动养号", 20),
+    ("grp_preset_social_community", "社媒 · 社群私域", 25),
     ("grp_preset_ecom_stores", "电商 · 独立防关联店铺", 30),
     ("grp_preset_scraper_pool", "采集 · 轮转号池", 40),
+)
+
+DEFAULT_STARTER_SOCIAL_PROFILES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "pf_starter_soc_01",
+        "name": "TikTok · 短视频主号",
+        "social_platform": "tiktok",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["短视频", "主号"],
+        "startup_url": "https://www.tiktok.com/",
+        "remark": "TikTok 短视频发布与日常运营环境",
+    },
+    {
+        "id": "pf_starter_soc_02",
+        "name": "X · 推文运营号",
+        "social_platform": "x",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["推文", "资讯"],
+        "startup_url": "https://x.com/home",
+        "remark": "X (Twitter) 推文发布与互动环境",
+    },
+    {
+        "id": "pf_starter_soc_03",
+        "name": "Instagram · 视觉种草号",
+        "social_platform": "instagram",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["Reels", "图文"],
+        "startup_url": "https://www.instagram.com/",
+        "remark": "Instagram 图文轮播与 Reels 运营环境",
+    },
+    {
+        "id": "pf_starter_soc_04",
+        "name": "YouTube · 频道主号",
+        "social_platform": "youtube",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["长视频", "Shorts"],
+        "startup_url": "https://www.youtube.com/",
+        "remark": "YouTube 频道与 Shorts 创作环境",
+    },
+    {
+        "id": "pf_starter_soc_05",
+        "name": "Facebook · 公共主页号",
+        "social_platform": "facebook",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["公共主页", "品牌"],
+        "startup_url": "https://www.facebook.com/",
+        "remark": "Facebook 公共主页与内容运营环境",
+    },
+    {
+        "id": "pf_starter_soc_06",
+        "name": "LinkedIn · B2B 品牌号",
+        "social_platform": "linkedin",
+        "group_id": "grp_preset_social_main",
+        "group_name": "社媒 · 矩阵主号",
+        "tags": ["B2B", "职场"],
+        "startup_url": "https://www.linkedin.com/feed/",
+        "remark": "LinkedIn 职场洞察与海外客户建联环境",
+    },
+    {
+        "id": "pf_starter_soc_07",
+        "name": "Reddit · 社区口碑号",
+        "social_platform": "reddit",
+        "group_id": "grp_preset_social_warmup",
+        "group_name": "社媒 · 冷启动养号",
+        "tags": ["社区", "Karma"],
+        "startup_url": "https://www.reddit.com/",
+        "remark": "Reddit 垂直 Subreddit 讨论与养号环境",
+    },
+    {
+        "id": "pf_starter_soc_08",
+        "name": "Pinterest · 灵感图钉号",
+        "social_platform": "pinterest",
+        "group_id": "grp_preset_social_warmup",
+        "group_name": "社媒 · 冷启动养号",
+        "tags": ["图钉", "视觉引流"],
+        "startup_url": "https://www.pinterest.com/",
+        "remark": "Pinterest 视觉灵感与长尾搜索引流环境",
+    },
+    {
+        "id": "pf_starter_soc_09",
+        "name": "Discord · 社群管理号",
+        "social_platform": "discord",
+        "group_id": "grp_preset_social_community",
+        "group_name": "社媒 · 社群私域",
+        "tags": ["社群", "服务器"],
+        "startup_url": "https://discord.com/app",
+        "remark": "Discord 官方服务器与粉丝社群管理环境",
+    },
+    {
+        "id": "pf_starter_soc_10",
+        "name": "Telegram · 频道运营号",
+        "social_platform": "telegram",
+        "group_id": "grp_preset_social_community",
+        "group_name": "社媒 · 社群私域",
+        "tags": ["频道", "私域"],
+        "startup_url": "https://web.telegram.org/",
+        "remark": "Telegram 订阅频道与群组广播环境",
+    },
 )
 
 
@@ -645,6 +750,94 @@ def ensure_default_groups(conn: sqlite3.Connection, *, force: bool = False) -> i
         inserted += 1
     conn.execute(
         "INSERT OR REPLACE INTO settings(key, value) VALUES ('starter_groups_v1', ?)",
+        (json.dumps(True),),
+    )
+    return inserted
+
+
+def ensure_default_social_profiles(conn: sqlite3.Connection, *, force: bool = False) -> int:
+    """Seed one pre-named, pre-grouped browser window per social platform on fresh install."""
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return 0
+    seeded = conn.execute("SELECT value FROM settings WHERE key='starter_social_profiles_v1'").fetchone()
+    if seeded and not force:
+        return 0
+    if not force:
+        prof_cnt = conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0]
+        trash_cnt = conn.execute("SELECT COUNT(*) FROM trashed_profiles").fetchone()[0]
+        if prof_cnt > 0 or trash_cnt > 0:
+            conn.execute(
+                "INSERT OR REPLACE INTO settings(key, value) VALUES ('starter_social_profiles_v1', ?)",
+                (json.dumps(True),),
+            )
+            return 0
+
+    ts = now()
+    # Ensure required starter social groups exist and resolve group IDs by name/id
+    group_by_name = {
+        str(r["name"]).strip(): str(r["id"])
+        for r in conn.execute("SELECT id, name FROM groups").fetchall()
+    }
+    for gid, gname, sort_order in DEFAULT_STARTER_GROUPS:
+        if gname not in group_by_name:
+            conn.execute(
+                "INSERT OR IGNORE INTO groups(id, name, parent_id, sort_order, created_at, updated_at) "
+                "VALUES (?, ?, NULL, ?, ?, ?)",
+                (gid, gname, sort_order, ts, ts),
+            )
+            row = conn.execute("SELECT id FROM groups WHERE name=?", (gname,)).fetchone()
+            if row:
+                group_by_name[gname] = str(row["id"])
+
+    existing_platforms = {
+        str(r["social_platform"]).split(",")[0].strip().lower()
+        for r in conn.execute("SELECT social_platform FROM profiles WHERE social_platform != ''").fetchall()
+    }
+    existing_names = {
+        str(r["name"]).strip()
+        for r in conn.execute("SELECT name FROM profiles").fetchall()
+    }
+
+    inserted = 0
+    for item in DEFAULT_STARTER_SOCIAL_PROFILES:
+        plat = item["social_platform"]
+        if plat in existing_platforms or item["name"] in existing_names:
+            continue
+        pid = item["id"]
+        if conn.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():
+            pid = f"pf_{os.urandom(6).hex()}"
+        gid = group_by_name.get(item["group_name"])
+        udd = config.PROFILES_DIR / pid
+        udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+        conn.execute(
+            """
+            INSERT INTO profiles (
+              id, name, group_id, proxy_id, tags, remark, os, engine,
+              startup_page, startup_urls, social_platform,
+              chromium_canvas_noise, chromium_audio_noise,
+              user_data_dir, status, created_at, updated_at
+            ) VALUES (?, ?, ?, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, 1, 1, ?, 'ready', ?, ?)
+            """,
+            (
+                pid,
+                item["name"],
+                gid,
+                json.dumps(item["tags"], ensure_ascii=False),
+                item["remark"],
+                json.dumps([item["startup_url"]], ensure_ascii=False),
+                plat,
+                str(udd),
+                ts,
+                ts,
+            ),
+        )
+        inserted += 1
+
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('starter_social_profiles_v1', ?)",
         (json.dumps(True),),
     )
     return inserted
