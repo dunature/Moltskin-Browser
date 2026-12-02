@@ -374,6 +374,22 @@ CREATE TABLE IF NOT EXISTS social_warmup_plans (
 
 CREATE INDEX IF NOT EXISTS idx_social_warmup_status ON social_warmup_plans(status, stage);
 
+CREATE TABLE IF NOT EXISTS social_warmup_templates (
+  key              TEXT PRIMARY KEY,
+  label            TEXT NOT NULL,
+  platform         TEXT NOT NULL DEFAULT 'Web',
+  icon             TEXT NOT NULL DEFAULT 'custom',
+  summary          TEXT NOT NULL DEFAULT '',
+  target_urls      TEXT NOT NULL DEFAULT '[]',
+  default_keywords TEXT NOT NULL DEFAULT '',
+  total_days       INTEGER NOT NULL DEFAULT 7,
+  cold_start_days  INTEGER NOT NULL DEFAULT 3,
+  default_minutes  INTEGER NOT NULL DEFAULT 10,
+  scroll_steps     INTEGER NOT NULL DEFAULT 3,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scraper_jobs (
   id                   TEXT PRIMARY KEY,
   name                 TEXT NOT NULL,

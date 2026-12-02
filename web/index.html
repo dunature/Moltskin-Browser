@@ -1222,6 +1222,19 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px;
   font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
+.wmp-tpl-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; flex: none; }
+button.wmp-tpl-card.is-add {
+  border-style: dashed; background: transparent; cursor: pointer; text-align: left;
+  justify-content: center; min-height: 112px; font: inherit;
+}
+button.wmp-tpl-card.is-add:hover { border-color: var(--accent-border); background: var(--accent-soft); box-shadow: none; }
+button.wmp-tpl-card.is-add .wmp-tpl-ico {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+}
+button.wmp-tpl-card.is-add:hover .wmp-tpl-ico {
+  border-color: var(--accent-border); color: var(--accent-strong); background: var(--panel);
+}
+button.wmp-tpl-card.is-add .wmp-tpl-ico .i { width: 13.5px; height: 13.5px; }
 .wmp-prog-row { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .wmp-prog-row > strong { white-space: nowrap; }
 .wmp-prog-bar {
@@ -5556,19 +5569,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>自动养号</h1>
-          <p>选择平台预置模版模拟真人浏览与停留，自动积累 Cookie 与账号信誉</p>
+          <p>选择平台预置模版或新建自定义模版模拟真人浏览与停留，自动积累 Cookie 与账号信誉</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="wmpRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+          <button class="btn" type="button" id="wmpCustomTplOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>自定义模版</button>
           <button class="btn primary" type="button" id="wmpEnrollOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加养号</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
         <div class="wmp-sec-head">
-          <span>预置养号模版</span>
-          <span style="font-weight:400;font-size:12px">点击「使用模版」即可勾选窗口开始养号</span>
+          <span>养号模版</span>
+          <span style="font-weight:400;font-size:12px">支持平台预置模版与自定义站点/周期模版，点击「使用模版」勾选窗口开始养号</span>
         </div>
-        <div class="wmp-tpl-grid" id="wmpTemplatesGrid" aria-label="预置养号模版"></div>
+        <div class="wmp-tpl-grid" id="wmpTemplatesGrid" aria-label="养号模版列表"></div>
 
         <div class="card">
           <div class="vault-toolbar">
@@ -6893,6 +6907,77 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="foot">
       <button type="button" class="btn" data-close="warmupEnrollMask">取消</button>
       <button type="submit" class="btn primary">开始养号</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 新建 / 编辑自定义养号模版 -->
+<dialog class="mask" id="warmupCustomTplMask" aria-labelledby="warmupCustomTplTitle">
+  <form class="modal" id="warmupCustomTplForm" style="max-width:520px">
+    <div class="head">
+      <span id="warmupCustomTplTitle">新建自定义养号模版</span>
+      <button type="button" class="x" data-close="warmupCustomTplMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:11px">
+      <input type="hidden" id="wctEditKey" value="">
+      <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:10px">
+        <div class="field">
+          <label for="wctLabel">模版名称</label>
+          <input class="input" id="wctLabel" required maxlength="48" placeholder="例如：Facebook 公共主页养号">
+        </div>
+        <div class="field">
+          <label for="wctIcon">所属平台</label>
+          <select class="select" id="wctIcon">
+            <option value="facebook">Facebook</option>
+            <option value="pinterest">Pinterest</option>
+            <option value="discord">Discord</option>
+            <option value="telegram">Telegram</option>
+            <option value="tiktok">TikTok</option>
+            <option value="reddit">Reddit</option>
+            <option value="x">X</option>
+            <option value="instagram">Instagram</option>
+            <option value="youtube">YouTube</option>
+            <option value="linkedin">LinkedIn</option>
+            <option value="custom">通用网页（自定义站点）</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="wctUrls">访问目标网址（选填，每行一个 https://）</label>
+        <textarea class="input" id="wctUrls" rows="3" dir="ltr" spellcheck="false" placeholder="留空默认访问所选平台首页推荐流；&#10;也可填写多个指定频道、群组或日常资讯网址，执行时依次打开并拟人滑动停留"></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:10px">
+        <div class="field">
+          <label for="wctTotalDays">养号周期（天）</label>
+          <input class="input" type="number" min="1" max="60" id="wctTotalDays" value="7">
+        </div>
+        <div class="field">
+          <label for="wctColdDays">前几天禁发帖</label>
+          <input class="input" type="number" min="0" max="60" id="wctColdDays" value="3" title="设为 0 表示不启用冷启动发帖锁">
+        </div>
+        <div class="field">
+          <label for="wctMinutes">单次时长（分钟）</label>
+          <input class="input" type="number" min="3" max="60" id="wctMinutes" value="10">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 118px;gap:10px">
+        <div class="field">
+          <label for="wctKeywords">默认兴趣搜索词（选填）</label>
+          <input class="input" id="wctKeywords" maxlength="120" placeholder="例如：home decor, craft（留空直接刷推荐流）">
+        </div>
+        <div class="field">
+          <label for="wctScrolls">每页滑动轮数</label>
+          <input class="input" type="number" min="1" max="15" id="wctScrolls" value="3">
+        </div>
+      </div>
+      <div class="field">
+        <label for="wctSummary">模版说明（选填）</label>
+        <input class="input" id="wctSummary" maxlength="140" placeholder="留空将根据周期与目标站点自动生成描述">
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="warmupCustomTplMask">取消</button>
+      <button type="submit" class="btn primary" id="wctSaveBtn">保存模版</button>
     </div>
   </form>
 </dialog>
@@ -20039,25 +20124,38 @@ function openLiveViewport(profileId) {
 
     const playbooks = warmupDash.playbooks || [];
     if ($("wmpTemplatesGrid")) {
-      $("wmpTemplatesGrid").innerHTML = playbooks.map((tpl) => {
+      const cardsHtml = playbooks.map((tpl) => {
         const m = warmupMetaFor(tpl.icon, tpl.platform);
+        const isCustom = Boolean(tpl.custom);
         return `<div class="wmp-tpl-card">
           <div class="wmp-tpl-top">
             <span class="wmp-tpl-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
             <span class="wmp-tpl-name">${esc(tpl.label)}</span>
+            ${isCustom ? '<span class="ops-badge accent" style="margin-left:auto">自定义</span>' : ""}
           </div>
           <div class="wmp-tpl-desc">${esc(tpl.summary || (tpl.phases && tpl.phases[0]) || "")}</div>
           <div class="wmp-tpl-foot">
             <span>${tpl.total_days} 天周期 · 每次 ${tpl.default_minutes} 分钟</span>
-            <button class="btn small" type="button" data-use-tpl="${esc(tpl.key)}">使用模版</button>
+            <span class="wmp-tpl-actions">
+              ${isCustom ? `<button class="btn small ghost" type="button" data-edit-tpl="${esc(tpl.key)}" title="编辑自定义模版">编辑</button><button class="btn small ghost" type="button" data-del-tpl="${esc(tpl.key)}" title="删除自定义模版">删除</button>` : ""}
+              <button class="btn small" type="button" data-use-tpl="${esc(tpl.key)}">使用模版</button>
+            </span>
           </div>
         </div>`;
       }).join("");
+      const addCardHtml = `<button type="button" class="wmp-tpl-card is-add" data-open-custom-tpl="1">
+        <div class="wmp-tpl-top">
+          <span class="wmp-tpl-ico"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span>
+          <span class="wmp-tpl-name">新建自定义养号模版</span>
+        </div>
+        <div class="wmp-tpl-desc">自定义所属平台、目标访问网址列表、养号周期天数、冷启动禁发帖与拟人滑动轮数</div>
+      </button>`;
+      $("wmpTemplatesGrid").innerHTML = cardsHtml + addCardHtml;
     }
     if ($("wmTemplate") && playbooks.length) {
       const prev = $("wmTemplate").value;
       $("wmTemplate").innerHTML = playbooks.map((tpl) =>
-        `<option value="${esc(tpl.key)}">${esc(tpl.label)}（${tpl.total_days} 天）</option>`
+        `<option value="${esc(tpl.key)}">${esc(tpl.label)}（${tpl.total_days} 天${tpl.custom ? " · 自定义" : ""}）</option>`
       ).join("");
       if (playbooks.some((t) => t.key === prev)) $("wmTemplate").value = prev;
     }
@@ -20106,8 +20204,29 @@ function openLiveViewport(profileId) {
     if (tpl) {
       $("wmDailyMin").value = tpl.default_minutes || 12;
       $("wmStartDay").max = String(tpl.total_days || 14);
+      if (tpl.default_keywords && $("wmKeywords") && !$("wmKeywords").value) {
+        $("wmKeywords").value = tpl.default_keywords;
+      }
       $("wmPhasePreview").innerHTML = (tpl.phases || []).map((ph) => `<div>· ${esc(ph)}</div>`).join("");
     }
+  }
+
+  function openWarmupCustomTplModal(editTpl = null) {
+    $("warmupCustomTplForm")?.reset();
+    if ($("warmupCustomTplTitle")) {
+      $("warmupCustomTplTitle").textContent = editTpl ? "编辑自定义养号模版" : "新建自定义养号模版";
+    }
+    $("wctEditKey").value = editTpl ? editTpl.key : "";
+    $("wctLabel").value = editTpl ? (editTpl.label || "") : "";
+    $("wctIcon").value = editTpl ? (editTpl.icon || "custom") : "facebook";
+    $("wctUrls").value = editTpl && Array.isArray(editTpl.target_urls) ? editTpl.target_urls.join("\n") : "";
+    $("wctTotalDays").value = editTpl ? (editTpl.total_days || 7) : 7;
+    $("wctColdDays").value = editTpl ? (editTpl.cold_start_days ?? 3) : 3;
+    $("wctMinutes").value = editTpl ? (editTpl.default_minutes || 10) : 10;
+    $("wctKeywords").value = editTpl ? (editTpl.default_keywords || "") : "";
+    $("wctScrolls").value = editTpl ? (editTpl.scroll_steps || 3) : 3;
+    $("wctSummary").value = editTpl ? (editTpl.summary || "") : "";
+    openModal("warmupCustomTplMask", $("wctLabel"));
   }
 
   async function openWarmupEnrollModal(presetKey = "") {
@@ -20138,8 +20257,39 @@ function openLiveViewport(profileId) {
   };
 
   $("wmpRefreshBtn")?.addEventListener("click", () => window.loadSocialWarmup());
+  $("wmpCustomTplOpenBtn")?.addEventListener("click", () => openWarmupCustomTplModal());
   $("wmTemplate")?.addEventListener("change", syncWarmupModalPreview);
   $("wmpEnrollOpenBtn")?.addEventListener("click", () => openWarmupEnrollModal());
+
+  $("warmupCustomTplForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editKey = $("wctEditKey").value.trim();
+    const btn = $("wctSaveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const saved = await api(editKey ? `/social-ops/warmup/templates/${encodeURIComponent(editKey)}` : "/social-ops/warmup/templates", {
+        method: editKey ? "PUT" : "POST",
+        body: JSON.stringify({
+          label: $("wctLabel").value.trim(),
+          icon: $("wctIcon").value,
+          target_urls: $("wctUrls").value,
+          total_days: Number($("wctTotalDays").value) || 7,
+          cold_start_days: Number($("wctColdDays").value ?? 3),
+          default_minutes: Number($("wctMinutes").value) || 10,
+          default_keywords: $("wctKeywords").value.trim(),
+          scroll_steps: Number($("wctScrolls").value) || 3,
+          summary: $("wctSummary").value.trim(),
+        }),
+      });
+      closeModal("warmupCustomTplMask");
+      await window.loadSocialWarmup();
+      toast(editKey ? `已更新自定义模版：${saved.label}` : `已创建自定义模版：${saved.label}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
 
   $("warmupEnrollForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -20166,6 +20316,26 @@ function openLiveViewport(profileId) {
   });
 
   $("page-social-warmup")?.addEventListener("click", async (e) => {
+    const openCustomBtn = e.target.closest("[data-open-custom-tpl]");
+    if (openCustomBtn) {
+      openWarmupCustomTplModal();
+      return;
+    }
+    const editTplBtn = e.target.closest("[data-edit-tpl]");
+    if (editTplBtn) {
+      const hit = (warmupDash?.playbooks || []).find((x) => x.key === editTplBtn.dataset.editTpl);
+      if (hit) openWarmupCustomTplModal(hit);
+      return;
+    }
+    const delTplBtn = e.target.closest("[data-del-tpl]");
+    if (delTplBtn) {
+      try {
+        await api(`/social-ops/warmup/templates/${encodeURIComponent(delTplBtn.dataset.delTpl)}`, { method: "DELETE" });
+        toast("已删除自定义养号模版");
+        window.loadSocialWarmup();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     const tplBtn = e.target.closest("[data-use-tpl]");
     if (tplBtn) {
       openWarmupEnrollModal(tplBtn.dataset.useTpl);

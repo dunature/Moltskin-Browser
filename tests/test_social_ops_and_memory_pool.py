@@ -441,3 +441,73 @@ def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api):
     rm = api.delete(f"/api/v1/ai-web/{pid}")
     assert rm.status_code == 200
     assert api.get(f"/api/v1/profiles/{pid}").status_code == 200
+
+
+def test_custom_warmup_templates_crud_and_execution(api, monkeypatch):
+    from moltskin.services.core import cdp, launcher, memory_governor
+
+    created = api.post(
+        "/api/v1/social-ops/warmup/templates",
+        json={
+            "label": "Facebook 公共主页养号",
+            "icon": "facebook",
+            "target_urls": "https://www.facebook.com/\nhttps://www.wikipedia.org/",
+            "total_days": 10,
+            "cold_start_days": 0,
+            "default_minutes": 8,
+            "scroll_steps": 2,
+            "default_keywords": "home decor",
+        },
+    )
+    assert created.status_code == 201
+    tpl = created.json()["data"]
+    tpl_key = tpl["key"]
+    assert tpl["custom"] is True
+    assert tpl["platform"] == "Facebook"
+    assert tpl["target_urls"] == ["https://www.facebook.com/", "https://www.wikipedia.org/"]
+    assert tpl["cold_start_days"] == 0
+
+    # Update custom template to 2 cold-start days
+    updated = api.put(
+        f"/api/v1/social-ops/warmup/templates/{tpl_key}",
+        json={
+            "label": "Facebook 公共主页深度养号",
+            "icon": "facebook",
+            "target_urls": ["https://www.facebook.com/", "https://www.wikipedia.org/"],
+            "total_days": 12,
+            "cold_start_days": 2,
+            "default_minutes": 9,
+            "scroll_steps": 2,
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["data"]["total_days"] == 12
+
+    # Built-in template cannot be deleted
+    assert api.delete("/api/v1/social-ops/warmup/templates/tiktok_7d").status_code == 422
+
+    # Enroll window and verify slice execution visits custom target_urls
+    fb_win = api.post("/api/v1/profiles", json={"name": "FB Page Win", "social_platform": "facebook"}).json()["data"]
+    enr = api.post(
+        "/api/v1/social-ops/warmup",
+        json={"profile_ids": [fb_win["id"]], "template_key": tpl_key},
+    ).json()["data"]
+    plan = enr["plans"][0]
+    assert plan["template_label"] == "Facebook 公共主页深度养号"
+    assert plan["post_lock"] is True
+
+    visited_urls: list[str] = []
+    monkeypatch.setattr(launcher, "launch", lambda *a, **kw: {"session_id": "s_wmp"})
+    monkeypatch.setattr(memory_governor, "hibernate_profile", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(cdp, "navigate", lambda _d, url, **kw: (visited_urls.append(url) or {"ok": True}))
+    monkeypatch.setattr(cdp, "scroll", lambda *a, **kw: {"ok": True})
+
+    adv = api.post(f"/api/v1/social-ops/warmup/{plan['id']}/advance", json={"auto_launch_slice": True})
+    assert adv.status_code == 200
+    assert visited_urls == ["https://www.facebook.com/", "https://www.wikipedia.org/"]
+
+    # Delete custom template; existing plan must still render gracefully
+    assert api.delete(f"/api/v1/social-ops/warmup/templates/{tpl_key}").status_code == 200
+    dash = api.get("/api/v1/social-ops/warmup").json()["data"]
+    assert not any(p["key"] == tpl_key for p in dash["playbooks"])
+    assert len(dash["plans"]) == 1

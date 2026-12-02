@@ -5265,6 +5265,35 @@ def api_enroll_social_warmup(payload: dict[str, Any]):
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
 
 
+@app.post("/api/v1/social-ops/warmup/templates", status_code=201)
+def api_create_custom_warmup_template(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.save_custom_warmup_template(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.put("/api/v1/social-ops/warmup/templates/{tpl_key}")
+def api_update_custom_warmup_template(tpl_key: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.save_custom_warmup_template(payload, tpl_key=tpl_key)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/social-ops/warmup/templates/{tpl_key}")
+def api_delete_custom_warmup_template(tpl_key: str):
+    try:
+        ok = social_ops.delete_custom_warmup_template(tpl_key)
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "自定义模版不存在"}})
+    return {"data": {"deleted": True, "key": tpl_key}}
+
+
 @app.patch("/api/v1/social-ops/warmup/{plan_id}")
 def api_update_social_warmup(plan_id: str, payload: dict[str, Any]):
     try:
