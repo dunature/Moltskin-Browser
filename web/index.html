@@ -4329,7 +4329,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
 
       <div class="nav-group" data-ws-group="ai_web">
-        <div class="nav-sec-label">AI 网页工作台</div>
+        <div class="nav-sec-label">AI 网页工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
         <a class="nav-item" href="#/ai-web-hub" data-page="ai-web-hub">
           <svg class="i"><use href="#i-shield"/></svg><span>AI 防封稳定窗口</span>
           <span class="count" id="navAiWebCount" hidden>0</span>
@@ -17671,7 +17671,7 @@ function openLiveViewport(profileId) {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
     social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
-    ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true },
+    ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true, beta: true },
     ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true, beta: true },
   };
