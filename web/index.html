@@ -2223,14 +2223,37 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
 }
 .group-name-btn:hover { color: var(--accent); }
-.group-members { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
-.group-avatar-stack { display: inline-flex; align-items: center; flex: none; }
-.group-avatar-stack .agent-avatar.sm { box-shadow: 0 0 0 1.5px #ffffff; }
-.group-avatar-stack .agent-avatar.sm + .agent-avatar.sm { margin-left: -3px; }
-.group-avatar-more {
-  display: inline-grid; place-items: center; height: 17px; padding: 0 4.5px; border-radius: 4px; margin-left: 3px;
-  background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 600;
+.group-members { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; }
+.group-member-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 12px; cursor: pointer; max-width: 148px;
+  transition: border-color .12s, background .12s;
 }
+.group-member-chip:hover { background: var(--panel); border-color: var(--accent); color: var(--accent); }
+.group-member-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; flex: none;
+}
+.group-member-dot.running { background: #16a34a; }
+.group-member-dot.crashed { background: #d97706; }
+.group-member-seq {
+  color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; flex: none;
+}
+.group-member-name {
+  font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.group-member-more {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 6px;
+  border: 1px dashed var(--border); background: transparent; color: var(--muted);
+  font: inherit; font-size: 11.5px; font-weight: 560; cursor: pointer;
+}
+.group-member-more:hover { border-color: var(--accent); color: var(--accent); }
+.agent-avatar.neutral {
+  background: var(--panel-2) !important; color: var(--muted) !important;
+  border: 1px solid var(--border);
+}
+.agent-avatar.neutral .i { width: 13px; height: 13px; stroke-width: 1.75; }
+.agent-avatar.sm.neutral .i { width: 11px; height: 11px; }
 .group-run-pill {
   display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6.5px; border-radius: 999px; flex: none;
   background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-size: 11px; font-weight: 540; white-space: nowrap;
@@ -10537,15 +10560,25 @@ function renderGroups() {
     $("groupResultCount").textContent = q ? `匹配 ${rows.length} / ${allGroups.length} 个分组` : `共 ${allGroups.length} 个分组`;
   }
 
-  const renderMemberStack = (members) => {
+  const renderMemberStack = (members, groupId = "__none__") => {
     if (!members.length) return `<span class="dim" style="font-size:12px">暂无窗口</span>`;
-    const runInGrp = members.filter((m) => m.status === "running").length;
-    const shown = members.slice(0, 5);
-    const avatars = typeof agentAvatar === "function"
-      ? `<span class="group-avatar-stack">${shown.map((m) => agentAvatar(m, true)).join("")}${members.length > 5 ? `<span class="group-avatar-more">+${members.length - 5}</span>` : ""}</span>`
+    const sorted = [...members].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+    const runInGrp = sorted.filter((m) => m.status === "running").length;
+    const shown = sorted.slice(0, 3);
+    const chips = shown.map((m) => {
+      const dotCls = m.status === "running" ? "running" : m.status === "crashed" ? "crashed" : "";
+      const seq = profileSeq(m.id);
+      return `<button type="button" class="group-member-chip" data-member-detail="${esc(m.id)}" title="查看窗口 #${seq} · ${esc(m.name)}">
+        <span class="group-member-dot ${dotCls}" aria-hidden="true"></span>
+        <span class="group-member-seq">#${seq}</span>
+        <span class="group-member-name">${esc(m.name)}</span>
+      </button>`;
+    }).join("");
+    const moreBtn = sorted.length > 3
+      ? `<button type="button" class="group-member-more" data-group-open="${esc(groupId)}" title="查看全部 ${sorted.length} 个窗口">+${sorted.length - 3}</button>`
       : "";
     const runBadge = runInGrp ? `<span class="group-run-pill">${runInGrp} 运行中</span>` : "";
-    return `<div class="group-members">${avatars}${runBadge}</div>`;
+    return `<div class="group-members">${chips}${moreBtn}${runBadge}</div>`;
   };
 
   if (!allGroups.length) {
@@ -10559,7 +10592,7 @@ function renderGroups() {
     return `<tr>
       <td class="dim mono">${String(i + 1).padStart(2, "0")}</td>
       <td><div class="group-identity"><span class="group-ico">${icon("folder")}</span><button type="button" class="group-name-btn" data-group-open="${esc(g.id)}">${esc(g.name)}</button></div></td>
-      <td>${renderMemberStack(members)}</td>
+      <td>${renderMemberStack(members, g.id)}</td>
       <td><span class="proxy-use-pill ${cnt ? "" : "zero"}">${cnt ? `${cnt} 窗口` : "0"}</span></td>
       <td class="muted mono nowrap" style="font-size:12px">${esc(fmtTime(g.created_at))}</td>
       <td>
@@ -10576,7 +10609,7 @@ function renderGroups() {
   const ungroupedHtml = !q ? `<tr class="group-ungrouped-row">
       <td class="dim mono">—</td>
       <td><div class="group-identity"><span class="group-ico dashed">${icon("folder")}</span><button type="button" class="group-name-btn muted" data-group-open="__none__">未归组环境</button></div></td>
-      <td>${renderMemberStack(ungroupedProfs)}</td>
+      <td>${renderMemberStack(ungroupedProfs, "__none__")}</td>
       <td><span class="proxy-use-pill ${ungroupedProfs.length ? "" : "zero"}">${ungroupedProfs.length ? `${ungroupedProfs.length} 窗口` : "0"}</span></td>
       <td class="dim mono nowrap" style="font-size:12px">—</td>
       <td><div class="action-cell"><button class="btn small" type="button" data-group-open="__none__">查看</button></div></td>
@@ -10598,10 +10631,15 @@ $("newGroupBtn").onclick = async () => {
 };
 
 $("groupRows").addEventListener("click", async (e) => {
+  const memberChip = e.target.closest("[data-member-detail]");
   const membersBtn = e.target.closest("[data-group-members]");
   const rename = e.target.closest("[data-group-rename]");
   const del = e.target.closest("[data-group-del]");
   const open = e.target.closest("[data-group-open]");
+  if (memberChip) {
+    openDetail(memberChip.dataset.memberDetail);
+    return;
+  }
   if (membersBtn) {
     openGroupMembersModal(membersBtn.dataset.groupMembers);
     return;
@@ -13970,7 +14008,7 @@ function agentAvatar(p, small = false) {
     }).join("");
     return `<span class="agent-avatar-mosaic" aria-hidden="true">${cells}</span>`;
   }
-  return `<span class="agent-avatar${small ? " sm" : ""}" style="background:#3f3f46;color:#fafafa" aria-hidden="true">${icon("globe")}</span>`;
+  return `<span class="agent-avatar neutral${small ? " sm" : ""}" aria-hidden="true">${icon("window")}</span>`;
 }
 
 function monitorPlatformIcon(p) {
