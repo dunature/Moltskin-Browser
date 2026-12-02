@@ -1174,6 +1174,46 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 :root[data-mode="dark"] .ops-badge.warn { background: rgb(146 64 14 / 24%); border-color: rgb(245 158 11 / 35%); color: #fcd34d; }
 :root[data-mode="dark"] .ops-badge.danger { background: rgb(153 27 27 / 24%); border-color: rgb(239 68 68 / 35%); color: #fca5a5; }
 
+/* Preset Account Warm-up Templates */
+.wmp-sec-head {
+  display: flex; align-items: center; justify-content: space-between; margin: 2px 0 10px;
+  font-size: 12.5px; font-weight: 600; color: var(--muted);
+}
+.wmp-tpl-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px;
+}
+@media (max-width: 980px) { .wmp-tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .wmp-tpl-grid { grid-template-columns: 1fr; } }
+.wmp-tpl-card {
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel);
+  padding: 13px 15px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  transition: border-color .14s, box-shadow .14s;
+}
+.wmp-tpl-card:hover { border-color: #cbd5e1; box-shadow: 0 2px 8px rgb(15 23 42 / 4%); }
+:root[data-mode="dark"] .wmp-tpl-card:hover { border-color: #3f3f46; }
+.wmp-tpl-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.wmp-tpl-ico {
+  width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; flex: none; color: #fff;
+}
+.wmp-tpl-ico svg.brand-ico { width: 13px; height: 13px; }
+.wmp-tpl-name {
+  font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wmp-tpl-desc {
+  font-size: 12px; line-height: 1.48; color: var(--muted); flex: 1;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wmp-tpl-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px;
+  font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.wmp-prog-row { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.wmp-prog-row > strong { white-space: nowrap; }
+.wmp-prog-bar {
+  width: 54px; height: 5px; border-radius: 999px; background: var(--border); overflow: hidden; flex: none;
+}
+.wmp-prog-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+
 /* Social Operations Month Calendar */
 .cal-board {
   border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); overflow: hidden;
@@ -4220,7 +4260,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span class="count" id="navSocialCal" hidden>0</span>
         </a>
         <a class="nav-item" href="#/social-warmup" data-page="social-warmup">
-          <svg class="i"><use href="#i-shield"/></svg><span>阶梯养号剧本库</span>
+          <svg class="i"><use href="#i-shield"/></svg><span>自动养号</span>
           <span class="count" id="navSocialWarmup" hidden>0</span>
         </a>
         <a class="nav-item" href="#/social-radar" data-page="social-radar">
@@ -5483,33 +5523,38 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ 社媒运营：新号 7/14 天阶梯养号剧本库 ============ -->
+    <!-- ============ 社媒运营：自动养号 ============ -->
     <section class="page" id="page-social-warmup" data-page="social-warmup">
       <header class="page-head">
         <div class="page-title">
-          <h1>新号 7/14 天阶梯养号剧本库</h1>
-          <p>分阶段驯化平台推荐标签与 Reddit Karma，冷启动期自动开启「发帖防呆锁」防止新号盲目发帖秒封</p>
+          <h1>自动养号</h1>
+          <p>选择平台预置模版模拟真人浏览与停留，自动积累 Cookie 与账号信誉</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="wmpRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新进度</button>
-          <button class="btn primary" type="button" id="wmpEnrollOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>配置新号养成剧本</button>
+          <button class="btn" type="button" id="wmpRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+          <button class="btn primary" type="button" id="wmpEnrollOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加养号</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <section class="quota in-scroll" id="wmpKpis" aria-label="阶梯养号矩阵概览"></section>
+        <div class="wmp-sec-head">
+          <span>预置养号模版</span>
+          <span style="font-weight:400;font-size:12px">点击「使用模版」即可勾选窗口开始养号</span>
+        </div>
+        <div class="wmp-tpl-grid" id="wmpTemplatesGrid" aria-label="预置养号模版"></div>
+
         <div class="card">
           <div class="vault-toolbar">
-            <span class="muted" style="font-size:12px">Day 1–3/4 冷启动期默认锁定发帖排期；推进至互动期后自动解锁发帖权限，每次刷流跑完自动休眠释放内存</span>
-            <span class="muted" id="wmpPlansCount" style="margin-left:auto;font-size:12px"></span>
+            <span style="font-weight:600;font-size:13px;color:var(--text)">养号中的窗口</span>
+            <span class="muted" id="wmpPlansCount" style="font-size:12px"></span>
+            <span class="muted" style="margin-left:auto;font-size:12px">单次执行完自动休眠释放内存</span>
           </div>
-          <div style="overflow-x:auto">
-            <table class="grid" aria-label="阶梯养号计划与成熟度台账">
+          <div>
+            <table class="grid" style="min-width:0" aria-label="养号任务列表">
               <thead>
                 <tr>
-                  <th>矩阵窗口 · 出口</th>
-                  <th>绑定养成剧本 · 垂直词</th>
-                  <th>周期进度 · 权重评分</th>
-                  <th>发帖防呆锁 · 当前阶段执行规范</th>
+                  <th>账号窗口</th>
+                  <th>养号模版</th>
+                  <th>当前进度</th>
                   <th style="text-align:right">操作</th>
                 </tr>
               </thead>
@@ -6755,48 +6800,46 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </form>
 </dialog>
 
-<!-- 配置新号 7/14 天阶梯养号剧本 -->
+<!-- 添加养号任务 -->
 <dialog class="mask" id="warmupEnrollMask" aria-labelledby="warmupEnrollTitle">
-  <form class="modal" id="warmupEnrollForm" style="max-width:600px">
+  <form class="modal" id="warmupEnrollForm" style="max-width:500px">
     <div class="head">
-      <span id="warmupEnrollTitle">配置新号 7/14 天阶梯养号剧本</span>
+      <span id="warmupEnrollTitle">添加养号任务</span>
       <button type="button" class="x" data-close="warmupEnrollMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body">
       <div class="field full">
-        <label for="wmTemplate">选择平台养成剧本模板</label>
+        <label for="wmTemplate">预置模版</label>
         <select class="select" id="wmTemplate">
-          <option value="tiktok_7d">TikTok 美区/英区新号 7 天破冷启动剧本</option>
-          <option value="reddit_karma_14d">Reddit 14 天 CQS 信誉分与 Comment Karma 养成剧本</option>
-          <option value="x_authority_7d">X (Twitter) 7 天防冻结与 Reply-Guy 权重孵化剧本</option>
-          <option value="linkedin_ssi_14d">LinkedIn B2B 14 天 SSI 指数与高管号预热剧本</option>
-          <option value="instagram_7d">Instagram Reels / 视觉种草号 7 天审美标签预热剧本</option>
+          <option value="tiktok_7d">TikTok 新号破冷启动（7 天）</option>
+          <option value="reddit_karma_14d">Reddit 社区攒 Karma（14 天）</option>
+          <option value="x_authority_7d">X 防冻结与权重预热（7 天）</option>
+          <option value="instagram_7d">Instagram 视觉号预热（7 天）</option>
+          <option value="youtube_7d">YouTube 频道与 Shorts 预热（7 天）</option>
+          <option value="linkedin_ssi_14d">LinkedIn B2B 账号预热（14 天）</option>
         </select>
+        <div class="muted" id="wmPhasePreview" style="margin-top:6px;font-size:11.5px;line-height:1.55"></div>
       </div>
       <div class="field full">
-        <label>分阶段SOP预览</label>
-        <div class="signal-reply-box" id="wmPhasePreview" style="line-height:1.55"></div>
-      </div>
-      <div class="field full">
-        <label>选择要纳入养成计划的新号窗口（可多选）</label>
+        <label>选择窗口（可多选）</label>
         <div class="pool-check-grid" id="wmProfileGrid"></div>
       </div>
       <div class="field full">
-        <label for="wmKeywords">垂直赛道驯化关键词（逗号分隔，用于定向刷流打标签）</label>
-        <input class="input" id="wmKeywords" placeholder="例如 desk setup, macos workflow, indie hacker, ergonomic gear">
+        <label for="wmKeywords">兴趣关键词（选填）</label>
+        <input class="input" id="wmKeywords" placeholder="如 desk setup, homelab（留空则浏览推荐流）">
       </div>
       <div class="field">
-        <label for="wmDailyMin">每日单次刷流时长 (分钟)</label>
+        <label for="wmDailyMin">单次时长（分钟）</label>
         <input class="input" type="number" min="3" max="60" id="wmDailyMin" value="12">
       </div>
       <div class="field">
-        <label for="wmStartDay">起始天数（老号半途接入可调高）</label>
+        <label for="wmStartDay">起始天数</label>
         <input class="input" type="number" min="1" max="14" id="wmStartDay" value="1">
       </div>
     </div>
     <div class="foot">
       <button type="button" class="btn" data-close="warmupEnrollMask">取消</button>
-      <button type="submit" class="btn primary">启动阶梯养号保护</button>
+      <button type="submit" class="btn primary">开始养号</button>
     </div>
   </form>
 </dialog>
@@ -19881,87 +19924,82 @@ function openLiveViewport(profileId) {
     }
   });
 
-  /* ---------------- 7. 新号 7/14 天阶梯养号剧本库 ---------------- */
+  /* ---------------- 7. 自动养号与预置模版 ---------------- */
   let warmupDash = null;
 
-  // Escalating 7/14-Day Warmup Playbooks
-  function warmupStageBadge(stage) {
-    const map = {
-      cold_start: ["冷启动保育期", "warn"],
-      engagement_build: ["互动攒权重期", "accent"],
-      post_ready: ["试投解锁期", "ok"],
-      graduated: ["养成出师", "ok"],
-    };
-    const [label, cls] = map[stage] || [stage, ""];
-    return `<span class="ops-badge ${cls}">${esc(label)}</span>`;
+  function warmupMetaFor(iconKey, platform) {
+    const k = String(iconKey || platform || "").toLowerCase();
+    return SOCIAL_META[k] || SOCIAL_META.custom;
   }
 
   function renderWarmupPage() {
     if (!warmupDash) return;
     const s = warmupDash.summary || {};
     if ($("navSocialWarmup")) {
-      $("navSocialWarmup").hidden = !(s.cold_locked_count || 0);
-      $("navSocialWarmup").textContent = String(s.cold_locked_count || 0);
+      $("navSocialWarmup").hidden = !(s.total_plans || 0);
+      $("navSocialWarmup").textContent = String(s.total_plans || 0);
     }
-    if ($("wmpKpis")) {
-      $("wmpKpis").innerHTML = `
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">纳管养成新号</span><span class="quota-meta">7/14 天阶梯 SOP</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.total_plans || 0}</strong><span class="quota-limit">个矩阵窗口</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_plans ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">冷启动发帖防呆锁</span><span class="quota-meta">自动拦截过早硬发帖</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.cold_locked_count || 0}</strong><span class="quota-limit">个新号保护中</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.cold_locked_count ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">已解锁可投产号</span><span class="quota-meta">度过冷启动安全线</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.graduated_count || 0}</strong><span class="quota-limit">个成熟号</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_plans ? (s.graduated_count / s.total_plans * 100).toFixed(1) : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">矩阵平均养成权重</span><span class="quota-meta">综合完播与互动频次</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.avg_trust_score || 0}</strong><span class="quota-limit">/ 100 分</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.avg_trust_score || 0}%"></span></div>
+
+    const playbooks = warmupDash.playbooks || [];
+    if ($("wmpTemplatesGrid")) {
+      $("wmpTemplatesGrid").innerHTML = playbooks.map((tpl) => {
+        const m = warmupMetaFor(tpl.icon, tpl.platform);
+        return `<div class="wmp-tpl-card">
+          <div class="wmp-tpl-top">
+            <span class="wmp-tpl-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+            <span class="wmp-tpl-name">${esc(tpl.label)}</span>
+          </div>
+          <div class="wmp-tpl-desc">${esc(tpl.summary || (tpl.phases && tpl.phases[0]) || "")}</div>
+          <div class="wmp-tpl-foot">
+            <span>${tpl.total_days} 天周期 · 每次 ${tpl.default_minutes} 分钟</span>
+            <button class="btn small" type="button" data-use-tpl="${esc(tpl.key)}">使用模版</button>
+          </div>
         </div>`;
+      }).join("");
+    }
+    if ($("wmTemplate") && playbooks.length) {
+      const prev = $("wmTemplate").value;
+      $("wmTemplate").innerHTML = playbooks.map((tpl) =>
+        `<option value="${esc(tpl.key)}">${esc(tpl.label)}（${tpl.total_days} 天）</option>`
+      ).join("");
+      if (playbooks.some((t) => t.key === prev)) $("wmTemplate").value = prev;
     }
 
     const plans = warmupDash.plans || [];
-    if ($("wmpPlansCount")) $("wmpPlansCount").textContent = `共 ${plans.length} 个阶梯养号计划`;
+    if ($("wmpPlansCount")) $("wmpPlansCount").textContent = plans.length ? `· 共 ${plans.length} 个` : "";
     if ($("wmpPlansRows")) {
       $("wmpPlansRows").innerHTML = plans.length
         ? plans.map((w) => {
             const pct = Math.min(100, Math.round((w.current_day / Math.max(1, w.total_days)) * 100));
+            const m = warmupMetaFor(w.template_icon, w.platform);
             return `<tr>
-              <td style="max-width:165px">
-                <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#${profileSeq(w.profile_id)} ${esc(w.profile_name)}</div>
-                <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.platform)} · ${esc(w.account_username || "未填账号")}${w.proxy_country ? ` · ${esc(w.proxy_country)}` : ""}</div>
+              <td style="width:22%">
+                <div style="font-weight:580;color:var(--text)">#${profileSeq(w.profile_id)} ${esc(w.profile_name)}</div>
+                <div class="muted" style="font-size:11.5px">${esc(w.platform)}${w.account_username ? ` · ${esc(w.account_username)}` : ""}${w.proxy_country ? ` · ${esc(w.proxy_country)}` : ""}</div>
               </td>
-              <td style="max-width:175px">
-                <div style="font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.template_label)}</div>
-                <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.niche_keywords || "通用垂类信息流")} · ${w.daily_minutes}m</div>
-              </td>
-              <td class="nowrap" style="font-variant-numeric:tabular-nums">
-                <div><strong>Day ${w.current_day}/${w.total_days}</strong> <span class="muted" style="font-size:11.5px">(${w.trust_score}分)</span></div>
-                <div style="margin-top:3px">${warmupStageBadge(w.stage)}</div>
-              </td>
-              <td style="max-width:190px">
-                <div style="margin-bottom:2px">
-                  ${w.post_lock
-                    ? '<span class="ops-badge danger">发帖锁 · 禁发主帖</span>'
-                    : '<span class="ops-badge ok">已解锁发帖</span>'}
+              <td style="width:27%">
+                <div style="display:flex;align-items:center;gap:6px;font-weight:550">
+                  <span class="social-opt-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+                  <span>${esc(w.template_label)}</span>
                 </div>
-                <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(w.progress_note || "")}">${esc(w.progress_note || "")}</div>
+                <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(w.niche_keywords || "推荐流自然浏览")} · ${w.daily_minutes} 分钟/次</div>
+              </td>
+              <td>
+                <div class="wmp-prog-row">
+                  <strong>第 ${w.current_day} / ${w.total_days} 天</strong>
+                  <span class="wmp-prog-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
+                  ${w.post_lock ? '<span class="ops-badge">冷启动禁发帖</span>' : ""}
+                </div>
+                <div class="muted" style="font-size:11.5px;margin-top:3px">${esc(w.progress_note || "")}</div>
               </td>
               <td style="text-align:right;white-space:nowrap">
-                <button class="btn small primary" type="button" data-wmp-advance="${esc(w.id)}">打卡推进</button>
-                <button class="btn small" type="button" data-wmp-lock="${esc(w.id)}" data-locked="${w.post_lock ? "1" : "0"}">${w.post_lock ? "解锁" : "上锁"}</button>
+                <button class="btn small primary" type="button" data-wmp-advance="${esc(w.id)}">执行一次</button>
+                ${w.post_lock ? `<button class="btn small" type="button" data-wmp-lock="${esc(w.id)}" data-locked="1">解锁发帖</button>` : ""}
                 <button class="btn small" type="button" data-wmp-del="${esc(w.id)}">移除</button>
               </td>
             </tr>`;
           }).join("")
-        : `<tr><td colspan="5" class="panel-empty">尚未配置新号阶梯养号计划，点击右上角「配置新号养成剧本」为 TikTok / Reddit / X / LinkedIn 新号开启防封保育曲线</td></tr>`;
+        : `<tr><td colspan="4" class="panel-empty">暂无养号中的窗口，点击上方预置模版的「使用模版」即可添加</td></tr>`;
     }
   }
 
@@ -19970,8 +20008,29 @@ function openLiveViewport(profileId) {
     const tpl = (warmupDash.playbooks || []).find((p) => p.key === $("wmTemplate").value) || (warmupDash.playbooks || [])[0];
     if (tpl) {
       $("wmDailyMin").value = tpl.default_minutes || 12;
-      $("wmPhasePreview").innerHTML = (tpl.phases || []).map((ph) => `<div>• ${esc(ph)}</div>`).join("");
+      $("wmStartDay").max = String(tpl.total_days || 14);
+      $("wmPhasePreview").innerHTML = (tpl.phases || []).map((ph) => `<div>· ${esc(ph)}</div>`).join("");
     }
+  }
+
+  async function openWarmupEnrollModal(presetKey = "") {
+    if (!warmupDash) await window.loadSocialWarmup();
+    $("warmupEnrollForm").reset();
+    if (presetKey && $("wmTemplate")) $("wmTemplate").value = presetKey;
+    syncWarmupModalPreview();
+    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+    const eligible = sorted.filter((p) => !p.store_guard_enabled);
+    $("wmProfileGrid").innerHTML = sorted.length
+      ? sorted.map((p) => {
+          const guarded = Boolean(p.store_guard_enabled);
+          const autoCheck = !guarded && eligible.length === 1;
+          return `<label class="pool-check-item${guarded ? " guarded" : ""}">
+            <input type="checkbox" name="wmProfId" value="${esc(p.id)}" ${guarded ? "disabled" : ""}${autoCheck ? " checked" : ""}>
+            <span>#${profileSeq(p.id)} ${esc(p.name)}${guarded ? " · 店铺" : ""}</span>
+          </label>`;
+        }).join("")
+      : `<div class="muted" style="font-size:12px">请先创建一个浏览器窗口</div>`;
+    openModal("warmupEnrollMask");
   }
 
   window.loadSocialWarmup = async function loadSocialWarmup() {
@@ -19983,27 +20042,13 @@ function openLiveViewport(profileId) {
 
   $("wmpRefreshBtn")?.addEventListener("click", () => window.loadSocialWarmup());
   $("wmTemplate")?.addEventListener("change", syncWarmupModalPreview);
-
-  $("wmpEnrollOpenBtn")?.addEventListener("click", async () => {
-    if (!warmupDash) await window.loadSocialWarmup();
-    $("warmupEnrollForm").reset();
-    syncWarmupModalPreview();
-    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
-    $("wmProfileGrid").innerHTML = sorted.map((p) => {
-      const guarded = Boolean(p.store_guard_enabled);
-      return `<label class="pool-check-item${guarded ? " guarded" : ""}">
-        <input type="checkbox" name="wmProfId" value="${esc(p.id)}" ${guarded ? "disabled" : ""}>
-        <span>#${profileSeq(p.id)} ${esc(p.name)}${guarded ? " · 店铺" : ""}</span>
-      </label>`;
-    }).join("");
-    openModal("warmupEnrollMask");
-  });
+  $("wmpEnrollOpenBtn")?.addEventListener("click", () => openWarmupEnrollModal());
 
   $("warmupEnrollForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const pids = [...document.querySelectorAll('input[name="wmProfId"]:checked')].map((el) => el.value);
     if (!pids.length) {
-      toast("请至少勾选 1 个要加入养号剧本的窗口", true);
+      toast("请至少勾选 1 个窗口", true);
       return;
     }
     try {
@@ -20018,33 +20063,34 @@ function openLiveViewport(profileId) {
         }),
       });
       closeModal("warmupEnrollMask");
-      toast(`已为 ${res.enrolled_count} 个新号启动阶梯养号保护与发帖防呆锁`);
+      toast(`已添加 ${res.enrolled_count} 个养号任务`);
       window.loadSocialWarmup();
     } catch (err) { toast(err.message, true); }
   });
 
   $("page-social-warmup")?.addEventListener("click", async (e) => {
+    const tplBtn = e.target.closest("[data-use-tpl]");
+    if (tplBtn) {
+      openWarmupEnrollModal(tplBtn.dataset.useTpl);
+      return;
+    }
     const advBtn = e.target.closest("[data-wmp-advance]");
     if (advBtn) {
+      const origText = advBtn.textContent;
+      advBtn.disabled = true;
+      advBtn.textContent = "执行中…";
       try {
         const res = await api(`/social-ops/warmup/${advBtn.dataset.wmpAdvance}/advance`, {
           method: "POST",
-          body: JSON.stringify({ auto_launch_slice: false }),
+          body: JSON.stringify({ auto_launch_slice: true }),
         });
-        toast(`已推进至 Day ${res.current_day}/${res.total_days}（权重 ${res.trust_score} 分${res.post_lock ? " · 冷启动防呆锁保护中" : " · 已解锁正常发帖"}）`);
+        toast(`已完成一次养号浏览（当前第 ${res.current_day}/${res.total_days} 天）`);
         window.loadSocialWarmup();
-      } catch (err) { toast(err.message, true); }
-      return;
-    }
-    const schBtn = e.target.closest("[data-wmp-sched]");
-    if (schBtn) {
-      try {
-        const res = await api(`/social-ops/warmup/${schBtn.dataset.wmpSched}/schedule-week`, {
-          method: "POST",
-          body: JSON.stringify({ days_ahead: 5 }),
-        });
-        toast(`已自动生成未来 ${res.created_count} 天的分时间片刷流养号排期（跑完自动休眠省内存）`);
-      } catch (err) { toast(err.message, true); }
+      } catch (err) {
+        advBtn.disabled = false;
+        advBtn.textContent = origText;
+        toast(err.message, true);
+      }
       return;
     }
     const lckBtn = e.target.closest("[data-wmp-lock]");
@@ -20055,7 +20101,7 @@ function openLiveViewport(profileId) {
           method: "PATCH",
           body: JSON.stringify({ post_lock: nextLock }),
         });
-        toast(nextLock ? "已手动开启发帖防呆锁" : "已解除发帖防呆锁");
+        toast(nextLock ? "已开启冷启动禁发帖" : "已解锁正常发帖");
         window.loadSocialWarmup();
       } catch (err) { toast(err.message, true); }
       return;

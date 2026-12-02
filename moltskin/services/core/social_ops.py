@@ -1259,66 +1259,91 @@ WARMUP_PLAYBOOKS: dict[str, dict[str, Any]] = {
     "tiktok_7d": {
         "key": "tiktok_7d",
         "platform": "TikTok",
-        "label": "TikTok 美区/英区新号 7 天破冷启动剧本",
+        "icon": "tiktok",
+        "label": "TikTok 新号破冷启动",
+        "summary": "搜索赛道关键词模拟完播停留，前 3 天禁发帖，自然打上垂类推荐标签",
         "total_days": 7,
         "cold_start_days": 3,
         "default_minutes": 12,
         "phases": [
-            "Day 1–3 冷启动打标签期（开启发帖防呆锁）：搜索垂直赛道关键词刷 For You，模拟 85%+ 完播停留，0 发帖 0 改外链",
-            "Day 4–5 同频互动驯化期（自动解除发帖锁）：对垂直腰部视频随机点赞 2~4 次、收藏 1~2 次，固化受众人群池",
-            "Day 6–7 原生破冰首投期：发布首条无硬广垂直内容，测试 300~800 基础自然流池是否正常放量",
+            "Day 1–3 冷启动：搜索赛道词刷 For You 完播停留，暂不发帖",
+            "Day 4–5 轻互动：随机点赞收藏同垂类视频，自动解锁发帖",
+            "Day 6–7 首投期：正常发布原创视频，观察基础播放池",
         ],
     },
     "reddit_karma_14d": {
         "key": "reddit_karma_14d",
         "platform": "Reddit",
-        "label": "Reddit 14 天 CQS 信誉分与 Comment Karma 养成剧本",
+        "icon": "reddit",
+        "label": "Reddit 社区攒 Karma",
+        "summary": "浏览目标 Subreddit 长帖与随机 Upvote，前 4 天禁发主帖稳步提权",
         "total_days": 14,
         "cold_start_days": 4,
         "default_minutes": 15,
         "phases": [
-            "Day 1–4 潜水上浮期（严禁发主帖 Post Lock）：加入 5~8 个垂直 Subreddit，自然阅读长帖并随机 Upvote 3~5 次",
-            "Day 5–10 Comment Karma 积累期：在 Rising/New 帖子下留纯干货回复攒够 50+ 评论 Karma，严禁带任何链接",
-            "Day 11–14 高信誉解锁期：账号 CQS 达标，解锁深度讨论主帖与软性经验复盘权限",
+            "Day 1–4 潜水期：浏览垂直版块长帖并随机 Upvote，禁发主帖",
+            "Day 5–10 评论期：在热帖下自然回复积累 Comment Karma",
+            "Day 11–14 成熟期：信誉分达标，可正常发布讨论主帖",
         ],
     },
     "x_authority_7d": {
         "key": "x_authority_7d",
         "platform": "X",
-        "label": "X (Twitter) 7 天防冻结与 Reply-Guy 权重孵化剧本",
+        "icon": "x",
+        "label": "X 防冻结与权重预热",
+        "summary": "浏览同赛道长推串、添加书签与轻量互动，降低新号风控折叠率",
         "total_days": 7,
         "cold_start_days": 3,
         "default_minutes": 10,
         "phases": [
-            "Day 1–3 静默关注期（开启发帖锁）：关注赛道内 10~15 位头部创作者，阅读长推 Thread 并添加书签",
-            "Day 4–5 高价值神评期：在头部推文评论区输出带数据/观点的补充回复，借势大 V 流量涨首批精准粉",
-            "Day 6–7 原创发布期：开启每日 1~2 条原创短推，外链统一放一楼自评防降权",
-        ],
-    },
-    "linkedin_ssi_14d": {
-        "key": "linkedin_ssi_14d",
-        "platform": "LinkedIn",
-        "label": "LinkedIn B2B 14 天 SSI 指数与高管号预热剧本",
-        "total_days": 14,
-        "cold_start_days": 4,
-        "default_minutes": 10,
-        "phases": [
-            "Day 1–4 档案静置与动态浏览：完善职业履历，每日自然阅读行业 Feed 8~10 分钟",
-            "Day 5–9 行业互动期：给目标决策人动态点赞并留专业见解评论，每日连接请求 ≤5 人",
-            "Day 10–14 B2B 获客投产期：开启行业洞察图文排期与每日 ≤15 人精准破冰建联",
+            "Day 1–3 静默期：阅读同领域推文串并收藏书签，暂不发推",
+            "Day 4–5 互动期：在头部推文下补充高质量回复积累权重",
+            "Day 6–7 发布期：开启日常原创推文发布",
         ],
     },
     "instagram_7d": {
         "key": "instagram_7d",
         "platform": "Instagram",
-        "label": "Instagram Reels / 视觉种草号 7 天审美标签预热剧本",
+        "icon": "instagram",
+        "label": "Instagram 视觉号预热",
+        "summary": "浏览 Explore 与 Reels 完播停留并收藏灵感帖，建立同调性推荐池",
         "total_days": 7,
         "cold_start_days": 3,
         "default_minutes": 10,
         "phases": [
-            "Day 1–3 Explore 视觉完播期（开启发帖锁）：浏览同调性穿搭/桌面美学账号并收藏灵感帖",
-            "Day 4–5 Story 停留与轻互动：完整观看关注列表 Story 并随机点赞同赛道 Reels",
-            "Day 6–7 4:5 轮播图/Reels 首发期：解锁日常视觉排期",
+            "Day 1–3 浏览期：刷 Explore 与同调性账号收藏帖子，暂不发帖",
+            "Day 4–5 互动期：完整观看 Story 并随机点赞同垂类 Reels",
+            "Day 6–7 首发期：解锁图文轮播与 Reels 正常发布",
+        ],
+    },
+    "youtube_7d": {
+        "key": "youtube_7d",
+        "platform": "YouTube",
+        "icon": "youtube",
+        "label": "YouTube 频道与 Shorts 预热",
+        "summary": "观看同领域长视频与 Shorts 信息流，沉淀真实观看历史与受众画像",
+        "total_days": 7,
+        "cold_start_days": 3,
+        "default_minutes": 12,
+        "phases": [
+            "Day 1–3 观影期：搜索行业词自然观看长视频与 Shorts，暂不上传",
+            "Day 4–5 订阅期：订阅同赛道频道并随机点赞优质内容",
+            "Day 6–7 首投期：解锁 Shorts 与长视频日常排期上传",
+        ],
+    },
+    "linkedin_ssi_14d": {
+        "key": "linkedin_ssi_14d",
+        "platform": "LinkedIn",
+        "icon": "linkedin",
+        "label": "LinkedIn B2B 账号预热",
+        "summary": "每日自然阅读行业动态并轻量互动，稳步提升职场号信誉度",
+        "total_days": 14,
+        "cold_start_days": 4,
+        "default_minutes": 10,
+        "phases": [
+            "Day 1–4 静置期：完善职业资料，每日阅读行业动态流",
+            "Day 5–9 互动期：给同行动态点赞评论，少量发送连接请求",
+            "Day 10–14 投产期：解锁行业图文发布与客户建联",
         ],
     },
 }
@@ -1334,7 +1359,7 @@ def _stage_and_note_for_day(tpl: dict[str, Any], day: int) -> tuple[str, int, st
         return ("engagement_build", 0, phases[1])
     if day < total:
         return ("post_ready", 0, phases[2])
-    return ("graduated", 0, "已完成全周期阶梯养号，账号权重成熟可正常排期与挂载转化")
+    return ("graduated", 0, "已完成养号周期，账号权重稳定可正常发布")
 
 
 def _hydrate_warmup_row(row: Any) -> dict[str, Any]:
@@ -1342,7 +1367,9 @@ def _hydrate_warmup_row(row: Any) -> dict[str, Any]:
     d["post_lock"] = bool(d.get("post_lock", 0))
     tpl = WARMUP_PLAYBOOKS.get(d.get("template_key") or "tiktok_7d") or WARMUP_PLAYBOOKS["tiktok_7d"]
     d["template_label"] = tpl["label"]
+    d["template_icon"] = tpl.get("icon", "web")
     d["phases"] = tpl["phases"]
+    d["progress_note"] = _stage_and_note_for_day(tpl, int(d.get("current_day") or 1))[2]
     d["hibernated"] = bool(d.get("hibernated_at"))
     return d
 
@@ -1502,7 +1529,18 @@ def advance_warmup_day(plan_id: str, *, auto_launch_slice: bool = False) -> dict
                 launched_temp = True
                 time.sleep(0.8)
             profile_dir = config.stored_profile_directory(pid, prof["user_data_dir"])
+            first_kw = (str(cur["niche_keywords"] or "").split(",")[0]).strip()
             feed_url = PLATFORM_HOME_URLS.get(cur["platform"], "https://www.tiktok.com/explore")
+            if first_kw:
+                from urllib.parse import quote_plus
+                q = quote_plus(first_kw)
+                kw_urls = {
+                    "TikTok": f"https://www.tiktok.com/search?q={q}",
+                    "Reddit": f"https://www.reddit.com/search/?q={q}",
+                    "X": f"https://x.com/search?q={q}&src=typed_query",
+                    "YouTube": f"https://www.youtube.com/results?search_query={q}",
+                }
+                feed_url = kw_urls.get(cur["platform"], feed_url)
             cdp.navigate(profile_dir, feed_url, wait_until="domcontentloaded", timeout=15.0)
             for _ in range(2):
                 cdp.scroll(profile_dir, delta_y=520.0, humanize_input=True)
