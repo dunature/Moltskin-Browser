@@ -4213,7 +4213,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="nav-group" data-ws-group="social">
         <div class="nav-sec-label">社媒运营工作台</div>
         <a class="nav-item" href="#/social-analytics" data-page="social-analytics">
-          <svg class="i"><use href="#i-sliders"/></svg><span>账号数据与检测</span>
+          <svg class="i"><use href="#i-sliders"/></svg><span>账号数据看板</span>
         </a>
         <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
           <svg class="i"><use href="#i-calendar"/></svg><span>排期与养号月历</span>
@@ -5335,13 +5335,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <section class="page" id="page-social-analytics" data-page="social-analytics">
       <header class="page-head">
         <div class="page-title">
-          <h1>账号数据与异常检测</h1>
-          <p>跨平台粉丝增长、近 7 天自然流曝光与连续 0 播限流 / 代理出口 / 登录态体检</p>
+          <h1>账号数据看板</h1>
+          <p>跨平台粉丝增长、近 7 天自然流曝光与矩阵互动表现</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="socialRecordMetricBtn">录入/校准数据</button>
           <button class="btn" type="button" id="socialExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出报表</button>
-          <button class="btn primary" type="button" id="socialInspectAllBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>一键全量体检</button>
+          <button class="btn primary" type="button" id="socialRecordMetricBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>录入/校准数据</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
@@ -5357,24 +5356,17 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <option value="Reddit">Reddit</option>
               <option value="LinkedIn">LinkedIn</option>
             </select>
-            <select class="select" id="socialAnalyticsHealthFilter" style="width:auto;min-width:148px" aria-label="按健康状态筛选">
-              <option value="all">全部检测状态</option>
-              <option value="shadowban_risk">疑似 0 播限流</option>
-              <option value="issue">代理 / 登录异常</option>
-              <option value="healthy">分发与环境正常</option>
-            </select>
             <button class="btn small icon" type="button" id="socialAnalyticsRefreshBtn" title="刷新数据"><svg class="i"><use href="#i-refresh"/></svg></button>
             <span class="muted" id="socialAnalyticsCount" style="margin-left:auto;font-size:12px"></span>
           </div>
           <div style="overflow-x:auto">
-            <table class="grid" aria-label="社媒账号数据与检测台账">
+            <table class="grid" aria-label="社媒账号数据台账">
               <thead>
                 <tr>
                   <th>账号 / 绑定环境</th>
                   <th>出口地区</th>
                   <th>粉丝 / 净增</th>
                   <th>近 7 天播放 · 互动率</th>
-                  <th>限流与环境诊断</th>
                   <th style="text-align:right">操作</th>
                 </tr>
               </thead>
@@ -17905,23 +17897,18 @@ function openLiveViewport(profileId) {
 
   function renderAnalyticsTable() {
     if (!cachedAnalytics) return;
-    const hFilter = $("socialAnalyticsHealthFilter")?.value || "all";
-    let list = cachedAnalytics.accounts || [];
-    if (hFilter === "shadowban_risk") list = list.filter((a) => a.health_status === "shadowban_risk");
-    else if (hFilter === "issue") list = list.filter((a) => ["proxy_issue", "auth_expired", "warning"].includes(a.health_status));
-    else if (hFilter === "healthy") list = list.filter((a) => a.health_status === "healthy");
+    const list = cachedAnalytics.accounts || [];
 
     $("socialAnalyticsCount").textContent = `共 ${list.length} 个纳管环境`;
     $("socialAnalyticsRows").innerHTML = list.length
       ? list.map((a) => {
           const deltaStr = a.followers_delta > 0 ? `+${fmtCompact(a.followers_delta)}` : String(a.followers_delta || 0);
-          const note = (a.health_notes && a.health_notes[0]) || "尚未采集页面指标";
           const profRef = state.profiles.find((p) => p.id === a.profile_id) || { id: a.profile_id, name: a.profile_name, social_platform: a.platform };
           const platBadge = typeof agentAvatar === "function"
             ? agentAvatar(profRef, true)
             : `<span class="tag">${esc(a.platform || "Web")}</span>`;
           return `<tr>
-            <td style="max-width:225px">
+            <td style="max-width:250px">
               <div style="display:flex;align-items:center;gap:8px;min-width:0">
                 ${platBadge}
                 <div style="min-width:0">
@@ -17938,20 +17925,14 @@ function openLiveViewport(profileId) {
             <td class="nowrap" style="font-variant-numeric:tabular-nums">
               <strong>${fmtCompact(a.views_7d)}</strong>
               <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}%</span>
-              ${a.zero_view_streak >= 3 ? `<span class="ops-badge danger" style="margin-left:5px">连0播×${a.zero_view_streak}</span>` : ""}
-            </td>
-            <td style="max-width:205px">
-              <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">${healthBadgeHtml(a.health_status)}</div>
-              <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc((a.health_notes || []).join("；"))}">${esc(note)}</div>
             </td>
             <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-sa-inspect="${esc(a.profile_id)}">体检</button>
               <button class="btn small" type="button" data-sa-warmup="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">排养号</button>
-              <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准</button>
+              <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准数据</button>
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="6" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
+      : `<tr><td colspan="5" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
   }
 
   window.loadSocialAnalytics = async function loadSocialAnalytics() {
@@ -17960,12 +17941,12 @@ function openLiveViewport(profileId) {
       const data = await api(`/social-ops/analytics?platform=${encodeURIComponent(plat)}`);
       cachedAnalytics = data;
       const s = data.summary || {};
-      const healthPct = s.accounts_total ? (s.healthy_count / s.accounts_total) * 100 : 100;
+      const avgEng = Number(s.avg_engagement_rate || 0);
       $("socialAnalyticsKpis").innerHTML = `
         <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">健康率 ${Math.round(healthPct)}%</span></div>
+          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">矩阵总览</span></div>
           <div class="quota-main"><div class="quota-value"><strong>${s.accounts_total || 0}</strong><span class="quota-limit">个矩阵号</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${healthPct.toFixed(1)}%"></span></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${s.accounts_total ? 100 : 0}%"></span></div>
         </div>
         <div class="quota-card">
           <div class="quota-top"><span class="quota-label">矩阵总粉丝规模</span><span class="quota-meta">净变化 ${s.followers_delta >= 0 ? "+" : ""}${fmtCompact(s.followers_delta || 0)}</span></div>
@@ -17973,14 +17954,14 @@ function openLiveViewport(profileId) {
           <div class="quota-track" aria-hidden="true"><span style="width:${s.total_followers ? 100 : 0}%"></span></div>
         </div>
         <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">近 7 天总播放/曝光</span><span class="quota-meta">均值互动率 ${(s.avg_engagement_rate || 0).toFixed(2)}%</span></div>
+          <div class="quota-top"><span class="quota-label">近 7 天总播放/曝光</span><span class="quota-meta">自然流汇总</span></div>
           <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_views_7d || 0)}</strong><span class="quota-limit">Views</span></div></div>
           <div class="quota-track" aria-hidden="true"><span style="width:${s.total_views_7d ? 100 : 0}%"></span></div>
         </div>
         <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">限流与环境预警</span><span class="quota-meta">代理/登录异常 ${s.issue_count || 0}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.shadowban_risk_count || 0}</strong><span class="quota-limit">个疑似 0 播限流</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.shadowban_risk_count ? 100 : 0}%"></span></div>
+          <div class="quota-top"><span class="quota-label">矩阵均值互动率</span><span class="quota-meta">7 日加权</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${avgEng.toFixed(2)}%</strong><span class="quota-limit">Engagement</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${Math.min(100, avgEng * 8).toFixed(1)}%"></span></div>
         </div>`;
       renderAnalyticsTable();
     } catch (err) {
