@@ -4216,7 +4216,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <svg class="i"><use href="#i-sliders"/></svg><span>账号数据看板</span>
         </a>
         <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
-          <svg class="i"><use href="#i-calendar"/></svg><span>排期与养号月历</span>
+          <svg class="i"><use href="#i-calendar"/></svg><span>内容排期月历</span>
           <span class="count" id="navSocialCal" hidden>0</span>
         </a>
         <a class="nav-item" href="#/social-warmup" data-page="social-warmup">
@@ -5377,12 +5377,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ 社媒运营：排期与养号月历 ============ -->
+    <!-- ============ 社媒运营：内容排期月历 ============ -->
     <section class="page" id="page-social-calendar" data-page="social-calendar">
       <header class="page-head">
         <div class="page-title">
-          <h1>排期与养号月历</h1>
-          <p>跨时区图文短视频排期、站内垂直刷流养号与时间片跑完自动休眠释放内存</p>
+          <h1>内容排期月历</h1>
+          <p>跨时区短视频与图文定时排期、本地素材拖拽直传与时间片跑完自动休眠释放内存</p>
         </div>
         <div class="head-actions">
           <div class="segmented" id="calViewTabs" role="tablist" aria-label="日历视图">
@@ -6092,24 +6092,16 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
 
-<!-- 新建 / 编辑社媒排期与养号时间片任务 -->
+<!-- 新建 / 编辑社媒发布排期弹窗 -->
 <dialog class="mask" id="calendarTaskMask" aria-labelledby="calTaskModalTitle">
   <form class="modal" id="calendarTaskForm" style="max-width:620px">
     <div class="head">
-      <span id="calTaskModalTitle">新建社媒排期 / 时间片任务</span>
+      <span id="calTaskModalTitle">新建发布排期</span>
       <button type="button" class="x" data-close="calendarTaskMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body">
       <input type="hidden" id="calTaskId" value="">
-      <div class="field">
-        <label for="calTaskType">任务类型</label>
-        <select class="select" id="calTaskType">
-          <option value="post">定时发帖 / 拟稿发布</option>
-          <option value="warmup">站内推荐流拟人养号</option>
-          <option value="inspect">账号数据与限流体检</option>
-          <option value="interact">评论与通知互动巡检</option>
-        </select>
-      </div>
+      <input type="hidden" id="calTaskType" value="post">
       <div class="field">
         <label for="calTaskProfile">目标指纹窗口</label>
         <select class="select" id="calTaskProfile"></select>
@@ -6128,21 +6120,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </select>
       </div>
       <div class="field">
-        <label for="calTaskScheduledAt">计划日期与时间</label>
+        <label for="calTaskScheduledAt">计划发布时间</label>
         <input class="input" type="datetime-local" id="calTaskScheduledAt" required>
-      </div>
-      <div class="field full">
-        <label for="calTaskTitle">任务标题</label>
-        <input class="input" id="calTaskTitle" placeholder="例如：美区晚高峰短视频发布 / 垂直标签刷流养号 10 分钟" required>
       </div>
       <div class="field">
         <label for="calTaskJitter">随机时间抖动（±分钟，防脚本准点特征）</label>
         <input class="input" type="number" id="calTaskJitter" min="0" max="180" value="12">
       </div>
-      <div class="field">
-        <label for="calTaskSliceMin">时间片驻留上限（分钟）</label>
-        <input class="input" type="number" id="calTaskSliceMin" min="1" max="120" value="8">
+      <div class="field full">
+        <label for="calTaskTitle">排期标题</label>
+        <input class="input" id="calTaskTitle" placeholder="例如：美区晚高峰新品实测短视频 / 周五多图干货合集" required>
       </div>
+      <input type="hidden" id="calTaskSliceMin" value="10">
       <div class="field full" id="calMediaFieldWrap">
         <label>视频 / 图片与文案素材（支持拖拽直传或 Claude Code / Codex MCP 自动推入）</label>
         <div class="media-dropzone" id="calMediaDropzone" tabindex="0" role="button" aria-label="拖入或选择本地视频图片与文案文件">
@@ -6153,11 +6142,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="cal-media-grid" id="calMediaList"></div>
       </div>
       <div class="field full">
-        <label for="calTaskContent">发布文案 / 养号赛道关键词（可选，采用零粘贴仿真敲入）</label>
+        <label for="calTaskContent">发布正文与 #标签（可选，采用零粘贴仿真敲入）</label>
         <textarea class="input" id="calTaskContent" rows="3" placeholder="输入发帖正文、#标签 或直接把 .txt 文案文件拖进上方区域自动读取…"></textarea>
       </div>
       <div class="field full">
-        <label for="calTaskUrl">指定打开 URL（留空自动匹配对应平台创作者后台或推荐流）</label>
+        <label for="calTaskUrl">指定创作者后台 URL（留空自动匹配对应平台上传页）</label>
         <input class="input" id="calTaskUrl" dir="ltr" placeholder="https://...">
       </div>
       <label class="field full" style="display:flex;align-items:center;gap:8px;cursor:pointer">
@@ -17927,7 +17916,7 @@ function openLiveViewport(profileId) {
               <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}%</span>
             </td>
             <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-sa-warmup="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">排养号</button>
+              <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">加排期</button>
               <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准数据</button>
             </td>
           </tr>`;
@@ -18066,13 +18055,12 @@ function openLiveViewport(profileId) {
     }
     const ed = e.target.closest("[data-sa-edit]");
     if (ed) return openSnapshotModal(ed.dataset.saEdit);
-    const wu = e.target.closest("[data-sa-warmup]");
-    if (wu) {
+    const postBtn = e.target.closest("[data-sa-post]");
+    if (postBtn) {
       openCalendarTaskModal({
-        profile_id: wu.dataset.saWarmup,
-        platform: wu.dataset.saPlat || "TikTok",
-        task_type: "warmup",
-        title: `${wu.dataset.saPlat || "社媒"} 站内推荐流垂直刷流养号`,
+        profile_id: postBtn.dataset.saPost,
+        platform: postBtn.dataset.saPlat || "TikTok",
+        task_type: "post",
       });
     }
   });
@@ -18188,8 +18176,8 @@ function openLiveViewport(profileId) {
   function openCalendarTaskModal(prefill = {}) {
     $("calTaskProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
     $("calTaskId").value = prefill.id || "";
-    $("calTaskModalTitle").textContent = prefill.id ? "编辑排期 / 时间片任务" : "新建社媒排期 / 时间片任务";
-    $("calTaskType").value = prefill.task_type || "post";
+    $("calTaskModalTitle").textContent = prefill.id ? "编辑发布排期" : "新建发布排期";
+    $("calTaskType").value = "post";
     $("calTaskProfile").value = prefill.profile_id || (state.profiles[0]?.id || "");
     const selProf = state.profiles.find((p) => p.id === $("calTaskProfile").value);
     const rawPlat = prefill.platform || (selProf?.social_platform ? selProf.social_platform.split(",")[0].trim() : "TikTok");
@@ -18330,12 +18318,13 @@ function openLiveViewport(profileId) {
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="7" class="panel-empty">本月暂无社媒排期或自动养号任务，点击右上角「新建排期」或月历格子即可编排</td></tr>`;
+      : `<tr><td colspan="7" class="panel-empty">本月暂无发布排期，可点击右上角「批量拖入素材」「新建排期」或直接将视频图片拖入日期格子</td></tr>`;
   }
 
   window.loadSocialCalendar = async function loadSocialCalendar() {
     try {
-      calTasks = await api(`/social-ops/calendar?domain=social&month=${encodeURIComponent(calMonthStr())}`);
+      const allTasks = await api(`/social-ops/calendar?domain=social&month=${encodeURIComponent(calMonthStr())}`);
+      calTasks = (allTasks || []).filter((t) => t.task_type === "post");
       renderCalendarBoard();
     } catch (err) {
       toast(err.message, true);
@@ -19966,8 +19955,7 @@ function openLiveViewport(profileId) {
                 <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(w.progress_note || "")}">${esc(w.progress_note || "")}</div>
               </td>
               <td style="text-align:right;white-space:nowrap">
-                <button class="btn small primary" type="button" data-wmp-advance="${esc(w.id)}">打卡</button>
-                <button class="btn small" type="button" data-wmp-sched="${esc(w.id)}">入月历</button>
+                <button class="btn small primary" type="button" data-wmp-advance="${esc(w.id)}">打卡推进</button>
                 <button class="btn small" type="button" data-wmp-lock="${esc(w.id)}" data-locked="${w.post_lock ? "1" : "0"}">${w.post_lock ? "解锁" : "上锁"}</button>
                 <button class="btn small" type="button" data-wmp-del="${esc(w.id)}">移除</button>
               </td>
