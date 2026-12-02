@@ -101,6 +101,9 @@ CREATE TABLE IF NOT EXISTS profiles (
   account_password TEXT NOT NULL DEFAULT '',
   totp_secret      TEXT NOT NULL DEFAULT '',
   cookie_robot_warmed_at TEXT,
+  pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
+  hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
+  hibernated_at    TEXT,
   browser_version  TEXT,
   fingerprint      TEXT NOT NULL DEFAULT '{}',
   user_data_dir    TEXT NOT NULL,
@@ -239,6 +242,100 @@ CREATE TABLE IF NOT EXISTS agent_threads (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_threads_updated ON agent_threads(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS ops_calendar_tasks (
+  id                 TEXT PRIMARY KEY,
+  domain             TEXT NOT NULL DEFAULT 'social' CHECK (domain IN ('social','ecommerce','scraper')),
+  profile_id         TEXT REFERENCES profiles(id) ON DELETE CASCADE,
+  platform           TEXT NOT NULL DEFAULT '',
+  task_type          TEXT NOT NULL CHECK (task_type IN ('post','warmup','inspect','interact')),
+  title              TEXT NOT NULL,
+  content_body       TEXT NOT NULL DEFAULT '',
+  media_urls         TEXT NOT NULL DEFAULT '[]',
+  target_url         TEXT NOT NULL DEFAULT '',
+  scheduled_at       TEXT NOT NULL,
+  timezone           TEXT NOT NULL DEFAULT '',
+  jitter_minutes     INTEGER NOT NULL DEFAULT 10,
+  slice_duration_min INTEGER NOT NULL DEFAULT 8,
+  swap_out_after     INTEGER NOT NULL DEFAULT 1 CHECK (swap_out_after IN (0,1)),
+  status             TEXT NOT NULL DEFAULT 'scheduled'
+                       CHECK (status IN ('draft','pending_approval','scheduled','running','completed','failed','cancelled')),
+  last_run_at        TEXT,
+  result_summary     TEXT NOT NULL DEFAULT '',
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ops_cal_sched ON ops_calendar_tasks(domain, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_ops_cal_status ON ops_calendar_tasks(status, scheduled_at);
+
+CREATE TABLE IF NOT EXISTS social_account_snapshots (
+  id               TEXT PRIMARY KEY,
+  profile_id       TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  platform         TEXT NOT NULL DEFAULT '',
+  handle           TEXT NOT NULL DEFAULT '',
+  followers        INTEGER NOT NULL DEFAULT 0,
+  followers_delta  INTEGER NOT NULL DEFAULT 0,
+  following        INTEGER NOT NULL DEFAULT 0,
+  posts_count      INTEGER NOT NULL DEFAULT 0,
+  views_7d         INTEGER NOT NULL DEFAULT 0,
+  likes_7d         INTEGER NOT NULL DEFAULT 0,
+  comments_7d      INTEGER NOT NULL DEFAULT 0,
+  shares_7d        INTEGER NOT NULL DEFAULT 0,
+  engagement_rate  REAL NOT NULL DEFAULT 0.0,
+  zero_view_streak INTEGER NOT NULL DEFAULT 0,
+  health_status    TEXT NOT NULL DEFAULT 'healthy'
+                     CHECK (health_status IN ('healthy','warning','shadowban_risk','auth_expired','proxy_issue')),
+  health_notes     TEXT NOT NULL DEFAULT '[]',
+  source           TEXT NOT NULL DEFAULT 'auto',
+  captured_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_snap_prof ON social_account_snapshots(profile_id, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS social_competitors (
+  id                 TEXT PRIMARY KEY,
+  platform           TEXT NOT NULL,
+  handle             TEXT NOT NULL,
+  display_name       TEXT NOT NULL DEFAULT '',
+  profile_url        TEXT NOT NULL DEFAULT '',
+  scout_profile_id   TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  category           TEXT NOT NULL DEFAULT '',
+  followers          INTEGER NOT NULL DEFAULT 0,
+  followers_delta    INTEGER NOT NULL DEFAULT 0,
+  posts_per_week     REAL NOT NULL DEFAULT 0.0,
+  avg_views          INTEGER NOT NULL DEFAULT 0,
+  engagement_rate    REAL NOT NULL DEFAULT 0.0,
+  viral_alert        INTEGER NOT NULL DEFAULT 0 CHECK (viral_alert IN (0,1)),
+  latest_viral_title TEXT NOT NULL DEFAULT '',
+  latest_viral_views INTEGER NOT NULL DEFAULT 0,
+  latest_viral_url   TEXT NOT NULL DEFAULT '',
+  last_checked_at    TEXT,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_comp_plat ON social_competitors(platform, viral_alert DESC);
+
+CREATE TABLE IF NOT EXISTS social_signals (
+  id                 TEXT PRIMARY KEY,
+  platform           TEXT NOT NULL,
+  profile_id         TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  signal_type        TEXT NOT NULL DEFAULT 'lead'
+                       CHECK (signal_type IN ('lead','mention','comment','competitor_viral','negative_alert')),
+  sentiment          TEXT NOT NULL DEFAULT 'positive'
+                       CHECK (sentiment IN ('high_intent','positive','neutral','negative')),
+  author_handle      TEXT NOT NULL DEFAULT '',
+  keyword_matched    TEXT NOT NULL DEFAULT '',
+  content            TEXT NOT NULL,
+  source_url         TEXT NOT NULL DEFAULT '',
+  ai_suggested_reply TEXT NOT NULL DEFAULT '',
+  status             TEXT NOT NULL DEFAULT 'unread'
+                       CHECK (status IN ('unread','replied','followed_up','archived')),
+  captured_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_sig_status ON social_signals(status, captured_at DESC);
 """
 
 
@@ -467,6 +564,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "account_password": "TEXT NOT NULL DEFAULT ''",
         "totp_secret": "TEXT NOT NULL DEFAULT ''",
         "cookie_robot_warmed_at": "TEXT",
+        "pinned_resident": "INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1))",
+        "hibernated_tabs": "TEXT NOT NULL DEFAULT '[]'",
+        "hibernated_at": "TEXT",
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -540,6 +640,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   account_password TEXT NOT NULL DEFAULT '',
                   totp_secret      TEXT NOT NULL DEFAULT '',
                   cookie_robot_warmed_at TEXT,
+                  pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
+                  hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
+                  hibernated_at    TEXT,
                   browser_version  TEXT,
                   fingerprint      TEXT NOT NULL DEFAULT '{}',
                   user_data_dir    TEXT NOT NULL,

@@ -384,6 +384,9 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             except ValueError as exc:
                 raise LaunchError("PROXY_CREDENTIAL", str(exc), 422) from exc
 
+    from . import memory_governor
+    memory_governor.ensure_capacity_for_launch(profile_id)
+
     session_id = f"ss_{os.urandom(6).hex()}"
     log_path = config.RUN_DIR / f"{session_id}.log"
     headless = config.FORCE_HEADLESS or bool(profile["headless"]) or bool(db.get_setting("headless", False))
@@ -426,10 +429,21 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         if candidate_ip:
             webrtc_public_ip = candidate_ip
     startup_urls = json.loads(profile["startup_urls"] or "[]")
+    hibernated_tabs_raw = json.loads(profile["hibernated_tabs"] or "[]") if profile["hibernated_at"] else []
+    restored_hib_urls = [
+        str(t.get("url")).strip()
+        for t in hibernated_tabs_raw
+        if isinstance(t, dict) and str(t.get("url") or "").strip().startswith(("http://", "https://"))
+    ]
+    effective_custom_urls = (
+        startup_urls
+        if profile["startup_page"] == "custom"
+        else restored_hib_urls
+    )
     pending_session_cookies = cookie_store.read_pending_session_cookies(profile_dir)
     deferred_startup_urls = (
-        list(startup_urls)
-        if (profile["startup_page"] == "custom" and startup_urls and pending_session_cookies)
+        list(effective_custom_urls)
+        if (effective_custom_urls and pending_session_cookies)
         else []
     )
 
@@ -438,6 +452,7 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         process_env = chromium.launch_environment(effective_timezone)
         open_workbench = (
             not headless
+            and not restored_hib_urls
             and config.OPEN_MANAGER
             and profile["startup_page"] == "default"
             and db.get_setting("open_manager_on_launch", True)
@@ -476,7 +491,7 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             webrtc_policy=webrtc_policy,
             webrtc_public_ip=webrtc_public_ip,
             restore_last_session=profile["startup_page"] == "restore",
-            startup_urls=startup_urls if (profile["startup_page"] == "custom" and not deferred_startup_urls) else (),
+            startup_urls=effective_custom_urls if (effective_custom_urls and not deferred_startup_urls) else (),
             extension_dirs=extensions.paths_for(planned_ext_ids, engine="chromium"),
             dock_badge=str(window_seq),
             port_scan_protection=bool(db.get_setting("port_scan_protection", True)),
@@ -638,9 +653,10 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         ).rowcount
         if started:
             conn.execute(
-                "UPDATE profiles SET browser_version=? WHERE id=? AND last_session_id=?",
+                "UPDATE profiles SET browser_version=?, hibernated_at=NULL, hibernated_tabs='[]' WHERE id=? AND last_session_id=?",
                 (browser_version, profile_id, session_id),
             )
+    memory_governor.touch_activity(profile_id)
 
     Thread(target=_monitor, args=(session_id, profile_id, proc, None), daemon=True).start()
 

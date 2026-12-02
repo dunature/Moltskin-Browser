@@ -168,6 +168,10 @@ DEFAULTS = {
     "daily_open_limit": 20000,
     "port_scan_protection": True,
     "port_scan_allowlist": "",
+    "memory_governor_enabled": True,
+    "idle_hibernate_minutes": 20,
+    "auto_swap_on_cap": True,
+    "timeslice_concurrency": 3,
 }
 
 

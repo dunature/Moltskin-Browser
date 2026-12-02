@@ -1,0 +1,223 @@
+"""Tests for Global Smart Memory Pool (Idle Swap-Out & Time-Slice) and Social Operations Shell."""
+
+from __future__ import annotations
+
+import time
+from fastapi.testclient import TestClient
+import pytest
+
+from moltskin.services.core import db, launcher, main, memory_governor, social_ops
+from moltskin.services.core.security import get_token
+
+
+@pytest.fixture
+def api(data_dir):
+    db.init_db()
+    with TestClient(
+        main.app,
+        headers={"Authorization": f"Bearer {get_token()}"},
+        raise_server_exceptions=True,
+    ) as client:
+        yield client
+
+
+def test_memory_pool_pin_hibernate_and_lru_eviction(api, monkeypatch):
+    p1 = api.post("/api/v1/profiles", json={"name": "Win-1-Main", "social_platform": "TikTok"}).json()["data"]
+    p2 = api.post("/api/v1/profiles", json={"name": "Win-2-Idle", "social_platform": "X"}).json()["data"]
+    p3 = api.post("/api/v1/profiles", json={"name": "Win-3-Incoming", "social_platform": "Instagram"}).json()["data"]
+
+    # Simulate p1 and p2 actively running
+    now_iso = db.now()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at) VALUES (?, ?, ?, 'running', ?)",
+            ("ss_mock_1", p1["id"], 999901, now_iso),
+        )
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at) VALUES (?, ?, ?, 'running', ?)",
+            ("ss_mock_2", p2["id"], 999902, now_iso),
+        )
+        conn.execute("UPDATE profiles SET status='running', last_session_id='ss_mock_1' WHERE id=?", (p1["id"],))
+        conn.execute("UPDATE profiles SET status='running', last_session_id='ss_mock_2' WHERE id=?", (p2["id"],))
+
+    # Pin p1 as resident; make p2 look idle for 120 seconds
+    pin_res = api.post(f"/api/v1/profiles/{p1['id']}/pin-resident", json={"pinned_resident": True})
+    assert pin_res.status_code == 200
+    assert pin_res.json()["data"]["pinned_resident"] is True
+
+    with memory_governor._lock:
+        memory_governor._last_activity[p1["id"]] = time.time() - 300
+        memory_governor._last_activity[p2["id"]] = time.time() - 120
+
+    # Mock capture_open_tabs & launcher.stop_profile so hibernate works without real OS PIDs
+    monkeypatch.setattr(
+        memory_governor,
+        "capture_open_tabs",
+        lambda _dir: [
+            {"url": "https://x.com/home", "title": "Home / X"},
+            {"url": "https://x.com/notifications", "title": "Notifications / X"},
+        ],
+    )
+
+    def _fake_stop(pid: str, actor: str = "local"):
+        with db.session() as conn:
+            conn.execute("UPDATE sessions SET state='stopped', ended_at=? WHERE profile_id=?", (db.now(), pid))
+            conn.execute("UPDATE profiles SET status='ready' WHERE id=?", (pid,))
+        return {"profile_id": pid, "state": "stopped"}
+
+    monkeypatch.setattr(launcher, "stop_profile", _fake_stop)
+    monkeypatch.setattr(launcher, "reap_stale", lambda: 0)
+
+    # Cap max_concurrent to 2 -> launching p3 should automatically swap out unpinned p2 (and spare pinned p1!)
+    api.put("/api/v1/settings", json={"max_concurrent": 2, "memory_governor_enabled": True, "auto_swap_on_cap": True})
+    # Ensure p2 started_at is also in the past so idle_seconds_for >= 20s
+    with db.session() as conn:
+        conn.execute("UPDATE sessions SET started_at='2026-01-01T00:00:00+00:00' WHERE profile_id=?", (p2["id"],))
+
+    evicted = memory_governor.ensure_capacity_for_launch(p3["id"], min_idle_sec=20.0)
+    assert evicted == p2["id"]
+
+    pool = api.get("/api/v1/memory-pool").json()["data"]
+    assert pool["resident_count"] == 1
+    assert pool["resident_windows"][0]["profile_id"] == p1["id"]
+    assert pool["hibernated_count"] == 1
+    assert pool["hibernated_windows"][0]["profile_id"] == p2["id"]
+    assert pool["hibernated_windows"][0]["tabs_count"] == 2
+    assert pool["estimated_saved_mb"] >= 420
+
+    # Verify profile list exposes hibernated_tabs & pinned_resident
+    profs = {r["id"]: r for r in api.get("/api/v1/profiles").json()["data"]["items"]}
+    assert profs[p1["id"]]["pinned_resident"] is True
+    assert profs[p2["id"]]["hibernated_at"] is not None
+    assert len(profs[p2["id"]]["hibernated_tabs"]) == 2
+
+
+def test_social_calendar_crud_jitter_and_multi_domain(api):
+    prof = api.post(
+        "/api/v1/profiles",
+        json={"name": "TikTok-US-01", "social_platform": "TikTok", "browser_timezone": "America/New_York"},
+    ).json()["data"]
+
+    created = api.post(
+        "/api/v1/social-ops/calendar",
+        json={
+            "domain": "social",
+            "profile_id": prof["id"],
+            "task_type": "post",
+            "title": "US Evening Product Reel",
+            "content_body": "Desk setup breakdown #desksetup",
+            "scheduled_at": "2026-12-15T20:00",
+            "jitter_minutes": 15,
+            "slice_duration_min": 8,
+            "swap_out_after": True,
+        },
+    )
+    assert created.status_code == 201
+    task = created.json()["data"]
+    assert task["platform"] == "TikTok"
+    assert task["timezone"] == "America/New_York"
+    assert task["swap_out_after"] is True
+
+    # Deterministic jitter stays within ±15 minutes of base schedule
+    t1 = social_ops.effective_due_timestamp(task["id"], "2026-12-15T20:00", 15)
+    t2 = social_ops.effective_due_timestamp(task["id"], "2026-12-15T20:00", 15)
+    base_ts = social_ops.effective_due_timestamp(task["id"], "2026-12-15T20:00", 0)
+    assert t1 == t2
+    assert abs(t1 - base_ts) <= 15 * 60
+
+    # Domain isolation for future ecommerce / scraper verticals
+    api.post(
+        "/api/v1/social-ops/calendar",
+        json={"domain": "ecommerce", "task_type": "inspect", "title": "Shopify Order Patrol", "scheduled_at": "2026-12-15T09:00"},
+    )
+    social_list = api.get("/api/v1/social-ops/calendar?domain=social&month=2026-12").json()["data"]
+    ecom_list = api.get("/api/v1/social-ops/calendar?domain=ecommerce&month=2026-12").json()["data"]
+    assert len(social_list) == 1
+    assert len(ecom_list) == 1
+
+
+def test_social_analytics_shadowban_detection_and_csv_export(api):
+    px = api.post(
+        "/api/v1/proxies",
+        json={"name": "US-ISP", "protocol": "http", "host": "127.0.0.1", "port": 18080},
+    ).json()["data"]
+    with db.session() as conn:
+        conn.execute("UPDATE proxies SET status='ok', country='US', exit_ip='48.45.79.140', latency_ms=39 WHERE id=?", (px["id"],))
+
+    p_healthy = api.post(
+        "/api/v1/profiles",
+        json={"name": "Healthy-Creator", "proxy_id": px["id"], "social_platform": "TikTok", "account_username": "@healthy_acc"},
+    ).json()["data"]
+    p_shadow = api.post(
+        "/api/v1/profiles",
+        json={"name": "Shadowban-Risk-Acc", "proxy_id": px["id"], "social_platform": "TikTok", "account_username": "@throttled_acc"},
+    ).json()["data"]
+
+    r1 = api.post(
+        f"/api/v1/social-ops/accounts/{p_healthy['id']}/snapshot",
+        json={"followers": 12800, "posts_count": 24, "views_7d": 86400, "likes_7d": 5200, "comments_7d": 340, "zero_view_streak": 0},
+    )
+    assert r1.status_code == 201
+    assert r1.json()["data"]["health_status"] == "healthy"
+
+    r2 = api.post(
+        f"/api/v1/social-ops/accounts/{p_shadow['id']}/snapshot",
+        json={"followers": 420, "posts_count": 6, "views_7d": 12, "likes_7d": 0, "comments_7d": 0, "zero_view_streak": 4},
+    )
+    assert r2.status_code == 201
+    assert r2.json()["data"]["health_status"] == "shadowban_risk"
+    assert any("0 播" in note or "限流" in note for note in r2.json()["data"]["health_notes"])
+
+    dash = api.get("/api/v1/social-ops/analytics").json()["data"]
+    assert dash["summary"]["total_followers"] == 13220
+    assert dash["summary"]["shadowban_risk_count"] == 1
+
+    csv_resp = api.get("/api/v1/social-ops/analytics/export.csv")
+    assert csv_resp.status_code == 200
+    assert "Shadowban-Risk-Acc" in csv_resp.text
+
+
+def test_social_radar_competitors_and_b2b_lead_intent_classifier(api):
+    comp = api.post(
+        "/api/v1/social-ops/competitors",
+        json={
+            "platform": "TikTok",
+            "handle": "anker_official",
+            "category": "Consumer Tech",
+            "followers": 850000,
+            "avg_views": 25000,
+            "latest_viral_views": 180000,
+            "latest_viral_title": "3-in-1 Qi2 Foldable Travel Charger Test",
+        },
+    )
+    assert comp.status_code == 201
+    assert comp.json()["data"]["viral_alert"] is True
+    assert comp.json()["data"]["handle"] == "@anker_official"
+
+    lead = api.post(
+        "/api/v1/social-ops/signals",
+        json={
+            "platform": "LinkedIn",
+            "author_handle": "@eu_distributor",
+            "keyword_matched": "wholesale",
+            "content": "Hi team, could you send your B2B wholesale pricing and MOQ for Germany?",
+        },
+    ).json()["data"]
+    assert lead["sentiment"] == "high_intent"
+    assert lead["signal_type"] == "lead"
+    assert "pricing" in lead["ai_suggested_reply"].lower() or "catalog" in lead["ai_suggested_reply"].lower()
+
+    neg = api.post(
+        "/api/v1/social-ops/signals",
+        json={
+            "platform": "Reddit",
+            "author_handle": "u/angry_buyer",
+            "content": "Order arrived broken and refund link is not working!",
+        },
+    ).json()["data"]
+    assert neg["sentiment"] == "negative"
+    assert neg["signal_type"] == "negative_alert"
+
+    patched = api.patch(f"/api/v1/social-ops/signals/{lead['id']}", json={"status": "followed_up"})
+    assert patched.status_code == 200
+    assert patched.json()["data"]["status"] == "followed_up"

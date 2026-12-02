@@ -994,6 +994,147 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .engine-row strong { font-weight: 600; color: var(--text); flex: none; }
 .engine-row small { margin-left: auto; color: var(--muted); font-size: 10.5px; font-family: "SF Mono", ui-monospace, Menlo, monospace; }
 
+/* Workspace Mode Switcher & Operations Shell */
+.ws-switcher {
+  display: grid; grid-template-columns: 1fr 1fr 28px; gap: 2px;
+  margin: 0 0 8px; padding: 2.5px; border-radius: 8px;
+  background: rgb(15 23 42 / 5%); border: 1px solid rgb(15 23 42 / 6%);
+}
+:root[data-mode="dark"] .ws-switcher { background: rgb(255 255 255 / 5%); border-color: var(--border); }
+.ws-mode-btn {
+  height: 26px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 550;
+  cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  transition: background .12s, color .12s, box-shadow .12s;
+}
+.ws-mode-btn:hover { color: var(--text); }
+.ws-mode-btn.active {
+  background: var(--panel); color: var(--text); font-weight: 620;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px rgb(15 23 42 / 6%);
+}
+.ws-mode-more .i { width: 13px; height: 13px; }
+.side[data-ws-mode="base"] .nav-group:not([data-ws-group="base"]),
+.side[data-ws-mode="social"] .nav-group:not([data-ws-group="social"]),
+.side[data-ws-mode="ecommerce"] .nav-group:not([data-ws-group="ecommerce"]),
+.side[data-ws-mode="scraper"] .nav-group:not([data-ws-group="scraper"]) { display: none; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.side-mem-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  width: 100%; margin: 0 0 6px; padding: 6.5px 10px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+  font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; text-align: left;
+  transition: border-color .12s, background .12s;
+}
+.side-mem-strip:hover { border-color: #cbd5e1; background: var(--panel-2); color: var(--text); }
+.side-mem-strip strong { color: var(--text); font-weight: 600; }
+.ws-pop-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 7px 10px !important; height: auto !important; line-height: 1.35 !important;
+}
+.ws-pop-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; font-weight: 600; font-size: 12.5px; color: var(--text); }
+.ws-pop-sub { font-size: 11px; color: var(--muted); font-weight: 400; }
+.ws-stage-tag {
+  font-size: 10px; font-weight: 560; padding: 1px 5px; border-radius: 4px;
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--dim);
+}
+
+/* Status & Diagnostic Typography Pills (boxless icons, restrained palette) */
+.ops-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px;
+  border-radius: 5px; font-size: 11px; font-weight: 560; white-space: nowrap;
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+}
+.ops-badge.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.ops-badge.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.ops-badge.danger { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.ops-badge.accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-strong); }
+:root[data-mode="dark"] .ops-badge.ok { background: rgb(22 101 52 / 22%); border-color: rgb(34 197 94 / 35%); color: #86efac; }
+:root[data-mode="dark"] .ops-badge.warn { background: rgb(146 64 14 / 24%); border-color: rgb(245 158 11 / 35%); color: #fcd34d; }
+:root[data-mode="dark"] .ops-badge.danger { background: rgb(153 27 27 / 24%); border-color: rgb(239 68 68 / 35%); color: #fca5a5; }
+
+/* Social Operations Month Calendar */
+.cal-board {
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); overflow: hidden;
+}
+.cal-weekdays {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border); background: var(--panel-2);
+}
+.cal-weekdays > div {
+  padding: 8px 10px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left;
+}
+.cal-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-cell {
+  min-height: 112px; padding: 7px 8px; border-right: 1px solid var(--border-soft); border-bottom: 1px solid var(--border-soft);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; transition: background .1s;
+}
+.cal-cell:nth-child(7n) { border-right: 0; }
+.cal-cell:hover { background: var(--panel-2); }
+.cal-cell.outside { background: rgb(15 23 42 / 1.8%); color: var(--dim); }
+.cal-cell-head {
+  display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 560;
+  color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 2px;
+}
+.cal-cell.today .cal-day-num {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 999px; background: var(--accent); color: #fff; font-weight: 650;
+}
+.cal-add-quick {
+  opacity: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  padding: 0 4px; font-size: 13px; line-height: 1; border-radius: 4px;
+}
+.cal-cell:hover .cal-add-quick { opacity: 1; }
+.cal-add-quick:hover { background: var(--raised); color: var(--text); }
+.cal-item {
+  display: flex; align-items: center; gap: 5px; padding: 3.5px 6px; border-radius: 5px;
+  background: var(--bg); border: 1px solid var(--border-soft); border-left: 2.5px solid #64748b;
+  font-size: 11px; color: var(--text); cursor: pointer; min-width: 0; text-align: left;
+}
+.cal-item:hover { border-color: #94a3b8; }
+.cal-item.type-post { border-left-color: var(--accent); }
+.cal-item.type-warmup { border-left-color: #0d9488; }
+.cal-item.type-inspect { border-left-color: #6366f1; }
+.cal-item.done { opacity: .62; }
+.cal-item-time { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 10px; color: var(--muted); flex: none; }
+.cal-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; }
+
+/* Memory Pool & Radar Cards */
+.mem-policy-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px;
+  padding: 12px 16px; margin-bottom: 14px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--panel); font-size: 12.5px;
+}
+.mem-policy-item { display: inline-flex; align-items: center; gap: 7px; color: var(--text); }
+.mem-policy-item input[type="number"] { width: 68px; height: 29px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.mem-dual-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start;
+}
+@media (max-width: 1020px) { .mem-dual-grid { grid-template-columns: 1fr; } }
+.signal-card {
+  padding: 13px 16px; display: flex; flex-direction: column; gap: 7px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.signal-card:last-child { border-bottom: 0; }
+.signal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.signal-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.signal-body { font-size: 13px; color: var(--text); line-height: 1.5; }
+.signal-reply-box {
+  padding: 8px 11px; border-radius: 7px; background: var(--panel-2); border: 1px solid var(--border-soft);
+  font-size: 12px; color: var(--muted); line-height: 1.45;
+}
+.hub-blueprint-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px;
+}
+.hub-blueprint-card {
+  padding: 16px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.hub-blueprint-card h3 { margin: 0; font-size: 13.5px; font-weight: 620; color: var(--text); }
+.hub-blueprint-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+@media (max-width: 980px) { .ws-switcher, .side-mem-strip { display: none; } }
+
 @media (min-width: 651px) {
   .side .brand { gap: 8px; }
 }
@@ -3800,7 +3941,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
 <a class="skip-content" id="skipContent" href="#mainContent">跳到主要内容</a>
 <div class="shell">
-  <aside class="side" aria-label="主导航">
+  <aside class="side" id="sidePanel" data-ws-mode="base" aria-label="主导航">
     <div class="brand camo-header">
       <span class="camo-print" aria-hidden="true"></span>
       <img src="/logo.svg" width="30" height="30" alt="">
@@ -3816,45 +3957,103 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <kbd>⌘K</kbd>
     </button>
 
+    <div class="ws-switcher" id="wsModeSwitcher" role="tablist" aria-label="切换业务工作台">
+      <button type="button" class="ws-mode-btn active" data-ws-pick="base" role="tab" aria-selected="true">基础环境</button>
+      <button type="button" class="ws-mode-btn" data-ws-pick="social" role="tab" aria-selected="false">社媒运营</button>
+      <button type="button" class="ws-mode-btn ws-mode-more" id="wsMoreModesBtn" title="更多行业模块（跨境电商 / 数据采集）" aria-haspopup="menu" aria-label="切换更多行业模块"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg></button>
+    </div>
+
     <nav class="nav" id="nav">
-      <div class="nav-sec-label">工作空间</div>
-      <a class="nav-item" href="#/home" data-page="home">
-        <svg class="i"><use href="#i-home"/></svg><span>首页</span>
-      </a>
-      <a class="nav-item active" href="#/windows" data-page="windows">
-        <svg class="i"><use href="#i-window"/></svg><span>浏览器窗口</span>
-        <span class="count" id="navWindows" hidden>0</span>
-      </a>
-      <a class="nav-item" href="#/groups" data-page="groups">
-        <svg class="i"><use href="#i-folder"/></svg><span>分组管理</span>
-        <span class="count" id="navGroups" hidden>0</span>
-      </a>
-      <a class="nav-item" href="#/proxies" data-page="proxies">
-        <svg class="i"><use href="#i-globe"/></svg><span>代理 IP</span>
-        <span class="count" id="navProxies" hidden>0</span>
-      </a>
-      <a class="nav-item" href="#/vault" data-page="vault">
-        <svg class="i"><use href="#i-lock"/></svg><span>密码保险箱</span>
-        <span class="count" id="navVault" hidden>0</span>
-      </a>
-      <a class="nav-item" href="#/extensions" data-page="extensions">
-        <svg class="i"><use href="#i-puzzle"/></svg><span>扩展中心</span>
-        <span class="count" id="navExtensions" hidden>0</span>
-      </a>
-      <div class="nav-sec-label">自动化与系统</div>
-      <a class="nav-item" href="#/schedules" data-page="schedules">
-        <svg class="i"><use href="#i-calendar"/></svg><span>定时任务</span>
-        <span class="count" id="navSchedules" hidden>0</span>
-      </a>
-      <a class="nav-item" href="#/logs" data-page="logs">
-        <svg class="i"><use href="#i-log"/></svg><span>操作日志</span>
-      </a>
-      <a class="nav-item" href="#/settings" data-page="settings">
-        <svg class="i"><use href="#i-gear"/></svg><span>设置</span>
-      </a>
+      <div class="nav-group" data-ws-group="base">
+        <div class="nav-sec-label">工作空间</div>
+        <a class="nav-item" href="#/home" data-page="home">
+          <svg class="i"><use href="#i-home"/></svg><span>首页</span>
+        </a>
+        <a class="nav-item active" href="#/windows" data-page="windows">
+          <svg class="i"><use href="#i-window"/></svg><span>浏览器窗口</span>
+          <span class="count" id="navWindows" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/groups" data-page="groups">
+          <svg class="i"><use href="#i-folder"/></svg><span>分组管理</span>
+          <span class="count" id="navGroups" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/proxies" data-page="proxies">
+          <svg class="i"><use href="#i-globe"/></svg><span>代理 IP</span>
+          <span class="count" id="navProxies" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/vault" data-page="vault">
+          <svg class="i"><use href="#i-lock"/></svg><span>密码保险箱</span>
+          <span class="count" id="navVault" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/extensions" data-page="extensions">
+          <svg class="i"><use href="#i-puzzle"/></svg><span>扩展中心</span>
+          <span class="count" id="navExtensions" hidden>0</span>
+        </a>
+        <div class="nav-sec-label">调度与系统</div>
+        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+          <span class="count" id="navHibernated" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/schedules" data-page="schedules">
+          <svg class="i"><use href="#i-calendar"/></svg><span>定时任务</span>
+          <span class="count" id="navSchedules" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/logs" data-page="logs">
+          <svg class="i"><use href="#i-log"/></svg><span>操作日志</span>
+        </a>
+        <a class="nav-item" href="#/settings" data-page="settings">
+          <svg class="i"><use href="#i-gear"/></svg><span>设置</span>
+        </a>
+      </div>
+
+      <div class="nav-group" data-ws-group="social">
+        <div class="nav-sec-label">社媒运营工作台</div>
+        <a class="nav-item" href="#/social-analytics" data-page="social-analytics">
+          <svg class="i"><use href="#i-sliders"/></svg><span>账号数据与检测</span>
+        </a>
+        <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
+          <svg class="i"><use href="#i-calendar"/></svg><span>排期与养号月历</span>
+          <span class="count" id="navSocialCal" hidden>0</span>
+        </a>
+        <a class="nav-item" href="#/social-radar" data-page="social-radar">
+          <svg class="i"><use href="#i-eye"/></svg><span>竞品与询盘监听</span>
+          <span class="count" id="navSocialSignals" hidden>0</span>
+        </a>
+        <div class="nav-sec-label">资源与底座</div>
+        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+        </a>
+        <a class="nav-item" href="#/windows" data-page="windows" data-keep-ws="1">
+          <svg class="i"><use href="#i-window"/></svg><span>管理指纹窗口</span>
+        </a>
+      </div>
+
+      <div class="nav-group" data-ws-group="ecommerce">
+        <div class="nav-sec-label">跨境电商工作台（预留）</div>
+        <a class="nav-item" href="#/ecommerce-hub" data-page="ecommerce-hub">
+          <svg class="i"><use href="#i-globe"/></svg><span>多店铺运营中心</span>
+        </a>
+        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+        </a>
+      </div>
+
+      <div class="nav-group" data-ws-group="scraper">
+        <div class="nav-sec-label">数据采集工作台（预留）</div>
+        <a class="nav-item" href="#/scraper-hub" data-page="scraper-hub">
+          <svg class="i"><use href="#i-bolt"/></svg><span>轮转采集任务池</span>
+        </a>
+        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+        </a>
+      </div>
     </nav>
 
     <div class="side-foot">
+      <button type="button" class="side-mem-strip" id="sideMemStrip" title="查看智能内存池与闲置休眠状态">
+        <span>内存池</span>
+        <strong id="sideMemSummary">驻留 0 · 休眠 0</strong>
+      </button>
       <a class="nav-item" href="#/help" data-page="help">
         <svg class="i"><use href="#i-help"/></svg><span>使用帮助</span>
       </a>
@@ -4895,6 +5094,281 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </div>
       </div>
     </section>
+    <!-- ============ 社媒运营：账号数据与异常检测 ============ -->
+    <section class="page" id="page-social-analytics" data-page="social-analytics">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>账号数据与异常检测</h1>
+          <p>跨平台粉丝增长、近 7 天自然流曝光与连续 0 播限流 / 代理出口 / 登录态体检</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" id="socialRecordMetricBtn">录入/校准数据</button>
+          <button class="btn" type="button" id="socialExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出报表</button>
+          <button class="btn primary" type="button" id="socialInspectAllBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>一键全量体检</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <section class="quota in-scroll" id="socialAnalyticsKpis" aria-label="社媒矩阵数据概览"></section>
+        <div class="card">
+          <div class="vault-toolbar">
+            <select class="select" id="socialAnalyticsPlatFilter" style="width:auto;min-width:136px" aria-label="按平台筛选">
+              <option value="all">全部平台</option>
+              <option value="TikTok">TikTok</option>
+              <option value="X">X (Twitter)</option>
+              <option value="Instagram">Instagram</option>
+              <option value="YouTube">YouTube</option>
+              <option value="Reddit">Reddit</option>
+              <option value="LinkedIn">LinkedIn</option>
+            </select>
+            <select class="select" id="socialAnalyticsHealthFilter" style="width:auto;min-width:148px" aria-label="按健康状态筛选">
+              <option value="all">全部检测状态</option>
+              <option value="shadowban_risk">疑似 0 播限流</option>
+              <option value="issue">代理 / 登录异常</option>
+              <option value="healthy">分发与环境正常</option>
+            </select>
+            <button class="btn small icon" type="button" id="socialAnalyticsRefreshBtn" title="刷新数据"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <span class="muted" id="socialAnalyticsCount" style="margin-left:auto;font-size:12px"></span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="grid" aria-label="社媒账号数据与检测台账">
+              <thead>
+                <tr>
+                  <th>账号 / 绑定环境</th>
+                  <th>出口地区</th>
+                  <th>粉丝 / 净增</th>
+                  <th>近 7 天播放 · 互动率</th>
+                  <th>限流与环境诊断</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="socialAnalyticsRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 社媒运营：排期与养号月历 ============ -->
+    <section class="page" id="page-social-calendar" data-page="social-calendar">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>排期与养号月历</h1>
+          <p>跨时区图文短视频排期、站内垂直刷流养号与时间片跑完自动休眠释放内存</p>
+        </div>
+        <div class="head-actions">
+          <div class="segmented" id="calViewTabs" role="tablist" aria-label="日历视图">
+            <button type="button" class="active" data-cal-view="month">月历视图</button>
+            <button type="button" data-cal-view="list">队列明细</button>
+          </div>
+          <div class="head-toolgroup" role="group" aria-label="切换月份">
+            <button class="toolgroup-btn icon-only" type="button" id="calPrevMonthBtn" aria-label="上个月"><svg class="i"><use href="#i-left"/></svg></button>
+            <span id="calCurrentMonthLabel" style="padding:0 10px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums">2026-12</span>
+            <button class="toolgroup-btn icon-only" type="button" id="calNextMonthBtn" aria-label="下个月"><svg class="i"><use href="#i-right"/></svg></button>
+            <button class="toolgroup-btn" type="button" id="calTodayBtn">本月</button>
+          </div>
+          <button class="btn primary" type="button" id="calCreateTaskBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建排期</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div id="calMonthWrap" class="cal-board">
+          <div class="cal-weekdays">
+            <div>周一</div><div>周二</div><div>周三</div><div>周四</div><div>周五</div><div>周六</div><div>周日</div>
+          </div>
+          <div class="cal-grid" id="calMonthGrid"></div>
+        </div>
+        <div id="calListWrap" class="card" hidden>
+          <div style="overflow-x:auto">
+            <table class="grid" aria-label="排期任务队列">
+              <thead>
+                <tr>
+                  <th>排期时间 / 随机抖动</th>
+                  <th>类型</th>
+                  <th>目标环境与平台</th>
+                  <th>任务内容</th>
+                  <th>内存策略</th>
+                  <th>状态 / 最近结果</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="calListRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 社媒运营：竞品与询盘监听 ============ -->
+    <section class="page" id="page-social-radar" data-page="social-radar">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>竞品与询盘监听</h1>
+          <p>同行对标账号爆款异动追踪、评论私信情绪识别与 B2B 高意向询盘收件池</p>
+        </div>
+        <div class="head-actions">
+          <div class="segmented" id="radarViewTabs" role="tablist">
+            <button type="button" class="active" data-radar-tab="signals">高意向询盘与舆情</button>
+            <button type="button" data-radar-tab="competitors">对标竞品监控</button>
+          </div>
+          <button class="btn" type="button" id="radarAddSignalBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>录入监听线索</button>
+          <button class="btn primary" type="button" id="radarAddCompBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>添加对标竞品</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div id="radarSignalsPanel" class="card">
+          <div class="vault-toolbar">
+            <select class="select" id="radarSentimentFilter" style="width:auto;min-width:148px">
+              <option value="all">全部情绪 / 意向</option>
+              <option value="high_intent">高意向 B2B 询盘</option>
+              <option value="negative">负面客诉预警</option>
+              <option value="positive">正面互动</option>
+            </select>
+            <select class="select" id="radarStatusFilter" style="width:auto;min-width:132px">
+              <option value="all">全部处理状态</option>
+              <option value="unread">待跟进</option>
+              <option value="followed_up">已跟进</option>
+              <option value="archived">已归档</option>
+            </select>
+            <span class="muted" id="radarSignalCount" style="margin-left:auto;font-size:12px"></span>
+          </div>
+          <div id="radarSignalList"></div>
+        </div>
+
+        <div id="radarCompetitorsPanel" class="card" hidden>
+          <div style="overflow-x:auto">
+            <table class="grid" aria-label="对标竞品监控表">
+              <thead>
+                <tr>
+                  <th>对标账号 / 赛道</th>
+                  <th>粉丝规模</th>
+                  <th>周更频次 / 均播</th>
+                  <th>近期爆款异动</th>
+                  <th>绑定侦察窗口</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="radarCompetitorRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 全局智能内存池与时间片调度 ============ -->
+    <section class="page" id="page-memory-pool" data-page="memory-pool">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>时间片与智能内存池</h1>
+          <p>分时间片波次轮转执行任务，闲置或超额窗口自动保存标签页与 Cookie 换出至磁盘（休眠态 0 MB 内存）</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" id="memRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新测算</button>
+          <button class="btn primary" type="button" id="memReclaimAllBtn"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>一键休眠全部闲置窗</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <section class="quota in-scroll" id="memPoolKpis" aria-label="内存池实时指标"></section>
+        <form class="mem-policy-bar" id="memPolicyForm">
+          <label class="mem-policy-item">
+            <input type="checkbox" id="memGovEnabled" checked>
+            <strong>启用智能内存池</strong>
+          </label>
+          <label class="mem-policy-item">
+            <span>最大并发驻留窗</span>
+            <input class="input" type="number" id="memMaxConc" min="1" max="64" value="10">
+          </label>
+          <label class="mem-policy-item">
+            <span>闲置自动休眠（分钟）</span>
+            <input class="input" type="number" id="memIdleMin" min="0" max="720" value="20">
+          </label>
+          <label class="mem-policy-item">
+            <input type="checkbox" id="memAutoSwap" checked>
+            <span>满额时自动换出最久闲置窗</span>
+          </label>
+          <label class="mem-policy-item">
+            <span>后台时间片并发数</span>
+            <input class="input" type="number" id="memSliceConc" min="1" max="16" value="3">
+          </label>
+          <button class="btn small primary" type="submit" style="margin-left:auto">保存策略</button>
+        </form>
+
+        <div class="mem-dual-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <span>当前驻留运行窗口 <span class="panel-count" id="memResidentBadge">0</span></span>
+              <span class="muted" style="font-size:11.5px">常驻锁定窗口与同屏操控中窗口豁免换出</span>
+            </div>
+            <div class="panel-body" id="memResidentList"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head">
+              <span>已休眠省内存窗口 <span class="panel-count" id="memHibernatedBadge">0</span></span>
+              <span class="muted" style="font-size:11.5px">唤醒时自动恢复休眠前打开的网页与 Cookie</span>
+            </div>
+            <div class="panel-body" id="memHibernatedList"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 跨境电商工作台（架构预留） ============ -->
+    <section class="page" id="page-ecommerce-hub" data-page="ecommerce-hub">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>跨境电商多店铺工作台 <span class="ws-stage-tag" style="vertical-align:middle;margin-left:6px">模块底座已就绪 · 预留扩展</span></h1>
+          <p>复用同一套自研防关联内核、住宅代理桥与分时间片省内存引擎，面向多平台店铺矩阵隔离巡检</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" onclick="go('memory-pool')">配置时间片内存池</button>
+          <button class="btn primary" type="button" onclick="setWorkspaceMode('base');go('windows')">管理店铺浏览器环境</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="hub-blueprint-grid">
+          <div class="hub-blueprint-card">
+            <h3>Shopify / Amazon / TikTok Shop / Temu 店铺隔离</h3>
+            <p>一店一独立硬件指纹与固定静态住宅 IP，杜绝跨店铺硬件参数、WebRTC 出口与时区关联风险。</p>
+          </div>
+          <div class="hub-blueprint-card">
+            <h3>分时间片后台巡检订单、库存与绩效通知</h3>
+            <p>按时间片轮流唤醒百店后台抓取待发货订单、库存水位、账户健康分与买家中差评预警，跑完自动休眠释放内存。</p>
+          </div>
+          <div class="hub-blueprint-card">
+            <h3>底层排期任务表已原生预留 domain='ecommerce'</h3>
+            <p>后端 `ops_calendar_tasks` 与 `memory_governor` 已完成多行业解耦，后续无需改动内核即可直接挂载店铺业务看板。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 数据采集工作台（架构预留） ============ -->
+    <section class="page" id="page-scraper-hub" data-page="scraper-hub">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>轮转数据采集工作台 <span class="ws-stage-tag" style="vertical-align:middle;margin-left:6px">模块底座已就绪 · 预留扩展</span></h1>
+          <p>基于零 Runtime.enable 无痕隔离域快照与时间片波次换出，低内存调度大规模高防站点采集池</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" onclick="go('memory-pool')">配置并发与换出水位</button>
+          <button class="btn primary" type="button" onclick="setWorkspaceMode('base');go('proxies')">管理代理轮转池</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="hub-blueprint-grid">
+          <div class="hub-blueprint-card">
+            <h3>真机指纹池 + 住宅代理轮转抗封锁</h3>
+            <p>全量继承 41 项 C++ 防关联补丁与拟人滚轮/点击节律，绕过常规无头浏览器与 WebDriver 自动化检测。</p>
+          </div>
+          <div class="hub-blueprint-card">
+            <h3>固定内存预算下的百窗波次采集</h3>
+            <p>设定最大驻留窗口数（如 4 窗），采集波次完成单批抽取后自动落盘并休眠回收进程，长时间运行不漏内存。</p>
+          </div>
+          <div class="hub-blueprint-card">
+            <h3>底层排期任务表已原生预留 domain='scraper'</h3>
+            <p>支持直接接入 57 个内置无痕 MCP 工具、Python SDK 与定时波次队列输出 JSONL / CSV 结构化结果。</p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ============ 右侧可拉出多窗口中控栏（Side Agent） ============ -->
@@ -5045,6 +5519,227 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
+
+<!-- 新建 / 编辑社媒排期与养号时间片任务 -->
+<dialog class="mask" id="calendarTaskMask" aria-labelledby="calTaskModalTitle">
+  <form class="modal" id="calendarTaskForm" style="max-width:620px">
+    <div class="head">
+      <span id="calTaskModalTitle">新建社媒排期 / 时间片任务</span>
+      <button type="button" class="x" data-close="calendarTaskMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body">
+      <input type="hidden" id="calTaskId" value="">
+      <div class="field">
+        <label for="calTaskType">任务类型</label>
+        <select class="select" id="calTaskType">
+          <option value="post">定时发帖 / 拟稿发布</option>
+          <option value="warmup">站内推荐流拟人养号</option>
+          <option value="inspect">账号数据与限流体检</option>
+          <option value="interact">评论与通知互动巡检</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="calTaskProfile">目标指纹窗口</label>
+        <select class="select" id="calTaskProfile"></select>
+      </div>
+      <div class="field">
+        <label for="calTaskPlatform">社媒平台</label>
+        <select class="select" id="calTaskPlatform">
+          <option value="TikTok">TikTok</option>
+          <option value="X">X (Twitter)</option>
+          <option value="Instagram">Instagram</option>
+          <option value="YouTube">YouTube</option>
+          <option value="Reddit">Reddit</option>
+          <option value="LinkedIn">LinkedIn</option>
+          <option value="Facebook">Facebook</option>
+          <option value="Pinterest">Pinterest</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="calTaskScheduledAt">计划日期与时间</label>
+        <input class="input" type="datetime-local" id="calTaskScheduledAt" required>
+      </div>
+      <div class="field full">
+        <label for="calTaskTitle">任务标题</label>
+        <input class="input" id="calTaskTitle" placeholder="例如：美区晚高峰短视频发布 / 垂直标签刷流养号 10 分钟" required>
+      </div>
+      <div class="field">
+        <label for="calTaskJitter">随机时间抖动（±分钟，防脚本准点特征）</label>
+        <input class="input" type="number" id="calTaskJitter" min="0" max="180" value="12">
+      </div>
+      <div class="field">
+        <label for="calTaskSliceMin">时间片驻留上限（分钟）</label>
+        <input class="input" type="number" id="calTaskSliceMin" min="1" max="120" value="8">
+      </div>
+      <div class="field full">
+        <label for="calTaskContent">发布文案 / 养号赛道关键词（可选，采用零粘贴仿真敲入）</label>
+        <textarea class="input" id="calTaskContent" rows="3" placeholder="输入发帖正文、#标签 或本轮站内搜索互动的垂直关键词…"></textarea>
+      </div>
+      <div class="field full">
+        <label for="calTaskUrl">指定打开 URL（留空自动匹配对应平台创作者后台或推荐流）</label>
+        <input class="input" id="calTaskUrl" dir="ltr" placeholder="https://...">
+      </div>
+      <label class="field full" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="calTaskSwapAfter" checked>
+        <span>时间片执行完毕后<strong>自动保存标签页与 Cookie 并休眠换出</strong>，立即释放浏览器进程内存</span>
+      </label>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="calendarTaskMask">取消</button>
+      <button type="submit" class="btn primary">保存排期</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 录入 / 校准账号运营指标 -->
+<dialog class="mask" id="socialSnapshotMask" aria-labelledby="socialSnapTitle">
+  <form class="modal" id="socialSnapshotForm" style="max-width:560px">
+    <div class="head">
+      <span id="socialSnapTitle">录入 / 校准账号运营数据</span>
+      <button type="button" class="x" data-close="socialSnapshotMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="field full">
+        <label for="snapProfileId">关联浏览器环境</label>
+        <select class="select" id="snapProfileId" required></select>
+      </div>
+      <div class="field">
+        <label for="snapFollowers">当前粉丝数</label>
+        <input class="input" type="number" id="snapFollowers" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="snapPosts">累计发帖数</label>
+        <input class="input" type="number" id="snapPosts" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="snapViews7d">近 7 天播放 / 曝光量</label>
+        <input class="input" type="number" id="snapViews7d" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="snapZeroStreak">近期连续 0 播 / 低播贴数（≥3 自动预警限流）</label>
+        <input class="input" type="number" id="snapZeroStreak" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="snapLikes7d">近 7 天获赞</label>
+        <input class="input" type="number" id="snapLikes7d" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="snapComments7d">近 7 天评论数</label>
+        <input class="input" type="number" id="snapComments7d" min="0" value="0">
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="socialSnapshotMask">取消</button>
+      <button type="submit" class="btn primary">保存并重算健康度</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 添加对标竞品账号 -->
+<dialog class="mask" id="competitorMask" aria-labelledby="compModalTitle">
+  <form class="modal" id="competitorForm" style="max-width:560px">
+    <div class="head">
+      <span id="compModalTitle">添加对标竞品监控</span>
+      <button type="button" class="x" data-close="competitorMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="field">
+        <label for="compPlatform">平台</label>
+        <select class="select" id="compPlatform">
+          <option value="TikTok">TikTok</option>
+          <option value="X">X (Twitter)</option>
+          <option value="Instagram">Instagram</option>
+          <option value="YouTube">YouTube</option>
+          <option value="LinkedIn">LinkedIn</option>
+          <option value="Reddit">Reddit</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="compHandle">竞品账号 Handle</label>
+        <input class="input" id="compHandle" placeholder="例如 @anker_official" required>
+      </div>
+      <div class="field">
+        <label for="compCategory">所属垂直赛道</label>
+        <input class="input" id="compCategory" placeholder="例如 3C 出海 / SaaS 工具">
+      </div>
+      <div class="field">
+        <label for="compScoutProfile">指定巡检侦察窗口（可选）</label>
+        <select class="select" id="compScoutProfile"></select>
+      </div>
+      <div class="field">
+        <label for="compFollowers">当前粉丝数</label>
+        <input class="input" type="number" id="compFollowers" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="compAvgViews">日常均播量</label>
+        <input class="input" type="number" id="compAvgViews" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="compViralViews">最新爆款贴播放量（≥2.2 倍均播自动标红）</label>
+        <input class="input" type="number" id="compViralViews" min="0" value="0">
+      </div>
+      <div class="field">
+        <label for="compPostsWeek">周发帖频次</label>
+        <input class="input" type="number" step="0.5" id="compPostsWeek" min="0" value="5">
+      </div>
+      <div class="field full">
+        <label for="compViralTitle">近期高热选题 / 爆款标题摘录（可选）</label>
+        <input class="input" id="compViralTitle" placeholder="记录对方跑出自然流的开头 Hook 或选题卖点…">
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="competitorMask">取消</button>
+      <button type="submit" class="btn primary">加入监控池</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 录入监听线索 / 舆情互动 -->
+<dialog class="mask" id="signalMask" aria-labelledby="sigModalTitle">
+  <form class="modal" id="signalForm" style="max-width:560px">
+    <div class="head">
+      <span id="sigModalTitle">录入社媒评论 / 询盘监听线索</span>
+      <button type="button" class="x" data-close="signalMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="field">
+        <label for="sigPlatform">来源平台</label>
+        <select class="select" id="sigPlatform">
+          <option value="LinkedIn">LinkedIn</option>
+          <option value="X">X (Twitter)</option>
+          <option value="Reddit">Reddit</option>
+          <option value="TikTok">TikTok</option>
+          <option value="YouTube">YouTube</option>
+          <option value="Instagram">Instagram</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sigAuthor">对方账号</label>
+        <input class="input" id="sigAuthor" placeholder="例如 @ops_director_eu" required>
+      </div>
+      <div class="field">
+        <label for="sigProfile">归属跟进窗口（可选）</label>
+        <select class="select" id="sigProfile"></select>
+      </div>
+      <div class="field">
+        <label for="sigKeyword">命中监控词</label>
+        <input class="input" id="sigKeyword" placeholder="例如 wholesale / pricing / automation">
+      </div>
+      <div class="field full">
+        <label for="sigContent">评论 / 私信原文（系统自动识别高意向询盘与负面客诉并生成回复建议）</label>
+        <textarea class="input" id="sigContent" rows="3" placeholder="例如：Hi, could you share enterprise pricing and MOQ for 50+ accounts?" required></textarea>
+      </div>
+      <div class="field full">
+        <label for="sigUrl">原帖 / 会话直达链接（可选）</label>
+        <input class="input" id="sigUrl" dir="ltr" placeholder="https://...">
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="signalMask">取消</button>
+      <button type="submit" class="btn primary">智能识别并入库</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- 创建 / 编辑环境 -->
 <dialog class="mask" id="profileMask" aria-labelledby="profileModalTitle">
@@ -6241,6 +6936,10 @@ const ACTION_LABEL = {
   "vault.autofill": "保险箱一键填入",
   "vault.import": "同步窗口凭证",
   "profiles.clear_cache": "清理窗口缓存",
+  "memory.hibernate": "休眠释放内存",
+  "memory.pin": "窗口常驻锁定",
+  "social.calendar_create": "新建社媒排期",
+  "social.timeslice_run": "时间片轮转执行",
 };
 
 function actionLabel(action) {
@@ -6583,6 +7282,11 @@ function go(page) {
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
   if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }
   if (page === "schedules") { renderSchedules(); loadSchedules(); }
+  if (typeof window.syncWorkspaceModeForPage === "function") window.syncWorkspaceModeForPage(page);
+  if (page === "memory-pool" && typeof window.loadMemoryPool === "function") window.loadMemoryPool();
+  if (page === "social-analytics" && typeof window.loadSocialAnalytics === "function") window.loadSocialAnalytics();
+  if (page === "social-calendar" && typeof window.loadSocialCalendar === "function") window.loadSocialCalendar();
+  if (page === "social-radar" && typeof window.loadSocialRadar === "function") window.loadSocialRadar();
   if (location.hash !== "#/" + page) history.replaceState(null, "", "#/" + page);
   if (fromDrawer) {
     const title = $("page-" + page).querySelector("h1");
@@ -6703,9 +7407,15 @@ function filtered() {
 }
 
 function statusHtml(p) {
+  if (p.status !== "running" && p.hibernated_at) {
+    const tabCnt = Array.isArray(p.hibernated_tabs) ? p.hibernated_tabs.length : 0;
+    const label = tabCnt > 0 ? `已休眠 · ${tabCnt}页` : "已休眠";
+    return `<span class="status" title="已保存标签页与 Cookie 并释放内存，点击打开自动恢复"><span class="dot-s s-ready" aria-hidden="true"></span>${esc(label)}</span>`;
+  }
   const unopened = p.status === "ready" && !p.last_opened_at && !p.open_count;
   const st = unopened ? ["未打开", "s-ready"] : STATUS[p.status] || [p.status, "s-ready"];
-  return `<span class="status"><span class="dot-s ${st[1]}" aria-hidden="true"></span>${esc(st[0])}</span>`;
+  const pinSuffix = p.pinned_resident ? " · 常驻" : "";
+  return `<span class="status"><span class="dot-s ${st[1]}" aria-hidden="true"></span>${esc(st[0] + pinSuffix)}</span>`;
 }
 
 function engineName() {
@@ -7258,6 +7968,8 @@ function openRowMenu(anchor, id) {
     ${p.has_totp ? `<button data-cmd="copy-totp" data-id="${id}">${icon("copy")}复制 2FA 动态码</button>` : ""}
     <button data-cmd="paste-human" data-id="${id}" ${running ? "" : "disabled"}>${icon("bolt")}仿真人工输入文本</button>
     <button data-cmd="warmup" data-id="${id}">${icon("cookie")}Cookie Robot 自动养号</button>
+    ${running ? `<button data-cmd="hibernate" data-id="${id}">${icon("layers")}休眠省内存（保留标签页）</button>` : ""}
+    <button data-cmd="toggle-pin-resident" data-id="${id}">${icon("pin")}${p.pinned_resident ? "取消常驻锁定" : "常驻锁定（豁免自动换出）"}</button>
     <div class="sep"></div>
     <button data-cmd="edit" data-id="${id}">${icon("edit")}编辑环境</button>
     <button data-cmd="quick-tags" data-id="${id}">${icon("tag")}编辑标签</button>
@@ -7285,6 +7997,8 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "copy-totp") return copyProfileTotp(id);
   if (cmd === "paste-human") return openPasteHumanModal(id);
   if (cmd === "warmup") return openWarmupModal([id]);
+  if (cmd === "hibernate" && typeof window.hibernateWindowById === "function") return window.hibernateWindowById(id);
+  if (cmd === "toggle-pin-resident" && typeof window.togglePinResidentById === "function") return window.togglePinResidentById(id);
   if (cmd === "duplicate") return duplicateProfile(id);
   if (cmd === "trash") return trashProfile(id);
   if (cmd === "randomize-chromium") {
@@ -15345,6 +16059,929 @@ function openLiveViewport(profileId) {
       } catch (err) { toast(err.message, true); }
     }
   });
+})();
+
+/* ============================================================================
+ * 工作台模式切换器 · 智能内存池（时间片换出） · 社媒运营工作台（月历 / 数据检测 / 询盘雷达）
+ * ============================================================================ */
+(function initWorkspaceModesAndSocialOps() {
+  const WS_MODES = {
+    base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
+    social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics" },
+    ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单差评巡检", defaultPage: "ecommerce-hub", stage: "预留" },
+    scraper: { label: "数据采集", sub: "时间片指纹轮转与结构化抽取调度", defaultPage: "scraper-hub", stage: "预留" },
+  };
+
+  let currentWsMode = localStorage.getItem("moltskin.ws_mode") || "base";
+  if (!WS_MODES[currentWsMode]) currentWsMode = "base";
+
+  function applyWsModeDom(mode) {
+    currentWsMode = WS_MODES[mode] ? mode : "base";
+    localStorage.setItem("moltskin.ws_mode", currentWsMode);
+    const side = $("sidePanel");
+    if (side) side.dataset.wsMode = currentWsMode;
+    document.querySelectorAll("#wsModeSwitcher [data-ws-pick]").forEach((btn) => {
+      const active = btn.dataset.wsPick === currentWsMode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    const moreBtn = $("wsMoreModesBtn");
+    if (moreBtn) {
+      const extraActive = currentWsMode === "ecommerce" || currentWsMode === "scraper";
+      moreBtn.classList.toggle("active", extraActive);
+    }
+  }
+
+  window.setWorkspaceMode = function setWorkspaceMode(mode, navigateDefault = false) {
+    applyWsModeDom(mode);
+    if (navigateDefault && WS_MODES[currentWsMode]) {
+      go(WS_MODES[currentWsMode].defaultPage);
+    }
+  };
+
+  window.syncWorkspaceModeForPage = function syncWorkspaceModeForPage(page) {
+    if (page === "social-analytics" || page === "social-calendar" || page === "social-radar") {
+      applyWsModeDom("social");
+    } else if (page === "ecommerce-hub") {
+      applyWsModeDom("ecommerce");
+    } else if (page === "scraper-hub") {
+      applyWsModeDom("scraper");
+    } else if (["home", "groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
+      applyWsModeDom("base");
+    }
+  };
+
+  applyWsModeDom(currentWsMode);
+
+  $("wsModeSwitcher")?.addEventListener("click", (e) => {
+    const pick = e.target.closest("[data-ws-pick]");
+    if (pick) {
+      window.setWorkspaceMode(pick.dataset.wsPick, true);
+      return;
+    }
+    const more = e.target.closest("#wsMoreModesBtn");
+    if (more) {
+      const itemsHtml = Object.entries(WS_MODES).map(([key, meta]) => `
+        <button type="button" class="ws-pop-item" data-ws-menu-pick="${key}">
+          <span class="ws-pop-top">
+            <span>${esc(meta.label)}</span>
+            ${meta.stage ? `<span class="ws-stage-tag">${esc(meta.stage)}</span>` : (currentWsMode === key ? '<span class="ws-stage-tag">当前</span>' : "")}
+          </span>
+          <span class="ws-pop-sub">${esc(meta.sub)}</span>
+        </button>
+      `).join("");
+      openPop(more, `<div class="pop-title">切换业务工作台</div>${itemsHtml}`, { align: "left" });
+    }
+  });
+
+  $("pop")?.addEventListener("click", (e) => {
+    const pick = e.target.closest("[data-ws-menu-pick]");
+    if (!pick) return;
+    closePop();
+    window.setWorkspaceMode(pick.dataset.wsMenuPick, true);
+  });
+
+  $("sideMemStrip")?.addEventListener("click", () => go("memory-pool"));
+
+  function profileOptionsHtml(includeEmptyLabel = "") {
+    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+    const head = includeEmptyLabel ? `<option value="">${esc(includeEmptyLabel)}</option>` : "";
+    return head + sorted.map((p) => {
+      const plat = p.social_platform ? ` · ${p.social_platform.split(",")[0]}` : "";
+      return `<option value="${esc(p.id)}">#${profileSeq(p.id)} ${esc(p.name)}${esc(plat)}</option>`;
+    }).join("");
+  }
+
+  function fmtCompact(n) {
+    const num = Number(n || 0);
+    if (num >= 1e6) return (num / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (num >= 1e4) return (num / 1e4).toFixed(1).replace(/\.0$/, "") + "w";
+    return num.toLocaleString("zh-CN");
+  }
+
+  /* ---------------- 1. 全局智能内存池与闲置休眠换出 ---------------- */
+  async function refreshSideMemSummary() {
+    try {
+      const data = await api("/memory-pool");
+      if ($("sideMemSummary")) {
+        $("sideMemSummary").textContent = `驻留 ${data.resident_count}/${data.config.max_concurrent} · 休眠 ${data.hibernated_count}`;
+      }
+      if ($("navHibernated")) {
+        $("navHibernated").hidden = !data.hibernated_count;
+        $("navHibernated").textContent = String(data.hibernated_count);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  window.hibernateWindowById = async function hibernateWindowById(profileId) {
+    try {
+      const res = await api(`/profiles/${profileId}/hibernate`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "manual", force: true }),
+      });
+      const tabCnt = (res.saved_tabs || []).length;
+      toast(`已休眠释放内存${tabCnt ? `（保留 ${tabCnt} 个标签页）` : ""}`);
+      await refresh();
+      await refreshSideMemSummary();
+      if (state.page === "memory-pool") window.loadMemoryPool();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  window.togglePinResidentById = async function togglePinResidentById(profileId) {
+    const prof = (state.profiles || []).find((x) => x.id === profileId);
+    const nextPinned = !(prof && prof.pinned_resident);
+    try {
+      await api(`/profiles/${profileId}/pin-resident`, {
+        method: "POST",
+        body: JSON.stringify({ pinned_resident: nextPinned }),
+      });
+      toast(nextPinned ? "已设为常驻锁定（豁免自动休眠换出）" : "已解除常驻锁定");
+      await refresh();
+      if (state.page === "memory-pool") window.loadMemoryPool();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  window.loadMemoryPool = async function loadMemoryPool() {
+    const data = await refreshSideMemSummary();
+    if (!data) return;
+    const cfg = data.config || {};
+    if ($("memGovEnabled")) $("memGovEnabled").checked = Boolean(cfg.memory_governor_enabled);
+    if ($("memMaxConc")) $("memMaxConc").value = cfg.max_concurrent ?? 10;
+    if ($("memIdleMin")) $("memIdleMin").value = cfg.idle_hibernate_minutes ?? 20;
+    if ($("memAutoSwap")) $("memAutoSwap").checked = Boolean(cfg.auto_swap_on_cap);
+    if ($("memSliceConc")) $("memSliceConc").value = cfg.timeslice_concurrency ?? 3;
+
+    const capPct = Math.min(100, (data.resident_count / Math.max(1, cfg.max_concurrent)) * 100);
+    $("memPoolKpis").innerHTML = `
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">驻留运行窗口</span><span class="quota-meta">${data.resident_mb.toLocaleString("zh-CN")} MB 物理内存</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${data.resident_count}</strong><span class="quota-limit">/ ${cfg.max_concurrent} 窗上限</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${capPct.toFixed(1)}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">已休眠省内存</span><span class="quota-meta">0 MB 进程占用</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${data.hibernated_count}</strong><span class="quota-limit">窗 · 省约 ${data.estimated_saved_mb.toLocaleString("zh-CN")} MB</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${data.hibernated_count ? 100 : 0}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">时间片波次调度</span><span class="quota-meta">并发槽位 ${cfg.timeslice_concurrency}</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${data.active_leases_count}</strong><span class="quota-limit">运行 · ${data.queued_calendar_tasks} 待跑排期</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${Math.min(100, (data.active_leases_count / Math.max(1, cfg.timeslice_concurrency)) * 100).toFixed(1)}%"></span></div>
+      </div>
+      <div class="quota-card">
+        <div class="quota-top"><span class="quota-label">累计无损换出</span><span class="quota-meta">自动腾挪 ${data.stats?.auto_swaps || 0} 次</span></div>
+        <div class="quota-main"><div class="quota-value"><strong>${data.stats?.total_hibernations || 0}</strong><span class="quota-limit">次保存换出</span></div></div>
+        <div class="quota-track" aria-hidden="true"><span style="width:${data.stats?.total_hibernations ? 100 : 0}%"></span></div>
+      </div>`;
+
+    $("memResidentBadge").textContent = String(data.resident_count);
+    $("memHibernatedBadge").textContent = String(data.hibernated_count);
+
+    $("memResidentList").innerHTML = data.resident_windows.length
+      ? data.resident_windows.map((w) => {
+          const idleLabel = w.idle_seconds < 60 ? `${w.idle_seconds}s` : `${Math.floor(w.idle_seconds / 60)}m`;
+          const badge = w.protected_reason
+            ? `<span class="ops-badge accent">${esc(w.protected_reason)}</span>`
+            : `<span class="ops-badge">闲置 ${esc(idleLabel)}</span>`;
+          return `<div class="mini-row">
+            <div class="grow">
+              <div class="nm-line">
+                <span class="home-seq">#${profileSeq(w.profile_id)}</span>
+                <span class="nm">${esc(w.name)}</span>
+                ${badge}
+              </div>
+              <div class="sub">PID ${w.pid || "—"} · 占用 <strong>${w.memory_mb} MB</strong>${w.account_username ? ` · ${esc(w.account_username)}` : ""}</div>
+            </div>
+            <div class="mini-row-actions">
+              <button class="btn small" type="button" data-mem-pin="${esc(w.profile_id)}">${w.pinned_resident ? "取消常驻" : "常驻锁定"}</button>
+              <button class="btn small" type="button" data-mem-hib="${esc(w.profile_id)}">休眠省内存</button>
+            </div>
+          </div>`;
+        }).join("")
+      : `<div class="panel-empty-clean"><strong>当前无驻留浏览器进程</strong><span>内存占用为 0 MB，排期任务到点将按时间片静默唤醒并在完成后自动换出</span></div>`;
+
+    $("memHibernatedList").innerHTML = data.hibernated_windows.length
+      ? data.hibernated_windows.map((h) => {
+          const tabPreview = (h.tabs || []).map((t) => t.title || t.url).filter(Boolean).slice(0, 2).join(" · ");
+          return `<div class="mini-row">
+            <div class="grow">
+              <div class="nm-line">
+                <span class="home-seq">#${profileSeq(h.profile_id)}</span>
+                <span class="nm">${esc(h.name)}</span>
+                <span class="ops-badge ok">省约 ${h.saved_mb} MB</span>
+              </div>
+              <div class="sub">已存 ${h.tabs_count} 个标签页${tabPreview ? ` · ${esc(tabPreview)}` : ""} · ${esc(relTime(h.hibernated_at))}</div>
+            </div>
+            <div class="mini-row-actions">
+              <button class="btn small primary" type="button" data-mem-wake="${esc(h.profile_id)}">唤醒恢复</button>
+            </div>
+          </div>`;
+        }).join("")
+      : `<div class="panel-empty-clean"><strong>暂无休眠中的窗口</strong><span>闲置超时或点击「休眠省内存」的窗口会在此保留全部打开标签页与登录态</span></div>`;
+  };
+
+  $("memRefreshBtn")?.addEventListener("click", () => window.loadMemoryPool());
+  $("memReclaimAllBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/memory-pool/reclaim", { method: "POST", body: "{}" });
+      toast(res.reclaimed_count
+        ? `已无损休眠 ${res.reclaimed_count} 个闲置窗口，释放约 ${res.reclaimed_mb} MB 内存`
+        : "当前没有可换出的闲置窗口（常驻或操控中窗口已自动豁免）");
+      await refresh();
+      window.loadMemoryPool();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("memPolicyForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          memory_governor_enabled: $("memGovEnabled").checked,
+          max_concurrent: Math.max(1, Number($("memMaxConc").value) || 10),
+          idle_hibernate_minutes: Math.max(0, Number($("memIdleMin").value) || 0),
+          auto_swap_on_cap: $("memAutoSwap").checked,
+          timeslice_concurrency: Math.max(1, Number($("memSliceConc").value) || 3),
+        }),
+      });
+      toast("智能内存池与时间片策略已保存");
+      await refresh();
+      window.loadMemoryPool();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("page-memory-pool")?.addEventListener("click", async (e) => {
+    const pinBtn = e.target.closest("[data-mem-pin]");
+    if (pinBtn) return window.togglePinResidentById(pinBtn.dataset.memPin);
+    const hibBtn = e.target.closest("[data-mem-hib]");
+    if (hibBtn) return window.hibernateWindowById(hibBtn.dataset.memHib);
+    const wakeBtn = e.target.closest("[data-mem-wake]");
+    if (wakeBtn) {
+      await startProfile(wakeBtn.dataset.memWake);
+      window.loadMemoryPool();
+    }
+  });
+
+  /* ---------------- 2. 社媒账号数据与限流异常检测 ---------------- */
+  let cachedAnalytics = null;
+
+  function healthBadgeHtml(status) {
+    const map = {
+      healthy: ["分发正常", "ok"],
+      shadowban_risk: ["疑似 0 播限流", "danger"],
+      proxy_issue: ["代理异常", "warn"],
+      auth_expired: ["需验登录态", "warn"],
+      warning: ["延迟偏高", "warn"],
+    };
+    const [label, cls] = map[status] || ["待检测", ""];
+    return `<span class="ops-badge ${cls}">${esc(label)}</span>`;
+  }
+
+  function renderAnalyticsTable() {
+    if (!cachedAnalytics) return;
+    const hFilter = $("socialAnalyticsHealthFilter")?.value || "all";
+    let list = cachedAnalytics.accounts || [];
+    if (hFilter === "shadowban_risk") list = list.filter((a) => a.health_status === "shadowban_risk");
+    else if (hFilter === "issue") list = list.filter((a) => ["proxy_issue", "auth_expired", "warning"].includes(a.health_status));
+    else if (hFilter === "healthy") list = list.filter((a) => a.health_status === "healthy");
+
+    $("socialAnalyticsCount").textContent = `共 ${list.length} 个纳管环境`;
+    $("socialAnalyticsRows").innerHTML = list.length
+      ? list.map((a) => {
+          const deltaStr = a.followers_delta > 0 ? `+${fmtCompact(a.followers_delta)}` : String(a.followers_delta || 0);
+          const note = (a.health_notes && a.health_notes[0]) || "尚未采集页面指标";
+          const platBadge = typeof socialBrandBadge === "function" && a.platform && a.platform !== "Web"
+            ? socialBrandBadge(a.platform)
+            : `<span class="tag">${esc(a.platform || "Web")}</span>`;
+          return `<tr>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                ${platBadge}
+                <div style="min-width:0">
+                  <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#${profileSeq(a.profile_id)} ${esc(a.profile_name)}</div>
+                  <div class="muted" style="font-size:11.5px">${esc(a.handle)}${a.hibernated ? " · 已休眠省内存" : (a.status === "running" ? " · 运行中" : "")}</div>
+                </div>
+              </div>
+            </td>
+            <td class="muted nowrap">${a.proxy_country ? `${esc(flagOf(a.proxy_country))} ${esc(a.proxy_country)}` : "直连"}${a.proxy_latency ? ` · ${a.proxy_latency}ms` : ""}</td>
+            <td class="nowrap" style="font-variant-numeric:tabular-nums">
+              <strong>${fmtCompact(a.followers)}</strong>
+              <span class="muted" style="font-size:11.5px;margin-left:4px">(${esc(deltaStr)})</span>
+            </td>
+            <td class="nowrap" style="font-variant-numeric:tabular-nums">
+              <strong>${fmtCompact(a.views_7d)}</strong>
+              <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}% 互动</span>
+              ${a.zero_view_streak >= 3 ? `<span class="ops-badge danger" style="margin-left:5px">连0播×${a.zero_view_streak}</span>` : ""}
+            </td>
+            <td style="max-width:310px">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">${healthBadgeHtml(a.health_status)}</div>
+              <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc((a.health_notes || []).join("；"))}">${esc(note)}</div>
+            </td>
+            <td style="text-align:right;white-space:nowrap">
+              <button class="btn small" type="button" data-sa-inspect="${esc(a.profile_id)}">体检</button>
+              <button class="btn small" type="button" data-sa-warmup="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">排养号</button>
+              <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="6" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
+  }
+
+  window.loadSocialAnalytics = async function loadSocialAnalytics() {
+    try {
+      const plat = $("socialAnalyticsPlatFilter")?.value || "all";
+      const data = await api(`/social-ops/analytics?platform=${encodeURIComponent(plat)}`);
+      cachedAnalytics = data;
+      const s = data.summary || {};
+      const healthPct = s.accounts_total ? (s.healthy_count / s.accounts_total) * 100 : 100;
+      $("socialAnalyticsKpis").innerHTML = `
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">健康率 ${Math.round(healthPct)}%</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${s.accounts_total || 0}</strong><span class="quota-limit">个矩阵号</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${healthPct.toFixed(1)}%"></span></div>
+        </div>
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">矩阵总粉丝规模</span><span class="quota-meta">净变化 ${s.followers_delta >= 0 ? "+" : ""}${fmtCompact(s.followers_delta || 0)}</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_followers || 0)}</strong><span class="quota-limit">Followers</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_followers ? 100 : 0}%"></span></div>
+        </div>
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">近 7 天总播放/曝光</span><span class="quota-meta">均值互动率 ${(s.avg_engagement_rate || 0).toFixed(2)}%</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_views_7d || 0)}</strong><span class="quota-limit">Views</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_views_7d ? 100 : 0}%"></span></div>
+        </div>
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">限流与环境预警</span><span class="quota-meta">代理/登录异常 ${s.issue_count || 0}</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${s.shadowban_risk_count || 0}</strong><span class="quota-limit">个疑似 0 播限流</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${s.shadowban_risk_count ? 100 : 0}%"></span></div>
+        </div>`;
+      renderAnalyticsTable();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  $("socialAnalyticsPlatFilter")?.addEventListener("change", () => window.loadSocialAnalytics());
+  $("socialAnalyticsHealthFilter")?.addEventListener("change", renderAnalyticsTable);
+  $("socialAnalyticsRefreshBtn")?.addEventListener("click", () => window.loadSocialAnalytics());
+  $("socialExportCsvBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/v1/social-ops/analytics/export.csv", {
+        headers: { Authorization: "Bearer " + TOKEN },
+      });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `moltskin-social-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("已导出社媒运营数据报表 CSV");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("socialInspectAllBtn")?.addEventListener("click", async () => {
+    try {
+      toast("正在扫描全部社媒窗口的代理出口、登录态与限流指标…");
+      const res = await api("/social-ops/accounts/inspect-all", {
+        method: "POST",
+        body: JSON.stringify({ auto_launch_slice: false }),
+      });
+      toast(`已完成 ${res.inspected_count} 个账号环境体检`);
+      window.loadSocialAnalytics();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  function openSnapshotModal(prefillProfileId = "") {
+    $("snapProfileId").innerHTML = profileOptionsHtml();
+    if (prefillProfileId) $("snapProfileId").value = prefillProfileId;
+    const cur = (cachedAnalytics?.accounts || []).find((x) => x.profile_id === $("snapProfileId").value);
+    $("snapFollowers").value = cur?.followers ?? 0;
+    $("snapPosts").value = cur?.posts_count ?? 0;
+    $("snapViews7d").value = cur?.views_7d ?? 0;
+    $("snapZeroStreak").value = cur?.zero_view_streak ?? 0;
+    $("snapLikes7d").value = cur?.likes_7d ?? 0;
+    $("snapComments7d").value = cur?.comments_7d ?? 0;
+    openModal("socialSnapshotMask");
+  }
+
+  $("socialRecordMetricBtn")?.addEventListener("click", () => openSnapshotModal());
+  $("snapProfileId")?.addEventListener("change", () => {
+    const cur = (cachedAnalytics?.accounts || []).find((x) => x.profile_id === $("snapProfileId").value);
+    if (cur) {
+      $("snapFollowers").value = cur.followers ?? 0;
+      $("snapPosts").value = cur.posts_count ?? 0;
+      $("snapViews7d").value = cur.views_7d ?? 0;
+      $("snapZeroStreak").value = cur.zero_view_streak ?? 0;
+      $("snapLikes7d").value = cur.likes_7d ?? 0;
+      $("snapComments7d").value = cur.comments_7d ?? 0;
+    }
+  });
+
+  $("socialSnapshotForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pid = $("snapProfileId").value;
+    if (!pid) return;
+    try {
+      await api(`/social-ops/accounts/${pid}/snapshot`, {
+        method: "POST",
+        body: JSON.stringify({
+          followers: Number($("snapFollowers").value) || 0,
+          posts_count: Number($("snapPosts").value) || 0,
+          views_7d: Number($("snapViews7d").value) || 0,
+          zero_view_streak: Number($("snapZeroStreak").value) || 0,
+          likes_7d: Number($("snapLikes7d").value) || 0,
+          comments_7d: Number($("snapComments7d").value) || 0,
+        }),
+      });
+      closeModal("socialSnapshotMask");
+      toast("运营指标与限流健康度已更新");
+      window.loadSocialAnalytics();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("socialAnalyticsRows")?.addEventListener("click", async (e) => {
+    const ins = e.target.closest("[data-sa-inspect]");
+    if (ins) {
+      try {
+        await api(`/social-ops/accounts/${ins.dataset.saInspect}/inspect`, { method: "POST", body: "{}" });
+        toast("已完成该账号健康体检");
+        window.loadSocialAnalytics();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const ed = e.target.closest("[data-sa-edit]");
+    if (ed) return openSnapshotModal(ed.dataset.saEdit);
+    const wu = e.target.closest("[data-sa-warmup]");
+    if (wu) {
+      openCalendarTaskModal({
+        profile_id: wu.dataset.saWarmup,
+        platform: wu.dataset.saPlat || "TikTok",
+        task_type: "warmup",
+        title: `${wu.dataset.saPlat || "社媒"} 站内推荐流垂直刷流养号`,
+      });
+    }
+  });
+
+  /* ---------------- 3. 社媒排期与养号月历 ---------------- */
+  const nowDate = new Date();
+  let calYear = nowDate.getFullYear();
+  let calMonth = nowDate.getMonth() + 1;
+  let calView = "month";
+  let calTasks = [];
+
+  function calMonthStr() {
+    return `${calYear}-${String(calMonth).padStart(2, "0")}`;
+  }
+
+  const TASK_TYPE_LABEL = {
+    post: "定时发帖",
+    warmup: "站内养号",
+    inspect: "数据体检",
+    interact: "互动巡检",
+  };
+  const TASK_STATUS_LABEL = {
+    draft: ["草稿", ""],
+    pending_approval: ["待确认发布", "warn"],
+    scheduled: ["已排期", "accent"],
+    running: ["时间片运行中", "ok"],
+    completed: ["已完成", "ok"],
+    failed: ["执行异常", "danger"],
+    cancelled: ["已取消", ""],
+  };
+
+  function openCalendarTaskModal(prefill = {}) {
+    $("calTaskProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
+    $("calTaskId").value = prefill.id || "";
+    $("calTaskModalTitle").textContent = prefill.id ? "编辑排期 / 时间片任务" : "新建社媒排期 / 时间片任务";
+    $("calTaskType").value = prefill.task_type || "post";
+    $("calTaskProfile").value = prefill.profile_id || (state.profiles[0]?.id || "");
+    const selProf = state.profiles.find((p) => p.id === $("calTaskProfile").value);
+    const rawPlat = prefill.platform || (selProf?.social_platform ? selProf.social_platform.split(",")[0].trim() : "TikTok");
+    if ($("calTaskPlatform")) {
+      const matchedOpt = [...$("calTaskPlatform").options].find((o) => o.value.toLowerCase() === String(rawPlat).toLowerCase());
+      $("calTaskPlatform").value = matchedOpt ? matchedOpt.value : "TikTok";
+    }
+
+    const defaultDt = prefill.scheduled_at
+      ? prefill.scheduled_at.slice(0, 16)
+      : `${calMonthStr()}-${String(new Date().getDate()).padStart(2, "0")}T20:00`;
+    $("calTaskScheduledAt").value = defaultDt;
+    $("calTaskTitle").value = prefill.title || "";
+    $("calTaskJitter").value = prefill.jitter_minutes ?? 12;
+    $("calTaskSliceMin").value = prefill.slice_duration_min ?? 8;
+    $("calTaskContent").value = prefill.content_body || "";
+    $("calTaskUrl").value = prefill.target_url || "";
+    $("calTaskSwapAfter").checked = prefill.swap_out_after !== false;
+    openModal("calendarTaskMask");
+  }
+
+  $("calTaskProfile")?.addEventListener("change", () => {
+    const selProf = state.profiles.find((p) => p.id === $("calTaskProfile").value);
+    if (selProf?.social_platform) {
+      const p0 = selProf.social_platform.split(",")[0].trim().toLowerCase();
+      const matched = [...$("calTaskPlatform").options].find((o) => o.value.toLowerCase() === p0);
+      if (matched) $("calTaskPlatform").value = matched.value;
+    }
+  });
+
+  function renderCalendarBoard() {
+    $("calCurrentMonthLabel").textContent = `${calYear} 年 ${String(calMonth).padStart(2, "0")} 月`;
+    $("calMonthWrap").hidden = calView !== "month";
+    $("calListWrap").hidden = calView !== "list";
+
+    if ($("navSocialCal")) {
+      const pendingCnt = calTasks.filter((t) => t.status === "scheduled" || t.status === "running").length;
+      $("navSocialCal").hidden = !pendingCnt;
+      $("navSocialCal").textContent = String(pendingCnt);
+    }
+
+    // Build 7-column Monday-first month grid
+    const firstDay = new Date(calYear, calMonth - 1, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    const todayIso = new Date().toLocaleDateString("sv-SE");
+
+    const byDate = new Map();
+    for (const t of calTasks) {
+      const dKey = String(t.scheduled_at || "").slice(0, 10);
+      if (!byDate.has(dKey)) byDate.set(dKey, []);
+      byDate.get(dKey).push(t);
+    }
+
+    const cells = [];
+    for (let idx = 0; idx < totalCells; idx++) {
+      const cellDate = new Date(calYear, calMonth - 1, idx - startOffset + 1);
+      const inMonth = cellDate.getMonth() === calMonth - 1;
+      const y = cellDate.getFullYear();
+      const m = String(cellDate.getMonth() + 1).padStart(2, "0");
+      const d = String(cellDate.getDate()).padStart(2, "0");
+      const isoDay = `${y}-${m}-${d}`;
+      const isToday = isoDay === todayIso;
+      const dayItems = byDate.get(isoDay) || [];
+
+      const pillsHtml = dayItems.slice(0, 4).map((item) => {
+        const hm = String(item.scheduled_at || "").slice(11, 16) || "00:00";
+        const doneCls = item.status === "completed" ? "done" : "";
+        return `<button type="button" class="cal-item type-${esc(item.task_type)} ${doneCls}" data-cal-edit="${esc(item.id)}" title="${esc(`${hm} [${item.platform}] ${item.title}`)}">
+          <span class="cal-item-time">${esc(hm)}</span>
+          <span class="cal-item-title">${esc(item.platform)} · ${esc(item.title)}</span>
+        </button>`;
+      }).join("");
+      const moreHtml = dayItems.length > 4 ? `<span class="muted" style="font-size:10.5px;padding-left:4px">+${dayItems.length - 4} 项排期</span>` : "";
+
+      cells.push(`<div class="cal-cell ${inMonth ? "" : "outside"} ${isToday ? "today" : ""}" data-cal-day="${isoDay}">
+        <div class="cal-cell-head">
+          <span class="cal-day-num">${cellDate.getDate()}</span>
+          <button type="button" class="cal-add-quick" data-cal-new-day="${isoDay}" title="在此日期新建排期">+</button>
+        </div>
+        ${pillsHtml}${moreHtml}
+      </div>`);
+    }
+    $("calMonthGrid").innerHTML = cells.join("");
+
+    // Render queue table
+    $("calListRows").innerHTML = calTasks.length
+      ? calTasks.map((t) => {
+          const [stLabel, stCls] = TASK_STATUS_LABEL[t.status] || [t.status, ""];
+          return `<tr>
+            <td class="nowrap" style="font-variant-numeric:tabular-nums">
+              <strong>${esc(String(t.scheduled_at || "").replace("T", " ").slice(0, 16))}</strong>
+              <div class="muted" style="font-size:11px">${esc(t.timezone || "UTC")} · ±${t.jitter_minutes || 0}m 随机偏移</div>
+            </td>
+            <td><span class="ops-badge">${esc(TASK_TYPE_LABEL[t.task_type] || t.task_type)}</span></td>
+            <td>
+              <div style="font-weight:560">${esc(t.platform)} · ${esc(t.profile_name ? `#${profileSeq(t.profile_id)} ${t.profile_name}` : "未绑定窗口")}</div>
+              ${t.account_username ? `<div class="muted" style="font-size:11px">${esc(t.account_username)}</div>` : ""}
+            </td>
+            <td style="max-width:240px">
+              <div style="font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</div>
+              ${t.content_body ? `<div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.content_body)}</div>` : ""}
+            </td>
+            <td class="nowrap">${t.swap_out_after ? '<span class="ops-badge ok">跑完休眠省内存</span>' : '<span class="ops-badge">保持常驻</span>'}</td>
+            <td style="max-width:220px">
+              <span class="ops-badge ${stCls}">${esc(stLabel)}</span>
+              ${t.result_summary ? `<div class="muted" style="font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.result_summary)}">${esc(t.result_summary)}</div>` : ""}
+            </td>
+            <td style="text-align:right;white-space:nowrap">
+              <button class="btn small" type="button" data-cal-run="${esc(t.id)}">立即执行</button>
+              <button class="btn small" type="button" data-cal-edit="${esc(t.id)}">编辑</button>
+              <button class="btn small" type="button" data-cal-del="${esc(t.id)}">删除</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="7" class="panel-empty">本月暂无社媒排期或自动养号任务，点击右上角「新建排期」或月历格子即可编排</td></tr>`;
+  }
+
+  window.loadSocialCalendar = async function loadSocialCalendar() {
+    try {
+      calTasks = await api(`/social-ops/calendar?domain=social&month=${encodeURIComponent(calMonthStr())}`);
+      renderCalendarBoard();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  $("calViewTabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cal-view]");
+    if (!btn) return;
+    calView = btn.dataset.calView;
+    document.querySelectorAll("#calViewTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+    renderCalendarBoard();
+  });
+  $("calPrevMonthBtn")?.addEventListener("click", () => {
+    calMonth -= 1;
+    if (calMonth < 1) { calMonth = 12; calYear -= 1; }
+    window.loadSocialCalendar();
+  });
+  $("calNextMonthBtn")?.addEventListener("click", () => {
+    calMonth += 1;
+    if (calMonth > 12) { calMonth = 1; calYear += 1; }
+    window.loadSocialCalendar();
+  });
+  $("calTodayBtn")?.addEventListener("click", () => {
+    const d = new Date();
+    calYear = d.getFullYear();
+    calMonth = d.getMonth() + 1;
+    window.loadSocialCalendar();
+  });
+  $("calCreateTaskBtn")?.addEventListener("click", () => openCalendarTaskModal());
+
+  $("calendarTaskForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("calTaskId").value;
+    const payload = {
+      domain: "social",
+      task_type: $("calTaskType").value,
+      profile_id: $("calTaskProfile").value || null,
+      platform: $("calTaskPlatform").value,
+      scheduled_at: $("calTaskScheduledAt").value,
+      title: $("calTaskTitle").value.trim(),
+      jitter_minutes: Number($("calTaskJitter").value) || 0,
+      slice_duration_min: Number($("calTaskSliceMin").value) || 8,
+      content_body: $("calTaskContent").value,
+      target_url: $("calTaskUrl").value.trim(),
+      swap_out_after: $("calTaskSwapAfter").checked,
+    };
+    try {
+      if (id) {
+        await api(`/social-ops/calendar/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+        toast("排期任务已更新");
+      } else {
+        await api("/social-ops/calendar", { method: "POST", body: JSON.stringify(payload) });
+        toast("已加入运营排期月历");
+      }
+      closeModal("calendarTaskMask");
+      if (state.page !== "social-calendar") go("social-calendar");
+      else window.loadSocialCalendar();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("page-social-calendar")?.addEventListener("click", async (e) => {
+    const addDay = e.target.closest("[data-cal-new-day]");
+    if (addDay) {
+      openCalendarTaskModal({ scheduled_at: `${addDay.dataset.calNewDay}T20:00` });
+      return;
+    }
+    const editBtn = e.target.closest("[data-cal-edit]");
+    if (editBtn) {
+      const item = calTasks.find((x) => x.id === editBtn.dataset.calEdit);
+      if (item) openCalendarTaskModal(item);
+      return;
+    }
+    const runBtn = e.target.closest("[data-cal-run]");
+    if (runBtn) {
+      try {
+        toast("已分配时间片启动任务执行…");
+        const res = await api(`/social-ops/calendar/${runBtn.dataset.calRun}/run`, { method: "POST", body: "{}" });
+        toast(res.summary || "时间片任务执行完毕");
+        await refresh();
+        await refreshSideMemSummary();
+        window.loadSocialCalendar();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const delBtn = e.target.closest("[data-cal-del]");
+    if (delBtn) {
+      try {
+        await api(`/social-ops/calendar/${delBtn.dataset.calDel}`, { method: "DELETE" });
+        toast("已删除排期");
+        window.loadSocialCalendar();
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+
+  /* ---------------- 4. 竞品爆款监控与 B2B 高意向询盘雷达 ---------------- */
+  let radarTab = "signals";
+  let radarSignals = [];
+  let radarCompetitors = [];
+
+  const SENTIMENT_META = {
+    high_intent: ["高意向 B2B 询盘", "ok"],
+    negative: ["负面客诉预警", "danger"],
+    positive: ["正面互动", "accent"],
+    neutral: ["常规提及", ""],
+  };
+
+  function renderRadar() {
+    $("radarSignalsPanel").hidden = radarTab !== "signals";
+    $("radarCompetitorsPanel").hidden = radarTab !== "competitors";
+
+    const unreadLeads = radarSignals.filter((s) => s.status === "unread").length;
+    if ($("navSocialSignals")) {
+      $("navSocialSignals").hidden = !unreadLeads;
+      $("navSocialSignals").textContent = String(unreadLeads);
+    }
+
+    $("radarSignalCount").textContent = `共 ${radarSignals.length} 条线索`;
+    $("radarSignalList").innerHTML = radarSignals.length
+      ? radarSignals.map((s) => {
+          const [sLabel, sCls] = SENTIMENT_META[s.sentiment] || ["提及", ""];
+          return `<div class="signal-card">
+            <div class="signal-head">
+              <div class="signal-meta">
+                <span class="ops-badge ${sCls}">${esc(sLabel)}</span>
+                <strong>${esc(s.platform)} · ${esc(s.author_handle)}</strong>
+                ${s.keyword_matched ? `<span class="muted">命中词：${esc(s.keyword_matched)}</span>` : ""}
+                ${s.profile_name ? `<span class="muted">→ 归属 #${profileSeq(s.profile_id)} ${esc(s.profile_name)}</span>` : ""}
+              </div>
+              <span class="muted" style="font-size:11.5px">${esc(relTime(s.captured_at))}</span>
+            </div>
+            <div class="signal-body">${esc(s.content)}</div>
+            ${s.ai_suggested_reply ? `<div class="signal-reply-box"><strong>建议回复草稿：</strong>${esc(s.ai_suggested_reply)}</div>` : ""}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button class="btn small" type="button" data-sig-copy="${esc(s.id)}">复制建议回复</button>
+              ${s.profile_id ? `<button class="btn small" type="button" data-sig-open-win="${esc(s.profile_id)}">打开归属窗口跟进</button>` : ""}
+              ${s.status !== "followed_up" ? `<button class="btn small primary" type="button" data-sig-status="${esc(s.id)}" data-next="followed_up">标记已跟进</button>` : '<span class="ops-badge ok">已跟进</span>'}
+              ${s.status !== "archived" ? `<button class="btn small ghost" type="button" data-sig-status="${esc(s.id)}" data-next="archived">归档</button>` : ""}
+            </div>
+          </div>`;
+        }).join("")
+      : `<div class="panel-empty-clean"><strong>暂无待跟进的询盘或舆情线索</strong><span>点击右上角「录入监听线索」或通过巡检时间片捕获高意向客户评论</span></div>`;
+
+    $("radarCompetitorRows").innerHTML = radarCompetitors.length
+      ? radarCompetitors.map((c) => `<tr>
+          <td>
+            <div style="font-weight:580">${esc(c.platform)} · ${esc(c.handle)}</div>
+            <div class="muted" style="font-size:11.5px">${esc(c.category || c.profile_url)}</div>
+          </td>
+          <td class="nowrap" style="font-variant-numeric:tabular-nums"><strong>${fmtCompact(c.followers)}</strong></td>
+          <td class="nowrap" style="font-variant-numeric:tabular-nums">${c.posts_per_week || 0} 篇/周 · 均播 ${fmtCompact(c.avg_views)}</td>
+          <td style="max-width:260px">
+            ${c.viral_alert ? `<span class="ops-badge danger">爆款异动 · ${fmtCompact(c.latest_viral_views)} 播</span>` : `<span class="ops-badge">平稳</span>`}
+            ${c.latest_viral_title ? `<div class="muted" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(c.latest_viral_title)}">${esc(c.latest_viral_title)}</div>` : ""}
+          </td>
+          <td class="muted nowrap">${c.scout_profile_name ? `#${profileSeq(c.scout_profile_id)} ${esc(c.scout_profile_name)}` : "默认侦察池"}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <a class="btn small" href="${esc(c.profile_url)}" target="_blank" rel="noopener">查看主页</a>
+            <button class="btn small" type="button" data-comp-del="${esc(c.id)}">移除</button>
+          </td>
+        </tr>`).join("")
+      : `<tr><td colspan="6" class="panel-empty">尚未添加对标竞品账号，点击右上角「添加对标竞品」即可盯防同行爆款</td></tr>`;
+  }
+
+  window.loadSocialRadar = async function loadSocialRadar() {
+    try {
+      const sent = $("radarSentimentFilter")?.value || "all";
+      const st = $("radarStatusFilter")?.value || "all";
+      const [sigs, comps] = await Promise.all([
+        api(`/social-ops/signals?sentiment=${encodeURIComponent(sent)}&status=${encodeURIComponent(st)}`),
+        api("/social-ops/competitors"),
+      ]);
+      radarSignals = sigs || [];
+      radarCompetitors = comps || [];
+      renderRadar();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  $("radarViewTabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-radar-tab]");
+    if (!btn) return;
+    radarTab = btn.dataset.radarTab;
+    document.querySelectorAll("#radarViewTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+    renderRadar();
+  });
+  $("radarSentimentFilter")?.addEventListener("change", () => window.loadSocialRadar());
+  $("radarStatusFilter")?.addEventListener("change", () => window.loadSocialRadar());
+
+  $("radarAddCompBtn")?.addEventListener("click", () => {
+    $("compScoutProfile").innerHTML = profileOptionsHtml("不指定（公用）");
+    $("competitorForm").reset();
+    openModal("competitorMask");
+  });
+  $("competitorForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/social-ops/competitors", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: $("compPlatform").value,
+          handle: $("compHandle").value.trim(),
+          category: $("compCategory").value.trim(),
+          scout_profile_id: $("compScoutProfile").value || null,
+          followers: Number($("compFollowers").value) || 0,
+          avg_views: Number($("compAvgViews").value) || 0,
+          latest_viral_views: Number($("compViralViews").value) || 0,
+          posts_per_week: Number($("compPostsWeek").value) || 0,
+          latest_viral_title: $("compViralTitle").value.trim(),
+        }),
+      });
+      closeModal("competitorMask");
+      radarTab = "competitors";
+      document.querySelectorAll("#radarViewTabs button").forEach((b) => b.classList.toggle("active", b.dataset.radarTab === "competitors"));
+      toast("已加入对标竞品监控池");
+      window.loadSocialRadar();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("radarAddSignalBtn")?.addEventListener("click", () => {
+    $("sigProfile").innerHTML = profileOptionsHtml("不绑定特定窗口");
+    $("signalForm").reset();
+    openModal("signalMask");
+  });
+  $("signalForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/social-ops/signals", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: $("sigPlatform").value,
+          author_handle: $("sigAuthor").value.trim(),
+          profile_id: $("sigProfile").value || null,
+          keyword_matched: $("sigKeyword").value.trim(),
+          content: $("sigContent").value.trim(),
+          source_url: $("sigUrl").value.trim(),
+        }),
+      });
+      closeModal("signalMask");
+      radarTab = "signals";
+      document.querySelectorAll("#radarViewTabs button").forEach((b) => b.classList.toggle("active", b.dataset.radarTab === "signals"));
+      toast("线索已识别入库并自动生成建议回复");
+      window.loadSocialRadar();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("page-social-radar")?.addEventListener("click", async (e) => {
+    const cp = e.target.closest("[data-sig-copy]");
+    if (cp) {
+      const item = radarSignals.find((x) => x.id === cp.dataset.sigCopy);
+      if (item?.ai_suggested_reply) {
+        await navigator.clipboard.writeText(item.ai_suggested_reply);
+        toast("已复制建议回复草稿");
+      }
+      return;
+    }
+    const ow = e.target.closest("[data-sig-open-win]");
+    if (ow) {
+      await startProfile(ow.dataset.sigOpenWin);
+      return;
+    }
+    const stBtn = e.target.closest("[data-sig-status]");
+    if (stBtn) {
+      try {
+        await api(`/social-ops/signals/${stBtn.dataset.sigStatus}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: stBtn.dataset.next }),
+        });
+        window.loadSocialRadar();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const delComp = e.target.closest("[data-comp-del]");
+    if (delComp) {
+      try {
+        await api(`/social-ops/competitors/${delComp.dataset.compDel}`, { method: "DELETE" });
+        toast("已移除竞品监控");
+        window.loadSocialRadar();
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+
+  setTimeout(refreshSideMemSummary, 800);
+  setInterval(refreshSideMemSummary, 15000);
 })();
 </script>
 <script src="/i18n.js" defer></script>

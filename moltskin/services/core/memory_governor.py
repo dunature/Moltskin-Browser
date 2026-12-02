@@ -1,0 +1,546 @@
+"""Global Memory Pool Governor, Idle Auto-Hibernation & Time-Sliced Wave Scheduler.
+
+Allows running 50–200+ isolated social/e-commerce/scraper browser environments on a
+single 16GB/32GB machine by:
+1. Enforcing a resident Chromium concurrency budget (`max_concurrent`), automatically
+   swapping out the longest-idle unpinned window when capacity is needed.
+2. Hibernating idle browser windows after `idle_hibernate_minutes` — snapshotting open
+   HTTP(S) tabs + flushing live Cookies to encrypted storage before closing the OS
+   Chromium process tree (0 MB RAM while hibernated), and restoring exact tabs on wake.
+3. Orchestrating background Time-Slice leases (`acquire_lease` / `release_lease`) so
+   scheduled operations execute in bounded waves and immediately swap out afterward.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
+from typing import Any
+
+from . import cdp, config, cookies as cookie_store, db
+
+TICK_INTERVAL_SEC = 15.0
+MIN_EVICT_IDLE_SEC = 20.0
+ESTIMATED_BASE_MB = 420
+ESTIMATED_PER_EXTRA_TAB_MB = 55
+
+_lock = threading.Lock()
+_last_activity: dict[str, float] = {}
+_active_leases: dict[str, dict[str, Any]] = {}
+_stats: dict[str, Any] = {
+    "total_hibernations": 0,
+    "auto_swaps": 0,
+    "idle_reclaims": 0,
+    "timeslice_runs": 0,
+    "last_reclaim_at": None,
+}
+_stop_event = threading.Event()
+_worker_thread: threading.Thread | None = None
+
+
+def touch_activity(profile_id: str | None) -> None:
+    if not profile_id:
+        return
+    with _lock:
+        _last_activity[profile_id] = time.time()
+
+
+def touch_activity_by_dir(profile_dir: str | Path) -> None:
+    try:
+        name = Path(profile_dir).name
+        if name.startswith("pf_"):
+            touch_activity(name)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def acquire_lease(profile_id: str, reason: str = "timeslice") -> None:
+    now_ts = time.time()
+    with _lock:
+        _active_leases[profile_id] = {"reason": reason, "acquired_at": now_ts}
+        _last_activity[profile_id] = now_ts
+
+
+def release_lease(profile_id: str) -> None:
+    with _lock:
+        _active_leases.pop(profile_id, None)
+        _last_activity[profile_id] = time.time()
+
+
+def active_leases_snapshot() -> dict[str, dict[str, Any]]:
+    with _lock:
+        return {k: dict(v) for k, v in _active_leases.items()}
+
+
+def _parse_iso_epoch(raw: str | None) -> float:
+    if not raw:
+        return 0.0
+    try:
+        return datetime.fromisoformat(raw).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def idle_seconds_for(profile_id: str, started_at_iso: str | None = None) -> float:
+    now_ts = time.time()
+    with _lock:
+        last_ts = _last_activity.get(profile_id, 0.0)
+    started_ts = _parse_iso_epoch(started_at_iso)
+    anchor = max(last_ts, started_ts)
+    if anchor <= 0:
+        return 0.0
+    return max(0.0, now_ts - anchor)
+
+
+def protection_reason(profile_row: dict[str, Any]) -> str | None:
+    """Return non-empty reason if this running window must not be auto-swapped out."""
+    pid = str(profile_row.get("id") or "")
+    if int(profile_row.get("pinned_resident") or 0) == 1:
+        return "常驻锁定"
+    with _lock:
+        lease = _active_leases.get(pid)
+    if lease:
+        return f"时间片执行中 ({lease.get('reason', 'task')})"
+    try:
+        from . import live_view
+
+        relay = live_view.live_manager.get(pid)
+        if relay is not None and relay.is_alive and relay.has_ws_clients:
+            return "实时同屏操控中"
+        if live_view.live_manager.get_last_cursor(pid, max_age_s=30.0) is not None:
+            return "近期光标交互"
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _measure_posix_tree_rss_mb(root_pids: dict[str, int]) -> dict[str, int]:
+    """Sum RSS (in MB) for each root Chromium PID and all its child helper processes."""
+    if not root_pids:
+        return {}
+    try:
+        out = subprocess.check_output(
+            ["ps", "-axo", "pid=,ppid=,rss="],
+            text=True,
+            timeout=1.5,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:  # noqa: BLE001
+        return {prof_id: ESTIMATED_BASE_MB for prof_id in root_pids}
+
+    children_map: dict[int, list[int]] = {}
+    rss_kb: dict[int, int] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        try:
+            pid, ppid, rss = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            continue
+        rss_kb[pid] = max(0, rss)
+        children_map.setdefault(ppid, []).append(pid)
+
+    result: dict[str, int] = {}
+    for prof_id, rpid in root_pids.items():
+        if not rpid or rpid not in rss_kb:
+            result[prof_id] = ESTIMATED_BASE_MB
+            continue
+        total_kb = 0
+        stack = [rpid]
+        seen: set[int] = set()
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            total_kb += rss_kb.get(cur, 0)
+            stack.extend(children_map.get(cur, ()))
+        result[prof_id] = max(48, round(total_kb / 1024))
+    return result
+
+
+def measure_running_memory_mb(session_rows: list[dict[str, Any]]) -> dict[str, int]:
+    root_pids = {
+        str(r["profile_id"]): int(r["pid"])
+        for r in session_rows
+        if r.get("profile_id") and r.get("pid")
+    }
+    if not root_pids:
+        return {}
+    if sys.platform in ("darwin", "linux"):
+        return _measure_posix_tree_rss_mb(root_pids)
+    return {prof_id: ESTIMATED_BASE_MB for prof_id in root_pids}
+
+
+def capture_open_tabs(profile_dir: Path) -> list[dict[str, str]]:
+    """Snapshot open HTTP/HTTPS tabs via stealth CDP before hibernating."""
+    tabs: list[dict[str, str]] = []
+    try:
+        pages = cdp.list_pages(profile_dir, timeout=1.8)
+    except Exception:  # noqa: BLE001
+        return []
+    seen_urls: set[str] = set()
+    for p in pages:
+        url = str(p.get("url") or "").strip()
+        title = str(p.get("title") or "").strip()
+        if not url.startswith(("http://", "https://")):
+            continue
+        if "/workbench/" in url and ("127.0.0.1" in url or "localhost" in url):
+            continue
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+        tabs.append({"url": url, "title": title[:140]})
+        if len(tabs) >= 12:
+            break
+    return tabs
+
+
+def hibernate_profile(
+    profile_id: str,
+    *,
+    reason: str = "manual",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Snapshot tabs + Cookies and gracefully stop the browser to reclaim RAM."""
+    from . import launcher
+
+    with db.session() as conn:
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        sess = conn.execute(
+            "SELECT * FROM sessions WHERE profile_id=? AND state IN ('starting','running') "
+            "ORDER BY started_at DESC LIMIT 1",
+            (profile_id,),
+        ).fetchone()
+    if prof is None:
+        raise launcher.LaunchError("PROFILE_NOT_FOUND", "环境不存在", 404)
+    if sess is None:
+        return {
+            "profile_id": profile_id,
+            "hibernated": bool(prof["hibernated_at"]),
+            "saved_tabs": json.loads(prof["hibernated_tabs"] or "[]"),
+            "already_stopped": True,
+        }
+
+    prof_dict = dict(prof)
+    if not force:
+        prot = protection_reason(prof_dict)
+        if prot:
+            raise launcher.LaunchError("WINDOW_PROTECTED", f"该窗口当前不可自动休眠：{prot}", 409)
+
+    profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
+    tabs = capture_open_tabs(profile_dir)
+
+    try:
+        live_cookies = cdp.export_live_cookies(profile_dir)
+        if live_cookies:
+            persistent_live = [c for c in live_cookies if c.get("expires", -1) != -1]
+            cookie_store.save_portable_chromium_cookies(profile_dir, persistent_live)
+    except Exception:  # noqa: BLE001
+        pass
+
+    launcher.stop_profile(profile_id, actor="memory_governor")
+    hib_time = db.now()
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE profiles SET hibernated_tabs=?, hibernated_at=?, updated_at=? WHERE id=?",
+            (json.dumps(tabs, ensure_ascii=False), hib_time, hib_time, profile_id),
+        )
+
+    with _lock:
+        _stats["total_hibernations"] += 1
+        if reason == "auto_swap":
+            _stats["auto_swaps"] += 1
+        elif reason == "idle_timeout":
+            _stats["idle_reclaims"] += 1
+        _stats["last_reclaim_at"] = hib_time
+        _last_activity.pop(profile_id, None)
+
+    db.log(
+        "memory.hibernate",
+        profile_id,
+        {"reason": reason, "tabs_saved": len(tabs)},
+        actor="memory_governor",
+    )
+    return {
+        "profile_id": profile_id,
+        "hibernated": True,
+        "hibernated_at": hib_time,
+        "saved_tabs": tabs,
+        "reason": reason,
+    }
+
+
+def set_pinned_resident(profile_id: str, pinned: bool) -> dict[str, Any]:
+    with db.session() as conn:
+        row = conn.execute("SELECT id, name FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if row is None:
+            from . import launcher
+            raise launcher.LaunchError("PROFILE_NOT_FOUND", "环境不存在", 404)
+        conn.execute(
+            "UPDATE profiles SET pinned_resident=?, updated_at=? WHERE id=?",
+            (1 if pinned else 0, db.now(), profile_id),
+        )
+    db.log("memory.pin", profile_id, {"pinned_resident": bool(pinned)})
+    return {"profile_id": profile_id, "pinned_resident": bool(pinned)}
+
+
+def ensure_capacity_for_launch(
+    launching_profile_id: str,
+    *,
+    min_idle_sec: float = MIN_EVICT_IDLE_SEC,
+    force_evict_idle: bool = False,
+) -> str | None:
+    """If resident windows reached `max_concurrent`, swap out the longest-idle unpinned window."""
+    if not force_evict_idle:
+        if not bool(db.get_setting("memory_governor_enabled", True)):
+            return None
+        if not bool(db.get_setting("auto_swap_on_cap", True)):
+            return None
+
+    max_conc = max(1, int(db.get_setting("max_concurrent", 10)))
+    with db.session() as conn:
+        active_rows = conn.execute(
+            "SELECT s.profile_id, s.started_at, p.* FROM sessions s "
+            "JOIN profiles p ON p.id = s.profile_id "
+            "WHERE s.state IN ('starting','running','stopping') "
+            "ORDER BY s.started_at ASC"
+        ).fetchall()
+
+    if len(active_rows) < max_conc:
+        return None
+
+    candidates: list[tuple[float, str]] = []
+    threshold = 0.0 if force_evict_idle else min_idle_sec
+    for row in active_rows:
+        pid = row["profile_id"]
+        if pid == launching_profile_id:
+            continue
+        rdict = dict(row)
+        if protection_reason(rdict) is not None:
+            continue
+        idle_s = idle_seconds_for(pid, row["started_at"])
+        if idle_s >= threshold:
+            candidates.append((idle_s, pid))
+
+    if not candidates:
+        return None
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    victim_id = candidates[0][1]
+    try:
+        hibernate_profile(victim_id, reason="auto_swap", force=False)
+        return victim_id
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def reclaim_all_idle(*, min_idle_sec: float = 0.0) -> dict[str, Any]:
+    """One-click hibernate all running windows that are not pinned or actively operated."""
+    with db.session() as conn:
+        active_rows = conn.execute(
+            "SELECT s.profile_id, s.started_at, p.* FROM sessions s "
+            "JOIN profiles p ON p.id = s.profile_id "
+            "WHERE s.state = 'running' ORDER BY s.started_at ASC"
+        ).fetchall()
+
+    reclaimed: list[str] = []
+    skipped: list[dict[str, str]] = []
+    reclaimed_mb = 0
+    mem_map = measure_running_memory_mb([dict(r) for r in active_rows])
+
+    for row in active_rows:
+        pid = row["profile_id"]
+        rdict = dict(row)
+        prot = protection_reason(rdict)
+        if prot:
+            skipped.append({"profile_id": pid, "reason": prot})
+            continue
+        idle_s = idle_seconds_for(pid, row["started_at"])
+        if idle_s < min_idle_sec:
+            skipped.append({"profile_id": pid, "reason": "刚活跃"})
+            continue
+        try:
+            est_mb = mem_map.get(pid, ESTIMATED_BASE_MB)
+            hibernate_profile(pid, reason="manual_reclaim", force=False)
+            reclaimed.append(pid)
+            reclaimed_mb += est_mb
+        except Exception as exc:  # noqa: BLE001
+            skipped.append({"profile_id": pid, "reason": str(exc)})
+
+    return {
+        "reclaimed_count": len(reclaimed),
+        "reclaimed_profile_ids": reclaimed,
+        "reclaimed_mb": reclaimed_mb,
+        "skipped": skipped,
+    }
+
+
+def pool_status() -> dict[str, Any]:
+    """Return full telemetry for the Global Memory Pool & Time-Slice Governor UI."""
+    max_conc = max(1, int(db.get_setting("max_concurrent", 10)))
+    gov_enabled = bool(db.get_setting("memory_governor_enabled", True))
+    idle_min = int(db.get_setting("idle_hibernate_minutes", 20))
+    auto_swap = bool(db.get_setting("auto_swap_on_cap", True))
+    slice_conc = max(1, int(db.get_setting("timeslice_concurrency", 3)))
+
+    with db.session() as conn:
+        running_rows = conn.execute(
+            "SELECT s.id AS session_id, s.profile_id, s.pid, s.started_at, "
+            "p.name, p.social_platform, p.account_username, p.pinned_resident "
+            "FROM sessions s JOIN profiles p ON p.id = s.profile_id "
+            "WHERE s.state IN ('starting','running') ORDER BY s.started_at ASC"
+        ).fetchall()
+        hibernated_rows = conn.execute(
+            "SELECT id, name, social_platform, account_username, pinned_resident, "
+            "hibernated_tabs, hibernated_at FROM profiles "
+            "WHERE hibernated_at IS NOT NULL AND status != 'running' "
+            "ORDER BY hibernated_at DESC"
+        ).fetchall()
+        queued_tasks = conn.execute(
+            "SELECT COUNT(*) AS n FROM ops_calendar_tasks WHERE status IN ('scheduled','running')"
+        ).fetchone()["n"]
+
+    mem_map = measure_running_memory_mb([dict(r) for r in running_rows])
+    leases = active_leases_snapshot()
+
+    resident_items: list[dict[str, Any]] = []
+    total_resident_mb = 0
+    for r in running_rows:
+        pid = r["profile_id"]
+        mb = mem_map.get(pid, ESTIMATED_BASE_MB)
+        total_resident_mb += mb
+        idle_s = round(idle_seconds_for(pid, r["started_at"]))
+        rdict = dict(r)
+        rdict["id"] = pid
+        prot = protection_reason(rdict)
+        resident_items.append(
+            {
+                "profile_id": pid,
+                "name": r["name"],
+                "social_platform": r["social_platform"] or "",
+                "account_username": r["account_username"] or "",
+                "pid": r["pid"],
+                "memory_mb": mb,
+                "idle_seconds": idle_s,
+                "pinned_resident": bool(r["pinned_resident"]),
+                "protected_reason": prot or "",
+                "lease": leases.get(pid),
+                "started_at": r["started_at"],
+            }
+        )
+
+    hibernated_items: list[dict[str, Any]] = []
+    estimated_saved_mb = 0
+    for h in hibernated_rows:
+        tabs = json.loads(h["hibernated_tabs"] or "[]")
+        saved_mb = ESTIMATED_BASE_MB + max(0, len(tabs) - 1) * ESTIMATED_PER_EXTRA_TAB_MB
+        estimated_saved_mb += saved_mb
+        hibernated_items.append(
+            {
+                "profile_id": h["id"],
+                "name": h["name"],
+                "social_platform": h["social_platform"] or "",
+                "account_username": h["account_username"] or "",
+                "pinned_resident": bool(h["pinned_resident"]),
+                "tabs_count": len(tabs),
+                "tabs": tabs[:5],
+                "saved_mb": saved_mb,
+                "hibernated_at": h["hibernated_at"],
+            }
+        )
+
+    with _lock:
+        stats_copy = dict(_stats)
+
+    return {
+        "config": {
+            "memory_governor_enabled": gov_enabled,
+            "max_concurrent": max_conc,
+            "idle_hibernate_minutes": idle_min,
+            "auto_swap_on_cap": auto_swap,
+            "timeslice_concurrency": slice_conc,
+        },
+        "resident_count": len(resident_items),
+        "resident_mb": total_resident_mb,
+        "hibernated_count": len(hibernated_items),
+        "estimated_saved_mb": estimated_saved_mb,
+        "active_leases_count": len(leases),
+        "queued_calendar_tasks": int(queued_tasks or 0),
+        "resident_windows": resident_items,
+        "hibernated_windows": hibernated_items,
+        "stats": stats_copy,
+    }
+
+
+def tick_once() -> dict[str, Any]:
+    """Single governor cycle: sweep idle windows + trigger due time-slice tasks."""
+    reclaimed_ids: list[str] = []
+    if bool(db.get_setting("memory_governor_enabled", True)):
+        idle_min = int(db.get_setting("idle_hibernate_minutes", 20))
+        if idle_min > 0:
+            threshold_s = idle_min * 60.0
+            with db.session() as conn:
+                running_rows = conn.execute(
+                    "SELECT s.profile_id, s.started_at, p.* FROM sessions s "
+                    "JOIN profiles p ON p.id = s.profile_id "
+                    "WHERE s.state = 'running'"
+                ).fetchall()
+            for row in running_rows:
+                pid = row["profile_id"]
+                rdict = dict(row)
+                if protection_reason(rdict) is not None:
+                    continue
+                if idle_seconds_for(pid, row["started_at"]) >= threshold_s:
+                    try:
+                        hibernate_profile(pid, reason="idle_timeout", force=False)
+                        reclaimed_ids.append(pid)
+                    except Exception:  # noqa: BLE001
+                        pass
+
+    dispatched = 0
+    try:
+        from . import social_ops
+
+        dispatched = social_ops.tick_due_timeslice_tasks()
+        if dispatched:
+            with _lock:
+                _stats["timeslice_runs"] += dispatched
+    except Exception:  # noqa: BLE001
+        pass
+
+    return {"idle_hibernated": reclaimed_ids, "timeslice_dispatched": dispatched}
+
+
+def _loop() -> None:
+    while not _stop_event.wait(TICK_INTERVAL_SEC):
+        try:
+            tick_once()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def start() -> None:
+    global _worker_thread
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    with _lock:
+        if _worker_thread is not None and _worker_thread.is_alive():
+            return
+        _stop_event.clear()
+        _worker_thread = threading.Thread(target=_loop, name="moltskin-memory-governor", daemon=True)
+        _worker_thread.start()
+
+
+def stop() -> None:
+    _stop_event.set()
+
+
+cdp.register_cursor_listener(lambda d, *_: touch_activity_by_dir(d))

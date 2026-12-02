@@ -48,6 +48,7 @@ from . import (
     jobs,
     launcher,
     live_view,
+    memory_governor,
     observation,
     platform_preview,
     proxy_checker,
@@ -56,6 +57,7 @@ from . import (
     scheduler,
     selftest,
     social_accounts,
+    social_ops,
     state_sync,
     updater,
     vault as secret_vault,
@@ -459,6 +461,9 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "has_account_password": bool(row["account_password"]) if "account_password" in row.keys() else False,
         "has_totp": bool(row["totp_secret"]) if "totp_secret" in row.keys() else False,
         "cookie_robot_warmed_at": row["cookie_robot_warmed_at"] if "cookie_robot_warmed_at" in row.keys() else None,
+        "pinned_resident": bool(row["pinned_resident"]) if "pinned_resident" in row.keys() else False,
+        "hibernated_at": row["hibernated_at"] if "hibernated_at" in row.keys() else None,
+        "hibernated_tabs": json.loads(row["hibernated_tabs"] or "[]") if "hibernated_tabs" in row.keys() else [],
         "group": {"id": row["group_id"], "name": row["group_name"]} if row["group_id"] else None,
         "tags": json.loads(row["tags"] or "[]"),
         "remark": row["remark"],
@@ -659,10 +664,12 @@ async def lifespan(app: FastAPI):
     health_thread.start()
     Thread(target=reap_loop, args=(stop_event,), daemon=True).start()
     scheduler.start(stop_event)
+    memory_governor.start()
     try:
         yield
     finally:
         stop_event.set()
+        memory_governor.stop()
         if not os.environ.get("PYTEST_CURRENT_TEST"):
             try:
                 launcher.stop_all_active(actor="daemon-shutdown")
@@ -4564,3 +4571,195 @@ def clear_profiles_cache(payload: dict[str, Any] | None = None):
             "freed_mb": round(freed_bytes / (1024 * 1024), 2),
         }
     }
+
+
+# ---------------------------------------------------------------------------
+# 全局智能内存池、闲置休眠换出与时间片调度 API
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/memory-pool")
+def get_memory_pool():
+    launcher.reap_stale()
+    return {"data": memory_governor.pool_status()}
+
+
+@app.post("/api/v1/profiles/{profile_id}/hibernate")
+def hibernate_profile_endpoint(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    res = memory_governor.hibernate_profile(
+        profile_id,
+        reason=str(body.get("reason") or "manual"),
+        force=bool(body.get("force", True)),
+    )
+    return {"data": res}
+
+
+@app.post("/api/v1/profiles/{profile_id}/pin-resident")
+def pin_profile_resident_endpoint(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    pinned = bool(body.get("pinned_resident", True))
+    return {"data": memory_governor.set_pinned_resident(profile_id, pinned)}
+
+
+@app.post("/api/v1/memory-pool/reclaim")
+def reclaim_idle_memory_endpoint(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    min_idle = float(body.get("min_idle_sec") or 0.0)
+    return {"data": memory_governor.reclaim_all_idle(min_idle_sec=min_idle)}
+
+
+# ---------------------------------------------------------------------------
+# 社媒运营管理壳子 API（排期月历 · 账号数据与限流检测 · 竞品与商机雷达）
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/social-ops/calendar")
+def api_list_calendar_tasks(
+    domain: str = "social",
+    month: str | None = None,
+    profile_id: str | None = None,
+    status: str | None = None,
+):
+    return {
+        "data": social_ops.list_calendar_tasks(
+            domain=domain, month=month, profile_id=profile_id, status=status
+        )
+    }
+
+
+@app.post("/api/v1/social-ops/calendar", status_code=201)
+def api_create_calendar_task(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_calendar_task(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/social-ops/calendar/{task_id}")
+def api_update_calendar_task(task_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.update_calendar_task(task_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/social-ops/calendar/{task_id}")
+def api_delete_calendar_task(task_id: str):
+    ok = social_ops.delete_calendar_task(task_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "任务不存在"}})
+    return {"data": {"deleted": True, "id": task_id}}
+
+
+@app.post("/api/v1/social-ops/calendar/{task_id}/run")
+def api_run_calendar_task(task_id: str):
+    try:
+        return {"data": social_ops.execute_calendar_task(task_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.get("/api/v1/social-ops/analytics")
+def api_get_social_analytics(platform: str = "all"):
+    return {"data": social_ops.get_analytics_dashboard(platform_filter=platform)}
+
+
+@app.get("/api/v1/social-ops/analytics/export.csv")
+def api_export_social_analytics_csv():
+    from fastapi.responses import Response
+
+    csv_text = "\ufeff" + social_ops.export_analytics_csv()
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-social-analytics.csv"'},
+    )
+
+
+@app.post("/api/v1/social-ops/accounts/{profile_id}/snapshot", status_code=201)
+def api_record_account_snapshot(profile_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.record_account_snapshot(profile_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/accounts/{profile_id}/inspect")
+def api_inspect_social_account(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.inspect_profile_health_and_metrics(
+                profile_id, auto_launch_slice=bool(body.get("auto_launch_slice", False))
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/accounts/inspect-all")
+def api_inspect_all_social_accounts(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    auto_slice = bool(body.get("auto_launch_slice", False))
+    with db.session() as conn:
+        rows = conn.execute("SELECT id FROM profiles ORDER BY created_at ASC").fetchall()
+    inspected: list[dict[str, Any]] = []
+    for r in rows:
+        try:
+            inspected.append(
+                social_ops.inspect_profile_health_and_metrics(r["id"], auto_launch_slice=auto_slice)
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    return {"data": {"inspected_count": len(inspected), "snapshots": inspected}}
+
+
+@app.get("/api/v1/social-ops/competitors")
+def api_list_competitors(platform: str = "all"):
+    return {"data": social_ops.list_competitors(platform=platform)}
+
+
+@app.post("/api/v1/social-ops/competitors", status_code=201)
+def api_create_competitor(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_competitor(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/social-ops/competitors/{comp_id}")
+def api_delete_competitor(comp_id: str):
+    ok = social_ops.delete_competitor(comp_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "竞品记录不存在"}})
+    return {"data": {"deleted": True, "id": comp_id}}
+
+
+@app.get("/api/v1/social-ops/signals")
+def api_list_signals(sentiment: str = "all", status: str = "all"):
+    return {"data": social_ops.list_signals(sentiment=sentiment, status=status)}
+
+
+@app.post("/api/v1/social-ops/signals", status_code=201)
+def api_create_signal(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_signal(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/social-ops/signals/{sig_id}")
+def api_update_signal(sig_id: str, payload: dict[str, Any]):
+    try:
+        return {
+            "data": social_ops.update_signal_status(
+                sig_id,
+                str(payload.get("status") or "followed_up"),
+                payload.get("ai_suggested_reply"),
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
