@@ -5096,3 +5096,99 @@ def api_delete_ecommerce_affiliate(seed_id: str):
     if not ok:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "达人寄样记录不存在"}})
     return {"data": {"deleted": True, "id": seed_id}}
+
+
+# ---------------------------------------------------------------------------
+# 社媒扩展：一稿多发裂变工坊 + 新号 7/14 天阶梯养号剧本库 API
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/social-ops/remix")
+def api_list_social_remix(batch_id: str | None = None, limit: int = 80):
+    return {"data": social_ops.list_remix_drafts(batch_id=batch_id, limit=limit)}
+
+
+@app.post("/api/v1/social-ops/remix/generate", status_code=201)
+def api_generate_social_remix(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.generate_matrix_remix(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/remix/{draft_id}/sanitize")
+def api_sanitize_social_remix(draft_id: str):
+    try:
+        return {"data": social_ops.sanitize_remix_draft(draft_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.delete("/api/v1/social-ops/remix/{draft_id}")
+def api_delete_social_remix(draft_id: str):
+    ok = social_ops.delete_remix_draft(draft_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "草稿不存在"}})
+    return {"data": {"deleted": True, "id": draft_id}}
+
+
+@app.post("/api/v1/social-ops/remix/push-to-calendar")
+def api_push_remix_to_calendar(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.push_remix_drafts_to_calendar(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.get("/api/v1/social-ops/warmup")
+def api_list_social_warmup():
+    return {"data": social_ops.list_warmup_plans()}
+
+
+@app.post("/api/v1/social-ops/warmup", status_code=201)
+def api_enroll_social_warmup(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.enroll_warmup_plan(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/social-ops/warmup/{plan_id}")
+def api_update_social_warmup(plan_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.update_warmup_plan(plan_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/warmup/{plan_id}/advance")
+def api_advance_social_warmup(plan_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.advance_warmup_day(
+                plan_id, auto_launch_slice=bool(body.get("auto_launch_slice", False))
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/social-ops/warmup/{plan_id}/schedule-week", status_code=201)
+def api_schedule_warmup_week(plan_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.generate_warmup_calendar_tasks(
+                plan_id, days_ahead=int(body.get("days_ahead") or 5)
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.delete("/api/v1/social-ops/warmup/{plan_id}")
+def api_delete_social_warmup(plan_id: str):
+    ok = social_ops.delete_warmup_plan(plan_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "养号计划不存在"}})
+    return {"data": {"deleted": True, "id": plan_id}}

@@ -339,6 +339,51 @@ CREATE TABLE IF NOT EXISTS social_signals (
 
 CREATE INDEX IF NOT EXISTS idx_social_sig_status ON social_signals(status, captured_at DESC);
 
+CREATE TABLE IF NOT EXISTS social_remix_drafts (
+  id              TEXT PRIMARY KEY,
+  batch_id        TEXT NOT NULL,
+  source_topic    TEXT NOT NULL,
+  profile_id      TEXT REFERENCES profiles(id) ON DELETE CASCADE,
+  platform        TEXT NOT NULL DEFAULT 'X',
+  persona_summary TEXT NOT NULL DEFAULT '',
+  hook_style      TEXT NOT NULL DEFAULT '',
+  rewritten_body  TEXT NOT NULL,
+  hashtags        TEXT NOT NULL DEFAULT '',
+  similarity_pct  REAL NOT NULL DEFAULT 0.0,
+  risk_level      TEXT NOT NULL DEFAULT 'clean'
+                    CHECK (risk_level IN ('clean','caution','high_risk')),
+  risk_flags      TEXT NOT NULL DEFAULT '[]',
+  pushed_task_id  TEXT,
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_remix_batch ON social_remix_drafts(batch_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS social_warmup_plans (
+  id                TEXT PRIMARY KEY,
+  profile_id        TEXT NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
+  platform          TEXT NOT NULL DEFAULT 'TikTok',
+  template_key      TEXT NOT NULL DEFAULT 'tiktok_7d',
+  total_days        INTEGER NOT NULL DEFAULT 7,
+  current_day       INTEGER NOT NULL DEFAULT 1,
+  stage             TEXT NOT NULL DEFAULT 'cold_start'
+                      CHECK (stage IN ('cold_start','engagement_build','post_ready','graduated')),
+  post_lock         INTEGER NOT NULL DEFAULT 1 CHECK (post_lock IN (0,1)),
+  niche_keywords    TEXT NOT NULL DEFAULT '',
+  daily_minutes     INTEGER NOT NULL DEFAULT 10,
+  trust_score       INTEGER NOT NULL DEFAULT 25,
+  progress_note     TEXT NOT NULL DEFAULT '',
+  runs_completed    INTEGER NOT NULL DEFAULT 0,
+  last_run_at       TEXT,
+  status            TEXT NOT NULL DEFAULT 'active'
+                      CHECK (status IN ('active','paused','completed')),
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_warmup_status ON social_warmup_plans(status, stage);
+
 CREATE TABLE IF NOT EXISTS scraper_jobs (
   id                   TEXT PRIMARY KEY,
   name                 TEXT NOT NULL,

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 import hashlib
 import io
 import json
@@ -212,6 +212,16 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
                 platform = _primary_platform(prof["social_platform"])
             if not tz_name:
                 tz_name = prof["browser_timezone"] or prof["proxy_tz"] or "UTC"
+            if task_type == "post" and not payload.get("force_override_lock"):
+                lock_row = conn.execute(
+                    "SELECT current_day, total_days, post_lock, status FROM social_warmup_plans WHERE profile_id=?",
+                    (profile_id,),
+                ).fetchone()
+                if lock_row and lock_row["status"] == "active" and int(lock_row["post_lock"] or 0) == 1:
+                    raise ValueError(
+                        f"新号冷启动防呆锁拦截：窗口「{prof['name']}」当前处于阶梯养号 Day {lock_row['current_day']}/{lock_row['total_days']} 冷启动期，"
+                        "前 3~4 天盲目发帖极易触发 0 播限流或封号。请先推进养号，或在阶梯养号页手动解除防呆锁。"
+                    )
 
         tid = _new_id("cal")
         now_iso = db.now()
@@ -1016,3 +1026,788 @@ def update_signal_status(sig_id: str, status: str, reply_override: str | None = 
             conn.execute("UPDATE social_signals SET status=? WHERE id=?", (status, sig_id))
         row = conn.execute("SELECT * FROM social_signals WHERE id=?", (sig_id,)).fetchone()
     return dict(row)
+
+
+# ---------------------------------------------------------------------------
+# 4. Content Matrix Remix Studio & Pre-Flight Shadowban Keyword Scanner
+# ---------------------------------------------------------------------------
+
+_SHORTENER_DOMAINS = ("bit.ly/", "tinyurl.com/", "cutt.ly/", "is.gd/", "rebrand.ly/")
+_HIGH_RISK_SPAM_TERMS = (
+    "whatsapp",
+    "telegram me",
+    "100% guaranteed",
+    "free money",
+    "act now",
+    "click the link below",
+    "加微信",
+    "免费领钱",
+    "稳赚不赔",
+)
+_REDDIT_PROMO_TERMS = ("use my code", "buy now", "limited discount", "shop now", "order today")
+_LINKEDIN_BAIT_TERMS = ("comment yes", "type interested", "drop a yes", "评论扣1")
+
+_HOOK_STYLES: tuple[tuple[str, str, str], ...] = (
+    ("反常识切入", "Most teams get this completely backwards:", "90% 的团队在这件事上踩过同一个坑："),
+    ("实测数据流", "Tested this workflow across real production runs — raw numbers:", "实测跑了一周的真实对比数据，直接说结论："),
+    ("痛点共鸣体", "If you're tired of wasting hours on repetitive setup, read this:", "如果你每天也在被重复切号和低效排期折磨："),
+    ("极简三步清单", "3 small workflow upgrades that quietly doubled our consistency:", "分享 3 个立竿见影的效率细节改造："),
+    ("社区深度复盘", "Sharing an honest teardown of what actually worked (and what failed):", "复盘一下最近实操踩出来的经验与取舍："),
+)
+
+_PLATFORM_DEFAULT_TAGS: dict[str, tuple[str, ...]] = {
+    "TikTok": ("#creatorworkflow", "#techsetup", "#productivityhacks", "#buildinpublic", "#desksetup"),
+    "X": ("#BuildInPublic", "#SaaS", "#DevTools", "#Growth"),
+    "LinkedIn": ("#Operations", "#B2BGrowth", "#DigitalWorkflow", "#Productivity"),
+    "Instagram": ("#minimalsetup", "#workspacegoals", "#creatorlife", "#dailyworkflow"),
+    "YouTube": ("#TechReview", "#WorkflowSetup", "#Productivity"),
+    "Reddit": (),
+}
+
+
+def _shingles(text: str, k: int = 3) -> set[str]:
+    cleaned = re.sub(r"\s+", " ", (text or "").lower()).strip()
+    if len(cleaned) < k:
+        return {cleaned} if cleaned else set()
+    return {cleaned[i : i + k] for i in range(len(cleaned) - k + 1)}
+
+
+def _jaccard_pct(a: str, b: str) -> float:
+    sa, sb = _shingles(a, 3), _shingles(b, 3)
+    if not sa or not sb:
+        return 0.0
+    return round(len(sa & sb) / max(1, len(sa | sb)) * 100.0, 1)
+
+
+def scan_content_compliance(platform: str, body: str, hashtags: str = "") -> tuple[str, list[str]]:
+    """Scan social post draft for platform-specific shadowban, spam, or downrank triggers."""
+    plat = (platform or "X").strip()
+    plat_low = plat.lower()
+    combined = f"{body or ''} {hashtags or ''}"
+    low = combined.lower()
+    flags: list[str] = []
+    severity = "clean"
+
+    def _escalate(level: str) -> None:
+        nonlocal severity
+        order = {"clean": 0, "caution": 1, "high_risk": 2}
+        if order.get(level, 0) > order.get(severity, 0):
+            severity = level
+
+    for dom in _SHORTENER_DOMAINS:
+        if dom in low:
+            flags.append(f"含高危短链域名 ({dom.rstrip('/')})，极易被反垃圾系统静默吞帖")
+            _escalate("high_risk")
+
+    for term in _HIGH_RISK_SPAM_TERMS:
+        if term in low:
+            flags.append(f"命中站外导流/高危营销词「{term}」，易触发 0 播或冻结")
+            _escalate("high_risk")
+
+    tag_list = re.findall(r"#[A-Za-z0-9_\u4e00-\u9fa5]+", combined)
+    has_raw_url = bool(re.search(r"https?://\S+", body or ""))
+
+    if plat_low == "reddit":
+        if tag_list:
+            flags.append("Reddit 社区帖不建议带 #Hashtag，易被版主与版友识别为跨平台营销号")
+            _escalate("caution")
+        for rt in _REDDIT_PROMO_TERMS:
+            if rt in low:
+                flags.append(f"命中 Reddit 硬广敏感词「{rt}」，易触发 AutoModerator 秒删")
+                _escalate("high_risk")
+    elif plat_low in ("x", "twitter"):
+        if len(tag_list) > 2:
+            flags.append(f"X 推文当前含 {len(tag_list)} 个标签（建议 ≤2 个，过多会触发算法降权）")
+            _escalate("caution")
+        if has_raw_url:
+            flags.append("X 主推文直接带 http 外链会降权约 30%~50%，建议移至首条自评（一楼）")
+            _escalate("caution")
+    elif plat_low == "tiktok":
+        if has_raw_url:
+            flags.append("TikTok 视频文案直带网址不生效且易卡审核，建议引导主页承接")
+            _escalate("high_risk")
+        if len(tag_list) > 6:
+            flags.append("TikTok 标签超过 6 个会稀释垂直人群精准标签池")
+            _escalate("caution")
+    elif plat_low == "linkedin":
+        for bt in _LINKEDIN_BAIT_TERMS:
+            if bt in low:
+                flags.append(f"命中 LinkedIn 诱导评论降权词「{bt}」")
+                _escalate("caution")
+
+    return (severity, flags)
+
+
+def _compose_persona_variant(
+    *,
+    source_topic: str,
+    platform: str,
+    prof_name: str,
+    handle: str,
+    persona: str,
+    variant_index: int,
+    tone_hint: str = "",
+) -> tuple[str, str, str]:
+    """Compose a distinct platform-native, persona-flavored post `(hook_style, body, hashtags)`."""
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", source_topic))
+    hook_label, hook_en, hook_zh = _HOOK_STYLES[variant_index % len(_HOOK_STYLES)]
+    clean_src = source_topic.strip()
+
+    # Extract persona hashtags if mentioned in persona text
+    persona_tags = re.findall(r"#[A-Za-z0-9_\u4e00-\u9fa5]+", persona or "")
+    persona_brief = (persona or "").split("。")[0].split(".")[0].strip()[:60]
+    plat_low = platform.lower()
+
+    if plat_low == "reddit":
+        if has_cjk:
+            body = (
+                f"[经验讨论] {hook_zh}\n\n"
+                f"{clean_src}\n\n"
+                f"补充一点个人实测背景（{persona_brief or handle or prof_name}）：相比堆砌参数，稳定性和长期维护成本才是关键。"
+                "大家在同类场景下目前用哪套方案？欢迎拍砖交流。"
+            )
+        else:
+            body = (
+                f"[Discussion] {hook_en}\n\n"
+                f"{clean_src}\n\n"
+                "Context from our own setup: keeping the workflow lightweight mattered way more than flashy features. "
+                "Curious how others in this sub are handling this right now?"
+            )
+        return (hook_label, body, "")
+
+    if plat_low in ("x", "twitter"):
+        default_pool = _PLATFORM_DEFAULT_TAGS["X"]
+        chosen_tags = persona_tags[:2] or [
+            default_pool[variant_index % len(default_pool)],
+            default_pool[(variant_index + 1) % len(default_pool)],
+        ]
+        if has_cjk:
+            body = f"{hook_zh}\n{clean_src}\n\n—— 来自一线实操复盘{f'（{tone_hint}）' if tone_hint else ''}，越克制的工具链越稳。"
+        else:
+            body = f"{hook_en}\n\n{clean_src}\n\nLess bloat, tighter execution, compounding daily output."
+        return (hook_label, body[:275], " ".join(chosen_tags[:2]))
+
+    if plat_low == "tiktok":
+        default_pool = _PLATFORM_DEFAULT_TAGS["TikTok"]
+        chosen_tags = persona_tags[:3] or [
+            default_pool[variant_index % len(default_pool)],
+            default_pool[(variant_index + 2) % len(default_pool)],
+            default_pool[(variant_index + 3) % len(default_pool)],
+        ]
+        if has_cjk:
+            body = (
+                f"【前3秒画面Hook】{hook_zh}\n"
+                f"• 核心拆解：{clean_src}\n"
+                f"• 实操体感：省掉繁琐切号动作后，把精力全留给选题本身。"
+            )
+        else:
+            body = (
+                f"POV: {hook_en}\n"
+                f"→ {clean_src}\n"
+                "Save this for your next batch session so you don't learn it the hard way."
+            )
+        return (hook_label, body, " ".join(chosen_tags[:4]))
+
+    if plat_low == "linkedin":
+        default_pool = _PLATFORM_DEFAULT_TAGS["LinkedIn"]
+        chosen_tags = persona_tags[:3] or [
+            default_pool[variant_index % len(default_pool)],
+            default_pool[(variant_index + 1) % len(default_pool)],
+        ]
+        if has_cjk:
+            body = (
+                f"{hook_zh}\n\n"
+                f"近期团队落地观察：\n{clean_src}\n\n"
+                "真正的规模化效率，来自把标准化SOP沉淀到底座里，而不是靠人力堆时长。你们团队今年最提效的一项改动是什么？"
+            )
+        else:
+            body = (
+                f"{hook_en}\n\n"
+                f"Key operational takeaway from our team:\n{clean_src}\n\n"
+                "Sustainable scale comes from repeatable systems, not brute-force tab switching. How is your team approaching this?"
+            )
+        return (hook_label, body, " ".join(chosen_tags[:3]))
+
+    default_pool = _PLATFORM_DEFAULT_TAGS.get(platform, _PLATFORM_DEFAULT_TAGS["Instagram"])
+    chosen_tags = persona_tags[:3] or list(default_pool[:3])
+    body = f"{hook_zh if has_cjk else hook_en}\n\n{clean_src}"
+    return (hook_label, body, " ".join(chosen_tags[:3]))
+
+
+def _hydrate_remix_row(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    d["risk_flags"] = json.loads(d.get("risk_flags") or "[]")
+    return d
+
+
+def list_remix_drafts(batch_id: str | None = None, limit: int = 80) -> list[dict[str, Any]]:
+    clauses = ["1=1"]
+    params: list[Any] = []
+    if batch_id and batch_id != "all":
+        clauses.append("d.batch_id = ?")
+        params.append(batch_id)
+    where_sql = " AND ".join(clauses)
+    with db.session() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT d.*, p.name AS profile_name, p.account_username
+              FROM social_remix_drafts d
+              LEFT JOIN profiles p ON p.id = d.profile_id
+             WHERE {where_sql}
+             ORDER BY d.created_at DESC
+             LIMIT ?
+            """,
+            (*params, max(1, min(int(limit), 300))),
+        ).fetchall()
+    return [_hydrate_remix_row(r) for r in rows]
+
+
+def generate_matrix_remix(payload: dict[str, Any]) -> dict[str, Any]:
+    """Generate differentiated, persona-adapted drafts across multiple social profiles."""
+    source_topic = str(payload.get("source_topic") or "").strip()
+    if not source_topic:
+        raise ValueError("请输入母稿正文或核心产品卖点")
+
+    raw_pids = payload.get("profile_ids")
+    req_pids = [str(x).strip() for x in raw_pids if str(x).strip()] if isinstance(raw_pids, list) else []
+    tone_hint = str(payload.get("tone_hint") or "").strip()
+
+    with db.session() as conn:
+        if req_pids:
+            placeholders = ",".join("?" for _ in req_pids)
+            profs = conn.execute(
+                f"""
+                SELECT p.*, m.persona
+                  FROM profiles p
+                  LEFT JOIN agent_window_memories m ON m.profile_id = p.id
+                 WHERE p.id IN ({placeholders})
+                """,
+                tuple(req_pids),
+            ).fetchall()
+        else:
+            profs = conn.execute(
+                """
+                SELECT p.*, m.persona
+                  FROM profiles p
+                  LEFT JOIN agent_window_memories m ON m.profile_id = p.id
+                 WHERE COALESCE(p.store_guard_enabled, 0) = 0
+                 ORDER BY p.created_at ASC LIMIT 4
+                """
+            ).fetchall()
+
+        if not profs:
+            raise ValueError("未找到可用于裂变分发的社媒窗口，请先创建或勾选目标窗口")
+
+        batch_id = _new_id("rmx")
+        now_iso = db.now()
+        created_ids: list[str] = []
+        previous_bodies: list[str] = []
+
+        for idx, p in enumerate(profs):
+            platform = _primary_platform(p["social_platform"])
+            if platform in ("Web", "Amazon", "Shopify"):
+                platform = "TikTok" if idx % 2 == 0 else "X"
+            persona = str(p["persona"] or "").strip()
+            hook_style, body, hashtags = _compose_persona_variant(
+                source_topic=source_topic,
+                platform=platform,
+                prof_name=p["name"],
+                handle=p["account_username"] or "",
+                persona=persona,
+                variant_index=idx,
+                tone_hint=tone_hint,
+            )
+            # Measure max similarity against sibling variants so accounts don't collide
+            sim = max([_jaccard_pct(body, prev) for prev in previous_bodies], default=_jaccard_pct(body, source_topic) * 0.55)
+            previous_bodies.append(body)
+
+            risk_level, risk_flags = scan_content_compliance(platform, body, hashtags)
+            did = _new_id("drf")
+            persona_summary = (persona.split("。")[0].split(".")[0].strip()[:70]) if persona else f"{platform} 默认原生风格"
+
+            conn.execute(
+                """
+                INSERT INTO social_remix_drafts (
+                  id, batch_id, source_topic, profile_id, platform, persona_summary,
+                  hook_style, rewritten_body, hashtags, similarity_pct,
+                  risk_level, risk_flags, pushed_task_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                """,
+                (
+                    did,
+                    batch_id,
+                    source_topic[:600],
+                    p["id"],
+                    platform,
+                    persona_summary,
+                    hook_style,
+                    body,
+                    hashtags,
+                    round(min(sim, 99.0), 1),
+                    risk_level,
+                    json.dumps(risk_flags, ensure_ascii=False),
+                    now_iso,
+                    now_iso,
+                ),
+            )
+            created_ids.append(did)
+
+    drafts = [d for d in list_remix_drafts(batch_id=batch_id, limit=50) if d["id"] in created_ids]
+    db.log("social.remix_generate", batch_id, {"count": len(drafts)})
+    return {"batch_id": batch_id, "drafts": drafts}
+
+
+def sanitize_remix_draft(draft_id: str) -> dict[str, Any]:
+    """One-click clean sensitive words, excess hashtags, or raw URLs according to platform rules."""
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM social_remix_drafts WHERE id=?", (draft_id,)).fetchone()
+        if cur is None:
+            raise KeyError("裂变草稿不存在")
+        plat = str(cur["platform"] or "X")
+        body = str(cur["rewritten_body"] or "")
+        tags = str(cur["hashtags"] or "")
+
+        for dom in _SHORTENER_DOMAINS:
+            body = re.sub(rf"https?://{re.escape(dom)}\S*", "[主页置顶链接]", body, flags=re.IGNORECASE)
+        for term in _HIGH_RISK_SPAM_TERMS:
+            body = re.sub(re.escape(term), "", body, flags=re.IGNORECASE)
+
+        if plat.lower() == "reddit":
+            body = re.sub(r"#[A-Za-z0-9_\u4e00-\u9fa5]+", "", body)
+            for rt in _REDDIT_PROMO_TERMS:
+                body = re.sub(re.escape(rt), "check the benchmark notes", body, flags=re.IGNORECASE)
+            tags = ""
+        elif plat.lower() in ("x", "twitter"):
+            body = re.sub(r"https?://(\S+)", r"[链接见评论区一楼]", body)
+            tag_tokens = re.findall(r"#[A-Za-z0-9_\u4e00-\u9fa5]+", tags)
+            tags = " ".join(tag_tokens[:2])
+        elif plat.lower() == "tiktok":
+            body = re.sub(r"https?://\S+", "", body)
+            tag_tokens = re.findall(r"#[A-Za-z0-9_\u4e00-\u9fa5]+", tags)
+            tags = " ".join(tag_tokens[:5])
+
+        body = re.sub(r"[ \t]{2,}", " ", body).strip()
+        risk_level, risk_flags = scan_content_compliance(plat, body, tags)
+        conn.execute(
+            "UPDATE social_remix_drafts SET rewritten_body=?, hashtags=?, risk_level=?, risk_flags=?, updated_at=? WHERE id=?",
+            (body, tags, risk_level, json.dumps(risk_flags, ensure_ascii=False), db.now(), draft_id),
+        )
+        row = conn.execute(
+            "SELECT d.*, p.name AS profile_name, p.account_username "
+            "FROM social_remix_drafts d LEFT JOIN profiles p ON p.id = d.profile_id WHERE d.id=?",
+            (draft_id,),
+        ).fetchone()
+    return _hydrate_remix_row(row)
+
+
+def delete_remix_draft(draft_id: str) -> bool:
+    with db.session() as conn:
+        deleted = conn.execute("DELETE FROM social_remix_drafts WHERE id=?", (draft_id,)).rowcount
+    return bool(deleted)
+
+
+def push_remix_drafts_to_calendar(payload: dict[str, Any]) -> dict[str, Any]:
+    """Batch-schedule selected remix variants into `ops_calendar_tasks` with staggered intervals."""
+    raw_ids = payload.get("draft_ids")
+    draft_ids = [str(x).strip() for x in raw_ids if str(x).strip()] if isinstance(raw_ids, list) else []
+    if not draft_ids:
+        raise ValueError("请先勾选要批量排期的裂变草稿")
+
+    stagger_min = max(5, min(int(payload.get("stagger_minutes") or 35), 720))
+    jitter_min = max(0, min(int(payload.get("jitter_minutes") if payload.get("jitter_minutes") is not None else 12), 120))
+    swap_after = bool(payload.get("swap_out_after", True))
+    raw_start = str(payload.get("start_time") or "").strip()
+    try:
+        base_dt = datetime.fromisoformat(raw_start) if raw_start else (datetime.now().astimezone() + timedelta(minutes=30))
+    except ValueError:
+        base_dt = datetime.now().astimezone() + timedelta(minutes=30)
+
+    placeholders = ",".join("?" for _ in draft_ids)
+    with db.session() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM social_remix_drafts WHERE id IN ({placeholders}) ORDER BY created_at ASC",
+            tuple(draft_ids),
+        ).fetchall()
+
+    scheduled_tasks: list[dict[str, Any]] = []
+    skipped_locked: list[str] = []
+
+    for idx, r in enumerate(rows):
+        if r["pushed_task_id"]:
+            continue
+        slot_dt = base_dt + timedelta(minutes=idx * stagger_min)
+        full_content = f"{r['rewritten_body']}\n{r['hashtags']}".strip()
+        first_line = r["rewritten_body"].splitlines()[0][:48] if r["rewritten_body"] else r["source_topic"][:48]
+        try:
+            task = create_calendar_task(
+                {
+                    "domain": "social",
+                    "profile_id": r["profile_id"],
+                    "platform": r["platform"],
+                    "task_type": "post",
+                    "title": f"[{r['platform']} 矩阵裂变] {first_line}",
+                    "content_body": full_content,
+                    "scheduled_at": slot_dt.strftime("%Y-%m-%dT%H:%M"),
+                    "jitter_minutes": jitter_min,
+                    "slice_duration_min": 8,
+                    "swap_out_after": swap_after,
+                }
+            )
+            scheduled_tasks.append(task)
+            with db.session() as conn:
+                conn.execute(
+                    "UPDATE social_remix_drafts SET pushed_task_id=?, updated_at=? WHERE id=?",
+                    (task["id"], db.now(), r["id"]),
+                )
+        except ValueError as exc:
+            skipped_locked.append(str(exc))
+
+    return {
+        "scheduled_count": len(scheduled_tasks),
+        "skipped_locked": skipped_locked,
+        "tasks": scheduled_tasks,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. 7/14-Day Escalating Account Warmup Playbooks & Cold-Start Post Lock
+# ---------------------------------------------------------------------------
+
+WARMUP_PLAYBOOKS: dict[str, dict[str, Any]] = {
+    "tiktok_7d": {
+        "key": "tiktok_7d",
+        "platform": "TikTok",
+        "label": "TikTok 美区/英区新号 7 天破冷启动剧本",
+        "total_days": 7,
+        "cold_start_days": 3,
+        "default_minutes": 12,
+        "phases": [
+            "Day 1–3 冷启动打标签期（开启发帖防呆锁）：搜索垂直赛道关键词刷 For You，模拟 85%+ 完播停留，0 发帖 0 改外链",
+            "Day 4–5 同频互动驯化期（自动解除发帖锁）：对垂直腰部视频随机点赞 2~4 次、收藏 1~2 次，固化受众人群池",
+            "Day 6–7 原生破冰首投期：发布首条无硬广垂直内容，测试 300~800 基础自然流池是否正常放量",
+        ],
+    },
+    "reddit_karma_14d": {
+        "key": "reddit_karma_14d",
+        "platform": "Reddit",
+        "label": "Reddit 14 天 CQS 信誉分与 Comment Karma 养成剧本",
+        "total_days": 14,
+        "cold_start_days": 4,
+        "default_minutes": 15,
+        "phases": [
+            "Day 1–4 潜水上浮期（严禁发主帖 Post Lock）：加入 5~8 个垂直 Subreddit，自然阅读长帖并随机 Upvote 3~5 次",
+            "Day 5–10 Comment Karma 积累期：在 Rising/New 帖子下留纯干货回复攒够 50+ 评论 Karma，严禁带任何链接",
+            "Day 11–14 高信誉解锁期：账号 CQS 达标，解锁深度讨论主帖与软性经验复盘权限",
+        ],
+    },
+    "x_authority_7d": {
+        "key": "x_authority_7d",
+        "platform": "X",
+        "label": "X (Twitter) 7 天防冻结与 Reply-Guy 权重孵化剧本",
+        "total_days": 7,
+        "cold_start_days": 3,
+        "default_minutes": 10,
+        "phases": [
+            "Day 1–3 静默关注期（开启发帖锁）：关注赛道内 10~15 位头部创作者，阅读长推 Thread 并添加书签",
+            "Day 4–5 高价值神评期：在头部推文评论区输出带数据/观点的补充回复，借势大 V 流量涨首批精准粉",
+            "Day 6–7 原创发布期：开启每日 1~2 条原创短推，外链统一放一楼自评防降权",
+        ],
+    },
+    "linkedin_ssi_14d": {
+        "key": "linkedin_ssi_14d",
+        "platform": "LinkedIn",
+        "label": "LinkedIn B2B 14 天 SSI 指数与高管号预热剧本",
+        "total_days": 14,
+        "cold_start_days": 4,
+        "default_minutes": 10,
+        "phases": [
+            "Day 1–4 档案静置与动态浏览：完善职业履历，每日自然阅读行业 Feed 8~10 分钟",
+            "Day 5–9 行业互动期：给目标决策人动态点赞并留专业见解评论，每日连接请求 ≤5 人",
+            "Day 10–14 B2B 获客投产期：开启行业洞察图文排期与每日 ≤15 人精准破冰建联",
+        ],
+    },
+    "instagram_7d": {
+        "key": "instagram_7d",
+        "platform": "Instagram",
+        "label": "Instagram Reels / 视觉种草号 7 天审美标签预热剧本",
+        "total_days": 7,
+        "cold_start_days": 3,
+        "default_minutes": 10,
+        "phases": [
+            "Day 1–3 Explore 视觉完播期（开启发帖锁）：浏览同调性穿搭/桌面美学账号并收藏灵感帖",
+            "Day 4–5 Story 停留与轻互动：完整观看关注列表 Story 并随机点赞同赛道 Reels",
+            "Day 6–7 4:5 轮播图/Reels 首发期：解锁日常视觉排期",
+        ],
+    },
+}
+
+
+def _stage_and_note_for_day(tpl: dict[str, Any], day: int) -> tuple[str, int, str]:
+    total = int(tpl["total_days"])
+    cold = int(tpl["cold_start_days"])
+    phases = tpl["phases"]
+    if day <= cold:
+        return ("cold_start", 1, phases[0])
+    if day < total - 1:
+        return ("engagement_build", 0, phases[1])
+    if day < total:
+        return ("post_ready", 0, phases[2])
+    return ("graduated", 0, "已完成全周期阶梯养号，账号权重成熟可正常排期与挂载转化")
+
+
+def _hydrate_warmup_row(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    d["post_lock"] = bool(d.get("post_lock", 0))
+    tpl = WARMUP_PLAYBOOKS.get(d.get("template_key") or "tiktok_7d") or WARMUP_PLAYBOOKS["tiktok_7d"]
+    d["template_label"] = tpl["label"]
+    d["phases"] = tpl["phases"]
+    d["hibernated"] = bool(d.get("hibernated_at"))
+    return d
+
+
+def list_warmup_plans() -> dict[str, Any]:
+    with db.session() as conn:
+        rows = conn.execute(
+            """
+            SELECT w.*, p.name AS profile_name, p.account_username, p.status AS profile_status,
+                   p.hibernated_at, px.country AS proxy_country
+              FROM social_warmup_plans w
+              JOIN profiles p ON p.id = w.profile_id
+              LEFT JOIN proxies px ON px.id = p.proxy_id
+             ORDER BY w.created_at DESC
+            """
+        ).fetchall()
+    plans = [_hydrate_warmup_row(r) for r in rows]
+    cold_locked = sum(1 for x in plans if x["post_lock"] and x["status"] == "active")
+    graduated = sum(1 for x in plans if x["stage"] in ("post_ready", "graduated"))
+    avg_trust = round(sum(int(x["trust_score"] or 0) for x in plans) / len(plans)) if plans else 0
+    return {
+        "summary": {
+            "total_plans": len(plans),
+            "cold_locked_count": cold_locked,
+            "graduated_count": graduated,
+            "avg_trust_score": avg_trust,
+        },
+        "playbooks": list(WARMUP_PLAYBOOKS.values()),
+        "plans": plans,
+    }
+
+
+def enroll_warmup_plan(payload: dict[str, Any]) -> dict[str, Any]:
+    raw_pids = payload.get("profile_ids")
+    if isinstance(raw_pids, list) and raw_pids:
+        pids = [str(x).strip() for x in raw_pids if str(x).strip()]
+    elif payload.get("profile_id"):
+        pids = [str(payload["profile_id"]).strip()]
+    else:
+        pids = []
+    if not pids:
+        raise ValueError("请选择要加入阶梯养号剧本的窗口")
+
+    template_key = str(payload.get("template_key") or "tiktok_7d").strip()
+    tpl = WARMUP_PLAYBOOKS.get(template_key) or WARMUP_PLAYBOOKS["tiktok_7d"]
+    niche = str(payload.get("niche_keywords") or "").strip()
+    daily_min = max(3, min(int(payload.get("daily_minutes") or tpl["default_minutes"]), 60))
+    start_day = max(1, min(int(payload.get("current_day") or 1), int(tpl["total_days"])))
+    stage, post_lock, note = _stage_and_note_for_day(tpl, start_day)
+    init_trust = min(95, 20 + start_day * (70 // int(tpl["total_days"])))
+
+    enrolled: list[dict[str, Any]] = []
+    now_iso = db.now()
+    with db.session() as conn:
+        for pid in pids:
+            prof = conn.execute("SELECT * FROM profiles WHERE id=?", (pid,)).fetchone()
+            if prof is None:
+                continue
+            plat = tpl["platform"] or _primary_platform(prof["social_platform"])
+            existing = conn.execute("SELECT id FROM social_warmup_plans WHERE profile_id=?", (pid,)).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE social_warmup_plans
+                       SET platform=?, template_key=?, total_days=?, current_day=?, stage=?,
+                           post_lock=?, niche_keywords=?, daily_minutes=?, trust_score=?,
+                           progress_note=?, status='active', updated_at=?
+                     WHERE profile_id=?
+                    """,
+                    (
+                        plat, tpl["key"], tpl["total_days"], start_day, stage,
+                        post_lock, niche, daily_min, init_trust, note, now_iso, pid,
+                    ),
+                )
+            else:
+                wid = _new_id("wmp")
+                conn.execute(
+                    """
+                    INSERT INTO social_warmup_plans (
+                      id, profile_id, platform, template_key, total_days, current_day,
+                      stage, post_lock, niche_keywords, daily_minutes, trust_score,
+                      progress_note, runs_completed, status, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?)
+                    """,
+                    (
+                        wid, pid, plat, tpl["key"], tpl["total_days"], start_day,
+                        stage, post_lock, niche, daily_min, init_trust, note, now_iso, now_iso,
+                    ),
+                )
+            row = conn.execute(
+                """
+                SELECT w.*, p.name AS profile_name, p.account_username, p.status AS profile_status,
+                       p.hibernated_at, px.country AS proxy_country
+                  FROM social_warmup_plans w
+                  JOIN profiles p ON p.id = w.profile_id
+                  LEFT JOIN proxies px ON px.id = p.proxy_id
+                 WHERE w.profile_id = ?
+                """,
+                (pid,),
+            ).fetchone()
+            enrolled.append(_hydrate_warmup_row(row))
+    db.log("social.warmup_enroll", None, {"template_key": tpl["key"], "count": len(enrolled)})
+    return {"enrolled_count": len(enrolled), "plans": enrolled}
+
+
+def update_warmup_plan(plan_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM social_warmup_plans WHERE id=?", (plan_id,)).fetchone()
+        if cur is None:
+            raise KeyError("养号计划不存在")
+        post_lock = (1 if payload["post_lock"] else 0) if "post_lock" in payload else int(cur["post_lock"])
+        status = str(payload.get("status") or cur["status"]).strip()
+        if status not in ("active", "paused", "completed"):
+            status = cur["status"]
+        conn.execute(
+            "UPDATE social_warmup_plans SET post_lock=?, status=?, updated_at=? WHERE id=?",
+            (post_lock, status, db.now(), plan_id),
+        )
+        row = conn.execute(
+            """
+            SELECT w.*, p.name AS profile_name, p.account_username, p.status AS profile_status,
+                   p.hibernated_at, px.country AS proxy_country
+              FROM social_warmup_plans w
+              JOIN profiles p ON p.id = w.profile_id
+              LEFT JOIN proxies px ON px.id = p.proxy_id
+             WHERE w.id = ?
+            """,
+            (plan_id,),
+        ).fetchone()
+    return _hydrate_warmup_row(row)
+
+
+def advance_warmup_day(plan_id: str, *, auto_launch_slice: bool = False) -> dict[str, Any]:
+    """Execute one daily warmup wave (optional live browser time-slice + RAM swap) and advance maturity day."""
+    from . import launcher
+
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM social_warmup_plans WHERE id=?", (plan_id,)).fetchone()
+        if cur is None:
+            raise KeyError("养号计划不存在")
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (cur["profile_id"],)).fetchone()
+        sess = conn.execute(
+            "SELECT id FROM sessions WHERE profile_id=? AND state IN ('starting','running') LIMIT 1",
+            (cur["profile_id"],),
+        ).fetchone()
+
+    pid = cur["profile_id"]
+    was_running = sess is not None
+    launched_temp = False
+
+    if (was_running or auto_launch_slice) and prof is not None:
+        try:
+            if not was_running and auto_launch_slice:
+                memory_governor.acquire_lease(pid, f"warmup:{plan_id}")
+                memory_governor.ensure_capacity_for_launch(pid, force_evict_idle=True)
+                launcher.launch(pid, actor="warmup_playbook", background=True)
+                launched_temp = True
+                time.sleep(0.8)
+            profile_dir = config.stored_profile_directory(pid, prof["user_data_dir"])
+            feed_url = PLATFORM_HOME_URLS.get(cur["platform"], "https://www.tiktok.com/explore")
+            cdp.navigate(profile_dir, feed_url, wait_until="domcontentloaded", timeout=15.0)
+            for _ in range(2):
+                cdp.scroll(profile_dir, delta_y=520.0, humanize_input=True)
+                time.sleep(0.25)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            if launched_temp:
+                memory_governor.release_lease(pid)
+                if not int(prof["pinned_resident"] or 0):
+                    try:
+                        memory_governor.hibernate_profile(pid, reason="warmup_slice_done", force=False)
+                    except Exception:  # noqa: BLE001
+                        pass
+
+    tpl = WARMUP_PLAYBOOKS.get(cur["template_key"]) or WARMUP_PLAYBOOKS["tiktok_7d"]
+    total = int(cur["total_days"] or tpl["total_days"])
+    next_day = min(total, int(cur["current_day"] or 1) + 1)
+    runs = int(cur["runs_completed"] or 0) + 1
+    stage, auto_lock, note = _stage_and_note_for_day(tpl, next_day)
+    step_gain = max(6, round(75 / max(1, total)))
+    new_trust = min(100, int(cur["trust_score"] or 25) + step_gain)
+    new_status = "completed" if stage == "graduated" and runs >= total else "active"
+    now_iso = db.now()
+
+    with db.session() as conn:
+        conn.execute(
+            """
+            UPDATE social_warmup_plans
+               SET current_day=?, stage=?, post_lock=?, trust_score=?, progress_note=?,
+                   runs_completed=?, last_run_at=?, status=?, updated_at=?
+             WHERE id=?
+            """,
+            (next_day, stage, auto_lock, new_trust, note, runs, now_iso, new_status, now_iso, plan_id),
+        )
+        conn.execute("UPDATE profiles SET cookie_robot_warmed_at=?, updated_at=? WHERE id=?", (now_iso, now_iso, pid))
+        row = conn.execute(
+            """
+            SELECT w.*, p.name AS profile_name, p.account_username, p.status AS profile_status,
+                   p.hibernated_at, px.country AS proxy_country
+              FROM social_warmup_plans w
+              JOIN profiles p ON p.id = w.profile_id
+              LEFT JOIN proxies px ON px.id = p.proxy_id
+             WHERE w.id = ?
+            """,
+            (plan_id,),
+        ).fetchone()
+    return _hydrate_warmup_row(row)
+
+
+def generate_warmup_calendar_tasks(plan_id: str, days_ahead: int = 5) -> dict[str, Any]:
+    """Populate the next N days of daily time-sliced `warmup` tasks into `#/social-calendar`."""
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM social_warmup_plans WHERE id=?", (plan_id,)).fetchone()
+    if cur is None:
+        raise KeyError("养号计划不存在")
+
+    tpl = WARMUP_PLAYBOOKS.get(cur["template_key"]) or WARMUP_PLAYBOOKS["tiktok_7d"]
+    total = int(cur["total_days"] or tpl["total_days"])
+    start_day = int(cur["current_day"] or 1)
+    span = max(1, min(int(days_ahead), total - start_day + 1, 14))
+    base_dt = datetime.now().astimezone().replace(hour=10, minute=30, second=0, microsecond=0)
+
+    created: list[dict[str, Any]] = []
+    for offset in range(span):
+        day_num = min(total, start_day + offset)
+        _stg, _lck, phase_desc = _stage_and_note_for_day(tpl, day_num)
+        sched_dt = base_dt + timedelta(days=offset)
+        task = create_calendar_task(
+            {
+                "domain": "social",
+                "profile_id": cur["profile_id"],
+                "platform": cur["platform"],
+                "task_type": "warmup",
+                "title": f"[Day {day_num}/{total} 阶梯养号] {cur['platform']} 垂直刷流互动",
+                "content_body": f"{phase_desc}" + (f" · 兴趣词：{cur['niche_keywords']}" if cur["niche_keywords"] else ""),
+                "scheduled_at": sched_dt.strftime("%Y-%m-%dT%H:%M"),
+                "jitter_minutes": 18,
+                "slice_duration_min": int(cur["daily_minutes"] or 10),
+                "swap_out_after": True,
+            }
+        )
+        created.append(task)
+    return {"created_count": len(created), "tasks": created}
+
+
+def delete_warmup_plan(plan_id: str) -> bool:
+    with db.session() as conn:
+        deleted = conn.execute("DELETE FROM social_warmup_plans WHERE id=?", (plan_id,)).rowcount
+    return bool(deleted)
