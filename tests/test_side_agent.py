@@ -885,7 +885,7 @@ def test_sanitize_interleaved_and_unanswered_tool_calls():
 
 def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monkeypatch):
     """Verify two distinct profile tool calls execute truly in parallel AND dual publish gate approves both at once."""
-    import time as _time
+    import threading
 
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
         p1 = client.post(
@@ -897,8 +897,11 @@ def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monke
             json={"name": "YouTube 频道", "social_platform": "youtube", "account_username": "@pixelforge"},
         ).raise_for_status().json()["data"]["id"]
 
+    concurrency_barrier = threading.Barrier(2, timeout=3.0)
+
     def fake_exec(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
-        _time.sleep(0.24)
+        # Deterministically proves both per-window workers are in-flight simultaneously without wall-clock flakiness
+        concurrency_barrier.wait()
         pid = args.get("profile_id", "")
         return {
             "result": {"ok": True, "profile_id": pid, "tool": tool_name},
@@ -911,7 +914,7 @@ def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monke
 
     monkeypatch.setattr(side_agent, "execute_agent_tool", fake_exec)
 
-    # Part A: Auto mode — 2 per-window calls must start upfront & overlap in parallel (< 0.40s vs >= 0.48s serial)
+    # Part A: Auto mode — 2 per-window calls must start upfront & overlap in parallel via Barrier(2)
     turn_idx = {"n": 0}
 
     def fake_llm_auto(messages, *, model, api_key, cancel_event):
@@ -940,7 +943,6 @@ def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monke
             yield {"type": "text", "delta": "双窗并发跳转已完成。"}
             yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "双窗并发跳转已完成。"}}
 
-    t0 = _time.monotonic()
     raw_chunks = list(
         side_agent.orchestrator.stream_user_turn(
             user_message="同时在 1 号和 2 号窗口打开测试页",
@@ -948,13 +950,12 @@ def test_concurrent_dual_window_execution_and_batch_publish_gate(data_dir, monke
             completion_fn=fake_llm_auto,
         )
     )
-    elapsed = _time.monotonic() - t0
     evs = [json.loads(c[5:].strip()) for c in raw_chunks if c.startswith("data:")]
     types = [e["type"] for e in evs]
     first_done_pos = types.index("step_done")
     starts_before_first_done = [e["call_id"] for e in evs[:first_done_pos] if e["type"] == "step_start"]
     assert starts_before_first_done == ["c_nav_1", "c_nav_2"], f"Expected both step_starts before any step_done: {evs}"
-    assert elapsed < 0.42, f"Expected parallel execution (<0.42s), got {elapsed:.3f}s"
+    assert [e["ok"] for e in evs if e["type"] == "step_done"] == [True, True]
 
     # Part B: Approval mode — 2 publish clicks must pause ONCE and execute BOTH concurrently upon single approval
     pub_turn = {"n": 0}
