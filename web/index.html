@@ -1396,6 +1396,12 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .toolgroup-btn .i { width: 13.5px; height: 13.5px; color: #64748b; stroke-width: 1.75; transition: color .12s; }
 .toolgroup-btn:hover .i { color: #0f172a; }
 .toolgroup-btn.icon-only { width: 30px; padding: 0; justify-content: center; }
+.toolgroup-label {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 12px; height: 100%; border-right: 1px solid var(--border-soft);
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1;
+}
 
 .page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; overflow: auto; padding: 0 var(--page-gutter) 24px; }
@@ -5453,7 +5459,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
           <div class="head-toolgroup" role="group" aria-label="切换月份">
             <button class="toolgroup-btn icon-only" type="button" id="calPrevMonthBtn" aria-label="上个月"><svg class="i"><use href="#i-left"/></svg></button>
-            <span id="calCurrentMonthLabel" style="padding:0 10px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums">2026-12</span>
+            <span class="toolgroup-label" id="calCurrentMonthLabel">2026-12</span>
             <button class="toolgroup-btn icon-only" type="button" id="calNextMonthBtn" aria-label="下个月"><svg class="i"><use href="#i-right"/></svg></button>
             <button class="toolgroup-btn" type="button" id="calTodayBtn">本月</button>
           </div>
