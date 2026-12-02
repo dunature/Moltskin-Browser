@@ -969,6 +969,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
   text-decoration: none; border: 0; background: transparent; width: 100%; text-align: left;
   transition: background .12s, color .12s, box-shadow .12s;
 }
+button.nav-item { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 .nav-item:hover { background: rgb(15 23 42 / 4.5%); color: #0f172a; }
 .nav-item.active {
   background: #ffffff; color: #0f172a; font-weight: 600;
@@ -1435,8 +1436,10 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 .ip-cell { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .ip-cell .badge { width: 20px; height: 20px; border-radius: 5px; background: #f0f0f0;
   display: grid; place-items: center; font-size: 11px; font-weight: 600; flex: none; }
-.ip-cell .badge.badge-direct { background: #f97316; color: #fff; font-size: 11px; letter-spacing: -.02em; }
+.ip-cell .badge.badge-direct { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); font-size: 13.5px; line-height: 1; }
+.ip-cell .badge.badge-direct .i { width: 12.5px; height: 12.5px; color: var(--muted); }
 .ip-cell .badge.badge-proxy { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 10.5px; }
+.ip-cell .badge.badge-proxy.has-flag { background: var(--panel-2); border-color: var(--border); font-size: 13.5px; line-height: 1; }
 .ip-cell .addr { white-space: nowrap; font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .ip-cell .geo { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ip-edit-btn {
@@ -1455,12 +1458,13 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 .proxy-mode-tabs label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
 .direct-ip-card {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
-  padding: 10px 12px; border-radius: var(--r-md); background: #fff7ed; border: 1px solid #fed7aa; font-size: 12.5px;
+  padding: 10px 12px; border-radius: var(--r-md); background: var(--panel-2); border: 1px solid var(--border); font-size: 12.5px;
 }
 .direct-ip-card .direct-tag {
-  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px;
-  background: #f97316; color: #fff; font-size: 11px; font-weight: 700; margin-right: 6px;
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--border); font-size: 13.5px; line-height: 1; margin-right: 7px; flex: none;
 }
+.direct-ip-card .direct-tag .i { width: 13px; height: 13px; color: var(--muted); }
 .proxy-check-pill {
   font-size: 12px; line-height: 1.5; padding: 7px 10px; border-radius: var(--r-sm);
   background: #f1f5f9; color: var(--muted);
@@ -4087,12 +4091,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span class="count" id="navSocialSignals" hidden>0</span>
         </a>
         <div class="nav-sec-label">资源与底座</div>
-        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+        <button type="button" class="nav-item" data-page="memory-pool">
           <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
-        </a>
-        <a class="nav-item" href="#/windows" data-page="windows" data-keep-ws="1">
+        </button>
+        <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>管理指纹窗口</span>
-        </a>
+        </button>
       </div>
 
       <div class="nav-group" data-ws-group="ecommerce">
@@ -4114,15 +4118,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span class="count" id="navEcomVoc" hidden>0</span>
         </a>
         <div class="nav-sec-label">资源与底座</div>
-        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+        <button type="button" class="nav-item" data-page="memory-pool">
           <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
-        </a>
-        <a class="nav-item" href="#/proxies" data-page="proxies" data-keep-ws="1">
+        </button>
+        <button type="button" class="nav-item" data-page="proxies" data-keep-ws="1">
           <svg class="i"><use href="#i-globe"/></svg><span>独享代理池</span>
-        </a>
-        <a class="nav-item" href="#/windows" data-page="windows" data-keep-ws="1">
+        </button>
+        <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>店铺指纹窗口</span>
-        </a>
+        </button>
       </div>
 
       <div class="nav-group" data-ws-group="scraper">
@@ -4131,16 +4135,16 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <svg class="i"><use href="#i-bolt"/></svg><span>轮转采集与结果库</span>
           <span class="count" id="navScraperRecs" hidden>0</span>
         </a>
-        <a class="nav-item" href="#/social-radar" data-page="social-radar">
+        <button type="button" class="nav-item" data-page="social-radar">
           <svg class="i"><use href="#i-eye"/></svg><span>社媒询盘与建联池</span>
-        </a>
+        </button>
         <div class="nav-sec-label">资源与底座</div>
-        <a class="nav-item" href="#/memory-pool" data-page="memory-pool">
+        <button type="button" class="nav-item" data-page="memory-pool">
           <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
-        </a>
-        <a class="nav-item" href="#/windows" data-page="windows" data-keep-ws="1">
+        </button>
+        <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>采集号池窗口</span>
-        </a>
+        </button>
       </div>
     </nav>
 
@@ -4392,7 +4396,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </dl>
         <div class="proxy-direct-bar" id="proxyPageDirectBar">
           <div class="direct-main">
-            <span class="direct-pill">本机直连</span>
+            <span class="direct-pill" id="proxyPageDirectPill">系统网络</span>
             <div class="direct-copy">
               <strong id="proxyPageDirectIp">尚未检测出口 IP</strong>
               <span class="direct-sub">未绑定代理的窗口默认跟随此出口</span>
@@ -6792,7 +6796,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
             <div class="field full" id="fDirectIpCard">
               <div class="direct-ip-card">
-                <div><span class="direct-tag">直</span><span id="fDirectIpText">直连模式（跟随本机公网 IP）</span></div>
+                <div style="display:flex;align-items:center"><span class="direct-tag" id="fDirectIpFlag"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span><span id="fDirectIpText">系统网络（跟随当前出口国家与公网 IP）</span></div>
                 <button class="btn small" type="button" id="fCheckDirectIpBtn">检测本机 IP</button>
               </div>
             </div>
@@ -7300,7 +7304,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
 
       <div id="qpDirectCard" class="direct-ip-card">
-        <div><span class="direct-tag">直</span><span id="qpDirectInfo">直连模式：使用本机公网出口 IP</span></div>
+        <div style="display:flex;align-items:center"><span class="direct-tag" id="qpDirectFlag"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span><span id="qpDirectInfo">系统网络：跟随当前出口国家与公网 IP</span></div>
         <button class="btn small" type="button" id="qpRefreshDirectBtn">刷新本机 IP</button>
       </div>
 
@@ -7861,20 +7865,25 @@ function countryNameZh(code) {
   }
 }
 function proxyLabel(p) {
+  const globeIco = '<svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>';
   if (!p?.proxy) {
     if (state.directIp?.exit_ip) {
+      const flag = flagOf(state.directIp.country);
+      const countryText = countryNameZh(state.directIp.country);
+      const geo = [countryText, state.directIp.exit_ip].filter(Boolean).join(" · ");
+      const tip = ["系统网络", countryText, state.directIp.exit_ip].filter(Boolean).join(" · ");
       return {
-        text: state.directIp.exit_ip,
-        geo: countryNameZh(state.directIp.country) || "本机直连",
-        flag: "",
-        badgeHtml: '<span class="badge badge-direct" title="直连模式（跟随本机 IP）">直</span>',
+        text: "系统网络",
+        geo,
+        flag,
+        badgeHtml: `<span class="badge badge-direct" title="${esc(tip)}">${flag || globeIco}</span>`,
       };
     }
     return {
       text: "系统网络",
       geo: "",
       flag: "",
-      badgeHtml: '<span class="badge badge-direct" title="直连模式（跟随本机 IP）">直</span>',
+      badgeHtml: `<span class="badge badge-direct" title="系统网络">${globeIco}</span>`,
     };
   }
   const protoShort = (p.proxy.protocol || "http").toLowerCase() === "socks5" ? "S5" : "代";
@@ -7887,11 +7896,12 @@ function proxyLabel(p) {
     };
   }
   const countryText = countryNameZh(p.proxy.country);
+  const pFlag = flagOf(p.proxy.country);
   return {
     text: p.proxy.exit_ip,
     geo: [countryText, p.proxy.latency_ms != null ? `${p.proxy.latency_ms}ms` : ""].filter(Boolean).join(" · "),
-    flag: flagOf(p.proxy.country),
-    badgeHtml: `<span class="badge badge-proxy" title="${esc(p.proxy.name || "代理模式")}">${flagOf(p.proxy.country) || esc(protoShort)}</span>`,
+    flag: pFlag,
+    badgeHtml: `<span class="badge badge-proxy${pFlag ? " has-flag" : ""}" title="${esc(p.proxy.name || "代理模式")}">${pFlag || esc(protoShort)}</span>`,
   };
 }
 /* Stable per-profile sequence number (creation order), shared by table, AI agent and dialogs. */
@@ -8566,9 +8576,12 @@ function renderQuota() {
   const slotCount = 10;
   const activeSlots = Math.min(slotCount, Math.round((runCnt / maxConc) * slotCount));
   const slotsHtml = Array.from({ length: slotCount }, (_, i) => `<i class="${i < activeSlots ? "on" : ""}"></i>`).join("");
+  const directMeta = state.directIp?.country
+    ? `${flagOf(state.directIp.country)} 系统网络(${state.directIp.country})`
+    : "系统网络";
   const proxyMeta = pxTotal > 0
     ? [countries ? `${countries} 国出口` : "", avgMs ? `${avgMs}ms` : ""].filter(Boolean).join(" · ") || `${pxTotal} 节点`
-    : "本机直连";
+    : directMeta;
   const pxPct = pxTotal > 0 ? Math.min(100, (pxAvail / pxTotal) * 100) : 0;
 
   $("quota").innerHTML = `
@@ -10634,11 +10647,18 @@ function formatProbeSummary(res, isDirect = false) {
 
 function renderDirectIpHints() {
   const d = state.directIp;
+  const flag = flagOf(d?.country);
+  const globeIco = '<svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>';
   const text = d?.exit_ip
-    ? `直连模式（本机出口：${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}）`
-    : "直连模式（跟随本机公网 IP）";
+    ? `系统网络（当前出口：${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}）`
+    : "系统网络（跟随当前出口国家与公网 IP）";
   if ($("fDirectIpText")) $("fDirectIpText").textContent = text;
   if ($("qpDirectInfo")) $("qpDirectInfo").textContent = text;
+  if ($("fDirectIpFlag")) $("fDirectIpFlag").innerHTML = flag || globeIco;
+  if ($("qpDirectFlag")) $("qpDirectFlag").innerHTML = flag || globeIco;
+  if ($("proxyPageDirectPill")) {
+    $("proxyPageDirectPill").textContent = flag ? `${flag} 系统网络` : "系统网络";
+  }
   if ($("proxyPageDirectIp")) {
     $("proxyPageDirectIp").textContent = d?.exit_ip
       ? `${d.exit_ip}${d.country ? " · " + countryNameZh(d.country) : ""}${d.timezone ? " · " + d.timezone : ""}`
@@ -10649,6 +10669,30 @@ function renderDirectIpHints() {
   }
 }
 
+let directIpProbing = false;
+async function probeSystemNetworkSilently({ force = false, channel = "ipinfo" } = {}) {
+  if (directIpProbing) return state.directIp;
+  directIpProbing = true;
+  try {
+    const qs = `${force ? "refresh=true&" : ""}channel=${encodeURIComponent(channel || "ipinfo")}`;
+    const res = await api(`/network/direct-ip?${qs}`);
+    if (res?.exit_ip) {
+      const changed = state.directIp?.exit_ip !== res.exit_ip || state.directIp?.country !== res.country;
+      state.directIp = res;
+      if (changed) {
+        renderDirectIpHints();
+        renderList();
+        if (state.page === "home") renderHome();
+      }
+    }
+    return res;
+  } catch {
+    return null;
+  } finally {
+    directIpProbing = false;
+  }
+}
+
 async function loadDirectIp(channel) {
   try {
     const res = await api(`/network/direct-ip?refresh=true&channel=${encodeURIComponent(channel)}`);
@@ -10656,6 +10700,7 @@ async function loadDirectIp(channel) {
       state.directIp = res;
       renderDirectIpHints();
       renderList();
+      if (state.page === "home") renderHome();
     } else {
       toast(res?.error || "未能获取本机公网 IP", true);
     }
@@ -12014,7 +12059,10 @@ function renderHome() {
   const activeSlots = Math.min(slotCount, Math.round((runCnt / maxConc) * slotCount));
   const slotsHtml = Array.from({ length: slotCount }, (_, i) => `<i class="${i < activeSlots ? "on" : ""}"></i>`).join("");
   const pxPct = pxTotal > 0 ? Math.min(100, (pxAvail / pxTotal) * 100) : 0;
-  const proxyMeta = pxTotal > 0 ? (countries ? `${countries} 国出口` : `${pxTotal} 节点`) : "本机直连";
+  const directHomeMeta = state.directIp?.country
+    ? `${flagOf(state.directIp.country)} 系统网络(${state.directIp.country})`
+    : "系统网络";
+  const proxyMeta = pxTotal > 0 ? (countries ? `${countries} 国出口` : `${pxTotal} 节点`) : directHomeMeta;
 
   $("kpis").innerHTML = `
     <div class="quota-card">
@@ -16111,6 +16159,7 @@ document.querySelectorAll("[data-agent-prompt]").forEach((chip) => {
   Promise.all([
     refresh({ silent: true }).then(refreshProxies).catch(() => {}),
     loadAgentConfig().catch(() => {}),
+    location.hostname !== "panel.test" ? probeSystemNetworkSilently().catch(() => {}) : Promise.resolve(),
   ]).then(() => {
     renderAgentWelcomeState(false);
   });
@@ -16123,6 +16172,11 @@ document.querySelectorAll("[data-agent-prompt]").forEach((chip) => {
       refresh({ silent: true }).catch(() => {});
     }
   }, 4000);
+  if (location.hostname !== "panel.test") {
+    setInterval(() => {
+      if (!document.hidden && canAutoRefresh()) probeSystemNetworkSilently().catch(() => {});
+    }, 60000);
+  }
 })();
 
 /* ---------------- 内嵌实时可交互浏览器视口（二进制 WebSocket 极速桥） ---------------- */
@@ -17314,7 +17368,7 @@ function openLiveViewport(profileId) {
                 </div>
               </div>
             </td>
-            <td class="muted nowrap">${a.proxy_country ? `${esc(flagOf(a.proxy_country))} ${esc(a.proxy_country)}` : "直连"}${a.proxy_latency ? ` · ${a.proxy_latency}ms` : ""}</td>
+            <td class="muted nowrap">${a.proxy_country ? `${esc(flagOf(a.proxy_country))} ${esc(a.proxy_country)}` : (state.directIp?.country ? `${esc(flagOf(state.directIp.country))} 系统网络(${esc(state.directIp.country)})` : "系统网络")}${a.proxy_latency ? ` · ${a.proxy_latency}ms` : ""}</td>
             <td class="nowrap" style="font-variant-numeric:tabular-nums">
               <strong>${fmtCompact(a.followers)}</strong>
               <span class="muted" style="font-size:11.5px;margin-left:4px">(${esc(deltaStr)})</span>

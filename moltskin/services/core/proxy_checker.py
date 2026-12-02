@@ -7,6 +7,7 @@ from threading import Lock
 import time
 from typing import Any
 from urllib.parse import quote
+from urllib.request import getproxies
 
 import httpx
 
@@ -38,9 +39,36 @@ PROBE_CHANNELS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_DIRECT_CACHE_TTL_SEC = 600.0
+_DIRECT_CACHE_TTL_SEC = 90.0
 _direct_cache_lock = Lock()
 _direct_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _system_proxy_url() -> str | None:
+    """Return OS-level system proxy URL (macOS scutil / Windows registry / env) matching Chromium's 系统网络."""
+    try:
+        proxies = getproxies()
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(proxies, dict) or not proxies:
+        return None
+    for key in ("https", "http", "socks5", "socks", "all"):
+        raw = str(proxies.get(key) or "").strip()
+        if not raw:
+            continue
+        if "://" not in raw:
+            scheme = "socks5" if key.startswith("socks") else "http"
+            raw = f"{scheme}://{raw}"
+        elif raw.startswith("socks://"):
+            raw = "socks5://" + raw[len("socks://") :]
+        elif raw.startswith("socks5h://"):
+            raw = "socks5://" + raw[len("socks5h://") :]
+        elif key == "https" and raw.startswith("https://"):
+            http_equiv = str(proxies.get("http") or "").strip()
+            if http_equiv.startswith("http://") or "127.0.0.1" in raw or "localhost" in raw:
+                raw = "http://" + raw[len("https://") :]
+        return raw
+    return None
 
 
 def _proxy_url(
@@ -254,8 +282,10 @@ def check_proxy(
 
 
 def check_direct_ip(*, channel: str = "ipinfo", force_refresh: bool = False) -> dict[str, Any]:
-    """Probe the host machine's direct public exit IP (cached in memory for 10 minutes)."""
-    cache_key = (channel or "ipinfo").strip().lower() or "ipinfo"
+    """Probe the host machine's system-network public exit IP & country (respecting OS system proxy)."""
+    chan = (channel or "ipinfo").strip().lower() or "ipinfo"
+    sys_proxy = _system_proxy_url()
+    cache_key = f"{chan}|{sys_proxy or 'direct'}"
     now = time.monotonic()
     if not force_refresh:
         with _direct_cache_lock:
@@ -263,30 +293,37 @@ def check_direct_ip(*, channel: str = "ipinfo", force_refresh: bool = False) -> 
             if cached and (now - cached[0]) < _DIRECT_CACHE_TTL_SEC:
                 return dict(cached[1])
 
-    probe_urls = _probe_urls_for_channel(cache_key)
+    probe_urls = _probe_urls_for_channel(chan)
     parsed: dict[str, Any] | None = None
     last_error: str | None = None
     latency_ms: int | None = None
+    proxy_candidates: list[str | None] = [sys_proxy, None] if sys_proxy else [None]
 
-    try:
-        with httpx.Client(
-            timeout=5.0,
-            trust_env=False,
-            follow_redirects=True,
-            headers={"Accept": "application/json", "User-Agent": "curl/8.7.1"},
-        ) as client:
-            for url in probe_urls:
-                started = time.perf_counter()
-                try:
-                    resp = client.get(url)
-                    resp.raise_for_status()
-                    parsed = _parse_probe_response(resp)
-                    latency_ms = int((time.perf_counter() - started) * 1000)
-                    break
-                except Exception as exc:  # noqa: BLE001
-                    last_error = str(exc)
-    except Exception as exc:  # noqa: BLE001
-        last_error = str(exc)
+    for candidate_proxy in proxy_candidates:
+        if parsed is not None:
+            break
+        try:
+            client_kwargs: dict[str, Any] = {
+                "timeout": 4.5,
+                "trust_env": False,
+                "follow_redirects": True,
+                "headers": {"Accept": "application/json", "User-Agent": "curl/8.7.1"},
+            }
+            if candidate_proxy:
+                client_kwargs["proxy"] = candidate_proxy
+            with httpx.Client(**client_kwargs) as client:
+                for url in probe_urls:
+                    started = time.perf_counter()
+                    try:
+                        resp = client.get(url)
+                        resp.raise_for_status()
+                        parsed = _parse_probe_response(resp)
+                        latency_ms = int((time.perf_counter() - started) * 1000)
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        last_error = str(exc)
+        except Exception as exc:  # noqa: BLE001
+            last_error = str(exc)
 
     if parsed is None or latency_ms is None:
         return {

@@ -172,6 +172,18 @@ def test_parse_test_direct_and_assign_proxy_api(data_dir, monkeypatch):
         assert cleared["profile"]["proxy"] is None
 
 
+def test_system_proxy_url_normalization(monkeypatch):
+    monkeypatch.setattr(
+        proxy_checker,
+        "getproxies",
+        lambda: {"http": "http://127.0.0.1:7890", "https": "https://127.0.0.1:7890"},
+    )
+    assert proxy_checker._system_proxy_url() == "http://127.0.0.1:7890"
+
+    monkeypatch.setattr(proxy_checker, "getproxies", lambda: {"socks": "socks://127.0.0.1:1080"})
+    assert proxy_checker._system_proxy_url() == "socks5://127.0.0.1:1080"
+
+
 @pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs installed Chromium")
 def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkeypatch):
     from playwright.sync_api import expect, sync_playwright
@@ -181,7 +193,9 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
 
     def check_host_exit(**kwargs):
         direct_requests.append(kwargs)
-        return {"status": "ok", "exit_ip": "192.0.2.17"}
+        if kwargs.get("force_refresh"):
+            return {"status": "ok", "exit_ip": "192.0.2.17", "country": "JP"}
+        return {"status": "ok", "exit_ip": "198.51.100.25", "country": "US"}
 
     monkeypatch.setattr(proxy_checker, "check_direct_ip", check_host_exit)
     monkeypatch.setattr(
@@ -221,17 +235,25 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
         page.locator("#confirmProfile").click()
 
         row = page.locator("#rows tr").filter(has_text="美区测试店")
-        expect(row.locator(".badge-direct")).to_have_text("直")
+        expect(row.locator(".badge-direct")).to_have_text("🇺🇸")
+        expect(row.locator(".addr")).to_have_text("系统网络")
+        expect(row.locator(".geo")).to_contain_text("美国(US)")
         row.locator(".ip-edit-btn").click()
 
         expect(page.locator("#quickProxyMask")).to_be_visible()
         expect(page.locator("#quickProxyTitle")).to_contain_text("修改代理（序号：1")
-        assert direct_requests == []
+        assert direct_requests == [{"channel": "ipinfo", "force_refresh": False}]
         page.locator("#qpSourcePool").check()
         expect(page.locator("#qpTestBtn")).to_have_text("检测本机 IP")
         page.locator("#qpTestBtn").click()
+        expect(page.locator("#qpDirectFlag")).to_have_text("🇯🇵")
         expect(page.locator("#qpDirectInfo")).to_contain_text("192.0.2.17")
-        assert direct_requests == [{"channel": "ipinfo", "force_refresh": True}]
+        expect(page.locator("#qpDirectInfo")).to_contain_text("日本(JP)")
+        expect(row.locator(".badge-direct")).to_have_text("🇯🇵")
+        assert direct_requests == [
+            {"channel": "ipinfo", "force_refresh": False},
+            {"channel": "ipinfo", "force_refresh": True},
+        ]
         page.locator("#qpSourceCustom").check()
         snippet = (
             "美国\n"
