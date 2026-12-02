@@ -1222,7 +1222,14 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px;
   font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.wmp-tpl-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; flex: none; }
+.wmp-tpl-actions { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; flex: none; }
+.wmp-tpl-icon-btn {
+  width: 22px; height: 22px; border: 0; border-radius: 5px; padding: 0; background: transparent;
+  color: var(--dim); display: inline-grid; place-items: center; cursor: pointer;
+}
+.wmp-tpl-icon-btn:hover { background: var(--panel-2); color: var(--text); }
+.wmp-tpl-icon-btn.danger:hover { background: #fef2f2; color: #dc2626; }
+.wmp-tpl-icon-btn .i { width: 13px; height: 13px; }
 button.wmp-tpl-card.is-add {
   border-style: dashed; background: transparent; cursor: pointer; text-align: left;
   justify-content: center; min-height: 112px; font: inherit;
@@ -20131,15 +20138,12 @@ function openLiveViewport(profileId) {
           <div class="wmp-tpl-top">
             <span class="wmp-tpl-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
             <span class="wmp-tpl-name">${esc(tpl.label)}</span>
-            ${isCustom ? '<span class="ops-badge accent" style="margin-left:auto">自定义</span>' : ""}
+            ${isCustom ? `<span class="wmp-tpl-actions"><span class="ops-badge accent">自定义</span><button class="wmp-tpl-icon-btn" type="button" data-edit-tpl="${esc(tpl.key)}" title="编辑模版" aria-label="编辑模版">${icon("edit")}</button><button class="wmp-tpl-icon-btn danger" type="button" data-del-tpl="${esc(tpl.key)}" title="删除模版" aria-label="删除模版">${icon("trash")}</button></span>` : ""}
           </div>
           <div class="wmp-tpl-desc">${esc(tpl.summary || (tpl.phases && tpl.phases[0]) || "")}</div>
           <div class="wmp-tpl-foot">
-            <span>${tpl.total_days} 天周期 · 每次 ${tpl.default_minutes} 分钟</span>
-            <span class="wmp-tpl-actions">
-              ${isCustom ? `<button class="btn small ghost" type="button" data-edit-tpl="${esc(tpl.key)}" title="编辑自定义模版">编辑</button><button class="btn small ghost" type="button" data-del-tpl="${esc(tpl.key)}" title="删除自定义模版">删除</button>` : ""}
-              <button class="btn small" type="button" data-use-tpl="${esc(tpl.key)}">使用模版</button>
-            </span>
+            <span style="white-space:nowrap">${tpl.total_days} 天周期 · 每次 ${tpl.default_minutes} 分钟</span>
+            <button class="btn small" type="button" data-use-tpl="${esc(tpl.key)}">使用模版</button>
           </div>
         </div>`;
       }).join("");
