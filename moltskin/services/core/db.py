@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -606,6 +607,47 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
                 (key, json.dumps(value)),
             )
+        ensure_default_groups(conn)
+
+
+DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
+    ("grp_preset_social_main", "社媒 · 矩阵主号", 10),
+    ("grp_preset_social_warmup", "社媒 · 冷启动养号", 20),
+    ("grp_preset_ecom_stores", "电商 · 独立防关联店铺", 30),
+    ("grp_preset_scraper_pool", "采集 · 轮转号池", 40),
+)
+
+
+def ensure_default_groups(conn: sqlite3.Connection, *, force: bool = False) -> int:
+    """Idempotently seed starter business groups once (skipped in unit tests unless force=True)."""
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return 0
+    seeded = conn.execute("SELECT value FROM settings WHERE key='starter_groups_v1'").fetchone()
+    if seeded and not force:
+        return 0
+    existing_names = {
+        str(r["name"]).strip()
+        for r in conn.execute("SELECT name FROM groups").fetchall()
+    }
+    ts = now()
+    inserted = 0
+    for gid, gname, sort_order in DEFAULT_STARTER_GROUPS:
+        if gname in existing_names:
+            continue
+        conn.execute(
+            "INSERT OR IGNORE INTO groups(id, name, parent_id, sort_order, created_at, updated_at) "
+            "VALUES (?, ?, NULL, ?, ?, ?)",
+            (gid, gname, sort_order, ts, ts),
+        )
+        inserted += 1
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('starter_groups_v1', ?)",
+        (json.dumps(True),),
+    )
+    return inserted
 
 
 def clear_legacy_starter_totp(conn: sqlite3.Connection) -> int:

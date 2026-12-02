@@ -13,6 +13,7 @@ collect_ignore = ["test_m0.py", "test_edge.py", "test_e2e.py", "test_runtime.py"
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("MOLTSKIN_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MOLTSKIN_DISABLE_STARTER_GROUPS", "1")
     from moltskin.services.core import config
 
     for name in ("DB_PATH", "PROFILES_DIR", "RUN_DIR", "LOG_DIR", "SELFTEST_DIR", "TOKEN_PATH"):

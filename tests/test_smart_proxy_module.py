@@ -327,3 +327,25 @@ def test_group_members_sync_and_batch_move_api(data_dir):
         items3 = {x["id"]: x for x in client.get("/api/v1/profiles").raise_for_status().json()["data"]["items"]}
         assert items3[p2]["group"] is None
         assert items3[p3]["group"] is None
+
+
+def test_starter_groups_seed_once_and_respect_user_deletion(data_dir, monkeypatch):
+    monkeypatch.delenv("MOLTSKIN_DISABLE_STARTER_GROUPS", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    db.init_db()
+    with db.session() as conn:
+        names = [r["name"] for r in conn.execute("SELECT name FROM groups ORDER BY sort_order").fetchall()]
+        assert names == [
+            "社媒 · 矩阵主号",
+            "社媒 · 冷启动养号",
+            "电商 · 独立防关联店铺",
+            "采集 · 轮转号池",
+        ]
+        conn.execute("DELETE FROM groups WHERE id='grp_preset_scraper_pool'")
+
+    # Re-running init_db must NOT resurrect a starter group deleted by the user
+    db.init_db()
+    with db.session() as conn:
+        names_after = [r["name"] for r in conn.execute("SELECT name FROM groups ORDER BY sort_order").fetchall()]
+        assert "采集 · 轮转号池" not in names_after
+        assert len(names_after) == 3
