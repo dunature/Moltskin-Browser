@@ -4975,3 +4975,124 @@ def api_delete_ecommerce_listing(item_id: str):
     if not ok:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "监控商品不存在"}})
     return {"data": {"deleted": True, "id": item_id}}
+
+
+@app.post("/api/v1/ecommerce-ops/listings/{item_id}/warning-letter")
+def api_ecommerce_hijack_letter(item_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": ecommerce_ops.generate_hijack_warning_letter(
+                item_id, str(body.get("brand_name") or "Our Registered Brand")
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/listings/{item_id}/scrape-reviews", status_code=201)
+def api_ecommerce_scrape_reviews(item_id: str):
+    try:
+        return {"data": ecommerce_ops.dispatch_listing_review_scrape(item_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/profit/calculate")
+def api_calculate_ecommerce_profit(payload: dict[str, Any]):
+    return {"data": ecommerce_ops.calculate_unit_economics(payload)}
+
+
+@app.get("/api/v1/ecommerce-ops/profit-models")
+def api_list_ecommerce_profit_models(stage: str = "all"):
+    return {"data": ecommerce_ops.list_profit_models(stage=stage)}
+
+
+@app.post("/api/v1/ecommerce-ops/profit-models", status_code=201)
+def api_create_ecommerce_profit_model(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.create_profit_model(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/ecommerce-ops/profit-models/{model_id}")
+def api_update_ecommerce_profit_model(model_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.update_profit_model_stage(model_id, str(payload.get("stage") or "evaluating"))}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ecommerce-ops/profit-models/{model_id}")
+def api_delete_ecommerce_profit_model(model_id: str):
+    ok = ecommerce_ops.delete_profit_model(model_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "选品测算记录不存在"}})
+    return {"data": {"deleted": True, "id": model_id}}
+
+
+@app.get("/api/v1/ecommerce-ops/voc")
+def api_list_ecommerce_voc(status: str = "all"):
+    return {"data": ecommerce_ops.list_voc_tickets(status=status)}
+
+
+@app.post("/api/v1/ecommerce-ops/voc", status_code=201)
+def api_create_ecommerce_voc(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.create_voc_ticket(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/ecommerce-ops/voc/{ticket_id}")
+def api_update_ecommerce_voc(ticket_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.update_voc_ticket(ticket_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ecommerce-ops/voc/{ticket_id}")
+def api_delete_ecommerce_voc(ticket_id: str):
+    ok = ecommerce_ops.delete_voc_ticket(ticket_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "售后工单不存在"}})
+    return {"data": {"deleted": True, "id": ticket_id}}
+
+
+@app.get("/api/v1/ecommerce-ops/affiliates")
+def api_list_ecommerce_affiliates(stage: str = "all"):
+    return {"data": ecommerce_ops.list_affiliate_seeds(stage=stage)}
+
+
+@app.post("/api/v1/ecommerce-ops/affiliates", status_code=201)
+def api_create_ecommerce_affiliate(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.create_affiliate_seed(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/ecommerce-ops/affiliates/{seed_id}")
+def api_update_ecommerce_affiliate(seed_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.update_affiliate_seed(seed_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ecommerce-ops/affiliates/{seed_id}")
+def api_delete_ecommerce_affiliate(seed_id: str):
+    ok = ecommerce_ops.delete_affiliate_seed(seed_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "达人寄样记录不存在"}})
+    return {"data": {"deleted": True, "id": seed_id}}

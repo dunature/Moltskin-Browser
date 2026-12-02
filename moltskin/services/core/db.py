@@ -387,6 +387,9 @@ CREATE TABLE IF NOT EXISTS ecommerce_stores (
                         CHECK (health_status IN ('healthy','ip_conflict','risk_warning','urgent_action')),
   orders_today        INTEGER NOT NULL DEFAULT 0,
   gmv_today           REAL NOT NULL DEFAULT 0.0,
+  pending_payout      REAL NOT NULL DEFAULT 0.0,
+  return_rate         REAL NOT NULL DEFAULT 0.0,
+  acos                REAL NOT NULL DEFAULT 0.0,
   unshipped_urgent    INTEGER NOT NULL DEFAULT 0,
   low_stock_skus      INTEGER NOT NULL DEFAULT 0,
   negative_reviews_7d INTEGER NOT NULL DEFAULT 0,
@@ -410,14 +413,87 @@ CREATE TABLE IF NOT EXISTS ecommerce_listing_monitors (
   buybox_price     REAL NOT NULL DEFAULT 0.0,
   seller_count     INTEGER NOT NULL DEFAULT 1,
   hijack_alert     INTEGER NOT NULL DEFAULT 0 CHECK (hijack_alert IN (0,1)),
+  hijacker_names   TEXT NOT NULL DEFAULT '',
   bsr_rank         INTEGER NOT NULL DEFAULT 0,
   rating           REAL NOT NULL DEFAULT 5.0,
+  review_count     INTEGER NOT NULL DEFAULT 0,
   last_checked_at  TEXT,
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_ecom_listings_alert ON ecommerce_listing_monitors(hijack_alert DESC, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS ecommerce_profit_models (
+  id                  TEXT PRIMARY KEY,
+  sku_name            TEXT NOT NULL,
+  platform            TEXT NOT NULL DEFAULT 'Amazon',
+  currency            TEXT NOT NULL DEFAULT 'USD',
+  fx_rate             REAL NOT NULL DEFAULT 7.20,
+  sale_price          REAL NOT NULL DEFAULT 0.0,
+  cogs_cny            REAL NOT NULL DEFAULT 0.0,
+  first_leg_cny       REAL NOT NULL DEFAULT 0.0,
+  fulfillment_fee     REAL NOT NULL DEFAULT 0.0,
+  platform_fee_pct    REAL NOT NULL DEFAULT 15.0,
+  affiliate_or_ad_pct REAL NOT NULL DEFAULT 12.0,
+  return_rate_pct     REAL NOT NULL DEFAULT 4.0,
+  other_cost          REAL NOT NULL DEFAULT 0.0,
+  net_profit_usd      REAL NOT NULL DEFAULT 0.0,
+  margin_pct          REAL NOT NULL DEFAULT 0.0,
+  roi_pct             REAL NOT NULL DEFAULT 0.0,
+  breakeven_price     REAL NOT NULL DEFAULT 0.0,
+  breakeven_roas      REAL NOT NULL DEFAULT 0.0,
+  stage               TEXT NOT NULL DEFAULT 'evaluating'
+                        CHECK (stage IN ('evaluating','sampling','launched','dropped')),
+  notes               TEXT NOT NULL DEFAULT '',
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ecom_profit_stage ON ecommerce_profit_models(stage, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS ecommerce_voc_tickets (
+  id              TEXT PRIMARY KEY,
+  profile_id      TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  store_name      TEXT NOT NULL DEFAULT '',
+  platform        TEXT NOT NULL DEFAULT 'Amazon',
+  ticket_type     TEXT NOT NULL DEFAULT 'negative_review'
+                    CHECK (ticket_type IN ('negative_review','buyer_message','return_dispute','policy_warning')),
+  severity        TEXT NOT NULL DEFAULT 'high'
+                    CHECK (severity IN ('urgent_sla','high','normal')),
+  order_or_asin   TEXT NOT NULL DEFAULT '',
+  buyer_handle    TEXT NOT NULL DEFAULT '',
+  rating          INTEGER NOT NULL DEFAULT 1,
+  content         TEXT NOT NULL,
+  compliant_reply TEXT NOT NULL DEFAULT '',
+  sla_due_at      TEXT,
+  status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending','replied','resolved')),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ecom_voc_status ON ecommerce_voc_tickets(status, severity, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ecommerce_affiliate_seeds (
+  id                 TEXT PRIMARY KEY,
+  store_profile_id   TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  platform           TEXT NOT NULL DEFAULT 'TikTok Shop',
+  creator_handle     TEXT NOT NULL,
+  product_sku        TEXT NOT NULL,
+  commission_pct     REAL NOT NULL DEFAULT 15.0,
+  sample_tracking_no TEXT NOT NULL DEFAULT '',
+  stage              TEXT NOT NULL DEFAULT 'outreach'
+                       CHECK (stage IN ('outreach','shipped','delivered','posted','converting')),
+  video_url          TEXT NOT NULL DEFAULT '',
+  orders_driven      INTEGER NOT NULL DEFAULT 0,
+  gmv_driven         REAL NOT NULL DEFAULT 0.0,
+  notes              TEXT NOT NULL DEFAULT '',
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ecom_aff_stage ON ecommerce_affiliate_seeds(stage, updated_at DESC);
 """
 
 
@@ -837,6 +913,23 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for name, ddl in mem_additions.items():
         if mem_columns and name not in mem_columns:
             conn.execute(f"ALTER TABLE agent_window_memories ADD COLUMN {name} {ddl}")
+
+    ecom_store_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ecommerce_stores)")}
+    for name, ddl in (
+        ("pending_payout", "REAL NOT NULL DEFAULT 0.0"),
+        ("return_rate", "REAL NOT NULL DEFAULT 0.0"),
+        ("acos", "REAL NOT NULL DEFAULT 0.0"),
+    ):
+        if ecom_store_cols and name not in ecom_store_cols:
+            conn.execute(f"ALTER TABLE ecommerce_stores ADD COLUMN {name} {ddl}")
+
+    ecom_lst_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ecommerce_listing_monitors)")}
+    for name, ddl in (
+        ("hijacker_names", "TEXT NOT NULL DEFAULT ''"),
+        ("review_count", "INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if ecom_lst_cols and name not in ecom_lst_cols:
+            conn.execute(f"ALTER TABLE ecommerce_listing_monitors ADD COLUMN {name} {ddl}")
 
     if "locale_auto" not in columns:
         # Preserve manual overrides on pre-existing profiles whose timezone was set without matching their proxy.

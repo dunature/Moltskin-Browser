@@ -1,23 +1,25 @@
-"""Upper-Layer Cross-Border E-Commerce Multi-Store Workbench (`domain='ecommerce'`).
+"""Upper-Layer Cross-Border E-Commerce Multi-Store Operations Suite (`domain='ecommerce'`).
 
-Key capabilities:
-1. Pre-Flight Store Anti-Association Iron Gate (`check_pre_launch_store_guard`):
-   enforced directly inside `launcher.launch()` before Chromium spawns:
-   - Blocks direct (proxy-less) launch on guarded store profiles (`STORE_GUARD_NO_PROXY`).
-   - Blocks launch when current proxy `exit_ip` drifts away from `bound_exit_ip` (`STORE_GUARD_IP_DRIFT`).
-   - Blocks launch when another store or same-platform profile shares the same proxy / exit IP (`STORE_GUARD_IP_CONFLICT`).
-2. Read-Only Time-Sliced Store Patrol (`patrol_store`):
-   audits proxy/IP isolation and optionally inspects live Seller Central / TikTok Shop /
-   Shopify dashboard metrics in a bounded `memory_governor` lease (strictly read-only),
-   then swaps the window back into 0 MB hibernation.
-3. Listing Anti-Hijack & BuyBox Monitor (`ecommerce_listing_monitors`):
-   tracks ASIN/SKU BuyBox price, seller count, BSR rank, and rating using non-store
-   buyer/scout windows, flagging `hijack_alert=1` on unauthorized co-sellers or price drops.
+Four core seller modules:
+1. Store Anti-Association Iron Gate & Read-Only Patrol (`ecommerce_stores`):
+   - Pre-flight launch blocker (`STORE_GUARD_NO_PROXY`, `STORE_GUARD_IP_DRIFT`, `STORE_GUARD_IP_CONFLICT`).
+   - WebRTC & timezone/region alignment hygiene checks + daily orders, GMV, pending payout & ACOS tracking.
+2. Core Listing Anti-Hijack & Competitor Intelligence (`ecommerce_listing_monitors`):
+   - Tracks BuyBox price, co-seller count, BSR & rating via non-store buyer scout windows.
+   - Generates Cease & Desist hijack warning letters + 1-click dispatches review pain-point jobs to Scraper Hub.
+3. Unit Economics, FBA/Affiliate Commission & Break-Even ROAS Calculator (`ecommerce_profit_models`):
+   - Multi-platform fee presets (Amazon FBA, TikTok Shop, Shopify, Temu, Shopee, Walmart), live FX conversion,
+     net margin, ROI, break-even price, and break-even ad ROAS + persistent SKU evaluation table.
+4. VOC Compliant After-Sales SLA & Creator Sample Seeding (`ecommerce_voc_tickets`, `ecommerce_affiliate_seeds`):
+   - 24h buyer message SLA & 1–3★ negative review queue with ToS-compliant resolution templates (strictly blocking
+     prohibited review-manipulation phrases).
+   - TikTok Shop / DTC affiliate sample tracking from outreach -> shipped -> delivered -> posted -> GMV conversion.
 """
 
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
@@ -51,6 +53,76 @@ _ECOM_PLATFORM_MAP = {
     "etsy": "Etsy",
 }
 
+PLATFORM_FEE_PRESETS: dict[str, dict[str, Any]] = {
+    "Amazon": {
+        "platform": "Amazon",
+        "label": "Amazon FBA 北美/欧洲站",
+        "platform_fee_pct": 15.0,
+        "fulfillment_fee": 5.40,
+        "affiliate_or_ad_pct": 12.0,
+        "return_rate_pct": 4.5,
+        "note": "含 15% 类目佣金 + FBA 尾程派送费 + 12% PPC 广告 TACoS 预留",
+    },
+    "TikTok Shop": {
+        "platform": "TikTok Shop",
+        "label": "TikTok Shop 美区/英区小店",
+        "platform_fee_pct": 6.0,
+        "fulfillment_fee": 4.80,
+        "affiliate_or_ad_pct": 18.0,
+        "return_rate_pct": 5.0,
+        "note": "含 6% 平台佣金 + FBT 尾程 + 15% 达人带货佣金 + 3% 投流损耗",
+    },
+    "Shopify": {
+        "platform": "Shopify",
+        "label": "Shopify 品牌独立站 (DTC)",
+        "platform_fee_pct": 3.4,
+        "fulfillment_fee": 7.50,
+        "affiliate_or_ad_pct": 25.0,
+        "return_rate_pct": 3.0,
+        "note": "含 Stripe/PayPal 通道费 + 云途/燕文专线直发 + Meta/Google 广告 CPA 占比",
+    },
+    "Temu": {
+        "platform": "Temu",
+        "label": "Temu 半托管本土仓",
+        "platform_fee_pct": 0.0,
+        "fulfillment_fee": 3.90,
+        "affiliate_or_ad_pct": 5.0,
+        "return_rate_pct": 4.0,
+        "note": "半托管供货核价模型，重点核算海外仓尾程与活动报名折让",
+    },
+    "Shopee": {
+        "platform": "Shopee",
+        "label": "Shopee 东南亚本土/跨境店",
+        "platform_fee_pct": 8.0,
+        "fulfillment_fee": 2.20,
+        "affiliate_or_ad_pct": 10.0,
+        "return_rate_pct": 3.5,
+        "note": "含佣金 + 免运活动服务费 + 站内搜索广告预留",
+    },
+    "Walmart": {
+        "platform": "Walmart",
+        "label": "Walmart WFS 北美站",
+        "platform_fee_pct": 15.0,
+        "fulfillment_fee": 5.10,
+        "affiliate_or_ad_pct": 10.0,
+        "return_rate_pct": 4.0,
+        "note": "含 15% 类目佣金 + WFS 官方仓配费 + Sponsored Search 广告占比",
+    },
+}
+
+_PROHIBITED_VOC_PHRASES = (
+    "change your review",
+    "remove your negative",
+    "delete your review",
+    "5-star review",
+    "five star review",
+    "positive review in exchange",
+    "refund after you remove",
+    "改好评",
+    "删差评",
+    "五星返现",
+)
+
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{os.urandom(6).hex()}"
@@ -83,6 +155,8 @@ def _normalize_ecom_platform(
         return "Shopee"
     if "ebay" in combined:
         return "eBay"
+    if "walmart" in combined:
+        return "Walmart"
     if "etsy" in combined:
         return "Etsy"
     if tokens and tokens[0] == "tiktok":
@@ -90,15 +164,19 @@ def _normalize_ecom_platform(
     return str(raw or "").strip() or default
 
 
+# ---------------------------------------------------------------------------
+# 1. Store Anti-Association Iron Gate & Read-Only Store Patrol
+# ---------------------------------------------------------------------------
+
 def audit_store_isolation(
     conn: sqlite3.Connection,
     profile_row: sqlite3.Row | dict[str, Any],
     proxy_row: sqlite3.Row | dict[str, Any] | None = None,
 ) -> tuple[str | None, str | None, list[str]]:
-    """Audit anti-association safety for a profile.
+    """Audit anti-association safety for a store profile.
 
     Returns `(error_code, blocking_message, notes)`.
-    When `store_guard_enabled == 1`, a non-None `error_code` MUST block `launcher.launch()`.
+    When `store_guard_enabled == 1`, a non-None `error_code` blocks `launcher.launch()`.
     """
     prof = dict(profile_row)
     pid = prof["id"]
@@ -114,11 +192,12 @@ def audit_store_isolation(
     else:
         proxy = None
 
-    store_row = conn.execute("SELECT platform FROM ecommerce_stores WHERE profile_id=?", (pid,)).fetchone()
+    store_row = conn.execute("SELECT platform, region FROM ecommerce_stores WHERE profile_id=?", (pid,)).fetchone()
     my_platform = _normalize_ecom_platform(
         store_row["platform"] if store_row else prof.get("social_platform"),
         prof.get("name") or "",
     )
+    store_region = str(store_row["region"] or "US").upper() if store_row else ""
 
     if proxy is None:
         msg = "防关联铁闸拦截：该店铺窗口未绑定独立代理，严禁本机直连裸奔启动"
@@ -140,7 +219,6 @@ def audit_store_isolation(
             return ("STORE_GUARD_IP_DRIFT" if guarded else None, msg if guarded else None, notes)
         notes.append(f"白名单静态 IP 已对齐 ({bound_ip})")
 
-    # Check if any other store or same-platform profile shares the same proxy endpoint or exit_ip
     other_rows = conn.execute(
         """
         SELECT p.id, p.name, p.proxy_id, p.social_platform, p.store_guard_enabled,
@@ -191,6 +269,16 @@ def audit_store_isolation(
         notes.append(f"代理/出口 IP 与「{joined}」冲突")
         return ("STORE_GUARD_IP_CONFLICT" if guarded else None, msg if guarded else None, notes)
 
+    # Non-blocking environment hygiene advisories (WebRTC & region-country alignment)
+    webrtc = str(prof.get("webrtc_policy") or "standard")
+    if webrtc == "standard":
+        notes.append("建议开启 WebRTC 跟随代理 (proxy) 强化防泄漏")
+    px_country = str(proxy.get("country") or "").upper()
+    if store_region and px_country and store_region in ("US", "GB", "UK", "DE", "JP", "SG"):
+        norm_reg = "GB" if store_region == "UK" else store_region
+        if px_country != norm_reg:
+            notes.append(f"站点区域 ({store_region}) 与代理国家 ({px_country}) 不一致")
+
     if not notes:
         notes.append(f"独享代理隔离正常 ({cur_ip or proxy.get('host', '已绑定')})")
     return (None, None, notes)
@@ -230,7 +318,7 @@ def _compute_store_health_status(
 
 
 def ensure_discovered_stores() -> None:
-    """Auto-register existing e-commerce profiles (e.g. Amazon/Shopify/跨境品牌店铺) into `ecommerce_stores`."""
+    """Auto-register existing e-commerce profiles into `ecommerce_stores`."""
     with db.session() as conn:
         candidates = conn.execute(
             """
@@ -248,7 +336,7 @@ def ensure_discovered_stores() -> None:
             pname = str(p["name"] or "")
             is_ecom = (
                 int(p["store_guard_enabled"] or 0) == 1
-                or any(k in plat_raw for k in ("amazon", "shopify", "tiktok_shop", "ebay", "etsy", "temu", "shopee"))
+                or any(k in plat_raw for k in ("amazon", "shopify", "tiktok_shop", "ebay", "etsy", "temu", "shopee", "walmart"))
                 or ("店铺" in gname or "电商" in gname or "旗舰店" in pname or "Shop" in pname)
             )
             if not is_ecom:
@@ -263,16 +351,16 @@ def ensure_discovered_stores() -> None:
                 INSERT OR IGNORE INTO ecommerce_stores (
                   id, profile_id, platform, store_name, seller_url, region,
                   account_health_score, health_status, orders_today, gmv_today,
+                  pending_payout, return_rate, acos,
                   unshipped_urgent, low_stock_skus, negative_reviews_7d, unread_tickets,
                   guard_notes, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 98.0, 'healthy', 0, 0.0, 0, 0, 0, 0, '[]', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, 98.0, 'healthy', 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, '[]', ?, ?)
                 """,
                 (sid, p["id"], plat, pname, seller_url, region, now_iso, now_iso),
             )
 
 
 def configure_store_guard(profile_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-    """Toggle `store_guard_enabled` and optionally lock the profile's current proxy `exit_ip`."""
     enabled = 1 if payload.get("store_guard_enabled", True) else 0
     lock_current_ip = bool(payload.get("lock_current_ip", True))
     explicit_ip = payload.get("bound_exit_ip")
@@ -332,6 +420,18 @@ def configure_store_guard(profile_id: str, payload: dict[str, Any]) -> dict[str,
     }
 
 
+def _hydrate_store_row(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    d["guard_notes"] = json.loads(d.get("guard_notes") or "[]")
+    d["store_guard_enabled"] = bool(d.get("store_guard_enabled", 0))
+    d["hibernated"] = bool(d.get("hibernated_at"))
+    d["pinned_resident"] = bool(d.get("pinned_resident", 0))
+    d["pending_payout"] = float(d.get("pending_payout") or 0.0)
+    d["return_rate"] = float(d.get("return_rate") or 0.0)
+    d["acos"] = float(d.get("acos") or 0.0)
+    return d
+
+
 def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
     profile_id = str(payload.get("profile_id") or "").strip()
     if not profile_id:
@@ -360,7 +460,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
         ).strip().upper()
 
         score = float(
-            payload.get("account_health_score")
+            payload["account_health_score"]
             if payload.get("account_health_score") is not None
             else (existing["account_health_score"] if existing else 98.0)
         )
@@ -371,6 +471,18 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
         gmv_today = max(
             0.0,
             float(payload["gmv_today"]) if payload.get("gmv_today") is not None else (existing["gmv_today"] if existing else 0.0),
+        )
+        pending_payout = max(
+            0.0,
+            float(payload["pending_payout"]) if payload.get("pending_payout") is not None else (existing["pending_payout"] if existing else 0.0),
+        )
+        return_rate = max(
+            0.0,
+            float(payload["return_rate"]) if payload.get("return_rate") is not None else (existing["return_rate"] if existing else 0.0),
+        )
+        acos = max(
+            0.0,
+            float(payload["acos"]) if payload.get("acos") is not None else (existing["acos"] if existing else 0.0),
         )
         unshipped = max(
             0,
@@ -389,7 +501,6 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
             int(payload["unread_tickets"]) if payload.get("unread_tickets") is not None else (existing["unread_tickets"] if existing else 0),
         )
 
-        # Optional inline store guard toggle during store creation/edit
         if "store_guard_enabled" in payload:
             guard_on = 1 if payload.get("store_guard_enabled") else 0
             bound_ip = (
@@ -425,6 +536,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 UPDATE ecommerce_stores
                    SET platform=?, store_name=?, seller_url=?, region=?,
                        account_health_score=?, health_status=?, orders_today=?, gmv_today=?,
+                       pending_payout=?, return_rate=?, acos=?,
                        unshipped_urgent=?, low_stock_skus=?, negative_reviews_7d=?, unread_tickets=?,
                        guard_notes=?, last_patrol_at=COALESCE(last_patrol_at, ?), updated_at=?
                  WHERE profile_id=?
@@ -432,6 +544,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 (
                     platform, store_name, seller_url, region,
                     score, health_status, orders_today, gmv_today,
+                    pending_payout, return_rate, acos,
                     unshipped, low_stock, neg_rev, tickets,
                     json.dumps(notes, ensure_ascii=False), now_iso, now_iso, profile_id,
                 ),
@@ -443,13 +556,15 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 INSERT INTO ecommerce_stores (
                   id, profile_id, platform, store_name, seller_url, region,
                   account_health_score, health_status, orders_today, gmv_today,
+                  pending_payout, return_rate, acos,
                   unshipped_urgent, low_stock_skus, negative_reviews_7d, unread_tickets,
                   guard_notes, last_patrol_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sid, profile_id, platform, store_name, seller_url, region,
                     score, health_status, orders_today, gmv_today,
+                    pending_payout, return_rate, acos,
                     unshipped, low_stock, neg_rev, tickets,
                     json.dumps(notes, ensure_ascii=False), now_iso, now_iso, now_iso,
                 ),
@@ -469,15 +584,6 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
     return _hydrate_store_row(row)
 
 
-def _hydrate_store_row(row: Any) -> dict[str, Any]:
-    d = dict(row)
-    d["guard_notes"] = json.loads(d.get("guard_notes") or "[]")
-    d["store_guard_enabled"] = bool(d.get("store_guard_enabled", 0))
-    d["hibernated"] = bool(d.get("hibernated_at"))
-    d["pinned_resident"] = bool(d.get("pinned_resident", 0))
-    return d
-
-
 def delete_store(store_id: str) -> bool:
     with db.session() as conn:
         deleted = conn.execute("DELETE FROM ecommerce_stores WHERE id=? OR profile_id=?", (store_id, store_id)).rowcount
@@ -485,14 +591,17 @@ def delete_store(store_id: str) -> bool:
 
 
 def _extract_seller_metrics_from_text(text: str) -> dict[str, Any]:
-    """Read-only extraction of order / GMV / health cues from Seller Central / TikTok Shop / Shopify."""
     out: dict[str, Any] = {}
     if not text:
         return out
     m_orders = re.search(r"(?:Orders\s+today|今日订单|待发货订单)\s*[:：]?\s*(\d{1,6})", text, re.IGNORECASE)
     if m_orders:
         out["orders_today"] = int(m_orders.group(1))
-    m_gmv = re.search(r"(?:Sales\s+today|Today's\s+sales|今日销售额|GMV)\s*[:：]?\s*(?:US\$|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)", text, re.IGNORECASE)
+    m_gmv = re.search(
+        r"(?:Sales\s+today|Today's\s+sales|今日销售额|GMV)\s*[:：]?\s*(?:US\$|\$|€|£|¥)?\s*(\d[\d,]*(?:\.\d{1,2})?)",
+        text,
+        re.IGNORECASE,
+    )
     if m_gmv:
         out["gmv_today"] = float(m_gmv.group(1).replace(",", ""))
     m_unshipped = re.search(r"(?:Unshipped|即将逾期|待发货)\s*[:：]?\s*(\d{1,5})", text, re.IGNORECASE)
@@ -502,7 +611,6 @@ def _extract_seller_metrics_from_text(text: str) -> dict[str, Any]:
 
 
 def patrol_store(profile_id: str, *, auto_launch_slice: bool = False) -> dict[str, Any]:
-    """Perform safe read-only store isolation & Seller dashboard patrol, then hibernate if temporary."""
     from . import launcher
 
     ensure_discovered_stores()
@@ -522,7 +630,6 @@ def patrol_store(profile_id: str, *, auto_launch_slice: bool = False) -> dict[st
     was_running = sess is not None
     launched_temp = False
 
-    # Never launch a store window if anti-association audit flags an IP conflict or drift!
     if not has_conflict and (was_running or auto_launch_slice):
         try:
             if not was_running and auto_launch_slice:
@@ -577,7 +684,7 @@ def patrol_all_stores(*, auto_launch_slice: bool = False) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Listing Anti-Hijack & BuyBox Monitor
+# 2. Core Listing Anti-Hijack, Cease & Desist & Review Scraper Bridge
 # ---------------------------------------------------------------------------
 
 def _hydrate_listing_row(row: Any) -> dict[str, Any]:
@@ -613,7 +720,9 @@ def create_listing_monitor(payload: dict[str, Any]) -> dict[str, Any]:
     if not sku_or_asin or not product_title:
         raise ValueError("请填写 ASIN / SKU 编号与商品标题")
 
-    platform = _normalize_ecom_platform(payload.get("platform") or "Amazon", product_title, str(payload.get("product_url") or ""))
+    platform = _normalize_ecom_platform(
+        payload.get("platform") or "Amazon", product_title, str(payload.get("product_url") or "")
+    )
     product_url = str(payload.get("product_url") or "").strip()
     if not product_url and platform == "Amazon" and re.match(r"^B0[A-Z0-9]{8}$", sku_or_asin.upper()):
         product_url = f"https://www.amazon.com/dp/{sku_or_asin.upper()}"
@@ -628,10 +737,14 @@ def create_listing_monitor(payload: dict[str, Any]) -> dict[str, Any]:
                 )
 
         our_price = max(0.0, float(payload.get("our_price") or 0.0))
-        buybox_price = max(0.0, float(payload.get("buybox_price") if payload.get("buybox_price") is not None else our_price))
+        buybox_price = max(
+            0.0, float(payload["buybox_price"]) if payload.get("buybox_price") is not None else our_price
+        )
         seller_count = max(1, int(payload.get("seller_count") or 1))
+        hijacker_names = str(payload.get("hijacker_names") or "").strip()
         bsr_rank = max(0, int(payload.get("bsr_rank") or 0))
-        rating = max(0.0, min(5.0, float(payload.get("rating") if payload.get("rating") is not None else 4.8)))
+        rating = max(0.0, min(5.0, float(payload["rating"]) if payload.get("rating") is not None else 4.8))
+        review_count = max(0, int(payload.get("review_count") or 0))
 
         hijack_alert = 1 if (
             payload.get("hijack_alert")
@@ -645,14 +758,14 @@ def create_listing_monitor(payload: dict[str, Any]) -> dict[str, Any]:
             """
             INSERT INTO ecommerce_listing_monitors (
               id, platform, sku_or_asin, product_title, product_url, scout_profile_id,
-              our_price, buybox_price, seller_count, hijack_alert, bsr_rank, rating,
-              last_checked_at, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              our_price, buybox_price, seller_count, hijack_alert, hijacker_names,
+              bsr_rank, rating, review_count, last_checked_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 mid, platform, sku_or_asin, product_title[:160], product_url, scout_pid,
-                our_price, buybox_price, seller_count, hijack_alert, bsr_rank, rating,
-                now_iso, now_iso, now_iso,
+                our_price, buybox_price, seller_count, hijack_alert, hijacker_names,
+                bsr_rank, rating, review_count, now_iso, now_iso, now_iso,
             ),
         )
         row = conn.execute(
@@ -676,8 +789,10 @@ def update_listing_monitor(item_id: str, payload: dict[str, Any]) -> dict[str, A
         our_price = float(payload["our_price"]) if payload.get("our_price") is not None else float(cur["our_price"])
         buybox_price = float(payload["buybox_price"]) if payload.get("buybox_price") is not None else float(cur["buybox_price"])
         seller_count = int(payload["seller_count"]) if payload.get("seller_count") is not None else int(cur["seller_count"])
+        hijacker_names = str(payload["hijacker_names"]).strip() if "hijacker_names" in payload else str(cur["hijacker_names"] or "")
         bsr_rank = int(payload["bsr_rank"]) if payload.get("bsr_rank") is not None else int(cur["bsr_rank"])
         rating = float(payload["rating"]) if payload.get("rating") is not None else float(cur["rating"])
+        review_count = int(payload["review_count"]) if payload.get("review_count") is not None else int(cur["review_count"] or 0)
         hijack_alert = 1 if (
             seller_count > 1 or (our_price > 0 and 0 < buybox_price < our_price * 0.96)
         ) else 0
@@ -685,11 +800,14 @@ def update_listing_monitor(item_id: str, payload: dict[str, Any]) -> dict[str, A
         conn.execute(
             """
             UPDATE ecommerce_listing_monitors
-               SET our_price=?, buybox_price=?, seller_count=?, hijack_alert=?,
-                   bsr_rank=?, rating=?, last_checked_at=?, updated_at=?
+               SET our_price=?, buybox_price=?, seller_count=?, hijack_alert=?, hijacker_names=?,
+                   bsr_rank=?, rating=?, review_count=?, last_checked_at=?, updated_at=?
              WHERE id=?
             """,
-            (our_price, buybox_price, seller_count, hijack_alert, bsr_rank, rating, now_iso, now_iso, item_id),
+            (
+                our_price, buybox_price, seller_count, hijack_alert, hijacker_names,
+                bsr_rank, rating, review_count, now_iso, now_iso, item_id,
+            ),
         )
         row = conn.execute(
             """
@@ -709,6 +827,491 @@ def delete_listing_monitor(item_id: str) -> bool:
     return bool(deleted)
 
 
+def generate_hijack_warning_letter(item_id: str, brand_name: str = "Our Registered Brand") -> dict[str, Any]:
+    """Generate a formal Cease & Desist notice + Test Buy evidence checklist for hijacked ASIN/SKU."""
+    with db.session() as conn:
+        item = conn.execute("SELECT * FROM ecommerce_listing_monitors WHERE id=?", (item_id,)).fetchone()
+    if item is None:
+        raise KeyError("监控商品不存在")
+    brand = (brand_name or "").strip() or "Our Registered Brand"
+    hijacker = str(item["hijacker_names"] or "Unauthorized Seller").strip()
+    letter = (
+        f"Subject: Urgent Notice of Unauthorized Listing & Trademark Infringement — {item['platform']} {item['sku_or_asin']}\n\n"
+        f"To {hijacker},\n\n"
+        f"We are writing as the exclusive trademark owner and manufacturer of {brand} ({item['product_title']}, "
+        f"ID: {item['sku_or_asin']}). We do not distribute through unauthorized resellers, and any unit sold by "
+        f"your storefront lacks manufacturer warranty, authenticity verification, and safety certification — "
+        f"rendering it materially different from the genuine {brand} product.\n\n"
+        f"Please remove your offer from {item['sku_or_asin']} (current BuyBox price ${float(item['buybox_price']):.2f} vs "
+        f"MSRP ${float(item['our_price']):.2f}) within 24 hours. If the unauthorized offer remains active, we will "
+        f"complete a documented Test Buy inspection and submit a formal intellectual property & counterfeit report "
+        f"through Brand Registry.\n\n"
+        f"Sincerely,\nBrand Protection Team — {brand}"
+    )
+    checklist = [
+        "1. 使用非店铺独立买家窗口截图对方 Seller Profile、Business Address 与跟卖报价",
+        "2. 先通过买家号发送本封站内 Cease & Desist 警告信（严禁包含威胁或辱骂字眼，保持客观法务措辞）",
+        "3. 若 24 小时未下架，用买家号执行 Test Buy 下单留存 Order ID，收货拍摄包装/钢印/UPC 差异对比照并提交 Brand Registry",
+    ]
+    return {"item_id": item_id, "sku_or_asin": item["sku_or_asin"], "letter": letter, "checklist": checklist}
+
+
+def dispatch_listing_review_scrape(item_id: str) -> dict[str, Any]:
+    """Create a Scraper Hub `ecommerce_product_reviews` job directly from a monitored listing."""
+    from . import scraper_ops
+
+    with db.session() as conn:
+        item = conn.execute("SELECT * FROM ecommerce_listing_monitors WHERE id=?", (item_id,)).fetchone()
+    if item is None:
+        raise KeyError("监控商品不存在")
+    target_url = str(item["product_url"] or "").strip()
+    if not target_url:
+        raise ValueError("该监控条目未配置商品 URL，请先补充前台商品链接")
+
+    pool = [item["scout_profile_id"]] if item["scout_profile_id"] else []
+    job = scraper_ops.create_job(
+        {
+            "name": f"差评痛点拆解 · {item['sku_or_asin']}",
+            "template_key": "ecommerce_product_reviews",
+            "target_urls": [target_url],
+            "pool_profile_ids": pool,
+            "rotate_every_n_urls": 5,
+            "scroll_rounds": 3,
+            "swap_out_after": True,
+        }
+    )
+    return job
+
+
+# ---------------------------------------------------------------------------
+# 3. Unit Economics, FBA/Affiliate Commission & Break-Even ROAS Calculator
+# ---------------------------------------------------------------------------
+
+def calculate_unit_economics(payload: dict[str, Any]) -> dict[str, Any]:
+    """Compute exact unit profit, net margin %, ROI %, break-even price, and break-even ROAS."""
+    fx_rate = max(0.01, float(payload.get("fx_rate") or 7.20))
+    sale_price = max(0.0, float(payload.get("sale_price") or 0.0))
+    cogs_cny = max(0.0, float(payload.get("cogs_cny") or 0.0))
+    first_leg_cny = max(0.0, float(payload.get("first_leg_cny") or 0.0))
+    fulfillment_fee = max(0.0, float(payload.get("fulfillment_fee") or 0.0))
+    platform_fee_pct = max(0.0, min(95.0, float(payload.get("platform_fee_pct") if payload.get("platform_fee_pct") is not None else 15.0)))
+    affiliate_or_ad_pct = max(0.0, min(95.0, float(payload.get("affiliate_or_ad_pct") if payload.get("affiliate_or_ad_pct") is not None else 12.0)))
+    return_rate_pct = max(0.0, min(95.0, float(payload.get("return_rate_pct") if payload.get("return_rate_pct") is not None else 4.0)))
+    other_cost = max(0.0, float(payload.get("other_cost") or 0.0))
+
+    landed_cogs_usd = (cogs_cny + first_leg_cny) / fx_rate
+    fixed_unit_cost = landed_cogs_usd + fulfillment_fee + other_cost
+
+    platform_fee_usd = sale_price * (platform_fee_pct / 100.0)
+    ad_or_aff_usd = sale_price * (affiliate_or_ad_pct / 100.0)
+    return_loss_usd = sale_price * (return_rate_pct / 100.0)
+
+    total_cost_usd = fixed_unit_cost + platform_fee_usd + ad_or_aff_usd + return_loss_usd
+    net_profit_usd = sale_price - total_cost_usd
+    net_profit_cny = net_profit_usd * fx_rate
+
+    margin_pct = (net_profit_usd / sale_price * 100.0) if sale_price > 0 else 0.0
+    roi_pct = (net_profit_usd / landed_cogs_usd * 100.0) if landed_cogs_usd > 0 else 0.0
+
+    keep_ratio = 1.0 - (platform_fee_pct + affiliate_or_ad_pct + return_rate_pct) / 100.0
+    breakeven_price = (fixed_unit_cost / keep_ratio) if keep_ratio > 0.02 else 0.0
+
+    # Break-even ROAS = 1 / (gross margin ratio before ad/affiliate spend)
+    pre_ad_margin_ratio = (
+        (sale_price - fixed_unit_cost - platform_fee_usd - return_loss_usd) / sale_price
+        if sale_price > 0
+        else 0.0
+    )
+    breakeven_roas = (1.0 / pre_ad_margin_ratio) if pre_ad_margin_ratio > 0.02 else 0.0
+    max_cpa_usd = max(0.0, sale_price - fixed_unit_cost - platform_fee_usd - return_loss_usd)
+
+    return {
+        "fx_rate": round(fx_rate, 4),
+        "sale_price": round(sale_price, 2),
+        "cogs_cny": round(cogs_cny, 2),
+        "first_leg_cny": round(first_leg_cny, 2),
+        "landed_cogs_usd": round(landed_cogs_usd, 2),
+        "fulfillment_fee": round(fulfillment_fee, 2),
+        "platform_fee_pct": round(platform_fee_pct, 2),
+        "platform_fee_usd": round(platform_fee_usd, 2),
+        "affiliate_or_ad_pct": round(affiliate_or_ad_pct, 2),
+        "ad_or_aff_usd": round(ad_or_aff_usd, 2),
+        "return_rate_pct": round(return_rate_pct, 2),
+        "return_loss_usd": round(return_loss_usd, 2),
+        "other_cost": round(other_cost, 2),
+        "total_cost_usd": round(total_cost_usd, 2),
+        "net_profit_usd": round(net_profit_usd, 2),
+        "net_profit_cny": round(net_profit_cny, 2),
+        "margin_pct": round(margin_pct, 2),
+        "roi_pct": round(roi_pct, 2),
+        "breakeven_price": round(breakeven_price, 2),
+        "breakeven_roas": round(breakeven_roas, 2),
+        "max_cpa_usd": round(max_cpa_usd, 2),
+    }
+
+
+def list_profit_models(stage: str = "all") -> list[dict[str, Any]]:
+    clauses = ["1=1"]
+    params: list[Any] = []
+    if stage and stage != "all":
+        clauses.append("stage = ?")
+        params.append(stage)
+    where_sql = " AND ".join(clauses)
+    with db.session() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM ecommerce_profit_models WHERE {where_sql} ORDER BY updated_at DESC",
+            tuple(params),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def create_profit_model(payload: dict[str, Any]) -> dict[str, Any]:
+    sku_name = str(payload.get("sku_name") or "").strip()
+    if not sku_name:
+        raise ValueError("请填写选品名称或 SKU 编号")
+    platform = _normalize_ecom_platform(payload.get("platform") or "Amazon", sku_name)
+    currency = str(payload.get("currency") or "USD").strip().upper() or "USD"
+    stage = str(payload.get("stage") or "evaluating").strip()
+    if stage not in ("evaluating", "sampling", "launched", "dropped"):
+        stage = "evaluating"
+
+    calc = calculate_unit_economics(payload)
+    mid = _new_id("prf")
+    now_iso = db.now()
+    with db.session() as conn:
+        conn.execute(
+            """
+            INSERT INTO ecommerce_profit_models (
+              id, sku_name, platform, currency, fx_rate, sale_price, cogs_cny, first_leg_cny,
+              fulfillment_fee, platform_fee_pct, affiliate_or_ad_pct, return_rate_pct, other_cost,
+              net_profit_usd, margin_pct, roi_pct, breakeven_price, breakeven_roas,
+              stage, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                mid,
+                sku_name[:140],
+                platform,
+                currency,
+                calc["fx_rate"],
+                calc["sale_price"],
+                calc["cogs_cny"],
+                calc["first_leg_cny"],
+                calc["fulfillment_fee"],
+                calc["platform_fee_pct"],
+                calc["affiliate_or_ad_pct"],
+                calc["return_rate_pct"],
+                calc["other_cost"],
+                calc["net_profit_usd"],
+                calc["margin_pct"],
+                calc["roi_pct"],
+                calc["breakeven_price"],
+                calc["breakeven_roas"],
+                stage,
+                str(payload.get("notes") or "").strip(),
+                now_iso,
+                now_iso,
+            ),
+        )
+        row = conn.execute("SELECT * FROM ecommerce_profit_models WHERE id=?", (mid,)).fetchone()
+    db.log("ecommerce.profit_model_save", mid, {"sku_name": sku_name, "margin_pct": calc["margin_pct"]})
+    return dict(row)
+
+
+def update_profit_model_stage(model_id: str, stage: str) -> dict[str, Any]:
+    if stage not in ("evaluating", "sampling", "launched", "dropped"):
+        raise ValueError("无效的选品阶段")
+    with db.session() as conn:
+        cur = conn.execute("SELECT id FROM ecommerce_profit_models WHERE id=?", (model_id,)).fetchone()
+        if cur is None:
+            raise KeyError("选品测算记录不存在")
+        conn.execute(
+            "UPDATE ecommerce_profit_models SET stage=?, updated_at=? WHERE id=?",
+            (stage, db.now(), model_id),
+        )
+        row = conn.execute("SELECT * FROM ecommerce_profit_models WHERE id=?", (model_id,)).fetchone()
+    return dict(row)
+
+
+def delete_profit_model(model_id: str) -> bool:
+    with db.session() as conn:
+        deleted = conn.execute("DELETE FROM ecommerce_profit_models WHERE id=?", (model_id,)).rowcount
+    return bool(deleted)
+
+
+# ---------------------------------------------------------------------------
+# 4. VOC Compliant After-Sales Tickets & Creator Affiliate Seeding
+# ---------------------------------------------------------------------------
+
+def build_compliant_voc_reply(
+    *,
+    ticket_type: str,
+    buyer_handle: str,
+    order_or_asin: str,
+    content: str,
+) -> str:
+    """Draft a warm, platform-compliant buyer resolution message (zero review-manipulation risk)."""
+    buyer = (buyer_handle or "Customer").strip()
+    ref = f" (Ref: {order_or_asin})" if order_or_asin else ""
+    low = (content or "").lower()
+
+    if ticket_type == "return_dispute" or any(k in low for k in ("broken", "defective", "dead", "damaged", "missing")):
+        return (
+            f"Hello {buyer}, thank you for contacting us{ref}. We sincerely apologize that your item arrived "
+            "with an issue. We have authorized a hassle-free replacement unit or full refund — please reply "
+            "with your preference and shipping confirmation, and we will dispatch it within 1 business day."
+        )
+    if ticket_type == "buyer_message":
+        return (
+            f"Hello {buyer}, thanks for reaching out{ref}! Here are the details regarding your inquiry. "
+            "Please let us know if you need quick-start setup steps or compatibility assistance — our support "
+            "team responds within 12 hours."
+        )
+    if ticket_type == "policy_warning":
+        return (
+            "Root-Cause & Corrective Action Plan (POA) Draft: 1) Identified root cause in listing/fulfillment documentation; "
+            "2) Immediately audited affected inventory and updated compliance attributes; "
+            "3) Implemented pre-shipment QC verification to prevent recurrence."
+        )
+    return (
+        f"Hello {buyer}, we truly appreciate you sharing your experience{ref} and apologize that the product "
+        "did not meet expectations. Our engineering support team would like to help troubleshoot or arrange a "
+        "complimentary warranty replacement — please message us via official Order Support if we can assist."
+    )
+
+
+def validate_voc_reply_compliance(reply_text: str) -> None:
+    """Block prohibited review-manipulation phrases that trigger Amazon/TikTok account suspension."""
+    low = (reply_text or "").lower()
+    for bad in _PROHIBITED_VOC_PHRASES:
+        if bad in low:
+            raise ValueError(
+                f"平台合规红线拦截：回复草稿包含疑似诱导改评/删差评敏感词（{bad}），极易触发操纵评论封店，请使用纯净售后关怀措辞"
+            )
+
+
+def list_voc_tickets(status: str = "all") -> list[dict[str, Any]]:
+    clauses = ["1=1"]
+    params: list[Any] = []
+    if status and status != "all":
+        clauses.append("t.status = ?")
+        params.append(status)
+    where_sql = " AND ".join(clauses)
+    with db.session() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT t.*, p.name AS profile_name
+              FROM ecommerce_voc_tickets t
+              LEFT JOIN profiles p ON p.id = t.profile_id
+             WHERE {where_sql}
+             ORDER BY
+               CASE t.status WHEN 'pending' THEN 0 WHEN 'replied' THEN 1 ELSE 2 END,
+               CASE t.severity WHEN 'urgent_sla' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
+               t.created_at DESC
+            """,
+            tuple(params),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def create_voc_ticket(payload: dict[str, Any]) -> dict[str, Any]:
+    content = str(payload.get("content") or "").strip()
+    if not content:
+        raise ValueError("请填写客诉、买家站内信或差评内容")
+    ticket_type = str(payload.get("ticket_type") or "negative_review").strip()
+    if ticket_type not in ("negative_review", "buyer_message", "return_dispute", "policy_warning"):
+        ticket_type = "negative_review"
+
+    rating = max(1, min(5, int(payload.get("rating") or (5 if ticket_type == "buyer_message" else 1))))
+    severity = str(payload.get("severity") or "").strip()
+    if severity not in ("urgent_sla", "high", "normal"):
+        severity = "urgent_sla" if ticket_type in ("buyer_message", "return_dispute", "policy_warning") else ("high" if rating <= 2 else "normal")
+
+    profile_id = str(payload.get("profile_id") or "").strip() or None
+    store_name = str(payload.get("store_name") or "").strip()
+    platform = _normalize_ecom_platform(payload.get("platform") or "Amazon", store_name)
+
+    with db.session() as conn:
+        if profile_id and not store_name:
+            srow = conn.execute("SELECT store_name, platform FROM ecommerce_stores WHERE profile_id=?", (profile_id,)).fetchone()
+            if srow:
+                store_name = srow["store_name"]
+                platform = srow["platform"]
+
+        buyer_handle = str(payload.get("buyer_handle") or "Buyer").strip()
+        order_or_asin = str(payload.get("order_or_asin") or "").strip()
+        custom_reply = str(payload.get("compliant_reply") or "").strip()
+        if custom_reply:
+            validate_voc_reply_compliance(custom_reply)
+            reply = custom_reply
+        else:
+            reply = build_compliant_voc_reply(
+                ticket_type=ticket_type,
+                buyer_handle=buyer_handle,
+                order_or_asin=order_or_asin,
+                content=content,
+            )
+
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+        sla_due = (now_dt + timedelta(hours=24)).isoformat() if severity == "urgent_sla" else None
+        tid = _new_id("voc")
+        conn.execute(
+            """
+            INSERT INTO ecommerce_voc_tickets (
+              id, profile_id, store_name, platform, ticket_type, severity,
+              order_or_asin, buyer_handle, rating, content, compliant_reply,
+              sla_due_at, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+            """,
+            (
+                tid, profile_id, store_name or platform, platform, ticket_type, severity,
+                order_or_asin, buyer_handle, rating, content, reply, sla_due, now_iso, now_iso,
+            ),
+        )
+        row = conn.execute(
+            "SELECT t.*, p.name AS profile_name FROM ecommerce_voc_tickets t "
+            "LEFT JOIN profiles p ON p.id = t.profile_id WHERE t.id=?",
+            (tid,),
+        ).fetchone()
+    return dict(row)
+
+
+def update_voc_ticket(ticket_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM ecommerce_voc_tickets WHERE id=?", (ticket_id,)).fetchone()
+        if cur is None:
+            raise KeyError("售后工单不存在")
+        status = str(payload.get("status") or cur["status"]).strip()
+        if status not in ("pending", "replied", "resolved"):
+            raise ValueError("无效的工单状态")
+        reply = str(payload["compliant_reply"]).strip() if "compliant_reply" in payload else str(cur["compliant_reply"])
+        validate_voc_reply_compliance(reply)
+        conn.execute(
+            "UPDATE ecommerce_voc_tickets SET status=?, compliant_reply=?, updated_at=? WHERE id=?",
+            (status, reply, db.now(), ticket_id),
+        )
+        row = conn.execute(
+            "SELECT t.*, p.name AS profile_name FROM ecommerce_voc_tickets t "
+            "LEFT JOIN profiles p ON p.id = t.profile_id WHERE t.id=?",
+            (ticket_id,),
+        ).fetchone()
+    return dict(row)
+
+
+def delete_voc_ticket(ticket_id: str) -> bool:
+    with db.session() as conn:
+        deleted = conn.execute("DELETE FROM ecommerce_voc_tickets WHERE id=?", (ticket_id,)).rowcount
+    return bool(deleted)
+
+
+def list_affiliate_seeds(stage: str = "all") -> list[dict[str, Any]]:
+    clauses = ["1=1"]
+    params: list[Any] = []
+    if stage and stage != "all":
+        clauses.append("a.stage = ?")
+        params.append(stage)
+    where_sql = " AND ".join(clauses)
+    with db.session() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT a.*, p.name AS store_profile_name
+              FROM ecommerce_affiliate_seeds a
+              LEFT JOIN profiles p ON p.id = a.store_profile_id
+             WHERE {where_sql}
+             ORDER BY a.gmv_driven DESC, a.updated_at DESC
+            """,
+            tuple(params),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def create_affiliate_seed(payload: dict[str, Any]) -> dict[str, Any]:
+    creator = str(payload.get("creator_handle") or "").strip()
+    sku = str(payload.get("product_sku") or "").strip()
+    if not creator or not sku:
+        raise ValueError("请填写带货达人账号与寄样商品名称/SKU")
+    if not creator.startswith("@"):
+        creator = "@" + creator
+    stage = str(payload.get("stage") or "outreach").strip()
+    if stage not in ("outreach", "shipped", "delivered", "posted", "converting"):
+        stage = "outreach"
+
+    store_pid = str(payload.get("store_profile_id") or "").strip() or None
+    platform = _normalize_ecom_platform(payload.get("platform") or "TikTok Shop", sku)
+    aid = _new_id("aff")
+    now_iso = db.now()
+    with db.session() as conn:
+        conn.execute(
+            """
+            INSERT INTO ecommerce_affiliate_seeds (
+              id, store_profile_id, platform, creator_handle, product_sku,
+              commission_pct, sample_tracking_no, stage, video_url,
+              orders_driven, gmv_driven, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                aid,
+                store_pid,
+                platform,
+                creator[:80],
+                sku[:120],
+                max(0.0, min(80.0, float(payload.get("commission_pct") if payload.get("commission_pct") is not None else 15.0))),
+                str(payload.get("sample_tracking_no") or "").strip(),
+                stage,
+                str(payload.get("video_url") or "").strip(),
+                max(0, int(payload.get("orders_driven") or 0)),
+                max(0.0, float(payload.get("gmv_driven") or 0.0)),
+                str(payload.get("notes") or "").strip(),
+                now_iso,
+                now_iso,
+            ),
+        )
+        row = conn.execute(
+            "SELECT a.*, p.name AS store_profile_name FROM ecommerce_affiliate_seeds a "
+            "LEFT JOIN profiles p ON p.id = a.store_profile_id WHERE a.id=?",
+            (aid,),
+        ).fetchone()
+    return dict(row)
+
+
+def update_affiliate_seed(seed_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    with db.session() as conn:
+        cur = conn.execute("SELECT * FROM ecommerce_affiliate_seeds WHERE id=?", (seed_id,)).fetchone()
+        if cur is None:
+            raise KeyError("达人寄样记录不存在")
+        stage = str(payload.get("stage") or cur["stage"]).strip()
+        if stage not in ("outreach", "shipped", "delivered", "posted", "converting"):
+            raise ValueError("无效的寄样履约阶段")
+        tracking = str(payload["sample_tracking_no"]).strip() if "sample_tracking_no" in payload else str(cur["sample_tracking_no"])
+        orders = int(payload["orders_driven"]) if payload.get("orders_driven") is not None else int(cur["orders_driven"])
+        gmv = float(payload["gmv_driven"]) if payload.get("gmv_driven") is not None else float(cur["gmv_driven"])
+        conn.execute(
+            """
+            UPDATE ecommerce_affiliate_seeds
+               SET stage=?, sample_tracking_no=?, orders_driven=?, gmv_driven=?, updated_at=?
+             WHERE id=?
+            """,
+            (stage, tracking, orders, gmv, db.now(), seed_id),
+        )
+        row = conn.execute(
+            "SELECT a.*, p.name AS store_profile_name FROM ecommerce_affiliate_seeds a "
+            "LEFT JOIN profiles p ON p.id = a.store_profile_id WHERE a.id=?",
+            (seed_id,),
+        ).fetchone()
+    return dict(row)
+
+
+def delete_affiliate_seed(seed_id: str) -> bool:
+    with db.session() as conn:
+        deleted = conn.execute("DELETE FROM ecommerce_affiliate_seeds WHERE id=?", (seed_id,)).rowcount
+    return bool(deleted)
+
+
+# ---------------------------------------------------------------------------
+# Unified Dashboard & Exports
+# ---------------------------------------------------------------------------
+
 def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
     ensure_discovered_stores()
     with db.session() as conn:
@@ -716,6 +1319,7 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             """
             SELECT s.*, p.name AS profile_name, p.status AS profile_status,
                    p.store_guard_enabled, p.bound_exit_ip, p.hibernated_at, p.pinned_resident,
+                   p.webrtc_policy, p.browser_timezone,
                    px.name AS proxy_name, px.exit_ip AS proxy_exit_ip, px.country AS proxy_country,
                    px.status AS proxy_status
               FROM ecommerce_stores s
@@ -754,12 +1358,19 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             stores.append(d)
 
     listings = list_listing_monitors(platform=platform)
+    profit_models = list_profit_models()
+    voc_tickets = list_voc_tickets()
+    affiliates = list_affiliate_seeds()
+
     guarded_count = sum(1 for s in stores if s["store_guard_enabled"])
     conflict_count = sum(1 for s in stores if s["health_status"] == "ip_conflict")
     urgent_orders = sum(int(s["unshipped_urgent"] or 0) for s in stores)
     total_gmv = round(sum(float(s["gmv_today"] or 0.0) for s in stores), 2)
+    total_payout = round(sum(float(s["pending_payout"] or 0.0) for s in stores), 2)
     total_orders = sum(int(s["orders_today"] or 0) for s in stores)
     hijack_alerts = sum(1 for m in listings if m["hijack_alert"])
+    pending_voc = sum(1 for v in voc_tickets if v["status"] == "pending")
+    affiliate_gmv = round(sum(float(a["gmv_driven"] or 0.0) for a in affiliates), 2)
 
     return {
         "summary": {
@@ -768,11 +1379,17 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             "ip_conflict_stores": conflict_count,
             "total_orders_today": total_orders,
             "total_gmv_today": total_gmv,
+            "total_pending_payout": total_payout,
             "urgent_unshipped": urgent_orders,
             "hijack_alerts": hijack_alerts,
             "total_listings": len(listings),
+            "saved_profit_skus": len(profit_models),
+            "pending_voc_tickets": pending_voc,
+            "active_affiliates": len(affiliates),
+            "affiliate_gmv_total": affiliate_gmv,
         },
         "platforms": list(ECOM_PLATFORMS),
+        "fee_presets": PLATFORM_FEE_PRESETS,
         "profiles": [
             {
                 **dict(p),
@@ -782,6 +1399,9 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
         ],
         "stores": stores,
         "listings": listings,
+        "profit_models": profit_models,
+        "voc_tickets": voc_tickets,
+        "affiliates": affiliates,
     }
 
 
@@ -791,43 +1411,22 @@ def export_stores_csv() -> str:
     writer = csv.writer(buf)
     writer.writerow(
         [
-            "store_name",
-            "platform",
-            "region",
-            "window_name",
-            "store_guard_enabled",
-            "bound_exit_ip",
-            "proxy_exit_ip",
-            "health_status",
-            "account_health_score",
-            "orders_today",
-            "gmv_today",
-            "unshipped_urgent",
-            "low_stock_skus",
-            "negative_reviews_7d",
-            "unread_tickets",
-            "last_patrol_at",
+            "store_name", "platform", "region", "window_name", "store_guard_enabled",
+            "bound_exit_ip", "proxy_exit_ip", "health_status", "account_health_score",
+            "orders_today", "gmv_today", "pending_payout", "acos", "return_rate",
+            "unshipped_urgent", "low_stock_skus", "negative_reviews_7d", "unread_tickets", "last_patrol_at",
         ]
     )
     for s in dash["stores"]:
         writer.writerow(
             [
-                s["store_name"],
-                s["platform"],
-                s["region"],
-                s.get("profile_name") or "",
+                s["store_name"], s["platform"], s["region"], s.get("profile_name") or "",
                 "yes" if s["store_guard_enabled"] else "no",
-                s.get("bound_exit_ip") or "",
-                s.get("proxy_exit_ip") or "",
-                s["health_status"],
-                s["account_health_score"],
-                s["orders_today"],
-                s["gmv_today"],
-                s["unshipped_urgent"],
-                s["low_stock_skus"],
-                s["negative_reviews_7d"],
-                s["unread_tickets"],
-                s.get("last_patrol_at") or "",
+                s.get("bound_exit_ip") or "", s.get("proxy_exit_ip") or "",
+                s["health_status"], s["account_health_score"], s["orders_today"], s["gmv_today"],
+                s.get("pending_payout") or 0.0, s.get("acos") or 0.0, s.get("return_rate") or 0.0,
+                s["unshipped_urgent"], s["low_stock_skus"], s["negative_reviews_7d"],
+                s["unread_tickets"], s.get("last_patrol_at") or "",
             ]
         )
     return buf.getvalue()

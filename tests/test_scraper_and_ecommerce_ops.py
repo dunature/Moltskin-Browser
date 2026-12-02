@@ -340,3 +340,125 @@ def test_scraper_pool_rotation_swap_out_and_cooldown_circuit_breaker(api, monkey
     res2 = api.post(f"/api/v1/scraper-ops/jobs/{job2['id']}/run", json={"async_run": False}).json()["data"]
     assert res2["status"] == "paused_cooldown"
     assert "验证" in res2["cooldown_reason"] or "冷却" in res2["cooldown_reason"]
+
+
+def test_ecommerce_profit_calculator_cease_desist_voc_compliance_and_affiliates(api):
+    # 1. Live unit-economics & break-even ROAS calculator + saved SKU pipeline
+    calc = api.post(
+        "/api/v1/ecommerce-ops/profit/calculate",
+        json={
+            "fx_rate": 7.20,
+            "sale_price": 49.99,
+            "cogs_cny": 54.0,
+            "first_leg_cny": 18.0,
+            "fulfillment_fee": 5.60,
+            "platform_fee_pct": 15.0,
+            "affiliate_or_ad_pct": 12.0,
+            "return_rate_pct": 4.0,
+            "other_cost": 0.50,
+        },
+    ).json()["data"]
+    assert calc["landed_cogs_usd"] == 10.0
+    assert calc["net_profit_usd"] > 15.0
+    assert calc["margin_pct"] > 30.0
+    assert calc["breakeven_roas"] > 1.0
+
+    saved_sku = api.post(
+        "/api/v1/ecommerce-ops/profit-models",
+        json={
+            "sku_name": "MagSafe Aluminum Charging Stand",
+            "platform": "Amazon",
+            "fx_rate": 7.20,
+            "sale_price": 49.99,
+            "cogs_cny": 54.0,
+            "first_leg_cny": 18.0,
+            "fulfillment_fee": 5.60,
+            "platform_fee_pct": 15.0,
+            "affiliate_or_ad_pct": 12.0,
+            "return_rate_pct": 4.0,
+            "stage": "evaluating",
+        },
+    )
+    assert saved_sku.status_code == 201
+    sku_id = saved_sku.json()["data"]["id"]
+    moved = api.patch(f"/api/v1/ecommerce-ops/profit-models/{sku_id}", json={"stage": "sampling"}).json()["data"]
+    assert moved["stage"] == "sampling"
+
+    # 2. Hijack Cease & Desist warning letter + 1-click dispatch to Scraper Hub review job
+    lst = api.post(
+        "/api/v1/ecommerce-ops/listings",
+        json={
+            "platform": "Amazon",
+            "sku_or_asin": "B0DK99X123",
+            "product_title": "GaN 140W Desktop Charger",
+            "our_price": 89.99,
+            "buybox_price": 76.00,
+            "seller_count": 4,
+            "hijacker_names": "FastDealZ Store",
+        },
+    ).json()["data"]
+    letter_res = api.post(
+        f"/api/v1/ecommerce-ops/listings/{lst['id']}/warning-letter",
+        json={"brand_name": "VoltCraft"},
+    ).json()["data"]
+    assert "FastDealZ Store" in letter_res["letter"]
+    assert "VoltCraft" in letter_res["letter"]
+    assert len(letter_res["checklist"]) == 3
+
+    rev_job = api.post(f"/api/v1/ecommerce-ops/listings/{lst['id']}/scrape-reviews")
+    assert rev_job.status_code == 201
+    assert rev_job.json()["data"]["template_key"] == "ecommerce_product_reviews"
+
+    # 3. VOC After-Sales SLA + Platform Compliance Red-Line Blocker (no review manipulation!)
+    voc = api.post(
+        "/api/v1/ecommerce-ops/voc",
+        json={
+            "platform": "Amazon",
+            "store_name": "VoltCraft US",
+            "ticket_type": "return_dispute",
+            "order_or_asin": "114-8829100-1234567",
+            "buyer_handle": "Jordan K.",
+            "rating": 1,
+            "content": "One USB-C port arrived broken out of the box.",
+        },
+    )
+    assert voc.status_code == 201
+    voc_data = voc.json()["data"]
+    assert voc_data["severity"] == "urgent_sla"
+    assert "replacement" in voc_data["compliant_reply"].lower()
+
+    # Attempting to save a ToS-violating "change your review / 5-star review" bribe MUST be rejected!
+    illegal = api.patch(
+        f"/api/v1/ecommerce-ops/voc/{voc_data['id']}",
+        json={"compliant_reply": "We will send $20 if you change your review to a 5-star review."},
+    )
+    assert illegal.status_code == 422
+
+    resolved = api.patch(
+        f"/api/v1/ecommerce-ops/voc/{voc_data['id']}",
+        json={"status": "resolved"},
+    ).json()["data"]
+    assert resolved["status"] == "resolved"
+
+    # 4. TikTok Shop Affiliate Sample Seeding Tracker
+    aff = api.post(
+        "/api/v1/ecommerce-ops/affiliates",
+        json={
+            "platform": "TikTok Shop",
+            "creator_handle": "desk_guru_us",
+            "product_sku": "GaN 140W Charger",
+            "commission_pct": 18.0,
+            "sample_tracking_no": "940011189922001",
+            "stage": "shipped",
+            "orders_driven": 64,
+            "gmv_driven": 5120.0,
+        },
+    )
+    assert aff.status_code == 201
+    aff_data = aff.json()["data"]
+    assert aff_data["creator_handle"] == "@desk_guru_us"
+
+    dash = api.get("/api/v1/ecommerce-ops/dashboard").json()["data"]
+    assert dash["summary"]["saved_profit_skus"] == 1
+    assert dash["summary"]["active_affiliates"] == 1
+    assert dash["summary"]["affiliate_gmv_total"] == 5120.0
