@@ -28,6 +28,9 @@ def test_semver_ordering_handles_prereleases():
     assert updater.parse_version_key("0.9.0-beta.2") < updater.parse_version_key("0.9.0-beta.3")
     assert updater.parse_version_key("0.9.0-beta.3") < updater.parse_version_key("0.9.0")
     assert updater.parse_version_key("0.9.0") < updater.parse_version_key("0.9.1")
+    assert updater.parse_version_key("0.9.0-beta.2") < updater.parse_version_key("0.10.0-beta")
+    assert updater.parse_version_key("0.10.0-beta") < updater.parse_version_key("0.10.0-beta.1")
+    assert updater.parse_version_key("0.10.0-beta.1") < updater.parse_version_key("0.10.0")
     assert updater.parse_version_key("0.9.1") < updater.parse_version_key("1.0.0")
 
 
@@ -52,22 +55,22 @@ def test_update_check_and_status_endpoints(api, monkeypatch):
             200,
             json=[
                 {
-                    "tag_name": "v0.9.9",
-                    "name": "Moltskin 0.9.9 正式版",
+                    "tag_name": "v99.0.0",
+                    "name": "Moltskin 99.0.0 正式版",
                     "draft": False,
                     "prerelease": False,
                     "published_at": "2026-12-05T08:00:00Z",
-                    "html_url": "https://github.com/yushui2022/Moltskin/releases/tag/v0.9.9",
+                    "html_url": "https://github.com/yushui2022/Moltskin/releases/tag/v99.0.0",
                     "body": "## 更新重点\n- 新增一键升级能力\n- 修复若干体验细节",
                     "assets": [
                         {
-                            "name": "Moltskin-0.9.9-macOS-arm64.dmg",
-                            "browser_download_url": "https://example.com/Moltskin-0.9.9-macOS-arm64.dmg",
+                            "name": "Moltskin-99.0.0-macOS-arm64.dmg",
+                            "browser_download_url": "https://example.com/Moltskin-99.0.0-macOS-arm64.dmg",
                             "size": 231000000,
                         },
                         {
-                            "name": "Moltskin-0.9.9-macOS-arm64.dmg.sha256",
-                            "browser_download_url": "https://example.com/Moltskin-0.9.9-macOS-arm64.dmg.sha256",
+                            "name": "Moltskin-99.0.0-macOS-arm64.dmg.sha256",
+                            "browser_download_url": "https://example.com/Moltskin-99.0.0-macOS-arm64.dmg.sha256",
                             "size": 104,
                         },
                     ],
@@ -90,5 +93,5 @@ def test_update_check_and_status_endpoints(api, monkeypatch):
     assert chk.status_code == 200
     data = chk.json()["data"]
     assert data["has_update"] is True
-    assert data["latest_version"] == "0.9.9"
+    assert data["latest_version"] == "99.0.0"
     assert "新增一键升级能力" in data["notes_summary"]

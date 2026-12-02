@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0-beta — 2026-12-02
+
+### Added & Improved
+
+- **开箱预置 10 大社媒独立窗口与业务分组闭环（`db.py` + `main.py`）**：
+  - 首次安装自动生成 **TikTok、X、Instagram、YouTube、Facebook、LinkedIn、Reddit、Pinterest、Discord、Telegram** 共 10 个预命名独立窗口与预设业务分组（`社媒 · 矩阵主号`、`社媒 · 冷启动养号`、`社媒 · 社群私域`、`电商 · 独立防关联店铺`、`采集 · 轮转号池`），默认直达「浏览器窗口」列表，删除后幂等保留不重复生成。
+  - 补齐窗口与分组全流程闭环：列表「分组」列悬停一键移动/新建分组并移入、分组页「管理窗口」批量增减成员及状态胶囊成员预览（`PUT /api/v1/groups/{group_id}/members`）。
+- **系统网络出口 IP 实时探测与 249 地区真实国旗显示（`proxy_checker.py` + `web/index.html`）**：
+  - 支持读取系统代理（`scutil` / TUN / 环境变量）与离线 MMDB 回退，全面移除旧版橙色「直」徽章，动态展示真实出口国家国旗与公网 IP；补齐 `Shopify`、`Shopee`、`Temu`、`eBay`、`Etsy`、`Walmart` 官方矢量图标。
+- **内容排期月历本地视频/图文拖拽上传与 Claude Code / Codex MCP 直通接口（63 个 MCP 工具）**：
+  - 内置本地素材保险库（`POST /api/v1/social-ops/media`）与无痕文件注入（`DOM.setFileInputFiles`，支持穿透 Shadow DOM / iframe 且零 `Runtime.enable` 痕迹），支持日历单日拖拽、弹窗拖拽及 `同名视频+文案.txt` 批量拖入自动错峰排期。
+  - 新增 `upload_file_to_page`、`stage_social_media`、`schedule_social_post`、`batch_schedule_social_posts`、`list_social_calendar`、`run_social_calendar_task` 共 6 项 MCP 工具。
+- **社媒工作台与中控界面极简化精修**：
+  - **内容排期月历**与**自动养号**彻底解耦；自动养号页精简冗余统计卡，平铺 **TikTok / Reddit / X / Instagram / YouTube / LinkedIn** 6 套预置养号模版卡片，支持一键真实浏览执行并自动休眠释放内存。
+  - 移除「首页」将「浏览器窗口」设为默认落地页；移除右侧 AI 中控栏顶部的冗余接口配置块（统一收敛至系统设置页）；精简账号数据看板冗余告警列实现零横向滚动。
+
 ## 0.9.0-beta.2 — 2026-12-01
 
 ### Added

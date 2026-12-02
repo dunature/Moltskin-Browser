@@ -204,11 +204,11 @@ with MoltskinClient() as client:
 ## Quick Start
 
 > **Desktop Downloads (Zero External Dependencies):**
-> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.10.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.10.0-beta/Moltskin-0.10.0-beta-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.10.0-beta)
 > - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized, Out-of-the-Box)
-1. Download [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2).
+1. Download [`Moltskin-0.10.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.10.0-beta/Moltskin-0.10.0-beta-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.10.0-beta).
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
 3. Double-click **`Moltskin`** in Applications or Launchpad to launch the desktop studio (fully self-contained with custom Chromium 158 kernel, native Menu Bar supervisor, and built-in lossless updater).
 

@@ -205,11 +205,11 @@ with MoltskinClient() as client:
 ## 快速开始
 
 > **桌面安装包下载（零外部环境依赖，开箱即用）：**
-> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2)
+> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.10.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.10.0-beta/Moltskin-0.10.0-beta-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.10.0-beta)
 > - **Windows 10 / 11 x64（便携绿色一体包 `.zip`）**：下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)，解压后双击 **`Moltskin.exe`** 直开（内置自研内核与便携运行环境，不写注册表）· [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### 方式一：macOS Apple Silicon 独立客户端 `.dmg`（Apple 官方公证签名，拖拽即装）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2) 下载 [`Moltskin-0.9.0-beta.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2/Moltskin-0.9.0-beta.2-macOS-arm64.dmg)。
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.10.0-beta) 下载 [`Moltskin-0.10.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.10.0-beta/Moltskin-0.10.0-beta-macOS-arm64.dmg)。
 2. 双击打开镜像，将 **`Moltskin`** 拖入右侧 **`Applications`** 文件夹。
 3. 在「应用程序」或启动台中双击 **`Moltskin`** 即可直接进入工作台（内置自研内核、独立运行环境、右上角菜单栏常驻管家，以及设置页一键无损版本升级）。
 
