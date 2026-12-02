@@ -5308,18 +5308,18 @@ def api_delete_social_warmup(plan_id: str):
 
 
 # ---------------------------------------------------------------------------
-# AI 网页账号池与一键直达工作台 API
+# AI 防封稳定窗口生成与体检 API
 # ---------------------------------------------------------------------------
 
 @app.get("/api/v1/ai-web")
-def api_list_ai_web(platform: str = "all", quota: str = "all"):
-    return {"data": ai_web_ops.list_dashboard(platform=platform, quota=quota)}
+def api_list_ai_web(platform: str = "all", grade: str = "all"):
+    return {"data": ai_web_ops.list_dashboard(platform=platform, grade_filter=grade)}
 
 
 @app.post("/api/v1/ai-web", status_code=201)
 def api_create_ai_web(payload: dict[str, Any]):
     try:
-        return {"data": ai_web_ops.create_or_enroll_account(payload)}
+        return {"data": ai_web_ops.create_stable_window(payload)}
     except ValueError as exc:
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
 
@@ -5327,14 +5327,22 @@ def api_create_ai_web(payload: dict[str, Any]):
 @app.patch("/api/v1/ai-web/{profile_id}")
 def api_update_ai_web(profile_id: str, payload: dict[str, Any]):
     try:
-        return {"data": ai_web_ops.update_account_meta(profile_id, payload)}
+        return {"data": ai_web_ops.update_guard_settings(profile_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ai-web/{profile_id}/harden")
+def api_harden_ai_web(profile_id: str, payload: dict[str, Any] | None = None):
+    try:
+        return {"data": ai_web_ops.harden_window(profile_id, payload)}
     except KeyError as exc:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
 
 
 @app.delete("/api/v1/ai-web/{profile_id}")
 def api_delete_ai_web(profile_id: str):
-    ok = ai_web_ops.remove_from_pool(profile_id)
+    ok = ai_web_ops.remove_from_ai_guard(profile_id)
     if not ok:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "窗口不存在"}})
     return {"data": {"deleted": True, "profile_id": profile_id}}

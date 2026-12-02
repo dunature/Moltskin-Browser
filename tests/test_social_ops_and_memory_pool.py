@@ -367,47 +367,77 @@ def test_media_vault_batch_calendar_and_mcp_tools(api, tmp_path, monkeypatch):
         assert callable(getattr(mcp_server, fn_name, None))
 
 
-def test_ai_web_account_pool_crud_and_cooldown_toggle(api):
+def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api):
+    from moltskin.services.core import db
+
     init_dash = api.get("/api/v1/ai-web").json()["data"]
     cat_keys = [c["key"] for c in init_dash["catalog"]]
-    assert cat_keys == ["chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"]
+    assert cat_keys == ["claude", "chatgpt", "gemini", "grok", "perplexity", "deepseek"]
     assert init_dash["total_count"] == 0
+
+    # Seed a clean US residential proxy
+    px = api.post(
+        "/api/v1/proxies",
+        json={"name": "US Static ISP", "protocol": "socks5", "host": "127.0.0.1", "port": 10808},
+    ).json()["data"]
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE proxies SET exit_ip = '154.12.34.56', country = 'US', timezone = 'America/Los_Angeles', status = 'ok' WHERE id = ?",
+            (px["id"],),
+        )
 
     created = api.post(
         "/api/v1/ai-web",
         json={
             "platform": "claude",
-            "plan_tier": "Max",
-            "name": "Claude · Max 编码主力号",
-            "account_username": "dev@moltskin.ai",
-            "account_password": "secret-claude-pw",
+            "fp_mode": "pure_native",
+            "proxy_id": px["id"],
+            "ip_lock": True,
         },
     )
     assert created.status_code == 201
     item = created.json()["data"]
     pid = item["profile_id"]
     assert item["platform"] == "claude"
-    assert item["plan_tier"] == "Max"
-    assert item["quota_status"] == "available"
-    assert item["has_account_password"] is True
-    assert item["group_name"] == "AI · 网页账号池"
+    assert item["fp_mode"] == "pure_native"
+    assert item["webrtc_ok"] is True
+    assert item["persona_ok"] is True
+    assert item["locale_ok"] is True
+    assert item["ip_lock"] is True
+    assert item["locked_exit_ip"] == "154.12.34.56"
+    assert item["stability_grade"] == "hardened"
+    assert item["stability_score"] >= 90
+    assert item["group_name"] == "AI · 防封稳定环境"
 
-    # Toggle into cooldown and verify filtered dashboard query
-    patched = api.patch(
-        f"/api/v1/ai-web/{pid}",
-        json={"quota_status": "cooldown", "plan_tier": "Pro"},
-    )
-    assert patched.status_code == 200
-    assert patched.json()["data"]["quota_status"] == "cooldown"
-    assert patched.json()["data"]["plan_tier"] == "Pro"
+    # Verify underlying profile really has zero canvas/audio noise and WebRTC locked to proxy
+    prof = api.get(f"/api/v1/profiles/{pid}").json()["data"]
+    assert prof["webrtc_policy"] == "proxy"
+    assert prof["chromium_canvas_noise"] is False
+    assert prof["chromium_audio_noise"] is False
+    assert prof["browser_language"] == "en-US"
+    assert prof["browser_timezone"] == "America/Los_Angeles"
 
-    filtered = api.get("/api/v1/ai-web?platform=claude&quota=cooldown").json()["data"]
-    assert len(filtered["accounts"]) == 1
-    assert filtered["accounts"][0]["profile_id"] == pid
-    assert api.get("/api/v1/ai-web?platform=claude&quota=available").json()["data"]["accounts"] == []
+    # Simulate proxy exit-IP drift -> launch MUST be blocked by `AI_GUARD_IP_DRIFT`
+    with db.session() as conn:
+        conn.execute("UPDATE proxies SET exit_ip = '45.99.88.77' WHERE id = ?", (px["id"],))
+    blocked = api.post(f"/api/v1/profiles/{pid}/launch", json={})
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "AI_GUARD_IP_DRIFT"
 
-    # Remove from AI Web pool while preserving underlying profile
+    # Legacy unhardened profile with WebRTC leak -> `at_risk` -> 1-click harden repairs it
+    legacy = api.post(
+        "/api/v1/profiles",
+        json={"name": "Legacy ChatGPT Win", "social_platform": "chatgpt", "webrtc_policy": "standard"},
+    ).json()["data"]
+    at_risk_list = api.get("/api/v1/ai-web?grade=at_risk").json()["data"]["windows"]
+    assert any(w["profile_id"] == legacy["id"] and w["needs_harden"] is True for w in at_risk_list)
+
+    hardened = api.post(f"/api/v1/ai-web/{legacy['id']}/harden", json={}).json()["data"]
+    assert hardened["webrtc_ok"] is True
+    assert hardened["persona_ok"] is True
+    assert hardened["needs_harden"] is False
+
+    # Remove from AI guard list while preserving underlying profile
     rm = api.delete(f"/api/v1/ai-web/{pid}")
     assert rm.status_code == 200
-    assert api.get("/api/v1/ai-web").json()["data"]["accounts"] == []
     assert api.get(f"/api/v1/profiles/{pid}").status_code == 200

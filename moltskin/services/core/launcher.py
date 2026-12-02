@@ -391,8 +391,9 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             except ValueError as exc:
                 raise LaunchError("PROXY_CREDENTIAL", str(exc), 422) from exc
 
-        from . import ecommerce_ops
+        from . import ai_web_ops, ecommerce_ops
         ecommerce_ops.check_pre_launch_store_guard(conn, profile, proxy)
+        ai_web_ops.check_pre_launch_ai_guard(conn, profile, proxy)
 
     from . import memory_governor
     memory_governor.ensure_capacity_for_launch(profile_id)
@@ -556,6 +557,7 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
 
         try:
             ecommerce_ops.check_pre_launch_store_guard(conn, current, proxy)
+            ai_web_ops.check_pre_launch_ai_guard(conn, current, proxy)
         except LaunchError:
             _close_bridge(session_id)
             raise

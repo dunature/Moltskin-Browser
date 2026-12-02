@@ -220,13 +220,14 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 
 CREATE INDEX IF NOT EXISTS idx_bookmarks_group ON bookmarks(group_id, sort_order);
 
-CREATE TABLE IF NOT EXISTS ai_web_accounts (
-  profile_id    TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
-  platform      TEXT NOT NULL DEFAULT 'chatgpt',
-  plan_tier     TEXT NOT NULL DEFAULT 'Plus',
-  quota_status  TEXT NOT NULL DEFAULT 'available' CHECK (quota_status IN ('available','cooldown','limited')),
-  quota_note    TEXT NOT NULL DEFAULT '',
-  updated_at    TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS ai_web_guards (
+  profile_id     TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  platform       TEXT NOT NULL DEFAULT 'chatgpt',
+  fp_mode        TEXT NOT NULL DEFAULT 'pure_native' CHECK (fp_mode IN ('pure_native','isolated_persona')),
+  ip_lock        INTEGER NOT NULL DEFAULT 0 CHECK (ip_lock IN (0,1)),
+  locked_exit_ip TEXT NOT NULL DEFAULT '',
+  hardware_label TEXT NOT NULL DEFAULT '',
+  updated_at     TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS agent_window_memories (

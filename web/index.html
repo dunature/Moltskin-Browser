@@ -4331,15 +4331,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="nav-group" data-ws-group="ai_web">
         <div class="nav-sec-label">AI 网页工作台</div>
         <a class="nav-item" href="#/ai-web-hub" data-page="ai-web-hub">
-          <svg class="i"><use href="#i-bolt"/></svg><span>AI 网页账号池</span>
+          <svg class="i"><use href="#i-shield"/></svg><span>AI 防封稳定窗口</span>
           <span class="count" id="navAiWebCount" hidden>0</span>
         </a>
         <div class="nav-sec-label">资源与底座</div>
-        <button type="button" class="nav-item" data-page="memory-pool">
-          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
-        </button>
         <button type="button" class="nav-item" data-page="proxies">
           <svg class="i"><use href="#i-globe"/></svg><span>代理 IP 池</span>
+        </button>
+        <button type="button" class="nav-item" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
         </button>
         <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>管理指纹窗口</span>
@@ -6009,22 +6009,22 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ AI 网页工作台：AI 网页账号池与一键直达 ============ -->
+    <!-- ============ AI 网页工作台：AI 防封稳定窗口生成与稳态体检 ============ -->
     <section class="page" id="page-ai-web-hub" data-page="ai-web-hub">
       <header class="page-head">
         <div class="page-title">
-          <h1>AI 网页账号池</h1>
-          <p>多账号独立指纹与固定住宅 IP 防封隔离、订阅档位与限额冷却状态管理、一键直达网页端</p>
+          <h1>AI 防封稳定窗口</h1>
+          <p>针对 Claude、ChatGPT、Gemini 等高风控平台预设同宿主真机指纹、WebRTC 禁泄真实 IP、时区自动对齐与固定 IP 防跳锁，降低封号与降智概率</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="aiWebRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>刷新</span></button>
-          <button class="btn primary" type="button" id="aiWebAddOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>添加 AI 账号</span></button>
+          <button class="btn" type="button" id="aiWebRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>刷新体检</span></button>
+          <button class="btn primary" type="button" id="aiWebAddOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>自定义防封窗口</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
         <div class="wmp-sec-head">
-          <span>主流 AI 网页平台（一键创建独立防关联环境）</span>
-          <span class="muted" style="font-weight:450;font-size:11.5px">每个环境拥有独立 Cookie、Canvas/WebGL 指纹与专属启动页</span>
+          <span>按平台一键生成防封稳定环境</span>
+          <span class="muted" style="font-weight:450;font-size:11.5px">默认开启同宿主真机 GPU 画像 + WebRTC 严格走代理 + 零篡改噪点防 PoW 降智</span>
         </div>
         <div class="wmp-tpl-grid" id="aiWebCatalogGrid"></div>
 
@@ -6033,31 +6033,31 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <select class="select" id="aiWebPlatFilter" aria-label="按 AI 平台筛选" style="height:29px;font-size:12px;width:auto;min-width:128px">
                 <option value="all">全部 AI 平台</option>
-                <option value="chatgpt">ChatGPT</option>
                 <option value="claude">Claude</option>
+                <option value="chatgpt">ChatGPT</option>
                 <option value="gemini">Gemini</option>
                 <option value="grok">Grok</option>
                 <option value="perplexity">Perplexity</option>
                 <option value="deepseek">DeepSeek</option>
               </select>
-              <select class="select" id="aiWebQuotaFilter" aria-label="按额度状态筛选" style="height:29px;font-size:12px;width:auto;min-width:128px">
-                <option value="all">全部额度状态</option>
-                <option value="available">额度可用</option>
-                <option value="cooldown">限额冷却中</option>
-                <option value="pending_cred">待填账密</option>
+              <select class="select" id="aiWebGradeFilter" aria-label="按防封稳态筛选" style="height:29px;font-size:12px;width:auto;min-width:140px">
+                <option value="all">全部稳态诊断</option>
+                <option value="hardened">高稳态防封</option>
+                <option value="needs_proxy">待绑定独立代理</option>
+                <option value="at_risk">存在风控隐患</option>
               </select>
             </div>
-            <span class="muted" id="aiWebCountLabel" style="font-size:12px">共 0 个 AI 网页环境</span>
+            <span class="muted" id="aiWebCountLabel" style="font-size:12px">共 0 个防封窗口</span>
           </div>
           <div style="overflow-x:auto">
-            <table class="grid" aria-label="AI 网页账号池列表" style="min-width:0;width:100%">
+            <table class="grid" aria-label="AI 防封稳定窗口体检列表" style="min-width:0;width:100%">
               <thead>
                 <tr>
-                  <th>窗口 / 登录账号</th>
-                  <th style="width:126px">订阅档位</th>
-                  <th style="width:136px">额度状态</th>
-                  <th style="width:200px">隔离代理 IP</th>
-                  <th style="text-align:right;width:210px">操作</th>
+                  <th>窗口环境 · 硬件与时区</th>
+                  <th style="width:190px">防封指纹策略</th>
+                  <th style="width:225px">代理出口 · 固定 IP 锁</th>
+                  <th style="width:215px">防封稳态评估</th>
+                  <th style="text-align:right;width:195px">操作</th>
                 </tr>
               </thead>
               <tbody id="aiWebRows"></tbody>
@@ -8029,20 +8029,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
-<!-- AI 网页工作台：添加 AI 网页账号弹窗 -->
+<!-- AI 网页工作台：生成或加固 AI 防封稳定窗口弹窗 -->
 <dialog class="mask" id="aiWebAddMask" aria-labelledby="aiWebAddTitle">
-  <div class="modal" style="width:min(480px, 95vw)">
+  <div class="modal" style="width:min(500px, 95vw)">
     <div class="head">
-      <span id="aiWebAddTitle">添加 AI 网页账号</span>
+      <span id="aiWebAddTitle">生成 AI 防封稳定窗口</span>
       <button class="x" type="button" data-close="aiWebAddMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body single" style="display:flex;flex-direction:column;gap:11px">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="field">
-          <label for="awPlatform">AI 网页平台</label>
+          <label for="awPlatform">目标 AI 平台</label>
           <select class="select" id="awPlatform">
-            <option value="chatgpt">ChatGPT (chatgpt.com)</option>
             <option value="claude">Claude (claude.ai)</option>
+            <option value="chatgpt">ChatGPT (chatgpt.com)</option>
             <option value="gemini">Gemini (gemini.google.com)</option>
             <option value="grok">Grok (grok.com)</option>
             <option value="perplexity">Perplexity (perplexity.ai)</option>
@@ -8050,44 +8050,33 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </select>
         </div>
         <div class="field">
-          <label for="awTier">订阅档位</label>
-          <select class="select" id="awTier">
-            <option value="Plus">Plus</option>
-            <option value="Pro">Pro</option>
-            <option value="Team">Team</option>
-            <option value="Max">Max (5x/20x)</option>
-            <option value="Advanced">Advanced</option>
-            <option value="SuperGrok">SuperGrok</option>
-            <option value="Free">Free / Web</option>
+          <label for="awFpMode">防封指纹策略</label>
+          <select class="select" id="awFpMode">
+            <option value="pure_native">纯净真机稳态（零噪点防降智）</option>
+            <option value="isolated_persona">多号微噪隔离（同机多开防关联）</option>
           </select>
         </div>
       </div>
       <div class="field">
-        <label for="awBindProfile">环境归属方式</label>
+        <label for="awBindProfile">生成方式</label>
         <select class="select" id="awBindProfile"></select>
       </div>
       <div class="field" id="awNameWrap">
-        <label for="awName">窗口名称（选填，留空自动按平台+档位命名）</label>
-        <input class="input" id="awName" placeholder="例如：Claude · Pro 主力编码号">
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="field">
-          <label for="awUser">登录邮箱 / 账号（选填）</label>
-          <input class="input" id="awUser" dir="ltr" spellcheck="false" placeholder="user@example.com">
-        </div>
-        <div class="field">
-          <label for="awPass">登录密码（选填，本地加密）</label>
-          <input class="input" id="awPass" type="password" autocomplete="new-password" placeholder="打开网页支持一键自动填入">
-        </div>
+        <label for="awName">窗口名称（选填，留空自动命名）</label>
+        <input class="input" id="awName" placeholder="例如：Claude · 美西静态住宅稳态窗">
       </div>
       <div class="field" id="awProxyWrap">
-        <label for="awProxy">绑定独享代理 IP（选填）</label>
+        <label for="awProxy">绑定纯净静态代理 IP（强烈建议）</label>
         <select class="select" id="awProxy"></select>
       </div>
+      <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text);cursor:pointer">
+        <input type="checkbox" id="awIpLock">
+        <span>开启固定出口 IP 防跳锁（未绑代理或出口 IP 漂移时拦截启动，防止裸奔秒封）</span>
+      </label>
     </div>
     <div class="foot">
       <button class="btn" type="button" data-close="aiWebAddMask">取消</button>
-      <button class="btn primary" type="button" id="awSaveBtn">创建并加入账号池</button>
+      <button class="btn primary" type="button" id="awSaveBtn">生成防封窗口</button>
     </div>
   </div>
 </dialog>
@@ -8208,7 +8197,7 @@ const ACTION_LABEL = {
   "vault.reveal": "查看/复制密码",
   "vault.autofill": "保险箱一键填入",
   "vault.import": "同步窗口凭证",
-  "ai_web.create": "添加 AI 网页账号",
+  "ai_web.create": "生成 AI 防封窗口",
   "profiles.clear_cache": "清理窗口缓存",
   "memory.hibernate": "休眠释放内存",
   "memory.pin": "窗口常驻锁定",
@@ -17682,7 +17671,7 @@ function openLiveViewport(profileId) {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
     social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
-    ai_web: { label: "AI 网页", sub: "ChatGPT / Claude / Gemini 多号防封隔离与一键直达", defaultPage: "ai-web-hub", special: true },
+    ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true },
     ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true, beta: true },
   };
@@ -20217,160 +20206,157 @@ function openLiveViewport(profileId) {
     }
   });
 
-  /* ---- 8. AI 网页账号池与一键直达 (AI Web Account Pool) ---- */
-  const AI_DEFAULT_TIERS = {
-    chatgpt: "Plus",
-    claude: "Pro",
-    gemini: "Advanced",
-    grok: "SuperGrok",
-    perplexity: "Pro",
-    deepseek: "Web",
-  };
-  const AI_TIER_CHOICES = ["Plus", "Pro", "Team", "Max", "Advanced", "SuperGrok", "Web", "Free"];
-
+  /* ---- 8. AI 防封稳定窗口生成与稳态体检 (AI Anti-Ban Stable Windows) ---- */
   window.loadAiWebHub = async function loadAiWebHub() {
     const plat = $("aiWebPlatFilter")?.value || "all";
-    const quota = $("aiWebQuotaFilter")?.value || "all";
+    const grade = $("aiWebGradeFilter")?.value || "all";
     try {
-      const qs = new URLSearchParams({ platform: plat, quota });
+      const qs = new URLSearchParams({ platform: plat, grade });
       const d = await api(`/ai-web?${qs.toString()}`);
       const catalog = d.catalog || [];
-      const accounts = d.accounts || [];
+      const windows = d.windows || [];
       setNavBadge("navAiWebCount", d.total_count || 0);
 
       const gridEl = $("aiWebCatalogGrid");
       if (gridEl) {
         gridEl.innerHTML = catalog.map((c) => {
           const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
-          const cntText = c.count > 0 ? `已建 ${c.count} 个环境` : "未创建环境";
           return `<div class="wmp-tpl-card">
             <div class="wmp-tpl-top">
               <span class="wmp-tpl-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
               <span class="wmp-tpl-name">${esc(c.label)}</span>
-              ${c.count > 0 ? `<span class="ops-badge accent" style="margin-left:auto">${c.count} 个</span>` : ""}
+              ${c.count > 0 ? `<span class="ops-badge accent" style="margin-left:auto">已建 ${c.count} 个</span>` : ""}
             </div>
             <div class="wmp-tpl-desc">${esc(c.summary || "")}</div>
             <div class="wmp-tpl-foot">
-              <span>${esc(cntText)} · 默认 ${esc(c.default_tier || "Pro")}</span>
-              <button class="btn small" type="button" data-ai-quick-create="${esc(c.key)}">+ 一键新建</button>
+              <span>${esc(c.risk_tag || "原生真机防封")}</span>
+              <button class="btn small" type="button" data-ai-quick-create="${esc(c.key)}">生成防封窗口</button>
             </div>
           </div>`;
         }).join("");
       }
 
       if ($("aiWebCountLabel")) {
-        $("aiWebCountLabel").textContent = `共 ${accounts.length} 个 AI 网页环境`;
+        $("aiWebCountLabel").textContent = `共 ${windows.length} 个防封稳定窗口`;
       }
 
       const rowsEl = $("aiWebRows");
       if (!rowsEl) return;
-      if (!accounts.length) {
-        rowsEl.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">暂无匹配的 AI 网页环境，点击上方平台卡片「+ 一键新建」或右上角「添加 AI 账号」即可创建独立防封环境</td></tr>';
+      if (!windows.length) {
+        rowsEl.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">暂无匹配的防封窗口，点击上方任意平台「生成防封窗口」即可自动配置同宿主真机画像与 WebRTC 锁代理</td></tr>';
         return;
       }
 
-      rowsEl.innerHTML = accounts.map((a) => {
-        const meta = SOCIAL_META[a.platform] || { color: "#0f172a", icon: "web", label: a.platform_label || a.platform };
-        const seq = profileSeq(a.profile_id);
-        const isRunning = a.status === "running";
-        const isBusy = state.busy.has(a.profile_id);
+      rowsEl.innerHTML = windows.map((w) => {
+        const meta = SOCIAL_META[w.platform] || { color: "#0f172a", icon: "web", label: w.platform_label || w.platform };
+        const seq = profileSeq(w.profile_id);
+        const isRunning = w.status === "running";
+        const isBusy = state.busy.has(w.profile_id);
         const runBadge = isRunning
           ? '<span class="ops-badge ok" style="margin-left:6px">运行中</span>'
-          : (a.hibernated ? '<span class="ops-badge" style="margin-left:6px">已休眠</span>' : "");
-        const pillLabel = a.account_username ? a.account_username.slice(0, 18) : meta.label;
-        const credPendingHtml = !a.has_account_password
-          ? `<button type="button" class="cred-pending-pill" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}" title="点击填写该 AI 网页账号密码">账号密码待输入中</button>`
-          : "";
+          : (w.hibernated ? '<span class="ops-badge" style="margin-left:6px">已休眠</span>' : "");
 
-        const tierSet = AI_TIER_CHOICES.includes(a.plan_tier) ? AI_TIER_CHOICES : [a.plan_tier, ...AI_TIER_CHOICES];
-        const tierOpts = tierSet.map((t) => `<option value="${esc(t)}"${t === a.plan_tier ? " selected" : ""}>${esc(t)}</option>`).join("");
+        const fpSelect = `<select class="select ai-tier-sel" data-ai-fpmode="${esc(w.profile_id)}" aria-label="防封指纹模式" style="min-width:152px">
+          <option value="pure_native"${w.fp_mode === "pure_native" ? " selected" : ""}>纯净真机（零噪防降智）</option>
+          <option value="isolated_persona"${w.fp_mode === "isolated_persona" ? " selected" : ""}>微噪隔离（多号防关联）</option>
+        </select>`;
+        const webrtcChip = w.webrtc_ok
+          ? '<span class="ops-badge ok" style="margin-top:4px">WebRTC 锁代理</span>'
+          : '<span class="ops-badge danger" style="margin-top:4px">WebRTC 直连泄露</span>';
 
-        const isAvail = a.quota_status === "available";
-        const quotaBadge = `<button type="button" class="ops-badge ${isAvail ? "ok" : "warn"} ai-quota-btn" data-ai-toggle-quota="${esc(a.profile_id)}" data-cur-quota="${esc(a.quota_status)}" title="点击切换额度状态（如触发 3h/5h 对话上限可标记冷却，优先用其他可用号）"><span class="ai-q-dot" aria-hidden="true"></span><span>${isAvail ? "额度可用" : "限额冷却中"}</span></button>`;
-
-        let proxyLabel = "系统网络（直连）";
-        if (a.proxy_id) {
-          const fl = flagOf(a.proxy_country);
-          const cn = countryNameZh(a.proxy_country);
-          const ipPart = a.proxy_exit_ip || (a.proxy_host ? `${a.proxy_host}:${a.proxy_port}` : a.proxy_name);
-          proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || a.proxy_name || "独享代理";
+        let proxyLabel = "未绑代理（本机直连）";
+        if (w.proxy_id) {
+          const fl = flagOf(w.proxy_country);
+          const cn = countryNameZh(w.proxy_country);
+          const ipPart = w.proxy_exit_ip || (w.proxy_host ? `${w.proxy_host}:${w.proxy_port}` : w.proxy_name);
+          proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || w.proxy_name || "独立代理";
         }
+        const lockActive = Boolean(w.ip_lock);
+        const lockBtn = `<button type="button" class="ops-badge ${lockActive ? "ok" : ""} ai-quota-btn" style="margin-top:4px" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="${lockActive ? "1" : "0"}" title="${esc(lockActive ? "已开启固定 IP 防跳锁：未绑代理或出口 IP 变动时将阻止启动" : "点击开启固定出口 IP 防跳锁")}">
+          <span class="ai-q-dot" aria-hidden="true"></span>
+          <span>${lockActive ? (w.locked_exit_ip ? `已锁 IP (${w.locked_exit_ip})` : "已锁固定 IP") : "开启固定 IP 锁"}</span>
+        </button>`;
+
+        const gradeCls = w.stability_grade === "hardened" ? "ok" : (w.stability_grade === "at_risk" ? "danger" : "warn");
+        const issueHint = (w.issues && w.issues.length) ? w.issues[0] : "真机硬件、WebRTC 与代理时区均已对齐";
 
         return `<tr>
           <td>
-            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">
-              <strong style="font-size:13px">#${seq} · ${esc(a.name)}</strong>${runBadge}
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px">
+              <span class="social-pill" style="background:${meta.color}">${brandIcon(meta.icon)}<span>${esc(meta.label)}</span></span>
+              <strong style="font-size:13px">#${seq} · ${esc(w.name)}</strong>${runBadge}
             </div>
-            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:4px">
-              <button type="button" class="social-pill" style="background:${meta.color}" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}" title="${esc(meta.label + (a.account_username ? " · " + a.account_username : " · 点击设置账号密码"))}">${brandIcon(meta.icon)}<span>${esc(pillLabel)}</span></button>
-              ${credPendingHtml}
+            <div class="muted" style="font-size:11.5px;margin-top:4px">
+              ${esc(w.hardware_short)} · ${esc(w.browser_language)} · ${esc(w.browser_timezone)}
             </div>
           </td>
           <td>
-            <select class="select ai-tier-sel" data-ai-tier="${esc(a.profile_id)}" aria-label="订阅档位">${tierOpts}</select>
+            <div>${fpSelect}</div>
+            <div>${webrtcChip}</div>
           </td>
-          <td>${quotaBadge}</td>
           <td>
-            <span class="ai-proxy-cell">
-              <span style="max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(proxyLabel)}">${esc(proxyLabel)}</span>
-              <button type="button" class="ai-proxy-edit" data-ai-proxy="${esc(a.profile_id)}" data-seq="${seq}" title="修改该环境的代理 IP" ${isRunning ? "disabled" : ""}>${icon("edit")}</button>
-            </span>
+            <div class="ai-proxy-cell">
+              <span style="max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${w.proxy_id ? "var(--text)" : "var(--warn)"}" title="${esc(proxyLabel)}">${esc(proxyLabel)}</span>
+              <button type="button" class="ai-proxy-edit" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" title="绑定或更换独立住宅代理 IP" ${isRunning ? "disabled" : ""}>${icon("edit")}</button>
+            </div>
+            <div>${lockBtn}</div>
+          </td>
+          <td>
+            <div><span class="ops-badge ${gradeCls}"><span class="ai-q-dot" aria-hidden="true"></span><span>${esc(w.stability_label)} · ${w.stability_score}分</span></span></div>
+            <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.35">${esc(issueHint)}</div>
           </td>
           <td style="text-align:right;white-space:nowrap">
             ${isRunning
-              ? `<button class="btn small" type="button" data-ai-stop="${esc(a.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
-              : `<button class="btn small primary" type="button" data-ai-open="${esc(a.profile_id)}" ${isBusy ? "disabled" : ""}>打开直达</button>`}
-            <button class="btn small" type="button" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}">账密</button>
-            <button class="btn small ghost" type="button" data-ai-remove="${esc(a.profile_id)}" title="从 AI 账号池移出（保留原窗口）">移出</button>
+              ? `<button class="btn small" type="button" data-ai-stop="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
+              : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开窗口</button>`}
+            ${w.needs_harden
+              ? `<button class="btn small" type="button" data-ai-harden="${esc(w.profile_id)}" title="一键修复同宿主真机画像、WebRTC 锁代理与时区对齐">一键加固</button>`
+              : `<button class="btn small" type="button" data-ai-fp="${esc(w.profile_id)}" title="查看或微调底层指纹参数">指纹</button>`}
+            <button class="btn small ghost" type="button" data-ai-remove="${esc(w.profile_id)}" title="从防封列表移出（保留原浏览器窗口）">移出</button>
           </td>
         </tr>`;
       }).join("");
     } catch (err) {
-      toast("加载 AI 网页账号池失败：" + err.message, true);
+      toast("加载 AI 防封窗口失败：" + err.message, true);
     }
   };
 
-  function openAiWebAddModal(presetPlatform = "chatgpt") {
+  function openAiWebAddModal(presetPlatform = "claude") {
     if ($("awPlatform")) {
-      $("awPlatform").value = AI_DEFAULT_TIERS[presetPlatform] ? presetPlatform : "chatgpt";
+      $("awPlatform").value = SOCIAL_META[presetPlatform] ? presetPlatform : "claude";
     }
-    if ($("awTier")) {
-      $("awTier").value = AI_DEFAULT_TIERS[$("awPlatform")?.value] || "Plus";
-    }
+    if ($("awFpMode")) $("awFpMode").value = "pure_native";
     if ($("awBindProfile")) {
-      $("awBindProfile").innerHTML = profileOptionsHtml("新建独立防关联窗口（推荐）");
+      $("awBindProfile").innerHTML = profileOptionsHtml("新建独立防封稳定窗口（推荐）");
       $("awBindProfile").value = "";
     }
     if ($("awNameWrap")) $("awNameWrap").hidden = false;
-    if ($("awProxyWrap")) $("awProxyWrap").hidden = false;
     if ($("awName")) $("awName").value = "";
-    if ($("awUser")) $("awUser").value = "";
-    if ($("awPass")) $("awPass").value = "";
     if ($("awProxy")) {
-      const opts = [['', '系统网络（创建后可随时换绑住宅 IP）'], ...(state.proxies || []).map((px) => [
+      const opts = [['', '暂不绑定（稍后在行内绑定纯净住宅 IP）'], ...(state.proxies || []).map((px) => [
         px.id,
         `${px.name} · ${(px.protocol || "http").toUpperCase()}://${px.host}:${px.port}${px.exit_ip ? " (" + px.exit_ip + ")" : ""}`,
       ])];
       $("awProxy").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
     }
+    if ($("awIpLock")) $("awIpLock").checked = false;
     openModal("aiWebAddMask");
   }
 
-  $("awPlatform")?.addEventListener("change", () => {
-    const defTier = AI_DEFAULT_TIERS[$("awPlatform").value];
-    if (defTier && $("awTier")) $("awTier").value = defTier;
+  $("awProxy")?.addEventListener("change", () => {
+    if ($("awIpLock") && $("awProxy").value) $("awIpLock").checked = true;
   });
 
   $("awBindProfile")?.addEventListener("change", () => {
     const bindExisting = Boolean($("awBindProfile").value);
     if ($("awNameWrap")) $("awNameWrap").hidden = bindExisting;
-    if ($("awProxyWrap")) $("awProxyWrap").hidden = bindExisting;
+    if ($("awSaveBtn")) $("awSaveBtn").textContent = bindExisting ? "一键加固该窗口" : "生成防封窗口";
   });
 
   $("aiWebRefreshBtn")?.addEventListener("click", () => window.loadAiWebHub());
-  $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal("chatgpt"));
+  $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal("claude"));
   $("aiWebPlatFilter")?.addEventListener("change", () => window.loadAiWebHub());
-  $("aiWebQuotaFilter")?.addEventListener("change", () => window.loadAiWebHub());
+  $("aiWebGradeFilter")?.addEventListener("change", () => window.loadAiWebHub());
 
   $("awSaveBtn")?.addEventListener("click", async () => {
     const btn = $("awSaveBtn");
@@ -20380,18 +20366,17 @@ function openLiveViewport(profileId) {
         method: "POST",
         body: JSON.stringify({
           platform: $("awPlatform").value,
-          plan_tier: $("awTier").value,
+          fp_mode: $("awFpMode").value,
           profile_id: $("awBindProfile").value,
           name: $("awName").value.trim(),
-          account_username: $("awUser").value.trim(),
-          account_password: $("awPass").value,
           proxy_id: $("awProxy").value,
+          ip_lock: Boolean($("awIpLock")?.checked),
         }),
       });
       closeModal("aiWebAddMask");
       await refresh({ silent: true });
       await window.loadAiWebHub();
-      toast(`已加入 AI 网页账号池：${created.name || created.platform}`);
+      toast(`已生成防封稳定环境：${created.name || created.platform}`);
     } catch (err) {
       toast(err.message, true);
     } finally {
@@ -20400,14 +20385,15 @@ function openLiveViewport(profileId) {
   });
 
   $("page-ai-web-hub")?.addEventListener("change", async (e) => {
-    const tierSel = e.target.closest("[data-ai-tier]");
-    if (!tierSel) return;
+    const fpSel = e.target.closest("[data-ai-fpmode]");
+    if (!fpSel) return;
     try {
-      await api(`/ai-web/${tierSel.dataset.aiTier}`, {
+      await api(`/ai-web/${fpSel.dataset.aiFpmode}`, {
         method: "PATCH",
-        body: JSON.stringify({ plan_tier: tierSel.value }),
+        body: JSON.stringify({ fp_mode: fpSel.value }),
       });
-      toast(`订阅档位已更新为 ${tierSel.value}`);
+      toast(fpSel.value === "pure_native" ? "已切换为纯净真机稳态（零噪点防降智）" : "已切换为多号微噪防关联模式");
+      window.loadAiWebHub();
     } catch (err) {
       toast(err.message, true);
       window.loadAiWebHub();
@@ -20422,11 +20408,11 @@ function openLiveViewport(profileId) {
       try {
         const created = await api("/ai-web", {
           method: "POST",
-          body: JSON.stringify({ platform: plat }),
+          body: JSON.stringify({ platform: plat, fp_mode: "pure_native" }),
         });
         await refresh({ silent: true });
         await window.loadAiWebHub();
-        toast(`已新建独立环境：${created.name || plat}`);
+        toast(`已生成防封稳定窗口：${created.name || plat}`);
       } catch (err) {
         toast(err.message, true);
       } finally {
@@ -20435,17 +20421,39 @@ function openLiveViewport(profileId) {
       return;
     }
 
-    const quotaBtn = e.target.closest("[data-ai-toggle-quota]");
-    if (quotaBtn) {
-      const nextQuota = quotaBtn.dataset.curQuota === "available" ? "cooldown" : "available";
+    const lockBtn = e.target.closest("[data-ai-toggle-iplock]");
+    if (lockBtn) {
+      const nextLock = lockBtn.dataset.locked !== "1";
       try {
-        await api(`/ai-web/${quotaBtn.dataset.aiToggleQuota}`, {
+        await api(`/ai-web/${lockBtn.dataset.aiToggleIplock}`, {
           method: "PATCH",
-          body: JSON.stringify({ quota_status: nextQuota }),
+          body: JSON.stringify({ ip_lock: nextLock }),
         });
-        toast(nextQuota === "cooldown" ? "已标记为限额冷却中" : "已恢复为额度可用");
+        toast(nextLock ? "已开启固定 IP 防跳锁（未绑代理或跳 IP 时阻止启动）" : "已关闭固定 IP 锁");
         window.loadAiWebHub();
       } catch (err) { toast(err.message, true); }
+      return;
+    }
+
+    const hardenBtn = e.target.closest("[data-ai-harden]");
+    if (hardenBtn) {
+      hardenBtn.disabled = true;
+      try {
+        await api(`/ai-web/${hardenBtn.dataset.aiHarden}/harden`, { method: "POST", body: "{}" });
+        await refresh({ silent: true });
+        await window.loadAiWebHub();
+        toast("已完成同宿主真机指纹、WebRTC 防泄露与时区对齐加固");
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        hardenBtn.disabled = false;
+      }
+      return;
+    }
+
+    const fpBtn = e.target.closest("[data-ai-fp]");
+    if (fpBtn) {
+      openProfileModal(fpBtn.dataset.aiFp, { section: "profileFingerprint" });
       return;
     }
 
@@ -20463,15 +20471,6 @@ function openLiveViewport(profileId) {
       return;
     }
 
-    const credBtn = e.target.closest("[data-ai-cred]");
-    if (credBtn) {
-      openProfileModal(credBtn.dataset.aiCred, {
-        section: "profileSocial",
-        credPlatform: credBtn.dataset.aiPlat || "",
-      });
-      return;
-    }
-
     const proxyBtn = e.target.closest("[data-ai-proxy]");
     if (proxyBtn) {
       openQuickProxyModal(proxyBtn.dataset.aiProxy, proxyBtn.dataset.seq || "");
@@ -20484,7 +20483,7 @@ function openLiveViewport(profileId) {
         await api(`/ai-web/${rmBtn.dataset.aiRemove}`, { method: "DELETE" });
         await refresh({ silent: true });
         await window.loadAiWebHub();
-        toast("已从 AI 账号池移出");
+        toast("已从防封列表移出");
       } catch (err) { toast(err.message, true); }
     }
   });
