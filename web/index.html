@@ -1073,6 +1073,14 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .ws-pop-item:hover { background: #f3f3f5; }
 :root[data-mode="dark"] .ws-pop-item:hover { background: rgb(255 255 255 / 7%); }
 .ws-pop-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; font-weight: 600; font-size: 12.5px; color: var(--text); }
+.ws-pop-title-wrap { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.ws-beta-tag {
+  display: inline-flex; align-items: center; height: 15px; padding: 0 4.5px;
+  border-radius: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: .02em; line-height: 1;
+  color: var(--muted); background: rgb(15 23 42 / 5%); border: 1px solid var(--border);
+}
+:root[data-mode="dark"] .ws-beta-tag { background: rgb(255 255 255 / 7%); }
+.ws-slot-beta { height: 13px; padding: 0 3px; font-size: 8.5px; margin-left: 1px; }
 .ws-pop-badges { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .ws-pop-sub { font-size: 11px; color: var(--muted); font-weight: 400; }
 .ws-stage-tag {
@@ -4083,7 +4091,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
 
       <div class="nav-group" data-ws-group="ecommerce">
-        <div class="nav-sec-label">跨境电商工作台</div>
+        <div class="nav-sec-label">跨境电商工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
         <a class="nav-item" href="#/ecommerce-hub" data-page="ecommerce-hub">
           <svg class="i"><use href="#i-shield"/></svg><span>店铺防关联与巡检</span>
           <span class="count" id="navEcomAlerts" hidden>0</span>
@@ -4113,7 +4121,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
 
       <div class="nav-group" data-ws-group="scraper">
-        <div class="nav-sec-label">数据采集工作台</div>
+        <div class="nav-sec-label">数据采集工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
         <a class="nav-item" href="#/scraper-hub" data-page="scraper-hub">
           <svg class="i"><use href="#i-bolt"/></svg><span>轮转采集与结果库</span>
           <span class="count" id="navScraperRecs" hidden>0</span>
@@ -16846,8 +16854,8 @@ function openLiveViewport(profileId) {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
     social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
-    ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true },
-    scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true },
+    ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true, beta: true },
+    scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true, beta: true },
   };
   const SPECIAL_MODES = ["social", "ecommerce", "scraper"];
 
@@ -16862,7 +16870,7 @@ function openLiveViewport(profileId) {
     if (!slotBtn) return;
     const meta = WS_MODES[defaultSpecialMode] || WS_MODES.social;
     slotBtn.dataset.wsPick = defaultSpecialMode;
-    slotBtn.textContent = meta.label;
+    slotBtn.innerHTML = `${esc(meta.label)}${meta.beta ? '<span class="ws-beta-tag ws-slot-beta">Beta</span>' : ""}`;
   }
 
   function applyWsModeDom(mode) {
@@ -16897,7 +16905,7 @@ function openLiveViewport(profileId) {
       return `
         <div class="ws-pop-item" role="menuitem" tabindex="0" data-ws-menu-pick="${key}">
           <div class="ws-pop-top">
-            <span>${esc(meta.label)}</span>
+            <span class="ws-pop-title-wrap"><span>${esc(meta.label)}</span>${meta.beta ? '<span class="ws-beta-tag">Beta</span>' : ""}</span>
             <span class="ws-pop-badges">${curTag}${pinControl}</span>
           </div>
           <div class="ws-pop-sub">${esc(meta.sub)}</div>
