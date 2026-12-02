@@ -16362,16 +16362,17 @@ function openLiveViewport(profileId) {
       ? list.map((a) => {
           const deltaStr = a.followers_delta > 0 ? `+${fmtCompact(a.followers_delta)}` : String(a.followers_delta || 0);
           const note = (a.health_notes && a.health_notes[0]) || "尚未采集页面指标";
-          const platBadge = typeof socialBrandBadge === "function" && a.platform && a.platform !== "Web"
-            ? socialBrandBadge(a.platform)
+          const profRef = state.profiles.find((p) => p.id === a.profile_id) || { id: a.profile_id, name: a.profile_name, social_platform: a.platform };
+          const platBadge = typeof agentAvatar === "function"
+            ? agentAvatar(profRef, true)
             : `<span class="tag">${esc(a.platform || "Web")}</span>`;
           return `<tr>
-            <td>
+            <td style="max-width:225px">
               <div style="display:flex;align-items:center;gap:8px;min-width:0">
                 ${platBadge}
                 <div style="min-width:0">
                   <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#${profileSeq(a.profile_id)} ${esc(a.profile_name)}</div>
-                  <div class="muted" style="font-size:11.5px">${esc(a.handle)}${a.hibernated ? " · 已休眠省内存" : (a.status === "running" ? " · 运行中" : "")}</div>
+                  <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.handle)}${a.hibernated ? " · 已休眠省内存" : (a.status === "running" ? " · 运行中" : "")}</div>
                 </div>
               </div>
             </td>
@@ -16382,10 +16383,10 @@ function openLiveViewport(profileId) {
             </td>
             <td class="nowrap" style="font-variant-numeric:tabular-nums">
               <strong>${fmtCompact(a.views_7d)}</strong>
-              <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}% 互动</span>
+              <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}%</span>
               ${a.zero_view_streak >= 3 ? `<span class="ops-badge danger" style="margin-left:5px">连0播×${a.zero_view_streak}</span>` : ""}
             </td>
-            <td style="max-width:310px">
+            <td style="max-width:205px">
               <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">${healthBadgeHtml(a.health_status)}</div>
               <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc((a.health_notes || []).join("；"))}">${esc(note)}</div>
             </td>
