@@ -38,6 +38,7 @@ from platforms import current as host_platform
 from . import backup as backup_store
 from . import (
     agent as side_agent,
+    ai_web_ops,
     bookmarks_warmup,
     cdp,
     chromium_presets,
@@ -5304,3 +5305,36 @@ def api_delete_social_warmup(plan_id: str):
     if not ok:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "养号计划不存在"}})
     return {"data": {"deleted": True, "id": plan_id}}
+
+
+# ---------------------------------------------------------------------------
+# AI 网页账号池与一键直达工作台 API
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/ai-web")
+def api_list_ai_web(platform: str = "all", quota: str = "all"):
+    return {"data": ai_web_ops.list_dashboard(platform=platform, quota=quota)}
+
+
+@app.post("/api/v1/ai-web", status_code=201)
+def api_create_ai_web(payload: dict[str, Any]):
+    try:
+        return {"data": ai_web_ops.create_or_enroll_account(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/ai-web/{profile_id}")
+def api_update_ai_web(profile_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ai_web_ops.update_account_meta(profile_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ai-web/{profile_id}")
+def api_delete_ai_web(profile_id: str):
+    ok = ai_web_ops.remove_from_pool(profile_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "窗口不存在"}})
+    return {"data": {"deleted": True, "profile_id": profile_id}}

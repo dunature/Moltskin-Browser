@@ -1113,6 +1113,7 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .profit-metric-item strong { font-size: 14px; font-weight: 620; color: var(--text); }
 .side[data-ws-mode="base"] .nav-group:not([data-ws-group="base"]),
 .side[data-ws-mode="social"] .nav-group:not([data-ws-group="social"]),
+.side[data-ws-mode="ai_web"] .nav-group:not([data-ws-group="ai_web"]),
 .side[data-ws-mode="ecommerce"] .nav-group:not([data-ws-group="ecommerce"]),
 .side[data-ws-mode="scraper"] .nav-group:not([data-ws-group="scraper"]) { display: none; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
@@ -1173,6 +1174,20 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 :root[data-mode="dark"] .ops-badge.ok { background: rgb(22 101 52 / 22%); border-color: rgb(34 197 94 / 35%); color: #86efac; }
 :root[data-mode="dark"] .ops-badge.warn { background: rgb(146 64 14 / 24%); border-color: rgb(245 158 11 / 35%); color: #fcd34d; }
 :root[data-mode="dark"] .ops-badge.danger { background: rgb(153 27 27 / 24%); border-color: rgb(239 68 68 / 35%); color: #fca5a5; }
+.ai-quota-btn { cursor: pointer; transition: filter .12s, border-color .12s; }
+.ai-quota-btn:hover { filter: brightness(.96); }
+.ai-q-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.select.ai-tier-sel {
+  height: 26px; width: auto; min-width: 88px; padding: 0 24px 0 8px;
+  border-radius: 5px; font-size: 11.5px; font-weight: 560; background-color: var(--panel-2);
+}
+.ai-proxy-cell { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ai-proxy-edit {
+  border: 0; background: transparent; color: var(--dim); cursor: pointer; padding: 2px 4px; border-radius: 4px;
+  display: inline-grid; place-items: center;
+}
+.ai-proxy-edit:hover { background: var(--panel-2); color: var(--text); }
+.ai-proxy-edit .i { width: 12.5px; height: 12.5px; }
 
 /* Preset Account Warm-up Templates */
 .wmp-sec-head {
@@ -4214,6 +4229,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   <symbol id="b-web" viewBox="0 0 24 24"><rect x="2.8" y="4" width="18.4" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.8 9h18.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6.5" cy="6.5" r="1" fill="currentColor"/><circle cx="9.8" cy="6.5" r="1" fill="currentColor"/></symbol>
   <symbol id="b-google" viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></symbol>
   <symbol id="b-github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+  <symbol id="b-chatgpt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" d="M12 3.2a4.4 4.4 0 0 1 4.1 2.8 4.4 4.4 0 0 1 4.3 2.2 4.4 4.4 0 0 1-.4 4.8 4.4 4.4 0 0 1-1.9 4.5 4.4 4.4 0 0 1-4.6 1.3A4.4 4.4 0 0 1 9.5 21a4.4 4.4 0 0 1-4.1-2.8 4.4 4.4 0 0 1-4.2-2.2 4.4 4.4 0 0 1 .4-4.8 4.4 4.4 0 0 1 1.9-4.5 4.4 4.4 0 0 1 4.6-1.3A4.4 4.4 0 0 1 12 3.2Zm0 5.3 3.2 1.85v3.7L12 15.9l-3.2-1.85v-3.7L12 8.5Z"/></symbol>
+  <symbol id="b-claude" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"><path d="M12 2.8v18.4M2.8 12h18.4M5.5 5.5l13 13M18.5 5.5l-13 13M7.4 3.8l9.2 16.4M20.2 7.4 3.8 16.6"/></g><circle cx="12" cy="12" r="2.3" fill="currentColor"/></symbol>
+  <symbol id="b-gemini" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.2c.55 5.15 4.65 9.25 9.8 9.8-5.15.55-9.25 4.65-9.8 9.8-.55-5.15-4.65-9.25-9.8-9.8 5.15-.55 9.25-4.65 9.8-9.8Z"/></symbol>
+  <symbol id="b-grok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.3 19.7 19.7 4.3" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
+  <symbol id="b-perplexity" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5.2 6.2 12 12l6.8-5.8M5.2 6.2v11.6L12 12m6.8-5.8v11.6L12 12M5.2 12h13.6"/></g></symbol>
+  <symbol id="b-deepseek" viewBox="0 0 24 24"><path fill="currentColor" d="M19.8 6.4c-1.5-.2-2.7.5-3.4 1.6-1.4-.9-3.2-1.3-5.1-1-3.9.6-6.9 3.8-6.9 7.5 0 3.1 2.3 5.5 5.6 5.5 3.1 0 5.9-1.8 7.3-4.6.8-1.6 1.1-3.3.9-5 1.3-.3 2.5-1.3 2.9-2.7.2-.7-.3-1.2-1.3-1.3Zm-8.7 6.8a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></symbol>
   <symbol id="i-cookie" viewBox="0 0 24 24"><path d="M20.5 12.5A8.5 8.5 0 1 1 11.5 3.5a3.4 3.4 0 0 0 4 4 3.4 3.4 0 0 0 5 5z"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="13" cy="15" r=".9" fill="currentColor" stroke="none"/><circle cx="16" cy="10.5" r=".9" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
@@ -4301,6 +4322,24 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="nav-sec-label">资源与底座</div>
         <button type="button" class="nav-item" data-page="memory-pool">
           <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+        </button>
+        <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
+          <svg class="i"><use href="#i-window"/></svg><span>管理指纹窗口</span>
+        </button>
+      </div>
+
+      <div class="nav-group" data-ws-group="ai_web">
+        <div class="nav-sec-label">AI 网页工作台</div>
+        <a class="nav-item" href="#/ai-web-hub" data-page="ai-web-hub">
+          <svg class="i"><use href="#i-bolt"/></svg><span>AI 网页账号池</span>
+          <span class="count" id="navAiWebCount" hidden>0</span>
+        </a>
+        <div class="nav-sec-label">资源与底座</div>
+        <button type="button" class="nav-item" data-page="memory-pool">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
+        </button>
+        <button type="button" class="nav-item" data-page="proxies">
+          <svg class="i"><use href="#i-globe"/></svg><span>代理 IP 池</span>
         </button>
         <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>管理指纹窗口</span>
@@ -5964,6 +6003,64 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                 </tr>
               </thead>
               <tbody id="scraperRecordsRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ AI 网页工作台：AI 网页账号池与一键直达 ============ -->
+    <section class="page" id="page-ai-web-hub" data-page="ai-web-hub">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>AI 网页账号池</h1>
+          <p>多账号独立指纹与固定住宅 IP 防封隔离、订阅档位与限额冷却状态管理、一键直达网页端</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" id="aiWebRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>刷新</span></button>
+          <button class="btn primary" type="button" id="aiWebAddOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>添加 AI 账号</span></button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="wmp-sec-head">
+          <span>主流 AI 网页平台（一键创建独立防关联环境）</span>
+          <span class="muted" style="font-weight:450;font-size:11.5px">每个环境拥有独立 Cookie、Canvas/WebGL 指纹与专属启动页</span>
+        </div>
+        <div class="wmp-tpl-grid" id="aiWebCatalogGrid"></div>
+
+        <div class="card" style="padding:0;overflow:hidden">
+          <div style="padding:11px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <select class="select" id="aiWebPlatFilter" aria-label="按 AI 平台筛选" style="height:29px;font-size:12px;width:auto;min-width:128px">
+                <option value="all">全部 AI 平台</option>
+                <option value="chatgpt">ChatGPT</option>
+                <option value="claude">Claude</option>
+                <option value="gemini">Gemini</option>
+                <option value="grok">Grok</option>
+                <option value="perplexity">Perplexity</option>
+                <option value="deepseek">DeepSeek</option>
+              </select>
+              <select class="select" id="aiWebQuotaFilter" aria-label="按额度状态筛选" style="height:29px;font-size:12px;width:auto;min-width:128px">
+                <option value="all">全部额度状态</option>
+                <option value="available">额度可用</option>
+                <option value="cooldown">限额冷却中</option>
+                <option value="pending_cred">待填账密</option>
+              </select>
+            </div>
+            <span class="muted" id="aiWebCountLabel" style="font-size:12px">共 0 个 AI 网页环境</span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="grid" aria-label="AI 网页账号池列表" style="min-width:0;width:100%">
+              <thead>
+                <tr>
+                  <th>窗口 / 登录账号</th>
+                  <th style="width:126px">订阅档位</th>
+                  <th style="width:136px">额度状态</th>
+                  <th style="width:200px">隔离代理 IP</th>
+                  <th style="text-align:right;width:210px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="aiWebRows"></tbody>
             </table>
           </div>
         </div>
@@ -7932,6 +8029,69 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
+<!-- AI 网页工作台：添加 AI 网页账号弹窗 -->
+<dialog class="mask" id="aiWebAddMask" aria-labelledby="aiWebAddTitle">
+  <div class="modal" style="width:min(480px, 95vw)">
+    <div class="head">
+      <span id="aiWebAddTitle">添加 AI 网页账号</span>
+      <button class="x" type="button" data-close="aiWebAddMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:11px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label for="awPlatform">AI 网页平台</label>
+          <select class="select" id="awPlatform">
+            <option value="chatgpt">ChatGPT (chatgpt.com)</option>
+            <option value="claude">Claude (claude.ai)</option>
+            <option value="gemini">Gemini (gemini.google.com)</option>
+            <option value="grok">Grok (grok.com)</option>
+            <option value="perplexity">Perplexity (perplexity.ai)</option>
+            <option value="deepseek">DeepSeek (chat.deepseek.com)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="awTier">订阅档位</label>
+          <select class="select" id="awTier">
+            <option value="Plus">Plus</option>
+            <option value="Pro">Pro</option>
+            <option value="Team">Team</option>
+            <option value="Max">Max (5x/20x)</option>
+            <option value="Advanced">Advanced</option>
+            <option value="SuperGrok">SuperGrok</option>
+            <option value="Free">Free / Web</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="awBindProfile">环境归属方式</label>
+        <select class="select" id="awBindProfile"></select>
+      </div>
+      <div class="field" id="awNameWrap">
+        <label for="awName">窗口名称（选填，留空自动按平台+档位命名）</label>
+        <input class="input" id="awName" placeholder="例如：Claude · Pro 主力编码号">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label for="awUser">登录邮箱 / 账号（选填）</label>
+          <input class="input" id="awUser" dir="ltr" spellcheck="false" placeholder="user@example.com">
+        </div>
+        <div class="field">
+          <label for="awPass">登录密码（选填，本地加密）</label>
+          <input class="input" id="awPass" type="password" autocomplete="new-password" placeholder="打开网页支持一键自动填入">
+        </div>
+      </div>
+      <div class="field" id="awProxyWrap">
+        <label for="awProxy">绑定独享代理 IP（选填）</label>
+        <select class="select" id="awProxy"></select>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="aiWebAddMask">取消</button>
+      <button class="btn primary" type="button" id="awSaveBtn">创建并加入账号池</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 const TOKEN = "__MOLTSKIN_TOKEN__";
 window.__MOLTSKIN_API_TOKEN__ = TOKEN;
@@ -8048,6 +8208,7 @@ const ACTION_LABEL = {
   "vault.reveal": "查看/复制密码",
   "vault.autofill": "保险箱一键填入",
   "vault.import": "同步窗口凭证",
+  "ai_web.create": "添加 AI 网页账号",
   "profiles.clear_cache": "清理窗口缓存",
   "memory.hibernate": "休眠释放内存",
   "memory.pin": "窗口常驻锁定",
@@ -8408,6 +8569,7 @@ function go(page) {
   if (page === "social-radar" && typeof window.loadSocialRadar === "function") window.loadSocialRadar();
   if (["ecommerce-hub", "ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page) && typeof window.loadEcommerceHub === "function") window.loadEcommerceHub();
   if (page === "scraper-hub" && typeof window.loadScraperHub === "function") window.loadScraperHub();
+  if (page === "ai-web-hub" && typeof window.loadAiWebHub === "function") window.loadAiWebHub();
   if (location.hash !== "#/" + page) history.replaceState(null, "", "#/" + page);
   if (fromDrawer) {
     const title = $("page-" + page).querySelector("h1");
@@ -13365,6 +13527,7 @@ async function refresh({ silent = false } = {}) {
     if (state.page === "proxies") renderProxies();
     if (state.page === "extensions") renderExtensions();
     if (state.page === "schedules") renderSchedules();
+    if (state.page === "ai-web-hub" && typeof window.loadAiWebHub === "function") window.loadAiWebHub();
     renderAgentWelcomeState(false);
     if (agentState.open && !agentState.monitorHiddenByUser) syncRunningWindowsToMonitor();
   } catch (err) {
@@ -13432,6 +13595,12 @@ const SOCIAL_META = {
   ebay: { label: "eBay", icon: "ebay", color: "#0064D2", url: "https://www.ebay.com/sh/ovw" },
   etsy: { label: "Etsy", icon: "etsy", color: "#F1641E", url: "https://www.etsy.com/your/shops/me/dashboard" },
   walmart: { label: "Walmart", icon: "walmart", color: "#0071CE", url: "https://seller.walmart.com/" },
+  chatgpt: { label: "ChatGPT", icon: "chatgpt", color: "#10a37f", url: "https://chatgpt.com/" },
+  claude: { label: "Claude", icon: "claude", color: "#d97757", url: "https://claude.ai/new" },
+  gemini: { label: "Gemini", icon: "gemini", color: "#1a73e8", url: "https://gemini.google.com/app" },
+  grok: { label: "Grok", icon: "grok", color: "#09090b", url: "https://grok.com/" },
+  perplexity: { label: "Perplexity", icon: "perplexity", color: "#20808d", url: "https://www.perplexity.ai/" },
+  deepseek: { label: "DeepSeek", icon: "deepseek", color: "#4d6bfe", url: "https://chat.deepseek.com/" },
   custom: { label: "Web", icon: "web", color: "#475569", url: "" },
 };
 
@@ -14055,12 +14224,19 @@ const AGENT_PLATFORMS = {
   ebay: ["ebay", "#0064D2"],
   etsy: ["etsy", "#F1641E"],
   walmart: ["walmart", "#0071CE"],
+  chatgpt: ["chatgpt", "#10a37f"],
+  claude: ["claude", "#d97757"],
+  gemini: ["gemini", "#1a73e8"],
+  grok: ["grok", "#09090b"],
+  perplexity: ["perplexity", "#20808d"],
+  deepseek: ["deepseek", "#4d6bfe"],
 };
 const AGENT_PLATFORM_NAMES = {
   x: "X", twitter: "X", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", reddit: "Reddit",
   youtube: "YouTube", discord: "Discord", linkedin: "LinkedIn", telegram: "Telegram", pinterest: "Pinterest",
   amazon: "Amazon", tiktok_shop: "TikTok Shop", shopify: "Shopify", shopee: "Shopee", temu: "Temu",
   ebay: "eBay", etsy: "Etsy", walmart: "Walmart",
+  chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini", grok: "Grok", perplexity: "Perplexity", deepseek: "DeepSeek",
 };
 
 function agentAvatar(p, small = false) {
@@ -17506,10 +17682,11 @@ function openLiveViewport(profileId) {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
     social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
+    ai_web: { label: "AI 网页", sub: "ChatGPT / Claude / Gemini 多号防封隔离与一键直达", defaultPage: "ai-web-hub", special: true },
     ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true, beta: true },
   };
-  const SPECIAL_MODES = ["social", "ecommerce", "scraper"];
+  const SPECIAL_MODES = ["social", "ai_web", "ecommerce", "scraper"];
 
   let defaultSpecialMode = localStorage.getItem("moltskin.ws_default_special") || "social";
   if (!SPECIAL_MODES.includes(defaultSpecialMode)) defaultSpecialMode = "social";
@@ -17596,6 +17773,8 @@ function openLiveViewport(profileId) {
   window.syncWorkspaceModeForPage = function syncWorkspaceModeForPage(page) {
     if (["social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
       applyWsModeDom("social");
+    } else if (page === "ai-web-hub") {
+      applyWsModeDom("ai_web");
     } else if (["ecommerce-hub", "ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page)) {
       applyWsModeDom("ecommerce");
     } else if (page === "scraper-hub") {
@@ -20034,6 +20213,278 @@ function openLiveViewport(profileId) {
       try {
         await api(`/social-ops/warmup/${delBtn.dataset.wmpDel}`, { method: "DELETE" });
         window.loadSocialWarmup();
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+
+  /* ---- 8. AI 网页账号池与一键直达 (AI Web Account Pool) ---- */
+  const AI_DEFAULT_TIERS = {
+    chatgpt: "Plus",
+    claude: "Pro",
+    gemini: "Advanced",
+    grok: "SuperGrok",
+    perplexity: "Pro",
+    deepseek: "Web",
+  };
+  const AI_TIER_CHOICES = ["Plus", "Pro", "Team", "Max", "Advanced", "SuperGrok", "Web", "Free"];
+
+  window.loadAiWebHub = async function loadAiWebHub() {
+    const plat = $("aiWebPlatFilter")?.value || "all";
+    const quota = $("aiWebQuotaFilter")?.value || "all";
+    try {
+      const qs = new URLSearchParams({ platform: plat, quota });
+      const d = await api(`/ai-web?${qs.toString()}`);
+      const catalog = d.catalog || [];
+      const accounts = d.accounts || [];
+      setNavBadge("navAiWebCount", d.total_count || 0);
+
+      const gridEl = $("aiWebCatalogGrid");
+      if (gridEl) {
+        gridEl.innerHTML = catalog.map((c) => {
+          const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
+          const cntText = c.count > 0 ? `已建 ${c.count} 个环境` : "未创建环境";
+          return `<div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+              <span class="wmp-tpl-name">${esc(c.label)}</span>
+              ${c.count > 0 ? `<span class="ops-badge accent" style="margin-left:auto">${c.count} 个</span>` : ""}
+            </div>
+            <div class="wmp-tpl-desc">${esc(c.summary || "")}</div>
+            <div class="wmp-tpl-foot">
+              <span>${esc(cntText)} · 默认 ${esc(c.default_tier || "Pro")}</span>
+              <button class="btn small" type="button" data-ai-quick-create="${esc(c.key)}">+ 一键新建</button>
+            </div>
+          </div>`;
+        }).join("");
+      }
+
+      if ($("aiWebCountLabel")) {
+        $("aiWebCountLabel").textContent = `共 ${accounts.length} 个 AI 网页环境`;
+      }
+
+      const rowsEl = $("aiWebRows");
+      if (!rowsEl) return;
+      if (!accounts.length) {
+        rowsEl.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">暂无匹配的 AI 网页环境，点击上方平台卡片「+ 一键新建」或右上角「添加 AI 账号」即可创建独立防封环境</td></tr>';
+        return;
+      }
+
+      rowsEl.innerHTML = accounts.map((a) => {
+        const meta = SOCIAL_META[a.platform] || { color: "#0f172a", icon: "web", label: a.platform_label || a.platform };
+        const seq = profileSeq(a.profile_id);
+        const isRunning = a.status === "running";
+        const isBusy = state.busy.has(a.profile_id);
+        const runBadge = isRunning
+          ? '<span class="ops-badge ok" style="margin-left:6px">运行中</span>'
+          : (a.hibernated ? '<span class="ops-badge" style="margin-left:6px">已休眠</span>' : "");
+        const pillLabel = a.account_username ? a.account_username.slice(0, 18) : meta.label;
+        const credPendingHtml = !a.has_account_password
+          ? `<button type="button" class="cred-pending-pill" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}" title="点击填写该 AI 网页账号密码">账号密码待输入中</button>`
+          : "";
+
+        const tierSet = AI_TIER_CHOICES.includes(a.plan_tier) ? AI_TIER_CHOICES : [a.plan_tier, ...AI_TIER_CHOICES];
+        const tierOpts = tierSet.map((t) => `<option value="${esc(t)}"${t === a.plan_tier ? " selected" : ""}>${esc(t)}</option>`).join("");
+
+        const isAvail = a.quota_status === "available";
+        const quotaBadge = `<button type="button" class="ops-badge ${isAvail ? "ok" : "warn"} ai-quota-btn" data-ai-toggle-quota="${esc(a.profile_id)}" data-cur-quota="${esc(a.quota_status)}" title="点击切换额度状态（如触发 3h/5h 对话上限可标记冷却，优先用其他可用号）"><span class="ai-q-dot" aria-hidden="true"></span><span>${isAvail ? "额度可用" : "限额冷却中"}</span></button>`;
+
+        let proxyLabel = "系统网络（直连）";
+        if (a.proxy_id) {
+          const fl = flagOf(a.proxy_country);
+          const cn = countryNameZh(a.proxy_country);
+          const ipPart = a.proxy_exit_ip || (a.proxy_host ? `${a.proxy_host}:${a.proxy_port}` : a.proxy_name);
+          proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || a.proxy_name || "独享代理";
+        }
+
+        return `<tr>
+          <td>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">
+              <strong style="font-size:13px">#${seq} · ${esc(a.name)}</strong>${runBadge}
+            </div>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:4px">
+              <button type="button" class="social-pill" style="background:${meta.color}" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}" title="${esc(meta.label + (a.account_username ? " · " + a.account_username : " · 点击设置账号密码"))}">${brandIcon(meta.icon)}<span>${esc(pillLabel)}</span></button>
+              ${credPendingHtml}
+            </div>
+          </td>
+          <td>
+            <select class="select ai-tier-sel" data-ai-tier="${esc(a.profile_id)}" aria-label="订阅档位">${tierOpts}</select>
+          </td>
+          <td>${quotaBadge}</td>
+          <td>
+            <span class="ai-proxy-cell">
+              <span style="max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(proxyLabel)}">${esc(proxyLabel)}</span>
+              <button type="button" class="ai-proxy-edit" data-ai-proxy="${esc(a.profile_id)}" data-seq="${seq}" title="修改该环境的代理 IP" ${isRunning ? "disabled" : ""}>${icon("edit")}</button>
+            </span>
+          </td>
+          <td style="text-align:right;white-space:nowrap">
+            ${isRunning
+              ? `<button class="btn small" type="button" data-ai-stop="${esc(a.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
+              : `<button class="btn small primary" type="button" data-ai-open="${esc(a.profile_id)}" ${isBusy ? "disabled" : ""}>打开直达</button>`}
+            <button class="btn small" type="button" data-ai-cred="${esc(a.profile_id)}" data-ai-plat="${esc(a.platform)}">账密</button>
+            <button class="btn small ghost" type="button" data-ai-remove="${esc(a.profile_id)}" title="从 AI 账号池移出（保留原窗口）">移出</button>
+          </td>
+        </tr>`;
+      }).join("");
+    } catch (err) {
+      toast("加载 AI 网页账号池失败：" + err.message, true);
+    }
+  };
+
+  function openAiWebAddModal(presetPlatform = "chatgpt") {
+    if ($("awPlatform")) {
+      $("awPlatform").value = AI_DEFAULT_TIERS[presetPlatform] ? presetPlatform : "chatgpt";
+    }
+    if ($("awTier")) {
+      $("awTier").value = AI_DEFAULT_TIERS[$("awPlatform")?.value] || "Plus";
+    }
+    if ($("awBindProfile")) {
+      $("awBindProfile").innerHTML = profileOptionsHtml("新建独立防关联窗口（推荐）");
+      $("awBindProfile").value = "";
+    }
+    if ($("awNameWrap")) $("awNameWrap").hidden = false;
+    if ($("awProxyWrap")) $("awProxyWrap").hidden = false;
+    if ($("awName")) $("awName").value = "";
+    if ($("awUser")) $("awUser").value = "";
+    if ($("awPass")) $("awPass").value = "";
+    if ($("awProxy")) {
+      const opts = [['', '系统网络（创建后可随时换绑住宅 IP）'], ...(state.proxies || []).map((px) => [
+        px.id,
+        `${px.name} · ${(px.protocol || "http").toUpperCase()}://${px.host}:${px.port}${px.exit_ip ? " (" + px.exit_ip + ")" : ""}`,
+      ])];
+      $("awProxy").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+    }
+    openModal("aiWebAddMask");
+  }
+
+  $("awPlatform")?.addEventListener("change", () => {
+    const defTier = AI_DEFAULT_TIERS[$("awPlatform").value];
+    if (defTier && $("awTier")) $("awTier").value = defTier;
+  });
+
+  $("awBindProfile")?.addEventListener("change", () => {
+    const bindExisting = Boolean($("awBindProfile").value);
+    if ($("awNameWrap")) $("awNameWrap").hidden = bindExisting;
+    if ($("awProxyWrap")) $("awProxyWrap").hidden = bindExisting;
+  });
+
+  $("aiWebRefreshBtn")?.addEventListener("click", () => window.loadAiWebHub());
+  $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal("chatgpt"));
+  $("aiWebPlatFilter")?.addEventListener("change", () => window.loadAiWebHub());
+  $("aiWebQuotaFilter")?.addEventListener("change", () => window.loadAiWebHub());
+
+  $("awSaveBtn")?.addEventListener("click", async () => {
+    const btn = $("awSaveBtn");
+    btn.disabled = true;
+    try {
+      const created = await api("/ai-web", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: $("awPlatform").value,
+          plan_tier: $("awTier").value,
+          profile_id: $("awBindProfile").value,
+          name: $("awName").value.trim(),
+          account_username: $("awUser").value.trim(),
+          account_password: $("awPass").value,
+          proxy_id: $("awProxy").value,
+        }),
+      });
+      closeModal("aiWebAddMask");
+      await refresh({ silent: true });
+      await window.loadAiWebHub();
+      toast(`已加入 AI 网页账号池：${created.name || created.platform}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("page-ai-web-hub")?.addEventListener("change", async (e) => {
+    const tierSel = e.target.closest("[data-ai-tier]");
+    if (!tierSel) return;
+    try {
+      await api(`/ai-web/${tierSel.dataset.aiTier}`, {
+        method: "PATCH",
+        body: JSON.stringify({ plan_tier: tierSel.value }),
+      });
+      toast(`订阅档位已更新为 ${tierSel.value}`);
+    } catch (err) {
+      toast(err.message, true);
+      window.loadAiWebHub();
+    }
+  });
+
+  $("page-ai-web-hub")?.addEventListener("click", async (e) => {
+    const quickBtn = e.target.closest("[data-ai-quick-create]");
+    if (quickBtn) {
+      const plat = quickBtn.dataset.aiQuickCreate;
+      quickBtn.disabled = true;
+      try {
+        const created = await api("/ai-web", {
+          method: "POST",
+          body: JSON.stringify({ platform: plat }),
+        });
+        await refresh({ silent: true });
+        await window.loadAiWebHub();
+        toast(`已新建独立环境：${created.name || plat}`);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        quickBtn.disabled = false;
+      }
+      return;
+    }
+
+    const quotaBtn = e.target.closest("[data-ai-toggle-quota]");
+    if (quotaBtn) {
+      const nextQuota = quotaBtn.dataset.curQuota === "available" ? "cooldown" : "available";
+      try {
+        await api(`/ai-web/${quotaBtn.dataset.aiToggleQuota}`, {
+          method: "PATCH",
+          body: JSON.stringify({ quota_status: nextQuota }),
+        });
+        toast(nextQuota === "cooldown" ? "已标记为限额冷却中" : "已恢复为额度可用");
+        window.loadAiWebHub();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+
+    const openBtn = e.target.closest("[data-ai-open]");
+    if (openBtn) {
+      await startProfile(openBtn.dataset.aiOpen);
+      window.loadAiWebHub();
+      return;
+    }
+
+    const stopBtn = e.target.closest("[data-ai-stop]");
+    if (stopBtn) {
+      await stopProfile(stopBtn.dataset.aiStop);
+      window.loadAiWebHub();
+      return;
+    }
+
+    const credBtn = e.target.closest("[data-ai-cred]");
+    if (credBtn) {
+      openProfileModal(credBtn.dataset.aiCred, {
+        section: "profileSocial",
+        credPlatform: credBtn.dataset.aiPlat || "",
+      });
+      return;
+    }
+
+    const proxyBtn = e.target.closest("[data-ai-proxy]");
+    if (proxyBtn) {
+      openQuickProxyModal(proxyBtn.dataset.aiProxy, proxyBtn.dataset.seq || "");
+      return;
+    }
+
+    const rmBtn = e.target.closest("[data-ai-remove]");
+    if (rmBtn) {
+      try {
+        await api(`/ai-web/${rmBtn.dataset.aiRemove}`, { method: "DELETE" });
+        await refresh({ silent: true });
+        await window.loadAiWebHub();
+        toast("已从 AI 账号池移出");
       } catch (err) { toast(err.message, true); }
     }
   });

@@ -365,3 +365,49 @@ def test_media_vault_batch_calendar_and_mcp_tools(api, tmp_path, monkeypatch):
         "run_social_calendar_task",
     ):
         assert callable(getattr(mcp_server, fn_name, None))
+
+
+def test_ai_web_account_pool_crud_and_cooldown_toggle(api):
+    init_dash = api.get("/api/v1/ai-web").json()["data"]
+    cat_keys = [c["key"] for c in init_dash["catalog"]]
+    assert cat_keys == ["chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"]
+    assert init_dash["total_count"] == 0
+
+    created = api.post(
+        "/api/v1/ai-web",
+        json={
+            "platform": "claude",
+            "plan_tier": "Max",
+            "name": "Claude · Max 编码主力号",
+            "account_username": "dev@moltskin.ai",
+            "account_password": "secret-claude-pw",
+        },
+    )
+    assert created.status_code == 201
+    item = created.json()["data"]
+    pid = item["profile_id"]
+    assert item["platform"] == "claude"
+    assert item["plan_tier"] == "Max"
+    assert item["quota_status"] == "available"
+    assert item["has_account_password"] is True
+    assert item["group_name"] == "AI · 网页账号池"
+
+    # Toggle into cooldown and verify filtered dashboard query
+    patched = api.patch(
+        f"/api/v1/ai-web/{pid}",
+        json={"quota_status": "cooldown", "plan_tier": "Pro"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["data"]["quota_status"] == "cooldown"
+    assert patched.json()["data"]["plan_tier"] == "Pro"
+
+    filtered = api.get("/api/v1/ai-web?platform=claude&quota=cooldown").json()["data"]
+    assert len(filtered["accounts"]) == 1
+    assert filtered["accounts"][0]["profile_id"] == pid
+    assert api.get("/api/v1/ai-web?platform=claude&quota=available").json()["data"]["accounts"] == []
+
+    # Remove from AI Web pool while preserving underlying profile
+    rm = api.delete(f"/api/v1/ai-web/{pid}")
+    assert rm.status_code == 200
+    assert api.get("/api/v1/ai-web").json()["data"]["accounts"] == []
+    assert api.get(f"/api/v1/profiles/{pid}").status_code == 200
