@@ -279,6 +279,22 @@ def test_saved_memory_card_is_read_only_and_quick_cfg_removed(panel):
     expect(panel).to_have_url("http://panel.test/#/windows")
     expect(panel.locator("#page-windows")).to_have_class(re.compile(r"\bactive\b"))
 
+    # Verify pending-password prompt appears when password unset and clears once configured
+    panel.evaluate(
+        "() => api('/profiles', {method: 'POST', body: JSON.stringify({name: 'TikTok 测试号', social_platform: 'tiktok'})})"
+    )
+    panel.evaluate("refresh()")
+    row = panel.locator("#rows tr").filter(has_text="TikTok 测试号")
+    pending_btn = row.get_by_role("button", name="账号密码待输入中")
+    expect(pending_btn).to_be_visible()
+    pending_btn.click()
+    expect(panel.locator("#profileSocial")).to_be_visible()
+    panel.locator("#fAccountUser").fill("@tiktok_demo")
+    panel.locator("#fAccountPass").fill("s3cret-pass!")
+    panel.locator("#confirmProfile").click()
+    expect(row.get_by_role("button", name="账号密码待输入中")).to_have_count(0)
+    expect(row).to_contain_text("@tiktok_demo")
+
 
 def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):
     from moltskin.services.core import agent

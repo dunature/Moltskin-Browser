@@ -1770,7 +1770,7 @@ table.grid { width: 100%; min-width: 1000px; border-collapse: separate; border-s
 #profileTable th, #profileTable td { padding-left: 9px; padding-right: 9px; }
 #profileTable td.col-actions { z-index: 1; }
 #profileTable td { height: 48px; }
-#profileTable .profile-identity { max-width: clamp(220px, 26vw, 420px); }
+#profileTable .profile-identity { min-width: 244px; max-width: clamp(256px, 28vw, 440px); }
 #profileTable .cfg .stack { max-width: clamp(115px, 11vw, 180px); }
 #profileTable .open-btn:not(.stop), .env-card .open-btn:not(.stop) { color: var(--accent-strong); background: var(--panel); border-color: var(--accent-border); }
 #profileTable .open-btn:not(.stop):hover, .env-card .open-btn:not(.stop):hover { background: var(--accent-hover); }
@@ -2755,6 +2755,16 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; flex: none;
   transition: border-color .15s, color .15s, background .15s;
 }
+.cred-pending-pill {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px;
+  border: 1px dashed #cbd5e1; background: var(--panel-2); color: var(--muted);
+  font-size: 10.5px; font-weight: 500; line-height: 1; cursor: pointer; white-space: nowrap; flex: none;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.cred-pending-pill:hover {
+  border-style: solid; border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong);
+}
+:root[data-mode="dark"] .cred-pending-pill { border-color: #3f3f46; }
 .mini-act:hover { border-color: var(--brand, #2563eb); color: var(--brand, #2563eb); background: #f8fafc; }
 #syncMask[hidden], #bookmarksMask[hidden], #pasteHumanMask[hidden], #warmupMask[hidden],
 #syncMask [hidden], #bookmarksMask [hidden], #pasteHumanMask [hidden], #warmupMask [hidden] {
@@ -8660,7 +8670,7 @@ function cardHtml(p) {
       <input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}">
       <div class="grow">
         <button type="button" class="env-card-name" data-action="detail" data-id="${p.id}" aria-haspopup="dialog">${esc(p.name)}</button>
-        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-group" data-id="${p.id}" title="点击调整所属分组">${esc(p.group?.name || "未分组")}</button></div>
+        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-group" data-id="${p.id}" title="点击调整所属分组">${esc(p.group?.name || "未分组")}</button>${!p.has_account_password ? ` · <button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>` : ""}</div>
       </div>
       ${statusHtml(p)}
     </div>
@@ -9054,6 +9064,11 @@ async function handleProfileAction(e) {
   if (action === "quick-group") return openQuickGroupModal([id]);
   if (action === "quick-proxy") return openQuickProxyModal(id, el.dataset.seq);
   if (action === "quick-tags") return openQuickTagsModal(id);
+  if (action === "edit-credentials") {
+    await openProfileModal(id, { section: "profileSocial" });
+    setTimeout(() => ($("fAccountUser")?.value ? $("fAccountPass") : $("fAccountUser"))?.focus(), 60);
+    return;
+  }
   if (action === "copy-totp") return copyProfileTotp(id);
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
@@ -13415,6 +13430,9 @@ function socialRowBadges(p) {
     parts.push(`<span class="social-pill-group">${pills}${acctChip}</span>`);
   } else if (p.account_username) {
     parts.push(`<span class="social-pill" style="background:#334155" title="${esc(p.account_username)}">${esc(p.account_username.slice(0, 14))}</span>`);
+  }
+  if (!p.has_account_password) {
+    parts.push(`<button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>`);
   }
   if (p.has_totp) {
     parts.push(`<button type="button" class="mini-act" data-action="copy-totp" data-id="${p.id}" title="点击复制当前 6 位 2FA 动态验证码">2FA</button>`);
