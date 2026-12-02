@@ -70,9 +70,10 @@ def test_profile_model_and_export_field_sets_match(api):
     assert created.status_code == 201
     profile = created.json()["data"]
     # Relationships are represented by group/proxy objects in the export; secret inputs are write-only.
-    write_only = {"account_password", "totp_secret"}
+    write_only = {"account_password", "totp_secret", "platform_credentials"}
     exportable = profile_fields - {"group_id", "proxy_id"} - write_only
     assert (exportable - {"fingerprint"}) <= set(profile)
+    assert "platform_accounts" in profile
     assert write_only.isdisjoint(profile)
 
     exported = api.get("/api/v1/export/profiles").raise_for_status().json()["profiles"][0]
