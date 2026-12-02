@@ -5360,7 +5360,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="muted" id="socialAnalyticsCount" style="margin-left:auto;font-size:12px"></span>
           </div>
           <div style="overflow-x:auto">
-            <table class="grid" aria-label="社媒账号数据台账">
+            <table class="grid" style="min-width:0" aria-label="社媒账号数据台账">
               <thead>
                 <tr>
                   <th>账号 / 绑定环境</th>
@@ -20082,6 +20082,9 @@ function openLiveViewport(profileId) {
   });
 
   setTimeout(refreshSideMemSummary, 800);
+  if (state.page && state.page !== "windows" && state.page !== "home") {
+    go(state.page);
+  }
   setInterval(refreshSideMemSummary, 15000);
 })();
 </script>
