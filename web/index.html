@@ -4074,10 +4074,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <a class="nav-item" href="#/social-analytics" data-page="social-analytics">
           <svg class="i"><use href="#i-sliders"/></svg><span>账号数据与检测</span>
         </a>
-        <a class="nav-item" href="#/social-remix" data-page="social-remix">
-          <svg class="i"><use href="#i-copy"/></svg><span>一稿多发裂变台</span>
-          <span class="count" id="navSocialRemix" hidden>0</span>
-        </a>
         <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
           <svg class="i"><use href="#i-calendar"/></svg><span>排期与养号月历</span>
           <span class="count" id="navSocialCal" hidden>0</span>
@@ -5348,65 +5344,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <tbody id="radarCompetitorRows"></tbody>
             </table>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ 社媒运营：一稿多发与矩阵裂变工坊 ============ -->
-    <section class="page" id="page-social-remix" data-page="social-remix">
-      <header class="page-head">
-        <div class="page-title">
-          <h1>一稿多发与矩阵裂变工坊</h1>
-          <p>按各指纹窗口专属人设（Persona）差异化改写防判重、扫描平台违禁限流词并错峰批量灌入月历</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn" type="button" onclick="go('social-calendar')"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>查看排期月历</button>
-          <button class="btn primary" type="button" id="rmxGenerateBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>按窗口人设裂变 &amp; 预检</button>
-        </div>
-      </header>
-      <div class="scroll" style="padding-bottom:28px">
-        <div class="profit-calc-grid">
-          <section class="panel" style="margin:0">
-            <div class="panel-head">
-              <span>1. 输入母稿卖点 / 选题核心信息</span>
-              <select class="select" id="rmxToneHint" style="height:27px;width:auto;min-width:128px;font-size:12px" aria-label="叙事切入风格">
-                <option value="一线实测干货">一线实测干货</option>
-                <option value="痛点反差故事">痛点反差故事</option>
-                <option value="极简效率清单">极简效率清单</option>
-              </select>
-            </div>
-            <div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
-              <textarea class="input" id="rmxSourceTopic" rows="5" placeholder="输入 1 条核心卖点、功能更新或选题原话（例如：把 20 个海外社媒矩阵号放进智能时间片内存池，闲置窗口自动休眠至 0MB，16G 内存也能稳跑多平台排期与养号）…"></textarea>
-              <div class="muted" style="font-size:11.5px">系统将根据 TikTok（前3秒Hook）、X（精炼观点）、Reddit（去标签社区讨论）、LinkedIn（B2B洞察）自动生成低重合度版本并执行平台敏感词预检。</div>
-            </div>
-          </section>
-
-          <section class="panel" style="margin:0;display:flex;flex-direction:column">
-            <div class="panel-head">
-              <span>2. 选择目标分发矩阵窗口</span>
-              <span class="muted" style="font-size:11.5px">不勾选则默认取前 4 个社媒环境</span>
-            </div>
-            <div style="padding:14px 16px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
-              <div class="pool-check-grid" id="rmxProfileGrid" style="max-height:132px"></div>
-              <div class="muted" style="font-size:11.5px">提示：处于「阶梯养号冷启动期（开启发帖防呆锁）」的新号在批量入月历时会自动受到保护拦截。</div>
-            </div>
-          </section>
-        </div>
-
-        <div class="card">
-          <div class="vault-toolbar">
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
-              <input type="checkbox" id="rmxSelectAll" checked>
-              <span>全选草稿</span>
-            </label>
-            <span class="muted" style="font-size:12px">首条排期：</span>
-            <input class="input" type="datetime-local" id="rmxStartTime" style="width:auto;height:30px;font-size:12px">
-            <span class="muted" style="font-size:12px">错峰间隔(分)：</span>
-            <input class="input" type="number" id="rmxStaggerMin" min="5" max="720" value="35" style="width:68px;height:30px;font-size:12px">
-            <button class="btn small primary" type="button" id="rmxPushCalBtn"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>错峰批量排入月历</button>
-            <span class="muted" id="rmxDraftsCount" style="margin-left:auto;font-size:12px"></span>
-          </div>
-          <div id="rmxVariantsList"></div>
         </div>
       </div>
     </section>
@@ -8220,7 +8157,6 @@ function go(page) {
   if (typeof window.syncWorkspaceModeForPage === "function") window.syncWorkspaceModeForPage(page);
   if (page === "memory-pool" && typeof window.loadMemoryPool === "function") window.loadMemoryPool();
   if (page === "social-analytics" && typeof window.loadSocialAnalytics === "function") window.loadSocialAnalytics();
-  if (page === "social-remix" && typeof window.loadSocialRemix === "function") window.loadSocialRemix();
   if (page === "social-calendar" && typeof window.loadSocialCalendar === "function") window.loadSocialCalendar();
   if (page === "social-warmup" && typeof window.loadSocialWarmup === "function") window.loadSocialWarmup();
   if (page === "social-radar" && typeof window.loadSocialRadar === "function") window.loadSocialRadar();
@@ -17095,7 +17031,7 @@ function openLiveViewport(profileId) {
   };
 
   window.syncWorkspaceModeForPage = function syncWorkspaceModeForPage(page) {
-    if (["social-analytics", "social-remix", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
+    if (["social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
       applyWsModeDom("social");
     } else if (["ecommerce-hub", "ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page)) {
       applyWsModeDom("ecommerce");
@@ -19068,161 +19004,8 @@ function openLiveViewport(profileId) {
     }
   });
 
-  /* ---------------- 7. 一稿多发裂变工坊 + 新号 7/14 天阶梯养号剧本库 ---------------- */
-  let remixDrafts = [];
+  /* ---------------- 7. 新号 7/14 天阶梯养号剧本库 ---------------- */
   let warmupDash = null;
-
-  function renderRemixProfileSelector() {
-    if (!$("rmxProfileGrid")) return;
-    const checkedNow = new Set([...document.querySelectorAll('input[name="rmxProfId"]:checked')].map((el) => el.value));
-    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
-    $("rmxProfileGrid").innerHTML = sorted.map((p) => {
-      const guarded = Boolean(p.store_guard_enabled);
-      const plat = p.social_platform ? ` · ${p.social_platform.split(",")[0]}` : "";
-      const isChecked = checkedNow.size ? checkedNow.has(p.id) : !guarded;
-      return `<label class="pool-check-item${guarded ? " guarded" : ""}">
-        <input type="checkbox" name="rmxProfId" value="${esc(p.id)}" ${guarded ? "disabled" : (isChecked ? "checked" : "")}>
-        <span>#${profileSeq(p.id)} ${esc(p.name)}${esc(plat)}${guarded ? " · 店铺" : ""}</span>
-      </label>`;
-    }).join("") || `<div class="muted" style="font-size:12px">暂无社媒窗口</div>`;
-  }
-
-  function remixRiskBadge(level) {
-    if (level === "high_risk") return `<span class="ops-badge danger">高危限流词预警</span>`;
-    if (level === "caution") return `<span class="ops-badge warn">平台降权提示</span>`;
-    return `<span class="ops-badge ok">预检通过 · 零敏感词</span>`;
-  }
-
-  function renderRemixDrafts() {
-    const unpushed = remixDrafts.filter((d) => !d.pushed_task_id).length;
-    if ($("navSocialRemix")) {
-      $("navSocialRemix").hidden = !unpushed;
-      $("navSocialRemix").textContent = String(unpushed);
-    }
-    if ($("rmxDraftsCount")) $("rmxDraftsCount").textContent = `共 ${remixDrafts.length} 条矩阵裂变草稿`;
-    if ($("rmxStartTime") && !$("rmxStartTime").value) {
-      const d = new Date(Date.now() + 30 * 60000);
-      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-      $("rmxStartTime").value = d.toISOString().slice(0, 16);
-    }
-    if (!$("rmxVariantsList")) return;
-    $("rmxVariantsList").innerHTML = remixDrafts.length
-      ? remixDrafts.map((d) => {
-          const flagsText = (d.risk_flags || []).join("；");
-          return `<article class="signal-card">
-            <div class="signal-head">
-              <div class="signal-meta">
-                <input type="checkbox" class="rmx-cb" value="${esc(d.id)}" ${d.pushed_task_id ? "disabled" : "checked"}>
-                <strong>#${profileSeq(d.profile_id)} ${esc(d.profile_name || d.platform)}</strong>
-                <span class="ops-badge accent">${esc(d.platform)} · ${esc(d.hook_style || "原生改写")}</span>
-                <span class="ops-badge">查重重合度 ${Number(d.similarity_pct || 0).toFixed(1)}%</span>
-                ${remixRiskBadge(d.risk_level)}
-                ${d.pushed_task_id ? '<span class="ops-badge ok">已错峰排入月历</span>' : ""}
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                ${d.risk_level !== "clean" ? `<button class="btn small primary" type="button" data-rmx-sanitize="${esc(d.id)}">一键去敏清洗</button>` : ""}
-                <button class="btn small" type="button" data-rmx-copy="${esc(d.id)}">复制文案</button>
-                <button class="btn small" type="button" data-rmx-del="${esc(d.id)}">删除</button>
-              </div>
-            </div>
-            <div class="signal-body" style="white-space:pre-line">${esc(d.rewritten_body)}${d.hashtags ? `\n<span class="muted">${esc(d.hashtags)}</span>` : ""}</div>
-            <div class="signal-reply-box">
-              <span><strong>绑定人设锚点：</strong>${esc(d.persona_summary || "平台标准风格")}</span>
-              ${flagsText ? `<div style="color:var(--err);margin-top:4px"><strong>合规/降权诊断：</strong>${esc(flagsText)}</div>` : ""}
-            </div>
-          </article>`;
-        }).join("")
-      : `<div class="panel-empty" style="padding:28px">在上方输入 1 条母稿卖点并点击「按窗口人设裂变 &amp; 预检」，系统将为每个矩阵号生成低重合度专属版本</div>`;
-  }
-
-  window.loadSocialRemix = async function loadSocialRemix() {
-    try {
-      renderRemixProfileSelector();
-      remixDrafts = await api("/social-ops/remix") || [];
-      renderRemixDrafts();
-    } catch (err) { toast(err.message, true); }
-  };
-
-  $("rmxSelectAll")?.addEventListener("change", (e) => {
-    const c = e.target.checked;
-    document.querySelectorAll("#rmxVariantsList .rmx-cb:not(:disabled)").forEach((cb) => { cb.checked = c; });
-  });
-
-  $("rmxGenerateBtn")?.addEventListener("click", async () => {
-    const src = $("rmxSourceTopic")?.value.trim();
-    if (!src) {
-      toast("请先输入母稿卖点或核心内容", true);
-      $("rmxSourceTopic")?.focus();
-      return;
-    }
-    const pids = [...document.querySelectorAll('input[name="rmxProfId"]:checked')].map((el) => el.value);
-    try {
-      const res = await api("/social-ops/remix/generate", {
-        method: "POST",
-        body: JSON.stringify({
-          source_topic: src,
-          profile_ids: pids,
-          tone_hint: $("rmxToneHint")?.value || "",
-        }),
-      });
-      toast(`已按各窗口专属人设裂变生成 ${res.drafts.length} 套差异化草稿并完成违禁词预检`);
-      await window.loadSocialRemix();
-    } catch (err) { toast(err.message, true); }
-  });
-
-  $("rmxPushCalBtn")?.addEventListener("click", async () => {
-    const ids = [...document.querySelectorAll("#rmxVariantsList .rmx-cb:checked")].map((el) => el.value);
-    if (!ids.length) {
-      toast("请勾选尚未排期的裂变草稿", true);
-      return;
-    }
-    try {
-      const res = await api("/social-ops/remix/push-to-calendar", {
-        method: "POST",
-        body: JSON.stringify({
-          draft_ids: ids,
-          start_time: $("rmxStartTime")?.value || "",
-          stagger_minutes: Number($("rmxStaggerMin")?.value) || 35,
-          jitter_minutes: 12,
-          swap_out_after: true,
-        }),
-      });
-      if (res.skipped_locked?.length) {
-        toast(`已排期 ${res.scheduled_count} 条；另有 ${res.skipped_locked.length} 个冷启动新号触发发帖防呆锁被保护跳过`, true);
-      } else {
-        toast(`已将 ${res.scheduled_count} 条差异化草稿错峰排入月历（含随机时间抖动与跑完休眠）`);
-      }
-      await window.loadSocialRemix();
-    } catch (err) { toast(err.message, true); }
-  });
-
-  $("page-social-remix")?.addEventListener("click", async (e) => {
-    const sanBtn = e.target.closest("[data-rmx-sanitize]");
-    if (sanBtn) {
-      try {
-        await api(`/social-ops/remix/${sanBtn.dataset.rmxSanitize}/sanitize`, { method: "POST" });
-        toast("已按平台算法规则清洗敏感词与超限标签");
-        window.loadSocialRemix();
-      } catch (err) { toast(err.message, true); }
-      return;
-    }
-    const cpBtn = e.target.closest("[data-rmx-copy]");
-    if (cpBtn) {
-      const item = remixDrafts.find((x) => x.id === cpBtn.dataset.rmxCopy);
-      if (item) {
-        await navigator.clipboard.writeText(`${item.rewritten_body}\n${item.hashtags || ""}`.trim());
-        toast("已复制该矩阵号专属裂变文案");
-      }
-      return;
-    }
-    const delBtn = e.target.closest("[data-rmx-del]");
-    if (delBtn) {
-      try {
-        await api(`/social-ops/remix/${delBtn.dataset.rmxDel}`, { method: "DELETE" });
-        window.loadSocialRemix();
-      } catch (err) { toast(err.message, true); }
-    }
-  });
 
   // Escalating 7/14-Day Warmup Playbooks
   function warmupStageBadge(stage) {

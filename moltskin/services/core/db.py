@@ -339,27 +339,6 @@ CREATE TABLE IF NOT EXISTS social_signals (
 
 CREATE INDEX IF NOT EXISTS idx_social_sig_status ON social_signals(status, captured_at DESC);
 
-CREATE TABLE IF NOT EXISTS social_remix_drafts (
-  id              TEXT PRIMARY KEY,
-  batch_id        TEXT NOT NULL,
-  source_topic    TEXT NOT NULL,
-  profile_id      TEXT REFERENCES profiles(id) ON DELETE CASCADE,
-  platform        TEXT NOT NULL DEFAULT 'X',
-  persona_summary TEXT NOT NULL DEFAULT '',
-  hook_style      TEXT NOT NULL DEFAULT '',
-  rewritten_body  TEXT NOT NULL,
-  hashtags        TEXT NOT NULL DEFAULT '',
-  similarity_pct  REAL NOT NULL DEFAULT 0.0,
-  risk_level      TEXT NOT NULL DEFAULT 'clean'
-                    CHECK (risk_level IN ('clean','caution','high_risk')),
-  risk_flags      TEXT NOT NULL DEFAULT '[]',
-  pushed_task_id  TEXT,
-  created_at      TEXT NOT NULL,
-  updated_at      TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_social_remix_batch ON social_remix_drafts(batch_id, created_at DESC);
-
 CREATE TABLE IF NOT EXISTS social_warmup_plans (
   id                TEXT PRIMARY KEY,
   profile_id        TEXT NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,

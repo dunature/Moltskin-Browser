@@ -5099,45 +5099,8 @@ def api_delete_ecommerce_affiliate(seed_id: str):
 
 
 # ---------------------------------------------------------------------------
-# 社媒扩展：一稿多发裂变工坊 + 新号 7/14 天阶梯养号剧本库 API
+# 社媒扩展：新号 7/14 天阶梯养号剧本库 API
 # ---------------------------------------------------------------------------
-
-@app.get("/api/v1/social-ops/remix")
-def api_list_social_remix(batch_id: str | None = None, limit: int = 80):
-    return {"data": social_ops.list_remix_drafts(batch_id=batch_id, limit=limit)}
-
-
-@app.post("/api/v1/social-ops/remix/generate", status_code=201)
-def api_generate_social_remix(payload: dict[str, Any]):
-    try:
-        return {"data": social_ops.generate_matrix_remix(payload)}
-    except ValueError as exc:
-        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
-
-
-@app.post("/api/v1/social-ops/remix/{draft_id}/sanitize")
-def api_sanitize_social_remix(draft_id: str):
-    try:
-        return {"data": social_ops.sanitize_remix_draft(draft_id)}
-    except KeyError as exc:
-        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
-
-
-@app.delete("/api/v1/social-ops/remix/{draft_id}")
-def api_delete_social_remix(draft_id: str):
-    ok = social_ops.delete_remix_draft(draft_id)
-    if not ok:
-        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "草稿不存在"}})
-    return {"data": {"deleted": True, "id": draft_id}}
-
-
-@app.post("/api/v1/social-ops/remix/push-to-calendar")
-def api_push_remix_to_calendar(payload: dict[str, Any]):
-    try:
-        return {"data": social_ops.push_remix_drafts_to_calendar(payload)}
-    except ValueError as exc:
-        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
-
 
 @app.get("/api/v1/social-ops/warmup")
 def api_list_social_warmup():

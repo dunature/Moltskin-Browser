@@ -223,20 +223,8 @@ def test_social_radar_competitors_and_b2b_lead_intent_classifier(api):
     assert patched.json()["data"]["status"] == "followed_up"
 
 
-def test_social_remix_compliance_sanitize_and_warmup_cold_start_lock(api):
-    tk_win = api.post("/api/v1/profiles", json={"name": "TikTok-Creator-US", "social_platform": "tiktok"}).json()["data"]
+def test_social_warmup_cold_start_lock_and_graduation(api):
     rd_win = api.post("/api/v1/profiles", json={"name": "Reddit-Baby-US", "social_platform": "reddit"}).json()["data"]
-    x_win = api.post("/api/v1/profiles", json={"name": "X-Founder-US", "social_platform": "x"}).json()["data"]
-
-    # Seed custom persona on TikTok window
-    with db.session() as conn:
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO agent_window_memories (profile_id, persona, updated_at)
-            VALUES (?, ?, ?)
-            """,
-            (tk_win["id"], "北美极简桌面美学博主。结尾常带 #desksetup #minimalstudio", db.now()),
-        )
 
     # 1. Enroll Reddit baby account into 14-day Karma Playbook (Day 1 -> post_lock=True)
     enr = api.post(
@@ -273,41 +261,6 @@ def test_social_remix_compliance_sanitize_and_warmup_cold_start_lock(api):
     assert wk.status_code == 201
     assert wk.json()["data"]["created_count"] == 3
 
-    # 2. Generate Persona-adapted Remix variants containing a shortener trigger (`bit.ly/demo`)
-    rmx = api.post(
-        "/api/v1/social-ops/remix/generate",
-        json={
-            "source_topic": "Running 20 isolated browser profiles under 4GB RAM with time-sliced hibernation. Details at https://bit.ly/demo",
-            "profile_ids": [tk_win["id"], rd_win["id"], x_win["id"]],
-        },
-    )
-    assert rmx.status_code == 201
-    drafts = rmx.json()["data"]["drafts"]
-    assert len(drafts) == 3
-    # Every draft catches the bit.ly shortener risk!
-    assert all(d["risk_level"] == "high_risk" for d in drafts)
-    # Reddit variant never appends #hashtags
-    rd_draft = next(d for d in drafts if d["profile_id"] == rd_win["id"])
-    assert rd_draft["hashtags"] == ""
-
-    # Sanitize all 3 drafts -> cleans bit.ly & raw URL risks down to `clean`
-    for d in drafts:
-        san = api.post(f"/api/v1/social-ops/remix/{d['id']}/sanitize")
-        assert san.status_code == 200
-        assert san.json()["data"]["risk_level"] == "clean"
-
-    # Batch push while rd_win is still locked -> schedules tk_win + x_win (2), skips rd_win (1)!
-    pushed_1 = api.post(
-        "/api/v1/social-ops/remix/push-to-calendar",
-        json={
-            "draft_ids": [d["id"] for d in drafts],
-            "start_time": "2026-12-22T19:00",
-            "stagger_minutes": 30,
-        },
-    ).json()["data"]
-    assert pushed_1["scheduled_count"] == 2
-    assert len(pushed_1["skipped_locked"]) == 1
-
     # Advance rd_win 4 times -> reaches Day 5/14 (`engagement_build`), auto-releasing `post_lock`!
     for _ in range(4):
         adv = api.post(f"/api/v1/social-ops/warmup/{plan['id']}/advance").json()["data"]
@@ -315,9 +268,15 @@ def test_social_remix_compliance_sanitize_and_warmup_cold_start_lock(api):
     assert adv["post_lock"] is False
     assert adv["stage"] == "engagement_build"
 
-    # Now rd_draft schedules cleanly!
-    pushed_2 = api.post(
-        "/api/v1/social-ops/remix/push-to-calendar",
-        json={"draft_ids": [rd_draft["id"]], "start_time": "2026-12-22T20:30"},
-    ).json()["data"]
-    assert pushed_2["scheduled_count"] == 1
+    # Now `post` task schedules cleanly!
+    allowed_post = api.post(
+        "/api/v1/social-ops/calendar",
+        json={
+            "domain": "social",
+            "profile_id": rd_win["id"],
+            "task_type": "post",
+            "title": "Mature Community Discussion",
+            "scheduled_at": "2026-12-22T20:30",
+        },
+    )
+    assert allowed_post.status_code == 201
