@@ -129,6 +129,7 @@ class ProfileCreate(ChromiumWindowSettings):
     account_username: str = Field(default="", max_length=160)
     account_password: str = Field(default="", max_length=512)
     totp_secret: str = Field(default="", max_length=512)
+    platform_credentials: list[dict[str, Any]] | None = None
     name: str = Field(min_length=1, max_length=120)
     group_id: str | None = None
     proxy_id: str | None = None
@@ -150,6 +151,7 @@ class ProfileUpdate(ChromiumWindowSettings):
     account_username: str | None = Field(default=None, max_length=160)
     account_password: str | None = Field(default=None, max_length=512)
     totp_secret: str | None = Field(default=None, max_length=512)
+    platform_credentials: list[dict[str, Any]] | None = None
     name: str | None = None
     group_id: str | None = None
     proxy_id: str | None = None
@@ -422,6 +424,14 @@ def chromium_fingerprint_preview(row: sqlite3.Row | dict[str, Any]) -> dict[str,
 
 
 def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
+    raw_sp = row["social_platform"] if "social_platform" in row.keys() else ""
+    plats = social_accounts.parse_platforms(raw_sp)
+    plat_accounts = secret_vault.profile_platform_accounts_summary(row)
+    missing_pw_plats = [pk for pk in plats if not (plat_accounts.get(pk) or {}).get("has_password")]
+    row_has_pw = bool(row["account_password"]) if "account_password" in row.keys() else False
+    row_has_totp = bool(row["totp_secret"]) if "totp_secret" in row.keys() else False
+    has_all_pw = (len(missing_pw_plats) == 0) if plats else (row_has_pw or any(v.get("has_password") for v in plat_accounts.values()))
+    has_any_totp = row_has_totp or any(v.get("has_totp") for v in plat_accounts.values())
     return {
         "id": row["id"],
         "name": row["name"],
@@ -458,11 +468,13 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "startup_page": row["startup_page"],
         "startup_urls": json.loads(row["startup_urls"] or "[]"),
         "block_images": bool(row["block_images"]),
-        "social_platform": row["social_platform"] if "social_platform" in row.keys() else "",
-        "social_platforms": social_accounts.parse_platforms(row["social_platform"] if "social_platform" in row.keys() else ""),
+        "social_platform": raw_sp,
+        "social_platforms": plats,
         "account_username": row["account_username"] if "account_username" in row.keys() else "",
-        "has_account_password": bool(row["account_password"]) if "account_password" in row.keys() else False,
-        "has_totp": bool(row["totp_secret"]) if "totp_secret" in row.keys() else False,
+        "has_account_password": has_all_pw,
+        "has_totp": has_any_totp,
+        "platform_accounts": plat_accounts,
+        "missing_password_platforms": missing_pw_plats,
         "cookie_robot_warmed_at": row["cookie_robot_warmed_at"] if "cookie_robot_warmed_at" in row.keys() else None,
         "pinned_resident": bool(row["pinned_resident"]) if "pinned_resident" in row.keys() else False,
         "hibernated_at": row["hibernated_at"] if "hibernated_at" in row.keys() else None,
@@ -1608,6 +1620,13 @@ def create_profile(payload: NewProfile):
             user_data_dir.mkdir(mode=0o700)
             cleanup.callback(user_data_dir.rmdir)
         cleanup.pop_all()
+    if effective.platform_credentials:
+        try:
+            secret_vault.sync_profile_platform_credentials(
+                profile_id, effective.name.strip(), effective.platform_credentials
+            )
+        except (ValueError, social_accounts.TOTPError) as exc:
+            raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
     db.log("profile.create", profile_id, {"name": effective.name})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
@@ -1710,38 +1729,54 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
                 409, detail={"code": "PROFILE_RUNNING", "message": "运行中的环境不能修改指纹"}
             )
         fields["fingerprint"] = json.dumps(payload.fingerprint, ensure_ascii=False)
-    if not fields:
+    has_plat_creds = "platform_credentials" in provided and payload.platform_credentials is not None
+    if has_plat_creds:
+        try:
+            for item in payload.platform_credentials or []:
+                if isinstance(item, dict) and str(item.get("totp_secret") or "").strip():
+                    social_accounts.parse_totp_input(str(item["totp_secret"]))
+        except (ValueError, social_accounts.TOTPError) as exc:
+            raise HTTPException(422, detail={"code": "INVALID_TOTP_SECRET", "message": str(exc)}) from exc
+
+    if not fields and not has_plat_creds:
         return {"data": serialize_profile(row)}
 
-    fields["updated_at"] = db.now()
-    assignments = ", ".join(f"{key}=?" for key in fields)
-    try:
-        with db.session() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            needs_stopped_profile = bool(fields.keys() & set(runtime_fields))
-            if "proxy_id" in fields:
-                if fields["proxy_id"]:
-                    _check_chromium_proxy(conn, fields["proxy_id"])
-                current = conn.execute("SELECT proxy_id FROM profiles WHERE id=?", (profile_id,)).fetchone()
-                if current and current["proxy_id"] != fields["proxy_id"]:
-                    needs_stopped_profile = True
-            if needs_stopped_profile and launcher._active_session(conn, profile_id):
-                raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭环境再修改内核设置"})
-            where = "id=?"
-            expected = [profile_id]
-            if fields.keys() & set(policy_fields):
-                for key in policy_fields:
-                    if row[key] is None:
-                        where += f" AND {key} IS NULL"
-                    else:
-                        where += f" AND {key}=?"
-                        expected.append(row[key])
-            if conn.execute(f"UPDATE profiles SET {assignments} WHERE {where}",
-                            (*fields.values(), *expected)).rowcount == 0:
-                raise HTTPException(409, detail={"code": "PROFILE_CHANGED", "message": "环境设置已变更，请刷新后重试。"})
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, detail={"code": "PROFILE_NAME_EXISTS", "message": "环境名称已存在"})
-    db.log("profile.update", profile_id, {"fields": list(fields)})
+    if fields:
+        fields["updated_at"] = db.now()
+        assignments = ", ".join(f"{key}=?" for key in fields)
+        try:
+            with db.session() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                needs_stopped_profile = bool(fields.keys() & set(runtime_fields))
+                if "proxy_id" in fields:
+                    if fields["proxy_id"]:
+                        _check_chromium_proxy(conn, fields["proxy_id"])
+                    current = conn.execute("SELECT proxy_id FROM profiles WHERE id=?", (profile_id,)).fetchone()
+                    if current and current["proxy_id"] != fields["proxy_id"]:
+                        needs_stopped_profile = True
+                if needs_stopped_profile and launcher._active_session(conn, profile_id):
+                    raise HTTPException(409, detail={"code": "PROFILE_RUNNING", "message": "请先关闭环境再修改内核设置"})
+                where = "id=?"
+                expected = [profile_id]
+                if fields.keys() & set(policy_fields):
+                    for key in policy_fields:
+                        if row[key] is None:
+                            where += f" AND {key} IS NULL"
+                        else:
+                            where += f" AND {key}=?"
+                            expected.append(row[key])
+                if conn.execute(f"UPDATE profiles SET {assignments} WHERE {where}",
+                                (*fields.values(), *expected)).rowcount == 0:
+                    raise HTTPException(409, detail={"code": "PROFILE_CHANGED", "message": "环境设置已变更，请刷新后重试。"})
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, detail={"code": "PROFILE_NAME_EXISTS", "message": "环境名称已存在"})
+
+    if has_plat_creds:
+        eff_name = str(fields.get("name") or row["name"]).strip()
+        secret_vault.sync_profile_platform_credentials(
+            profile_id, eff_name, payload.platform_credentials or []
+        )
+    db.log("profile.update", profile_id, {"fields": list(fields) + (["platform_credentials"] if has_plat_creds else [])})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
 
@@ -3727,12 +3762,27 @@ def preview_totp_code(payload: dict[str, Any]):
 
 
 @app.get("/api/v1/profiles/{profile_id}/totp")
-def get_profile_totp(profile_id: str):
+def get_profile_totp(profile_id: str, platform: str = ""):
     row = get_profile_row(profile_id)
-    if not row["totp_secret"]:
-        raise HTTPException(404, detail={"code": "NO_TOTP_SECRET", "message": "该环境尚未配置 2FA 密钥"})
+    (_, _, default_totp), plat_map = secret_vault.resolve_profile_credentials_map(profile_id)
+    raw_secret = ""
+    if platform:
+        try:
+            plist = social_accounts.parse_platforms(platform)
+        except ValueError:
+            plist = []
+        if plist and plist[0] in plat_map:
+            raw_secret = plat_map[plist[0]][2]
+    if not raw_secret:
+        raw_secret = default_totp or next((t for (_, _, t) in plat_map.values() if t), "")
+    if not raw_secret and row["totp_secret"]:
+        try:
+            raw_secret = decrypt(row["totp_secret"]) or ""
+        except ValueError:
+            raw_secret = ""
+    if not raw_secret:
+        raise HTTPException(404, detail={"code": "NO_TOTP_SECRET", "message": "该平台尚未配置 2FA 密钥"})
     try:
-        raw_secret = decrypt(row["totp_secret"]) or ""
         return {"data": social_accounts.generate_totp(raw_secret)}
     except (ValueError, social_accounts.TOTPError) as exc:
         raise HTTPException(422, detail={"code": "INVALID_TOTP_SECRET", "message": str(exc)}) from exc
@@ -3758,26 +3808,20 @@ def get_profile_credentials(profile_id: str):
 
 @app.post("/api/v1/profiles/{profile_id}/autofill")
 def autofill_profile_login(profile_id: str, payload: dict[str, Any] | None = None):
-    row = get_profile_row(profile_id)
+    get_profile_row(profile_id)
     directory = _running_chromium_dir(profile_id)
     body = payload or {}
-    username = row["account_username"] or ""
-    password = (decrypt(row["account_password"]) or "") if row["account_password"] else ""
-    totp_secret = (decrypt(row["totp_secret"]) or "") if row["totp_secret"] else ""
-    if not (username or password or totp_secret):
-        with db.session() as conn:
-            try:
-                vrow = conn.execute(
-                    "SELECT username, password_enc, totp_secret_enc FROM vault_items WHERE profile_id = ? "
-                    "ORDER BY updated_at DESC LIMIT 1",
-                    (profile_id,),
-                ).fetchone()
-            except Exception:  # noqa: BLE001
-                vrow = None
-        if vrow is not None:
-            username = vrow["username"] or ""
-            password = (decrypt(vrow["password_enc"]) or "") if vrow["password_enc"] else ""
-            totp_secret = (decrypt(vrow["totp_secret_enc"]) or "") if vrow["totp_secret_enc"] else ""
+    (username, password, totp_secret), plat_map = secret_vault.resolve_profile_credentials_map(profile_id)
+    req_plat = str(body.get("platform") or "").strip().lower()
+    if not req_plat and plat_map:
+        try:
+            with cdp.CDPBrowserSession(str(directory), timeout=3.0) as session:
+                _, active_t = session.attach_page(str(body.get("target_id") or ""))
+                req_plat = social_accounts.match_platform_for_url(str(active_t.get("url") or ""))
+        except Exception:  # noqa: BLE001
+            req_plat = ""
+    if req_plat and req_plat in plat_map:
+        username, password, totp_secret = plat_map[req_plat]
     if not (username or password or totp_secret):
         raise HTTPException(422, detail={"code": "NO_CREDENTIALS", "message": "该环境尚未保存账号、密码或 2FA 密钥"})
     try:

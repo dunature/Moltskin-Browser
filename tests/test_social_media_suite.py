@@ -568,3 +568,62 @@ def test_multi_social_platform_selection_and_agent_filter(data_dir):
         x_hits = side_agent.execute_agent_tool("list_profiles", {"platform": "x"})["result"]["profiles"]
         assert any(p["id"] == created["id"] for p in x_hits)
 
+
+def test_multi_platform_independent_credentials_and_domain_routing(data_dir):
+    from moltskin.services.core import vault as secret_vault
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        prof = (
+            client.post(
+                "/api/v1/profiles",
+                json={
+                    "name": "X + Walmart 双栖窗口",
+                    "social_platforms": ["x", "walmart"],
+                    "platform_credentials": [
+                        {"platform": "x", "username": "@x_brand", "password": "x-secret-password"},
+                    ],
+                },
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        # Only 1 of 2 platforms has a password -> missing_password_platforms == ["walmart"]
+        assert prof["has_account_password"] is False
+        assert prof["missing_password_platforms"] == ["walmart"]
+        assert prof["platform_accounts"]["x"]["has_password"] is True
+        assert prof["platform_accounts"]["walmart"]["has_password"] is False
+
+        # Save Walmart's independent password + TOTP without overwriting X's saved password
+        patched = (
+            client.patch(
+                f"/api/v1/profiles/{prof['id']}",
+                json={
+                    "platform_credentials": [
+                        {"platform": "x", "username": "@x_brand"},
+                        {
+                            "platform": "walmart",
+                            "username": "seller@brand.com",
+                            "password": "walmart-seller-secret",
+                            "totp_secret": "JBSWY3DPEHPK3PXP",
+                        },
+                    ],
+                },
+            )
+            .raise_for_status()
+            .json()["data"]
+        )
+        assert patched["has_account_password"] is True
+        assert patched["missing_password_platforms"] == []
+        assert patched["has_totp"] is True
+
+        # Per-platform TOTP endpoint resolves Walmart's TOTP secret
+        w_totp = client.get(f"/api/v1/profiles/{prof['id']}/totp?platform=walmart").raise_for_status().json()["data"]
+        assert len(w_totp["code"]) == 6
+
+        # Domain matcher & decrypted credentials map stay strictly isolated per platform
+        assert social_accounts.match_platform_for_url("https://x.com/i/flow/login") == "x"
+        assert social_accounts.match_platform_for_url("https://seller.walmart.com/login") == "walmart"
+        _, plat_map = secret_vault.resolve_profile_credentials_map(prof["id"])
+        assert plat_map["x"][:2] == ("@x_brand", "x-secret-password")
+        assert plat_map["walmart"][:2] == ("seller@brand.com", "walmart-seller-secret")
+

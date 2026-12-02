@@ -279,21 +279,32 @@ def test_saved_memory_card_is_read_only_and_quick_cfg_removed(panel):
     expect(panel).to_have_url("http://panel.test/#/windows")
     expect(panel.locator("#page-windows")).to_have_class(re.compile(r"\bactive\b"))
 
-    # Verify pending-password prompt appears when password unset and clears once configured
+    # Verify pending-password prompt & multi-platform independent credential tabs (X + Walmart)
     panel.evaluate(
-        "() => api('/profiles', {method: 'POST', body: JSON.stringify({name: 'TikTok 测试号', social_platform: 'tiktok'})})"
+        "() => api('/profiles', {method: 'POST', body: JSON.stringify({name: 'X+Walmart 店铺号', social_platforms: ['x', 'walmart']})})"
     )
     panel.evaluate("refresh()")
-    row = panel.locator("#rows tr").filter(has_text="TikTok 测试号")
+    row = panel.locator("#rows tr").filter(has_text="X+Walmart 店铺号")
     pending_btn = row.get_by_role("button", name="账号密码待输入中")
     expect(pending_btn).to_be_visible()
     pending_btn.click()
     expect(panel.locator("#profileSocial")).to_be_visible()
-    panel.locator("#fAccountUser").fill("@tiktok_demo")
-    panel.locator("#fAccountPass").fill("s3cret-pass!")
+    expect(panel.locator("#fPlatformCredTabsWrap")).to_be_visible()
+    expect(panel.locator("#fPlatformCredTabs [data-cred-tab]")).to_have_count(2)
+    expect(panel.locator("#fAccountUserLabel")).to_contain_text("X ·")
+    panel.locator("#fAccountUser").fill("@x_official")
+    panel.locator("#fAccountPass").fill("x-pass-123!")
     panel.locator("#confirmProfile").click()
-    expect(row.get_by_role("button", name="账号密码待输入中")).to_have_count(0)
-    expect(row).to_contain_text("@tiktok_demo")
+
+    # Now X is configured, so row specifically prompts for Walmart's missing password and opens straight onto Walmart tab
+    walmart_btn = row.get_by_role("button", name="Walmart 密码待输入")
+    expect(walmart_btn).to_be_visible()
+    walmart_btn.click()
+    expect(panel.locator("#fAccountUserLabel")).to_contain_text("Walmart ·")
+    panel.locator("#fAccountUser").fill("seller@walmart-store.com")
+    panel.locator("#fAccountPass").fill("wmt-pass-456!")
+    panel.locator("#confirmProfile").click()
+    expect(row.locator(".cred-pending-pill")).to_have_count(0)
 
 
 def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):

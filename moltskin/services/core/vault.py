@@ -308,6 +308,206 @@ def import_from_profiles() -> dict[str, int]:
     return {"imported": imported, "skipped": skipped}
 
 
+def sync_profile_platform_credentials(
+    profile_id: str,
+    profile_name: str,
+    entries: list[dict[str, Any]],
+) -> None:
+    """Upsert per-platform credentials for a multi-platform browser window inside `vault_items`."""
+    if not profile_id or not entries:
+        return
+    now = db.now()
+    prepared: list[tuple[str, str, str | None, str | None, bool, bool]] = []
+    for raw in entries:
+        if not isinstance(raw, dict):
+            continue
+        plat_list = social_accounts.parse_platforms(raw.get("platform") or "")
+        if not plat_list:
+            continue
+        plat = plat_list[0]
+        uname = str(raw.get("username") or "").strip()[:200]
+        raw_pw = raw.get("password")
+        pw_enc: str | None = None
+        if isinstance(raw_pw, str) and raw_pw != "":
+            pw_enc = secret_store.encrypt(raw_pw) or ""
+        clear_pw = bool(raw.get("clear_password"))
+
+        raw_totp = str(raw.get("totp_secret") or "").strip()
+        totp_enc: str | None = None
+        if raw_totp:
+            social_accounts.parse_totp_input(raw_totp)
+            totp_enc = secret_store.encrypt(raw_totp) or ""
+        clear_totp = bool(raw.get("clear_totp"))
+        prepared.append((plat, uname, pw_enc, totp_enc, clear_pw, clear_totp))
+
+    if not prepared:
+        return
+
+    with db.session() as conn:
+        _ensure_table(conn)
+        rows = conn.execute(
+            "SELECT * FROM vault_items WHERE profile_id = ? ORDER BY updated_at DESC",
+            (profile_id,),
+        ).fetchall()
+        by_plat: dict[str, Any] = {}
+        for r in rows:
+            pk = str(r["platform"] or "").strip().lower()
+            if pk and pk not in by_plat:
+                by_plat[pk] = r
+
+        for plat, uname, pw_enc, totp_enc, clear_pw, clear_totp in prepared:
+            meta = social_accounts.SOCIAL_PLATFORMS.get(plat) or {}
+            label = meta.get("label") or plat
+            site_url = meta.get("url") or ""
+            title = f"{profile_name} · {label}"[:120]
+            existing = by_plat.get(plat)
+            if existing is not None:
+                next_pw = "" if clear_pw else (pw_enc if pw_enc is not None else (existing["password_enc"] or ""))
+                next_totp = "" if clear_totp else (totp_enc if totp_enc is not None else (existing["totp_secret_enc"] or ""))
+                conn.execute(
+                    """
+                    UPDATE vault_items
+                       SET title = ?, platform = ?, site_url = ?, username = ?,
+                           password_enc = ?, totp_secret_enc = ?, updated_at = ?
+                     WHERE id = ?
+                    """,
+                    (title, plat, site_url or existing["site_url"], uname, next_pw, next_totp, now, existing["id"]),
+                )
+            else:
+                if not (uname or pw_enc or totp_enc):
+                    continue
+                item_id = f"vt_{uuid.uuid4().hex[:12]}"
+                conn.execute(
+                    """
+                    INSERT INTO vault_items
+                        (id, title, platform, site_url, username, password_enc, totp_secret_enc, profile_id, notes, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+                    """,
+                    (
+                        item_id,
+                        title,
+                        plat,
+                        site_url,
+                        uname,
+                        pw_enc or "",
+                        totp_enc or "",
+                        profile_id,
+                        now,
+                        now,
+                    ),
+                )
+
+
+def profile_platform_accounts_summary(row: Any) -> dict[str, dict[str, Any]]:
+    """Return `{platform_key: {platform, username, has_password, has_totp}}` for a profile row."""
+    raw_sp = row["social_platform"] if "social_platform" in row.keys() else ""
+    plats = social_accounts.parse_platforms(raw_sp)
+    out: dict[str, dict[str, Any]] = {}
+    with db.session() as conn:
+        try:
+            _ensure_table(conn)
+            vrows = conn.execute(
+                "SELECT platform, username, password_enc, totp_secret_enc FROM vault_items "
+                "WHERE profile_id = ? ORDER BY updated_at DESC",
+                (row["id"],),
+            ).fetchall()
+        except Exception:  # noqa: BLE001
+            vrows = []
+
+    for vr in vrows:
+        try:
+            vp_list = social_accounts.parse_platforms(vr["platform"] or "")
+        except ValueError:
+            vp_list = []
+        if not vp_list:
+            continue
+        pk = vp_list[0]
+        if pk not in out:
+            out[pk] = {
+                "platform": pk,
+                "username": vr["username"] or "",
+                "has_password": bool(vr["password_enc"]),
+                "has_totp": bool(vr["totp_secret_enc"]),
+            }
+
+    row_user = (row["account_username"] or "") if "account_username" in row.keys() else ""
+    row_has_pw = bool(row["account_password"]) if "account_password" in row.keys() else False
+    row_has_totp = bool(row["totp_secret"]) if "totp_secret" in row.keys() else False
+
+    if plats:
+        primary = plats[0]
+        if primary not in out:
+            out[primary] = {
+                "platform": primary,
+                "username": row_user,
+                "has_password": row_has_pw,
+                "has_totp": row_has_totp,
+            }
+        else:
+            if not out[primary]["username"] and row_user:
+                out[primary]["username"] = row_user
+            if not out[primary]["has_password"] and row_has_pw:
+                out[primary]["has_password"] = True
+            if not out[primary]["has_totp"] and row_has_totp:
+                out[primary]["has_totp"] = True
+        for pk in plats[1:]:
+            if pk not in out:
+                out[pk] = {
+                    "platform": pk,
+                    "username": "",
+                    "has_password": False,
+                    "has_totp": False,
+                }
+    return out
+
+
+def resolve_profile_credentials_map(profile_id: str) -> tuple[tuple[str, str, str], dict[str, tuple[str, str, str]]]:
+    """Return `(default_creds, {platform_key: (username, password, totp_secret)})` decrypted in memory."""
+    default_creds = ("", "", "")
+    plat_map: dict[str, tuple[str, str, str]] = {}
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT social_platform, account_username, account_password, totp_secret FROM profiles WHERE id = ?",
+            (profile_id,),
+        ).fetchone()
+        if row is None:
+            return default_creds, plat_map
+        u = str(row["account_username"] or "").strip()
+        p = (secret_store.decrypt(row["account_password"]) or "") if row["account_password"] else ""
+        t = (secret_store.decrypt(row["totp_secret"]) or "") if row["totp_secret"] else ""
+        default_creds = (u, p, t)
+        plats = social_accounts.parse_platforms(row["social_platform"] or "")
+        if plats and (u or p or t):
+            plat_map[plats[0]] = (u, p, t)
+        try:
+            _ensure_table(conn)
+            vrows = conn.execute(
+                "SELECT platform, username, password_enc, totp_secret_enc FROM vault_items "
+                "WHERE profile_id = ? ORDER BY updated_at DESC",
+                (profile_id,),
+            ).fetchall()
+        except Exception:  # noqa: BLE001
+            vrows = []
+        for vr in vrows:
+            vu = str(vr["username"] or "").strip()
+            vp = (secret_store.decrypt(vr["password_enc"]) or "") if vr["password_enc"] else ""
+            vt = (secret_store.decrypt(vr["totp_secret_enc"]) or "") if vr["totp_secret_enc"] else ""
+            if not (vu or vp or vt):
+                continue
+            if not any(default_creds):
+                default_creds = (vu, vp, vt)
+            try:
+                vp_list = social_accounts.parse_platforms(vr["platform"] or "")
+            except ValueError:
+                vp_list = []
+            if vp_list:
+                pk = vp_list[0]
+                if pk not in plat_map or vr["password_enc"] or vr["totp_secret_enc"]:
+                    prev_u, prev_p, prev_t = plat_map.get(pk, ("", "", ""))
+                    plat_map[pk] = (vu or prev_u, vp or prev_p, vt or prev_t)
+    return default_creds, plat_map
+
+
 def generate_password(length: int = 18) -> str:
     n = max(12, min(48, int(length or 18)))
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_=+"

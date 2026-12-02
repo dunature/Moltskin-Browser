@@ -186,6 +186,45 @@ _PLATFORM_ALIASES = {
     "tkshop": "tiktok_shop",
 }
 
+PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
+    "tiktok_shop": ("seller-us.tiktok.com", "seller.tiktokglobalshop.com", "seller.tiktok.com"),
+    "x": ("x.com", "twitter.com"),
+    "tiktok": ("tiktok.com",),
+    "instagram": ("instagram.com",),
+    "facebook": ("facebook.com", "messenger.com"),
+    "reddit": ("reddit.com",),
+    "youtube": ("youtube.com", "accounts.google.com"),
+    "discord": ("discord.com",),
+    "linkedin": ("linkedin.com",),
+    "telegram": ("telegram.org",),
+    "pinterest": ("pinterest.com",),
+    "amazon": ("amazon.", "sellercentral."),
+    "shopify": ("shopify.com", "myshopify.com"),
+    "shopee": ("shopee.",),
+    "temu": ("temu.com",),
+    "ebay": ("ebay.",),
+    "etsy": ("etsy.com",),
+    "walmart": ("walmart.com",),
+}
+
+
+def match_platform_for_url(url: str) -> str:
+    """Match a tab URL hostname to a canonical platform key (e.g. `x`, `walmart`)."""
+    raw = (url or "").strip().lower()
+    if not raw.startswith(("http://", "https://")):
+        return ""
+    host = (urlparse(raw).hostname or "").lower()
+    if not host:
+        return ""
+    for plat_key, domains in PLATFORM_DOMAINS.items():
+        for dom in domains:
+            if dom.endswith("."):
+                if host.startswith(dom) or f".{dom}" in host:
+                    return plat_key
+            elif host == dom or host.endswith(f".{dom}"):
+                return plat_key
+    return ""
+
 
 def parse_platforms(value: str | list[str] | tuple[str, ...] | None) -> list[str]:
     """Parse single, comma-separated, or list social platform identifiers into canonical list."""
@@ -467,10 +506,12 @@ def auto_autofill_open_tabs(
     username: str = "",
     password: str = "",
     totp_secret: str = "",
+    platform_credentials: dict[str, tuple[str, str, str]] | None = None,
     seen_keys: set[str] | None = None,
 ) -> list[str]:
-    """Non-intrusively auto-fill empty login fields across open browser tabs."""
-    if not (username or password or totp_secret):
+    """Non-intrusively auto-fill empty login fields across open browser tabs (with per-platform domain routing)."""
+    plat_map = platform_credentials or {}
+    if not (username or password or totp_secret or plat_map):
         return []
     seen = seen_keys if seen_keys is not None else set()
     filled_any: list[str] = []
@@ -498,8 +539,21 @@ def auto_autofill_open_tabs(
             candidates.append((tid, detected))
 
     for tid, detected in candidates:
-        page_key = str(detected.get("url") or "").split("?")[0][:160]
-        if username and detected.get("username_selector") and detected.get("username_empty"):
+        cur_url = str(detected.get("url") or "")
+        page_key = cur_url.split("?")[0][:160]
+        matched_plat = match_platform_for_url(cur_url)
+        if matched_plat and matched_plat in plat_map:
+            eff_user, eff_pass, eff_totp = plat_map[matched_plat]
+        elif len(plat_map) <= 1:
+            eff_user, eff_pass, eff_totp = (
+                next(iter(plat_map.values())) if (plat_map and not (username or password or totp_secret))
+                else (username, password, totp_secret)
+            )
+        else:
+            # Multiple distinct platform accounts exist on this window; only fill matching platform domains
+            continue
+
+        if eff_user and detected.get("username_selector") and detected.get("username_empty"):
             ukey = f"{tid}:{page_key}:user"
             if ukey not in seen:
                 seen.add(ukey)
@@ -507,7 +561,7 @@ def auto_autofill_open_tabs(
                     cdp.fill(
                         profile_dir,
                         detected["username_selector"],
-                        username,
+                        eff_user,
                         target_id=tid,
                         clear=False,
                         submit=False,
@@ -518,7 +572,7 @@ def auto_autofill_open_tabs(
                 except Exception:  # noqa: BLE001
                     seen.discard(ukey)
 
-        if password and detected.get("password_selector") and detected.get("password_empty"):
+        if eff_pass and detected.get("password_selector") and detected.get("password_empty"):
             pkey = f"{tid}:{page_key}:pass"
             if pkey not in seen:
                 seen.add(pkey)
@@ -526,7 +580,7 @@ def auto_autofill_open_tabs(
                     cdp.fill(
                         profile_dir,
                         detected["password_selector"],
-                        password,
+                        eff_pass,
                         target_id=tid,
                         clear=False,
                         submit=False,
@@ -537,12 +591,12 @@ def auto_autofill_open_tabs(
                 except Exception:  # noqa: BLE001
                     seen.discard(pkey)
 
-        if totp_secret and detected.get("otp_selector") and detected.get("otp_empty"):
+        if eff_totp and detected.get("otp_selector") and detected.get("otp_empty"):
             okey = f"{tid}:{page_key}:otp"
             if okey not in seen:
                 seen.add(okey)
                 try:
-                    code = generate_totp(totp_secret)["code"]
+                    code = generate_totp(eff_totp)["code"]
                     cdp.fill(
                         profile_dir,
                         detected["otp_selector"],

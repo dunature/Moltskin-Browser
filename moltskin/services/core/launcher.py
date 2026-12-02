@@ -318,6 +318,8 @@ def _resolve_profile_credentials(profile_id: str) -> tuple[str, str, str]:
 
 def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.Popen) -> None:
     """Automatically fill login/password/2FA inputs whenever a login form appears in the window."""
+    from . import vault as secret_vault
+
     seen_keys: set[str] = set()
     delays = [1.8, 2.2, 3.0, 4.0]
     step = 0
@@ -325,10 +327,14 @@ def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.
         wait_s = delays[step] if step < len(delays) else 4.5
         step += 1
         time.sleep(wait_s)
-        if proc.poll() is not None:
+        if proc.poll() is None:
+            try:
+                (u, p, t), plat_map = secret_vault.resolve_profile_credentials_map(profile_id)
+            except Exception:  # noqa: BLE001
+                u, p, t, plat_map = "", "", "", {}
+        else:
             break
-        u, p, t = _resolve_profile_credentials(profile_id)
-        if not (u or p or t):
+        if not (u or p or t or plat_map):
             if step >= len(delays):
                 time.sleep(5.5)
             continue
@@ -338,6 +344,7 @@ def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.
                 username=u,
                 password=p,
                 totp_secret=t,
+                platform_credentials=plat_map,
                 seen_keys=seen_keys,
             )
             if filled:

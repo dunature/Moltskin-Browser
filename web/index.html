@@ -2765,6 +2765,28 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   border-style: solid; border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong);
 }
 :root[data-mode="dark"] .cred-pending-pill { border-color: #3f3f46; }
+.social-cred-tabs-box {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2);
+  padding: 9px 10px; display: flex; flex-direction: column; gap: 7px;
+}
+.social-cred-hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.social-cred-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.social-cred-tab {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text);
+  font-size: 12px; font-weight: 550; cursor: pointer; transition: border-color .12s, background .12s, box-shadow .12s;
+}
+.social-cred-tab:hover { border-color: #94a3b8; }
+.social-cred-tab.active {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.social-cred-state {
+  font-size: 10.5px; font-weight: 500; padding: 1px 5px; border-radius: 4px;
+  background: rgb(15 23 42 / 5%); color: var(--muted);
+}
+.social-cred-tab.filled .social-cred-state { background: #dcfce7; color: #15803d; }
+:root[data-mode="dark"] .social-cred-tab.filled .social-cred-state { background: rgb(22 101 52 / 30%); color: #86efac; }
 .mini-act:hover { border-color: var(--brand, #2563eb); color: var(--brand, #2563eb); background: #f8fafc; }
 #syncMask[hidden], #bookmarksMask[hidden], #pasteHumanMask[hidden], #warmupMask[hidden],
 #syncMask [hidden], #bookmarksMask [hidden], #pasteHumanMask [hidden], #warmupMask [hidden] {
@@ -6811,17 +6833,23 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <input type="hidden" id="fSocialPlatform" value="">
               <div class="social-picker-grid" id="fSocialPlatformsGrid" role="group" aria-labelledby="fSocialPlatformsLabel"></div>
             </div>
+            <div class="field full" id="fPlatformCredTabsWrap" hidden>
+              <div class="social-cred-tabs-box">
+                <span class="social-cred-hint">已选多个平台：点击下方平台切换填写各自独立的账号、密码与 2FA（打开对应网站时按域名自动匹配填入）</span>
+                <div class="social-cred-tabs" id="fPlatformCredTabs" role="tablist" aria-label="切换平台账号密码"></div>
+              </div>
+            </div>
             <div class="field">
-              <label for="fAccountUser">登录账号 / 邮箱 / 手机</label>
+              <label for="fAccountUser" id="fAccountUserLabel">登录账号 / 邮箱 / 手机</label>
               <input class="input" id="fAccountUser" dir="ltr" spellcheck="false" autocomplete="off" placeholder="例如 @handle 或 user@example.com">
             </div>
             <div class="field">
-              <label for="fAccountPass">登录密码（Fernet 本地加密保存）</label>
+              <label for="fAccountPass" id="fAccountPassLabel">登录密码（Fernet 本地加密保存）</label>
               <input class="input" id="fAccountPass" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="留空不修改已存密码">
               <span class="hint" id="fAccountPassHint">打开窗口后支持一键拟人节律自动填入，避免粘贴风控。</span>
             </div>
             <div class="field full">
-              <label for="fTotpSecret">2FA 密钥（Base32 或 otpauth:// 链接）</label>
+              <label for="fTotpSecret" id="fTotpSecretLabel">2FA 密钥（Base32 或 otpauth:// 链接）</label>
               <div class="field-row">
                 <input class="input" id="fTotpSecret" dir="ltr" spellcheck="false" autocomplete="off" style="flex:1" placeholder="例如 JBSWY3DPEHPK3PXP">
                 <button class="btn small" type="button" id="fPreviewTotpBtn">预览验证码</button>
@@ -9065,7 +9093,7 @@ async function handleProfileAction(e) {
   if (action === "quick-proxy") return openQuickProxyModal(id, el.dataset.seq);
   if (action === "quick-tags") return openQuickTagsModal(id);
   if (action === "edit-credentials") {
-    await openProfileModal(id, { section: "profileSocial" });
+    await openProfileModal(id, { section: "profileSocial", credPlatform: el.dataset.credPlat || "" });
     setTimeout(() => ($("fAccountUser")?.value ? $("fAccountPass") : $("fAccountUser"))?.focus(), 60);
     return;
   }
@@ -10019,7 +10047,7 @@ function updateEditLock(id, status) {
   setEngineFields("f");
 }
 
-async function openProfileModal(id = null, {engine = "chromium", section = "profileBasics", autoPreset = false} = {}) {
+async function openProfileModal(id = null, {engine = "chromium", section = "profileBasics", autoPreset = false, credPlatform = ""} = {}) {
   clearPlatformPreview();
   const form = { id, saving: false, generatingPreset: false, generatedBundle: null };
   profileForm = form;
@@ -10053,13 +10081,7 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   $("fHeadless").value = p?.headless ? "1" : "0";
   $("fTags").value = (p?.tags || []).join(", ");
   $("fRemark").value = p?.remark || "";
-  setSelectedSocialPlatforms(p?.social_platforms || p?.social_platform || "");
-  $("fAccountUser").value = p?.account_username || "";
-  $("fAccountPass").value = "";
-  $("fAccountPass").placeholder = p?.has_account_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
-  $("fTotpSecret").value = "";
-  $("fTotpSecret").placeholder = p?.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://…";
-  $("fTotpHint").textContent = p?.has_totp ? "已配置 2FA 动态验证，可在列表或窗口起始页一键获取验证码。" : "支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。";
+  initSocialCredDrafts(p, credPlatform);
   updateSocialSummary();
   $("fStartupPage").value = p?.startup_page || "default";
   $("fStartupUrls").value = (p?.startup_urls || []).join("\n");
@@ -10166,6 +10188,9 @@ $("confirmProfile").onclick = async () => {
   if (!name) return reportNameError("请填写窗口名称");
   if (Array.from(name).length > 120) return reportNameError("窗口名称最多 120 个字符");
   if (!validateProxyChoice("f") || !validatePrivacyChoices("f") || !updatePlatformPreviewActions("f", true) || !validateUserAgent("f", true)) return;
+  flushActiveSocialCredDraft();
+  const selPlats = getSelectedSocialPlatformList();
+  const primaryDraft = getSocialCredDraft(selPlats[0] || "__default__");
   const payload = {
     name,
     ...engineSettings("f", !state.editingId),
@@ -10176,13 +10201,22 @@ $("confirmProfile").onclick = async () => {
     headless: $("fHeadless").value === "1",
     remark: $("fRemark").value.trim(),
     social_platform: $("fSocialPlatform").value,
-    account_username: $("fAccountUser").value.trim(),
+    account_username: primaryDraft.username,
     tags: $("fTags").value.split(",").map((x) => x.trim()).filter(Boolean),
   };
-  if ($("fAccountPass").value) payload.account_password = $("fAccountPass").value;
+  if (primaryDraft.password) payload.account_password = primaryDraft.password;
   else if (!state.editingId) payload.account_password = "";
-  if ($("fTotpSecret").value.trim()) payload.totp_secret = $("fTotpSecret").value.trim();
+  if (primaryDraft.totp_secret) payload.totp_secret = primaryDraft.totp_secret;
   else if (!state.editingId) payload.totp_secret = "";
+  if (selPlats.length) {
+    payload.platform_credentials = selPlats.map((pk) => {
+      const d = getSocialCredDraft(pk);
+      const entry = { platform: pk, username: d.username };
+      if (d.password) entry.password = d.password;
+      if (d.totp_secret) entry.totp_secret = d.totp_secret;
+      return entry;
+    });
+  }
   form.saving = true;
   renderPresetAction();
   try {
@@ -13432,7 +13466,14 @@ function socialRowBadges(p) {
     parts.push(`<span class="social-pill" style="background:#334155" title="${esc(p.account_username)}">${esc(p.account_username.slice(0, 14))}</span>`);
   }
   if (!p.has_account_password) {
-    parts.push(`<button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>`);
+    const missing = Array.isArray(p.missing_password_platforms) ? p.missing_password_platforms : [];
+    const firstMissing = missing[0] || "";
+    let pendingText = "账号密码待输入中";
+    if (plats.length > 1 && missing.length > 0 && missing.length < plats.length) {
+      const mLabel = SOCIAL_META[firstMissing]?.label || firstMissing;
+      pendingText = missing.length === 1 ? `${mLabel} 密码待输入` : `${missing.length}/${plats.length} 平台密码待输入`;
+    }
+    parts.push(`<button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" data-cred-plat="${esc(firstMissing)}" title="点击填写该窗口的账号与密码">${esc(pendingText)}</button>`);
   }
   if (p.has_totp) {
     parts.push(`<button type="button" class="mini-act" data-action="copy-totp" data-id="${p.id}" title="点击复制当前 6 位 2FA 动态验证码">2FA</button>`);
@@ -13440,10 +13481,139 @@ function socialRowBadges(p) {
   return parts.join("");
 }
 
+let socialCredDrafts = {};
+let activeCredPlatform = "__default__";
+
+function getSelectedSocialPlatformList() {
+  return String($("fSocialPlatform")?.value || "")
+    .split(",")
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => SOCIAL_META[x]);
+}
+
+function getSocialCredDraft(platKey) {
+  const key = platKey || "__default__";
+  if (!socialCredDrafts[key]) {
+    socialCredDrafts[key] = { username: "", password: "", totp_secret: "", has_password: false, has_totp: false };
+  }
+  return socialCredDrafts[key];
+}
+
+function flushActiveSocialCredDraft() {
+  if (!$("fAccountUser") || !$("fAccountPass") || !$("fTotpSecret")) return;
+  const d = getSocialCredDraft(activeCredPlatform);
+  d.username = $("fAccountUser").value.trim();
+  d.password = $("fAccountPass").value;
+  d.totp_secret = $("fTotpSecret").value.trim();
+}
+
+function loadActiveSocialCredInputs() {
+  const selPlats = getSelectedSocialPlatformList();
+  const multi = selPlats.length > 1;
+  const effKey = selPlats.includes(activeCredPlatform) ? activeCredPlatform : (selPlats[0] || "__default__");
+  activeCredPlatform = effKey;
+  const d = getSocialCredDraft(effKey);
+  const meta = SOCIAL_META[effKey];
+  const prefix = multi && meta ? `${meta.label} · ` : "";
+
+  if ($("fAccountUserLabel")) $("fAccountUserLabel").textContent = `${prefix}登录账号 / 邮箱 / 手机`;
+  if ($("fAccountPassLabel")) $("fAccountPassLabel").textContent = `${prefix}登录密码（Fernet 本地加密保存）`;
+  if ($("fTotpSecretLabel")) $("fTotpSecretLabel").textContent = `${prefix}2FA 密钥（Base32 或 otpauth:// 链接）`;
+
+  $("fAccountUser").value = d.username || "";
+  $("fAccountPass").value = d.password || "";
+  $("fAccountPass").placeholder = d.has_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
+  $("fTotpSecret").value = d.totp_secret || "";
+  $("fTotpSecret").placeholder = d.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://…";
+  $("fTotpHint").textContent = d.has_totp
+    ? "已配置 2FA 动态验证，可在列表或窗口起始页一键获取验证码。"
+    : "支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。";
+}
+
+function renderPlatformCredTabs() {
+  const wrap = $("fPlatformCredTabsWrap");
+  const tabsEl = $("fPlatformCredTabs");
+  if (!wrap || !tabsEl) return;
+  const selPlats = getSelectedSocialPlatformList();
+  if (selPlats.length <= 1) {
+    wrap.hidden = true;
+    tabsEl.innerHTML = "";
+    return;
+  }
+  wrap.hidden = false;
+  tabsEl.innerHTML = selPlats.map((pk) => {
+    const m = SOCIAL_META[pk];
+    const d = getSocialCredDraft(pk);
+    const configured = Boolean(d.password || d.has_password);
+    const isAct = pk === activeCredPlatform;
+    return `<button type="button" class="social-cred-tab${isAct ? " active" : ""}${configured ? " filled" : ""}" role="tab" aria-selected="${isAct ? "true" : "false"}" data-cred-tab="${esc(pk)}">
+      <span class="social-opt-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+      <span>${esc(m.label)}</span>
+      <span class="social-cred-state">${configured ? "已设密码" : "待填"}</span>
+    </button>`;
+  }).join("");
+  tabsEl.querySelectorAll("[data-cred-tab]").forEach((btn) => {
+    btn.onclick = () => {
+      flushActiveSocialCredDraft();
+      activeCredPlatform = btn.dataset.credTab;
+      loadActiveSocialCredInputs();
+      renderPlatformCredTabs();
+      $("fAccountUser")?.focus();
+    };
+  });
+}
+
+function initSocialCredDrafts(p, preferPlat = "") {
+  socialCredDrafts = {};
+  const rawPlats = p?.social_platforms || p?.social_platform || "";
+  const list = Array.isArray(rawPlats)
+    ? rawPlats.map((x) => String(x || "").trim().toLowerCase()).filter((x) => SOCIAL_META[x])
+    : String(rawPlats || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => SOCIAL_META[x]);
+  const uniq = [...new Set(list)];
+  $("fSocialPlatform").value = uniq.join(",");
+
+  const pa = p?.platform_accounts || {};
+  for (const [pk, info] of Object.entries(pa)) {
+    if (!info || typeof info !== "object") continue;
+    socialCredDrafts[pk] = {
+      username: info.username || "",
+      password: "",
+      totp_secret: "",
+      has_password: Boolean(info.has_password),
+      has_totp: Boolean(info.has_totp),
+    };
+  }
+  if (uniq.length) {
+    const first = uniq[0];
+    if (!socialCredDrafts[first]) {
+      socialCredDrafts[first] = {
+        username: p?.account_username || "",
+        password: "",
+        totp_secret: "",
+        has_password: Boolean(p?.has_account_password),
+        has_totp: Boolean(p?.has_totp),
+      };
+    }
+  } else {
+    socialCredDrafts.__default__ = {
+      username: p?.account_username || "",
+      password: "",
+      totp_secret: "",
+      has_password: Boolean(p?.has_account_password),
+      has_totp: Boolean(p?.has_totp),
+    };
+  }
+
+  activeCredPlatform = (preferPlat && uniq.includes(preferPlat)) ? preferPlat : (uniq[0] || "__default__");
+  renderSocialPlatformPicker();
+  loadActiveSocialCredInputs();
+  renderPlatformCredTabs();
+}
+
 function renderSocialPlatformPicker() {
   const grid = $("fSocialPlatformsGrid");
   if (!grid) return;
-  const selected = new Set(String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean));
+  const selected = new Set(getSelectedSocialPlatformList());
   grid.innerHTML = Object.entries(SOCIAL_META).map(([key, m]) => {
     const active = selected.has(key);
     return `<button type="button" class="social-opt-btn${active ? " active" : ""}" data-plat-opt="${esc(key)}" aria-pressed="${active ? "true" : "false"}">
@@ -13454,30 +13624,55 @@ function renderSocialPlatformPicker() {
   grid.querySelectorAll("[data-plat-opt]").forEach((btn) => {
     btn.onclick = () => {
       const k = btn.dataset.platOpt;
-      const cur = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
-      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
-      setSelectedSocialPlatforms(next);
+      const cur = getSelectedSocialPlatformList();
+      const adding = !cur.includes(k);
+      const next = adding ? [...cur, k] : cur.filter((x) => x !== k);
+      setSelectedSocialPlatforms(next, adding ? k : "");
     };
   });
 }
 
-function setSelectedSocialPlatforms(raw) {
+function setSelectedSocialPlatforms(raw, focusPlat = "") {
+  flushActiveSocialCredDraft();
+  const prevList = getSelectedSocialPlatformList();
   const list = Array.isArray(raw)
     ? raw.map((x) => String(x || "").trim().toLowerCase()).filter((x) => SOCIAL_META[x])
     : String(raw || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => SOCIAL_META[x]);
-  $("fSocialPlatform").value = [...new Set(list)].join(",");
+  const uniq = [...new Set(list)];
+
+  // Preserve anything typed while 0 platforms were selected onto the newly selected first platform
+  if (!prevList.length && uniq.length && socialCredDrafts.__default__) {
+    const def = socialCredDrafts.__default__;
+    if ((def.username || def.password || def.totp_secret) && !socialCredDrafts[uniq[0]]) {
+      socialCredDrafts[uniq[0]] = { ...def };
+    }
+  }
+  $("fSocialPlatform").value = uniq.join(",");
+  if (focusPlat && uniq.includes(focusPlat) && uniq.length > 1) {
+    activeCredPlatform = focusPlat;
+  } else if (!uniq.includes(activeCredPlatform)) {
+    activeCredPlatform = uniq[0] || "__default__";
+  }
   renderSocialPlatformPicker();
+  loadActiveSocialCredInputs();
+  renderPlatformCredTabs();
   updateSocialSummary();
 }
 
 function updateSocialSummary() {
-  const keys = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  flushActiveSocialCredDraft();
+  const keys = getSelectedSocialPlatformList();
   const platsLabel = keys.map((k) => SOCIAL_META[k]?.label || k).join(" / ");
-  const user = $("fAccountUser").value.trim();
-  const items = [platsLabel, user].filter(Boolean);
+  const users = keys.length
+    ? keys.map((k) => getSocialCredDraft(k).username).filter(Boolean)
+    : [getSocialCredDraft("__default__").username].filter(Boolean);
+  const userSummary = users.length > 1 ? `${users[0]} 等 ${users.length} 个账号` : (users[0] || "");
+  const items = [platsLabel, userSummary].filter(Boolean);
   $("fSocialSummary").textContent = items.join(" · ") || "可选托管账密与 2FA";
 }
-$("fAccountUser").addEventListener("input", updateSocialSummary);
+$("fAccountUser").addEventListener("input", () => { updateSocialSummary(); renderPlatformCredTabs(); });
+$("fAccountPass").addEventListener("input", () => { flushActiveSocialCredDraft(); renderPlatformCredTabs(); });
+$("fTotpSecret").addEventListener("input", () => { flushActiveSocialCredDraft(); });
 renderSocialPlatformPicker();
 
 $("fApplyPlatformUrl").onclick = () => {
@@ -13498,7 +13693,10 @@ $("fPreviewTotpBtn").onclick = async () => {
   const raw = $("fTotpSecret").value.trim();
   if (!raw && state.editingId) {
     try {
-      const data = await api(`/profiles/${state.editingId}/totp`);
+      const pq = activeCredPlatform && activeCredPlatform !== "__default__"
+        ? `?platform=${encodeURIComponent(activeCredPlatform)}`
+        : "";
+      const data = await api(`/profiles/${state.editingId}/totp${pq}`);
       $("fTotpHint").textContent = `当前 2FA 验证码：${data.code}（${data.remaining_seconds}s 后刷新）`;
       return;
     } catch (err) { return toast(err.message, true); }
