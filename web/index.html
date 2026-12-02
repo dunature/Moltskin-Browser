@@ -5998,7 +5998,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="agent-head-actions">
         <button class="agent-icon-btn" type="button" id="agentThreadsBtn" title="历史对话" aria-label="历史对话记录" aria-expanded="false" aria-haspopup="dialog" aria-controls="agentThreadHistory" popovertarget="agentThreadHistory"><svg class="i"><use href="#i-history"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentWideBtn" title="宽屏视图" aria-label="切换宽屏模式"><svg class="i"><use href="#i-expand"/></svg></button>
-        <button class="agent-icon-btn" type="button" id="agentCfgToggleBtn" title="模型与 API 设置" aria-label="配置模型与 API"><svg class="i"><use href="#i-sliders"/></svg></button>
         <button class="agent-icon-btn" type="button" id="agentResetBtn" title="新建对话" aria-label="新建对话"><svg class="i"><use href="#i-plus"/></svg></button>
         <button class="agent-collapse-pill" type="button" id="agentCollapseBtn" title="向右收起 AI 中控栏 (⌘J)" aria-label="收起右侧中控栏"><span>收起</span><svg class="i"><use href="#i-panel-right"/></svg></button>
       </div>
@@ -6021,38 +6020,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <span class="thread-history-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> 选择 <span class="key-sep">·</span> <kbd>↵</kbd> 打开 <span class="key-sep">·</span> <kbd>Esc</kbd> 关闭</span>
       </footer>
     </section>
-    <div class="agent-panel agent-quick-cfg" id="agentQuickCfg" hidden>
-      <div class="agent-panel-head">
-        <div>
-          <strong>模型与 API 接口</strong>
-          <small>支持 DeepSeek、OpenAI、Claude、Gemini、千问、豆包、Kimi、OpenRouter 及自定义兼容接口。</small>
-        </div>
-        <span class="agent-pill" id="agentKeySavedTag">未配置</span>
-      </div>
-      <div class="agent-row">
-        <select class="select" id="agentQuickProvider" aria-label="选择模型服务商" style="flex:1;min-width:0"></select>
-        <select class="select" id="agentQuickModel" aria-label="选择预设模型" style="flex:1.15;min-width:0"></select>
-      </div>
-      <div class="agent-row" id="agentQuickCustomModelWrap" hidden>
-        <input class="input" id="agentQuickCustomModel" dir="ltr" spellcheck="false" style="flex:1;min-width:0" placeholder="输入自定义模型 ID，如 gpt-4o / ep-xxx">
-      </div>
-      <div class="agent-row">
-        <label class="agent-input-wrap" for="agentQuickBaseUrl">
-          <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>
-          <input id="agentQuickBaseUrl" type="url" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com">
-        </label>
-        <button class="btn small" type="button" id="agentQuickFetchModelsBtn" style="flex:none;white-space:nowrap">拉取模型</button>
-      </div>
-      <div class="agent-row">
-        <label class="agent-input-wrap" for="agentQuickKey">
-          <svg class="i" aria-hidden="true"><use href="#i-key"/></svg>
-          <input id="agentQuickKey" type="password" dir="ltr" spellcheck="false" autocomplete="off" placeholder="sk-…">
-        </label>
-        <button class="btn small" type="button" id="agentQuickTestBtn">测试</button>
-        <button class="btn small primary" type="button" id="agentQuickSaveBtn">保存</button>
-      </div>
-      <div class="agent-note" id="agentQuickHint"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span id="agentQuickHintText">各服务商密钥经 Fernet 独立加密保存在本机</span></div>
-    </div>
 
     <!-- 多窗口可切换 / 同屏宫格实时监视器 -->
     <div class="agent-monitor" id="agentLiveMonitor" hidden>
@@ -15554,21 +15521,12 @@ async function loadSavedAgentThread(threadId) {
   }
 }
 
-/* Reflect the model settings panel state in its toolbar button. */
-new MutationObserver(() => {
-  $("agentCfgToggleBtn").classList.toggle("active", !$("agentQuickCfg").hidden);
-}).observe($("agentQuickCfg"), { attributes: true, attributeFilter: ["hidden"] });
-
 /* ---------------- 侧栏开关、宽屏切换与拖拽调宽 ---------------- */
 async function loadAgentConfig() {
-  syncProviderFormScope("quick", agentState.provider, agentState.model);
   syncProviderFormScope("settings", agentState.provider, agentState.model);
   try {
     const cfg = await api("/agent/config");
     applyAgentConfigPayload(cfg);
-    if (!agentState.hasApiKey && agentState.open) {
-      $("agentQuickCfg").hidden = false;
-    }
   } catch (_) { /* ignore on offline */ }
 }
 
@@ -15589,8 +15547,7 @@ function toggleSideAgent(forceOpen, opts = {}) {
     agentState.monitorHiddenByUser = false;
     renderPinnedWindowChips();
     syncRunningWindowsToMonitor();
-    if (!opts.boot && !agentState.hasApiKey) $("agentQuickCfg").hidden = false;
-    if (!opts.boot && !phoneLayout.matches) setTimeout(() => (agentState.hasApiKey ? $("agentInput") : $("agentQuickKey"))?.focus(), 120);
+    if (!opts.boot && !phoneLayout.matches) setTimeout(() => $("agentInput")?.focus(), 120);
   }
 }
 
@@ -15613,10 +15570,6 @@ $("agentWideBtn").onclick = () => {
     agentState.monitorGrid = true;
     renderAgentMonitor();
   }
-};
-$("agentCfgToggleBtn").onclick = () => {
-  $("agentQuickCfg").hidden = !$("agentQuickCfg").hidden;
-  if (!$("agentQuickCfg").hidden) $("agentQuickKey").focus();
 };
 $("agentHideMonitorBtn").onclick = () => {
   agentState.monitorHiddenByUser = true;
@@ -15689,8 +15642,8 @@ $("agentModelSelect").onchange = async (e) => {
   const rawVal = e.target.value;
   if (rawVal === "__configure_new__") {
     renderComposerModelSelect();
-    $("agentQuickCfg").hidden = false;
-    setTimeout(() => $("agentQuickProvider")?.focus(), 40);
+    go("settings");
+    setTimeout(() => $("sDeepseekKey")?.focus(), 80);
     return;
   }
   try {
@@ -15729,7 +15682,6 @@ function bindProviderFormEvents(scope) {
     };
   }
 }
-bindProviderFormEvents("quick");
 bindProviderFormEvents("settings");
 
 function collectAgentFormPayload(scope) {
@@ -15850,9 +15802,6 @@ async function fetchAgentModelsFrom(scope, btn) {
   }
 }
 
-$("agentQuickSaveBtn").onclick = () => saveAgentProviderFrom("quick");
-$("agentQuickTestBtn").onclick = (e) => testAgentProviderFrom("quick", e.currentTarget);
-$("agentQuickFetchModelsBtn").onclick = (e) => fetchAgentModelsFrom("quick", e.currentTarget);
 $("sSaveDeepseekBtn").onclick = () => saveAgentProviderFrom("settings");
 $("sTestDeepseekBtn").onclick = (e) => testAgentProviderFrom("settings", e.currentTarget);
 $("sFetchModelsBtn").onclick = (e) => fetchAgentModelsFrom("settings", e.currentTarget);
@@ -16627,8 +16576,19 @@ async function consumeAgentSSE(path, payload, botContainer) {
           const errBox = document.createElement("div");
           errBox.className = "agent-bot-err";
           errBox.textContent = ev.message || "发生错误";
+          if (ev.code === "NO_API_KEY") {
+            const cfgBtn = document.createElement("button");
+            cfgBtn.type = "button";
+            cfgBtn.className = "btn small";
+            cfgBtn.style.marginLeft = "8px";
+            cfgBtn.textContent = "前往设置配置";
+            cfgBtn.onclick = () => {
+              go("settings");
+              setTimeout(() => $("sDeepseekKey")?.focus(), 80);
+            };
+            errBox.appendChild(cfgBtn);
+          }
           botContainer.appendChild(errBox);
-          if (ev.code === "NO_API_KEY") $("agentQuickCfg").hidden = false;
         }
         scrollAgentBottom();
       }
