@@ -728,7 +728,7 @@ def test_two_native_sessions_and_restart(client, monkeypatch):
         for session_id in first_sessions:
             assert client.get(f"/api/v1/sessions/{session_id}").json()["data"]["browser_version"] == "158.0.0.1"
         args = json.loads((Path(a["user_data_dir"]) / "test-args.json").read_text())
-        assert args[-1] == "http://127.0.0.1:18765/#/home"
+        assert args[-1] == "http://127.0.0.1:18765/#/windows"
         assert "--blink-settings=imagesEnabled=false" in args
         assert RESTRICT_FONTS not in args
         assert BLOCK_MEDIA not in args
@@ -795,7 +795,7 @@ def test_workbench_reads_only_the_current_session(client, monkeypatch):
     ("default", False, True, False, "about:blank"),
     ("default", True, True, True, "about:blank"),
     ("blank", True, True, False, "about:blank"),
-    ("dashboard", True, False, True, "http://127.0.0.1:18765/#/home"),
+    ("dashboard", True, False, True, "http://127.0.0.1:18765/#/windows"),
     ("dashboard", False, True, False, "about:blank"),
 ])
 def test_chromium_respects_startup_preferences(client, monkeypatch, startup, host_allows, global_manager, headless, target):

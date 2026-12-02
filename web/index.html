@@ -4210,9 +4210,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <nav class="nav" id="nav">
       <div class="nav-group" data-ws-group="base">
         <div class="nav-sec-label">工作空间</div>
-        <a class="nav-item" href="#/home" data-page="home">
-          <svg class="i"><use href="#i-home"/></svg><span>首页</span>
-        </a>
         <a class="nav-item active" href="#/windows" data-page="windows">
           <svg class="i"><use href="#i-window"/></svg><span>浏览器窗口</span>
           <span class="count" id="navWindows" hidden>0</span>
@@ -4351,54 +4348,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <span>无法连接本地服务，请确认 Moltskin 正在运行。</span>
       <button class="btn small" id="retryBtn">重试</button>
     </div>
-
-    <!-- ============ 首页 ============ -->
-    <section class="page" id="page-home" data-page="home">
-      <header class="page-head">
-        <div class="page-title">
-          <h1>首页</h1>
-          <p>工作区运行态势、内核指纹实测与最近审计轨迹</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn" type="button" data-goto="logs">查看日志</button>
-          <button class="btn agent-trigger" type="button" id="homeHeroAgentBtn" title="打开 AI 中控 (⌘J)"><svg class="i" aria-hidden="true"><use href="#i-panel-open"/></svg><span>AI 中控</span><kbd>⌘J</kbd></button>
-          <button class="btn primary" data-action="create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>创建窗口</button>
-        </div>
-      </header>
-      <div class="scroll">
-        <section class="quota in-scroll" id="kpis" aria-label="工作区指标概览"></section>
-        <section class="panel home-measurements" id="homeMeasurements" aria-labelledby="homeMeasurementTitle">
-          <div class="home-meas-lead">
-            <div class="home-meas-copy">
-              <h2 id="homeMeasurementTitle">内核指纹实测</h2>
-              <p id="homeMeasurementHint">正在读取环境…</p>
-            </div>
-          </div>
-          <div class="measurement-controls">
-            <select class="select" id="homeMeasurementProfile" aria-label="选择要查看实测结果的浏览器环境" hidden></select>
-            <button class="btn" id="homeMeasurementOpen" type="button" aria-haspopup="dialog" hidden>查看实测</button>
-            <button class="btn" id="homeMeasurementCreate" data-action="create" aria-haspopup="dialog" hidden>创建浏览器环境</button>
-          </div>
-        </section>
-        <div class="home-grid">
-          <div class="panel">
-            <div class="panel-head">
-              <span>运行中环境</span>
-              <span class="panel-count" id="homeRunningCount">0</span>
-              <button class="btn small ghost" data-goto="windows" data-filter="running">全部窗口</button>
-            </div>
-            <div class="panel-body" id="homeRunning"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <span>最近活动</span>
-              <button class="btn small ghost" data-goto="logs">全部日志</button>
-            </div>
-            <div class="panel-body" id="homeLogs"></div>
-          </div>
-        </div>
-      </div>
-    </section>
 
     <!-- ============ 浏览器窗口 ============ -->
     <section class="page active" id="page-windows" data-page="windows">
@@ -8391,11 +8340,11 @@ if ($("sideCmdBtn")) {
 }
 
 function go(page) {
-  if (!document.getElementById("page-" + page)) page = "windows";
+  if (!page || page === "home" || !document.getElementById("page-" + page)) page = "windows";
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
   state.page = page;
-  const pageTitles = { home: "首页", windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
+  const pageTitles = { windows: "浏览器窗口", groups: "分组管理", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
   document.title = "Moltskin";
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
@@ -8408,7 +8357,6 @@ function go(page) {
   if (page === "proxies") renderProxies();
   if (page === "groups") renderGroups();
   if (page === "settings") loadSettings();
-  if (page === "home") renderHome();
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
   if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }
   if (page === "schedules") { renderSchedules(); loadSchedules(); }
@@ -10995,7 +10943,6 @@ async function probeSystemNetworkSilently({ force = false, channel = "ipinfo" } 
       if (changed) {
         renderDirectIpHints();
         renderList();
-        if (state.page === "home") renderHome();
       }
     }
     return res;
@@ -11013,7 +10960,6 @@ async function loadDirectIp(channel) {
       state.directIp = res;
       renderDirectIpHints();
       renderList();
-      if (state.page === "home") renderHome();
     } else {
       toast(res?.error || "未能获取本机公网 IP", true);
     }
@@ -12508,208 +12454,6 @@ $("restoreFile").addEventListener("change", async (e) => {
   }
 });
 
-/* ---------------- 首页 ---------------- */
-function renderHomeMeasurements() {
-  const select = $("homeMeasurementProfile");
-  const eligible = [...state.profiles].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
-  const hasProfiles = eligible.length > 0;
-  const optLabel = (p) => `#${profileSeq(p.id)} ${p.name}`;
-  if (eligible.length !== select.length || eligible.some((p, i) =>
-    p.id !== select.options[i].value || optLabel(p) !== select.options[i].text)) {
-    const previous = select.value;
-    select.replaceChildren(...eligible.map((p) => new Option(optLabel(p), p.id)));
-    if (eligible.some((p) => p.id === previous)) select.value = previous;
-  }
-  select.hidden = !hasProfiles;
-  $("homeMeasurementOpen").hidden = !hasProfiles;
-  $("homeMeasurementCreate").hidden = !state.stats || hasProfiles;
-  $("homeMeasurementHint").textContent = !state.stats
-    ? (state.loading ? "正在读取环境…" : "环境列表暂时不可用")
-    : hasProfiles ? "对照 Moltskin Chromium 环境的指纹设定与最近一次启动实测值"
-    : "创建并启动一个浏览器环境，即可核对指纹实测结果";
-}
-
-$("homeMeasurementOpen").onclick = () => openDetail($("homeMeasurementProfile").value, $("measurementHeading"));
-
-function resolveLogTargetLabel(l) {
-  let detailObj = null;
-  if (l.detail && typeof l.detail === "object") detailObj = l.detail;
-  else if (typeof l.detail === "string" && l.detail.startsWith("{")) {
-    try { detailObj = JSON.parse(l.detail); } catch (_) { detailObj = null; }
-  }
-  const tid = String(l.target_id || "").trim();
-  if (tid) {
-    const prof = state.profiles.find((p) => p.id === tid);
-    if (prof) return `#${profileSeq(prof.id)} ${prof.name}`;
-    const px = (state.proxies || []).find((x) => x.id === tid);
-    if (px) return px.name || `${px.host}:${px.port}`;
-    const grp = (state.groups || []).find((g) => g.id === tid);
-    if (grp) return `分组 · ${grp.name}`;
-  }
-  if (detailObj?.name) return String(detailObj.name);
-  if (detailObj?.count != null) return `共 ${detailObj.count} 项`;
-  if (!tid) return "系统工作区";
-  if (tid.startsWith("pf_")) return `环境 ${tid.slice(0, 9)}`;
-  if (tid.startsWith("px_")) return `代理 ${tid.slice(0, 9)}`;
-  return tid;
-}
-
-const _AGENT_TOOL_ZH = {
-  list_profiles: "读取窗口列表",
-  launch_profile: "启动窗口",
-  stop_profile: "关闭窗口",
-  batch_launch_profiles: "批量启动窗口",
-  batch_dispatch_windows: "多窗口并发执行",
-  compare_windows_snapshots: "多窗口快照对比",
-  snapshot_window: "读取页面快照",
-  navigate_window: "跳转页面地址",
-  click_element: "点击页面元素",
-  fill_element: "填写表单内容",
-  update_window_memory: "更新窗口记忆",
-  create_profile: "新建浏览器窗口",
-};
-
-function formatHomeLogEntry(l) {
-  let detailObj = null;
-  if (l.detail && typeof l.detail === "object") detailObj = l.detail;
-  else if (typeof l.detail === "string" && l.detail.startsWith("{")) {
-    try { detailObj = JSON.parse(l.detail); } catch (_) { detailObj = null; }
-  }
-  const baseTarget = resolveLogTargetLabel(l);
-  const toolRaw = detailObj?.tool ? String(detailObj.tool) : "";
-  const toolZh = toolRaw ? (_AGENT_TOOL_ZH[toolRaw] || toolRaw) : "";
-  if (l.action === "agent.tool" && toolZh) {
-    return {
-      actText: toolZh,
-      targetText: baseTarget === "系统工作区" ? "AI 中控" : baseTarget,
-    };
-  }
-  return {
-    actText: actionLabel(l.action),
-    targetText: baseTarget,
-  };
-}
-
-function renderHome() {
-  renderHomeMeasurements();
-  const s = state.stats;
-  if (!s) return;
-  const pxList = state.proxies || [];
-  const pxTotal = pxList.length || s.proxies_total || 0;
-  const pxAvail = pxList.filter((x) => x.status === "ok" || x.status === "slow" || x.status === "available").length || s.proxies_ok || 0;
-  const countries = new Set(pxList.map((x) => x.country).filter(Boolean)).size;
-  const runCnt = Number(s.profiles_running) || 0;
-  const maxConc = Math.max(1, Number(s.max_concurrent ?? 10));
-  const profCap = Number(s.profile_limit ?? 200);
-  const profUsed = Number(s.profiles_total) || 0;
-  const profPct = profCap > 0 ? Math.min(100, (profUsed / profCap) * 100) : 0;
-  const dayCap = Number(s.daily_open_limit ?? 20000);
-  const dayUsed = Number(s.today_opened) || 0;
-  const dayPct = dayCap > 0 ? Math.min(100, (dayUsed / dayCap) * 100) : 0;
-  const grpCnt = (state.groups || []).length;
-
-  const slotCount = 10;
-  const activeSlots = Math.min(slotCount, Math.round((runCnt / maxConc) * slotCount));
-  const slotsHtml = Array.from({ length: slotCount }, (_, i) => `<i class="${i < activeSlots ? "on" : ""}"></i>`).join("");
-  const pxPct = pxTotal > 0 ? Math.min(100, (pxAvail / pxTotal) * 100) : 0;
-  const directHomeMeta = state.directIp?.country
-    ? `${flagOf(state.directIp.country)} 系统网络(${state.directIp.country})`
-    : "系统网络";
-  const proxyMeta = pxTotal > 0 ? (countries ? `${countries} 国出口` : `${pxTotal} 节点`) : directHomeMeta;
-
-  $("kpis").innerHTML = `
-    <div class="quota-card">
-      <div class="quota-top"><span class="quota-label">环境规模</span><span class="quota-meta">${grpCnt ? `${grpCnt} 个分组` : `余量 ${Math.max(0, profCap - profUsed)}`}</span></div>
-      <div class="quota-main"><div class="quota-value"><strong>${profUsed.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${profCap <= 0 ? "不限" : profCap.toLocaleString("zh-CN")}</span></div><span class="quota-meta">余量 ${Math.max(0, profCap - profUsed)}</span></div>
-      <div class="quota-track" aria-hidden="true"><span style="width:${Math.max(profUsed > 0 ? 4 : 0, profPct).toFixed(1)}%"></span></div>
-    </div>
-    <div class="quota-card">
-      <div class="quota-top"><span class="quota-label">并发实例</span><span class="quota-meta">${Math.round((runCnt / maxConc) * 100)}% 负载</span></div>
-      <div class="quota-main"><div class="quota-value"><strong>${runCnt.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${maxConc.toLocaleString("zh-CN")}</span></div><span class="quota-meta">独立进程</span></div>
-      <div class="quota-slots" aria-hidden="true">${slotsHtml}</div>
-    </div>
-    <div class="quota-card">
-      <div class="quota-top"><span class="quota-label">代理通道</span><span class="quota-meta">${esc(proxyMeta)}</span></div>
-      <div class="quota-main"><div class="quota-value"><strong>${pxAvail.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${pxTotal.toLocaleString("zh-CN")} 可用</span></div></div>
-      <div class="quota-track" aria-hidden="true"><span style="width:${pxPct.toFixed(1)}%"></span></div>
-    </div>
-    <div class="quota-card">
-      <div class="quota-top"><span class="quota-label">今日启动</span><span class="quota-meta">${dayCap > 0 ? (dayPct < 1 && dayUsed > 0 ? "< 1%" : Math.round(dayPct) + "%") : "不限"}</span></div>
-      <div class="quota-main"><div class="quota-value"><strong>${dayUsed.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${dayCap <= 0 ? "不限" : dayCap.toLocaleString("zh-CN")}</span></div></div>
-      <div class="quota-track" aria-hidden="true"><span style="width:${Math.max(dayUsed > 0 ? 3 : 0, dayPct).toFixed(1)}%"></span></div>
-    </div>`;
-
-  const running = [...state.profiles].filter((p) => p.status === "running").sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
-  if ($("homeRunningCount")) $("homeRunningCount").textContent = String(running.length);
-  $("homeRunning").innerHTML = running.length
-    ? running.map((p) => {
-        const px = proxyLabel(p);
-        const subParts = [p.account_username || p.group?.name || "未分组", px.text, relTime(p.last_opened_at)].filter(Boolean);
-        return `<div class="mini-row">
-          ${typeof agentAvatar === "function" ? agentAvatar(p) : ""}
-          <div class="grow">
-            <div class="nm-line">
-              <span class="home-seq">#${profileSeq(p.id)}</span>
-              <span class="nm" title="${esc(p.name)}">${esc(p.name)}</span>
-            </div>
-            <div class="sub">${esc(subParts[0])} · <span class="mono">${esc(px.text)}</span> · ${esc(relTime(p.last_opened_at))}</div>
-          </div>
-          <div class="mini-row-actions">
-            <button class="btn small" type="button" data-action="live" data-id="${esc(p.id)}">操控</button>
-            <button class="btn small" type="button" data-action="stop" data-id="${esc(p.id)}">关闭</button>
-          </div>
-        </div>`;
-      }).join("")
-    : `<div class="panel-empty-clean"><strong>当前没有运行中的窗口</strong><span>在窗口列表中打开环境后会在此实时呈现</span></div>`;
-
-  loadHomeLogs();
-}
-
-let homeLogsLoading = false;
-async function loadHomeLogs() {
-  if (homeLogsLoading) return;
-  homeLogsLoading = true;
-  try {
-    const res = await fetch("/api/v1/logs?page_size=20", { headers: { Authorization: "Bearer " + TOKEN } });
-    const body = await res.json();
-    const rawRows = body?.data || [];
-    const grouped = [];
-    for (const l of rawRows) {
-      const { actText, targetText } = formatHomeLogEntry(l);
-      const prev = grouped[grouped.length - 1];
-      if (prev && prev.actText === actText && prev.target === targetText) {
-        prev.count += 1;
-      } else {
-        grouped.push({ log: l, actText, target: targetText, count: 1 });
-      }
-      if (grouped.length >= 8) break;
-    }
-    $("homeLogs").innerHTML = grouped.length
-      ? grouped.map(({ log: l, actText, target, count }) => {
-          return `<div class="hlog-row">
-            <div class="hlog-line">
-              <span class="hlog-act"><span>${esc(actText)}</span>${count > 1 ? `<span class="log-repeat-badge">×${count}</span>` : ""}</span>
-              <span class="hlog-sep" aria-hidden="true">·</span>
-              <span class="hlog-target" title="${esc(target)}">${esc(target)}</span>
-            </div>
-            <span class="log-time">${esc(relTime(l.created_at))}</span>
-          </div>`;
-        }).join("")
-      : `<div class="panel-empty-clean"><strong>暂无操作记录</strong><span>启动、关闭或变更窗口配置后会在此留痕</span></div>`;
-  } catch (_) {
-    $("homeLogs").innerHTML = '<div class="panel-empty">日志加载失败</div>';
-  } finally {
-    homeLogsLoading = false;
-  }
-}
-
-$("homeRunning").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-action]");
-  if (!btn) return;
-  if (btn.dataset.action === "stop") stopProfile(btn.dataset.id);
-  if (btn.dataset.action === "live" && typeof openLiveViewport === "function") openLiveViewport(btn.dataset.id);
-});
-
 /* ---------------- 扩展中心 ---------------- */
 async function loadExtensions() {
   try {
@@ -13566,7 +13310,6 @@ async function refresh({ silent = false } = {}) {
     renderList();
     setNavBadge("navExtensions", extensions.length);
     setNavBadge("navSchedules", schedules.filter((s) => s.enabled).length);
-    if (state.page === "home") renderHome();
     if (state.page === "groups") renderGroups();
     if (state.page === "proxies") renderProxies();
     if (state.page === "extensions") renderExtensions();
@@ -13577,7 +13320,6 @@ async function refresh({ silent = false } = {}) {
     state.loading = false;
     $("errorBanner").style.display = "flex";
     renderList();
-    if (state.page === "home") renderHomeMeasurements();
     if (!silent) toast(err.message, true);
   }
 }
@@ -17637,7 +17379,7 @@ function openLiveViewport(profileId) {
       applyWsModeDom("ecommerce");
     } else if (page === "scraper-hub") {
       applyWsModeDom("scraper");
-    } else if (["home", "groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
+    } else if (["groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
       applyWsModeDom("base");
     }
   };

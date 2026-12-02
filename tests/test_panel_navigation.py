@@ -273,7 +273,11 @@ def test_saved_memory_card_is_read_only_and_quick_cfg_removed(panel):
     expect(report.get_by_role("button")).to_have_count(0)
     expect(panel.locator("#agentMemoryBtn, #agentMemoryDrawer")).to_have_count(0)
     expect(panel.locator("#agentQuickCfg, #agentCfgToggleBtn")).to_have_count(0)
+    expect(panel.locator("#page-home, a[href='#/home']")).to_have_count(0)
     expect(panel.locator("#agentPinAddBtn")).to_be_visible()
+    panel.goto("http://panel.test/#/home")
+    expect(panel).to_have_url("http://panel.test/#/windows")
+    expect(panel.locator("#page-windows")).to_have_class(re.compile(r"\bactive\b"))
 
 
 def test_oversized_snapshot_request_shows_the_batch_limit_in_sidebar(panel):

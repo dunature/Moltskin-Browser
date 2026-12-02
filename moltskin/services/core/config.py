@@ -177,7 +177,7 @@ DEFAULTS = {
 
 
 def local_dashboard_url() -> str:
-    return f"http://127.0.0.1:{PORT}/#/home"
+    return f"http://127.0.0.1:{PORT}/#/windows"
 
 
 def validate_chromium_user_agent(value: str) -> str:
