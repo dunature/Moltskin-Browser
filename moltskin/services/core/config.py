@@ -172,6 +172,7 @@ DEFAULTS = {
     "idle_hibernate_minutes": 20,
     "auto_swap_on_cap": True,
     "timeslice_concurrency": 3,
+    "default_special_workspace": "social",
 }
 
 
