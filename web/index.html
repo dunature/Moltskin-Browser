@@ -845,6 +845,20 @@ tr:hover .group-edit-btn, .group-cell:focus-within .group-edit-btn { opacity: 1;
   border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
 }
 .sch-preset-chip .i { width: 13px; height: 13px; color: var(--muted); }
+.sch-perm-box {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  padding: 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+}
+@media (max-width: 600px) { .sch-perm-box { grid-template-columns: 1fr; } }
+.sch-perm-item {
+  display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--border-soft); cursor: pointer; font-size: 12px; line-height: 1.4;
+}
+.sch-perm-item:hover { border-color: var(--border); }
+.sch-perm-item input { margin-top: 2px; flex: none; }
+.sch-perm-item strong { display: block; font-size: 12px; font-weight: 600; color: var(--text); }
+.sch-perm-item span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+.sch-perm-item.solo { border-color: color-mix(in srgb, var(--warn) 32%, var(--border-soft)); }
 .sch-preset-chip:hover .i { color: var(--accent); }
 .sch-preset-chip small {
   color: var(--dim); font-size: 11px; font-family: "SF Mono", ui-monospace, Menlo, monospace;
@@ -4799,27 +4813,71 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>定时任务</h1>
-          <p>跨时区无人值守调度：支持定时批量开窗、夜间休眠回收与静默 Cookie Robot 自动养号</p>
+          <p>支持 AI 智能体指令、自定义多步网页动作流、阶梯养号、代理巡检与细粒度无人值守权限授权</p>
         </div>
         <div class="head-actions">
-          <button class="btn icon" id="refreshSchedules" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
-          <button class="btn primary" id="newScheduleBtn"><svg class="i"><use href="#i-plus"/></svg>新建任务</button>
+          <button class="btn" id="refreshSchedules" type="button"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>刷新</span></button>
+          <button class="btn primary" id="newScheduleBtn" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建定制任务</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <section class="quota in-scroll" id="schedulesQuota" aria-label="定时调度概览"></section>
-        <div class="sch-preset-bar" id="schedulePresets">
-          <span class="sch-preset-bar-label">快捷模板</span>
-          <button class="sch-preset-chip" type="button" data-sch-preset="morning_launch">
-            <svg class="i"><use href="#i-play"/></svg><span>早间开窗</span><small>09:00</small>
-          </button>
-          <button class="sch-preset-chip" type="button" data-sch-preset="night_warmup">
-            <svg class="i"><use href="#i-cookie"/></svg><span>静默养号</span><small>03:00</small>
-          </button>
-          <button class="sch-preset-chip" type="button" data-sch-preset="night_stop">
-            <svg class="i"><use href="#i-stop"/></svg><span>夜间休眠</span><small>23:30</small>
-          </button>
+        <div class="wmp-sec-head">
+          <span>快捷定制场景模板</span>
+          <span class="muted" style="font-weight:450;font-size:11.5px">点击「套用定制」可进一步配置目标窗口、触发周期与执行权限级别</span>
         </div>
+        <div class="wmp-tpl-grid" id="schedulePresets">
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#2563eb"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-bolt"/></svg></span>
+              <span class="wmp-tpl-name">AI 智能体定时巡检</span>
+              <span class="ops-badge accent" style="margin-left:auto">自然语言</span>
+            </div>
+            <div class="wmp-tpl-desc">按自然语言指令自动唤醒窗口巡检通知、私信或后台动态，支持只读安全与 Solo 全权模式</div>
+            <div class="wmp-tpl-foot"><span>每日 10:00 · 跑完自动休眠</span><button class="btn small" type="button" data-sch-preset="ai_patrol">套用定制</button></div>
+          </div>
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#0f172a"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-globe"/></svg></span>
+              <span class="wmp-tpl-name">自定义多步网页任务</span>
+              <span class="ops-badge" style="margin-left:auto">动作流</span>
+            </div>
+            <div class="wmp-tpl-desc">依次打开指定网址列表、停留滑动、自动点击签到或拟人填表，并支持推送结果至 Webhook</div>
+            <div class="wmp-tpl-foot"><span>自定义多时段 · 支持交互授权</span><button class="btn small" type="button" data-sch-preset="custom_flow">套用定制</button></div>
+          </div>
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#059669"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-shield"/></svg></span>
+              <span class="wmp-tpl-name">社媒阶梯自动养号</span>
+            </div>
+            <div class="wmp-tpl-desc">联动平台预置模版或自定义养号模版每日推进成熟天数，随机分钟抖动防机械整点风控</div>
+            <div class="wmp-tpl-foot"><span>每日 11:00 ±15m · 自动休眠</span><button class="btn small" type="button" data-sch-preset="social_warmup">套用定制</button></div>
+          </div>
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#4f46e5"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-play"/></svg></span>
+              <span class="wmp-tpl-name">早间错峰批量开窗</span>
+            </div>
+            <div class="wmp-tpl-desc">工作日早班按错峰秒数依次唤醒指定分组窗口，避免瞬时并发占满内存与代理带宽</div>
+            <div class="wmp-tpl-foot"><span>周一至周五 09:00 · 错峰启动</span><button class="btn small" type="button" data-sch-preset="morning_launch">套用定制</button></div>
+          </div>
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#475569"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-layers"/></svg></span>
+              <span class="wmp-tpl-name">夜间智能休眠省内存</span>
+            </div>
+            <div class="wmp-tpl-desc">夜间自动保存所有打开标签页与登录 Cookie 换出至磁盘，将驻留内存释放归零</div>
+            <div class="wmp-tpl-foot"><span>每日 23:30 · 保留标签休眠</span><button class="btn small" type="button" data-sch-preset="night_hibernate">套用定制</button></div>
+          </div>
+          <div class="wmp-tpl-card">
+            <div class="wmp-tpl-top">
+              <span class="wmp-tpl-ico" style="background:#0891b2"><svg class="i" style="width:13px;height:13px;color:#fff"><use href="#i-refresh"/></svg></span>
+              <span class="wmp-tpl-name">代理池定时测速巡检</span>
+            </div>
+            <div class="wmp-tpl-desc">按固定间隔批量检测代理连通性、延迟与出口 IP 变动，提前拦截掉线或漂移节点</div>
+            <div class="wmp-tpl-foot"><span>每 60 分钟 · 全自动巡检</span><button class="btn small" type="button" data-sch-preset="proxy_patrol">套用定制</button></div>
+          </div>
+        </div>
+
         <div class="card schedule-card">
           <div class="schedule-toolbar">
             <h2>调度计划列表</h2>
@@ -4829,7 +4887,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <thead>
               <tr>
                 <th>任务名称 / 作用范围</th>
-                <th>动作类型</th>
+                <th>动作与定制内容</th>
+                <th>执行权限</th>
                 <th>触发周期</th>
                 <th>下次触发 / 最近结果</th>
                 <th>启用与操作</th>
@@ -4838,11 +4897,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <tbody id="scheduleRows"></tbody>
           </table>
           <div id="scheduleEmpty" style="display:none">
-            <div class="panel-empty-clean" style="padding:40px 20px">
+            <div class="panel-empty-clean" style="padding:36px 20px">
               <span class="empty-badge"><svg class="i"><use href="#i-clock"/></svg></span>
               <strong>当前还没有定时调度计划</strong>
-              <span>可直接点击上方常用场景「套用模板」，或右上角新建自定义计划</span>
-              <button class="btn" type="button" id="emptyScheduleAdd" style="margin-top:8px"><svg class="i"><use href="#i-plus"/></svg>创建自定义任务</button>
+              <span>点击上方任意定制场景「套用定制」，或点击右上角「新建定制任务」自由组合动作与权限</span>
+              <button class="btn" type="button" id="emptyScheduleAdd" style="margin-top:8px"><svg class="i"><use href="#i-plus"/></svg>新建定制任务</button>
             </div>
           </div>
         </div>
@@ -7461,59 +7520,172 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </div>
 </dialog>
 
-<!-- 新建 / 编辑定时任务 -->
+<!-- 新建 / 编辑定制化定时任务 -->
 <dialog class="mask" id="scheduleMask" aria-labelledby="scheduleModalTitle">
-  <div class="modal" style="width:560px">
-    <div class="head"><span id="scheduleModalTitle">新建定时任务</span><button class="x" data-close="scheduleMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="body">
-      <div class="field full"><label for="scName">名称</label><input class="input" id="scName" placeholder="例如：早班自动开机"></div>
-      <div class="field"><label for="scAction">动作</label>
+  <div class="modal" style="width:min(650px, 96vw);max-height:90vh;display:flex;flex-direction:column">
+    <div class="head"><span id="scheduleModalTitle">新建定制化定时任务</span><button class="x" data-close="scheduleMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="body" style="overflow-y:auto;max-height:74vh">
+      <div class="field">
+        <label for="scName">任务名称</label>
+        <input class="input" id="scName" placeholder="例如：每日早间 AI 巡检未读私信">
+      </div>
+      <div class="field">
+        <label for="scAction">任务动作类型</label>
         <select class="select" id="scAction">
-          <option value="launch">打开环境（后台静默）</option>
-          <option value="warmup">自动 Cookie 养号（无头浏览）</option>
-          <option value="stop">关闭环境（释放内存）</option>
+          <option value="ai_agent">AI 智能体自然语言指令（高自由度）</option>
+          <option value="custom_flow">自定义多步网页动作流（网址/滑动/点击/输入）</option>
+          <option value="social_warmup">推进社媒阶梯养号模版（含自定义模版）</option>
+          <option value="warmup">静默 Cookie Robot 站点轨迹预热</option>
+          <option value="launch">批量打开浏览器窗口</option>
+          <option value="hibernate">智能休眠窗口（保留标签页释放内存）</option>
+          <option value="stop">批量关闭浏览器窗口</option>
+          <option value="proxy_check">代理池连通性与出口 IP 巡检</option>
         </select>
       </div>
-      <div class="field" id="scWarmupWrap" style="display:none"><label for="scWarmupPreset">养号站点轨迹</label>
+
+      <!-- AI 智能体指令配置 -->
+      <div class="field full" id="scAgentWrap" style="display:none">
+        <label for="scAgentPrompt">AI 智能体执行指令（支持任意自然语言网页任务）</label>
+        <textarea class="input" id="scAgentPrompt" rows="3" placeholder="例如：打开主页检查是否有新的未读私信或系统通知，提取前 5 条动态标题并汇总结果"></textarea>
+      </div>
+
+      <!-- 自定义多步网页动作流配置 -->
+      <div class="field full" id="scFlowWrap" style="display:none">
+        <label for="scCustomUrls">依次访问的目标网址（每行一个 https://）</label>
+        <textarea class="input" id="scCustomUrls" rows="3" dir="ltr" spellcheck="false" placeholder="https://x.com/notifications&#10;https://www.reddit.com/"></textarea>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px">
+          <div class="field"><label for="scDwellSec">每页停留(秒)</label><input class="input" id="scDwellSec" type="number" min="1" max="30" step="0.5" value="3"></div>
+          <div class="field"><label for="scScrollRounds">拟人滑动轮数</label><input class="input" id="scScrollRounds" type="number" min="0" max="15" value="2"></div>
+          <div class="field"><label for="scClickSel">自动点击选择器(选填)</label><input class="input" id="scClickSel" dir="ltr" spellcheck="false" placeholder="如 button.checkin"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:8px">
+          <div class="field"><label for="scFillSel">输入框选择器(选填)</label><input class="input" id="scFillSel" dir="ltr" spellcheck="false" placeholder="如 input[name=q]"></div>
+          <div class="field"><label for="scFillText">自动拟人输入内容(选填)</label><input class="input" id="scFillText" placeholder="需要填入的搜索词或表单文本"></div>
+        </div>
+      </div>
+
+      <!-- 社媒阶梯养号模版选择 -->
+      <div class="field full" id="scSocialWarmupWrap" style="display:none">
+        <label for="scSocialWarmupTpl">绑定养号模版（若窗口已有进行中的养号计划将直接按原计划推进）</label>
+        <select class="select" id="scSocialWarmupTpl"></select>
+      </div>
+
+      <!-- Cookie Robot 轨迹选择 -->
+      <div class="field full" id="scWarmupWrap" style="display:none">
+        <label for="scWarmupPreset">Cookie 预热站点轨迹</label>
         <select class="select" id="scWarmupPreset">
-          <option value="social_global">全球社媒活跃轨迹</option>
-          <option value="ecommerce_us">北美跨境电商轨迹</option>
-          <option value="tech_creator">科技与开发者社区轨迹</option>
+          <option value="social_global">全球社媒活跃轨迹（Wikipedia / BBC / Reddit / YouTube）</option>
+          <option value="ecommerce_us">北美跨境电商轨迹（NYTimes / Amazon / eBay / BestBuy）</option>
+          <option value="tech_creator">科技与开发者社区轨迹（HN / GitHub / StackOverflow）</option>
         </select>
       </div>
-      <div class="field"><label for="scMode">触发方式</label>
+
+      <!-- 触发周期 -->
+      <div class="field">
+        <label for="scMode">触发方式</label>
         <select class="select" id="scMode">
-          <option value="daily">每天定时</option>
-          <option value="interval">固定间隔</option>
+          <option value="daily">每天定时（支持随机抖动）</option>
+          <option value="multi_time">每天多时段触发</option>
+          <option value="interval">固定分钟循环间隔</option>
+          <option value="once">指定时间单次执行</option>
         </select>
       </div>
-      <div class="field" id="scTimeWrap"><label for="scTime">时间</label><input class="input" id="scTime" type="time" value="09:00"></div>
-      <div class="field" id="scIntervalWrap" style="display:none"><label for="scInterval">间隔（分钟）</label><input class="input" id="scInterval" type="number" min="1" max="1440" value="60"></div>
-      <div class="field full" id="scWeekWrap"><label>星期</label>
+      <div class="field" id="scTimeWrap">
+        <label for="scTime">触发时间（含随机防风控抖动）</label>
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:6px">
+          <input class="input" id="scTime" type="time" value="09:00">
+          <input class="input" id="scJitter" type="number" min="0" max="60" value="0" title="随机延后 0–N 分钟触发，防止整点机械规律风控" placeholder="±抖动分">
+        </div>
+      </div>
+      <div class="field" id="scMultiTimeWrap" style="display:none">
+        <label for="scMultiTimes">每日多个时间点（逗号分隔 HH:MM）</label>
+        <input class="input" id="scMultiTimes" dir="ltr" spellcheck="false" placeholder="09:00, 14:30, 21:00" value="09:00, 15:00, 21:00">
+      </div>
+      <div class="field" id="scIntervalWrap" style="display:none">
+        <label for="scInterval">循环间隔（分钟）</label>
+        <input class="input" id="scInterval" type="number" min="1" max="1440" value="60">
+      </div>
+      <div class="field" id="scOnceWrap" style="display:none">
+        <label for="scOnceAt">单次执行日期时间</label>
+        <input class="input" id="scOnceAt" type="datetime-local">
+      </div>
+
+      <div class="field full" id="scWeekWrap">
+        <label>生效星期</label>
         <div class="weekdays" id="scWeekdays">
           <label><input type="checkbox" value="1" checked>一</label>
           <label><input type="checkbox" value="2" checked>二</label>
           <label><input type="checkbox" value="3" checked>三</label>
           <label><input type="checkbox" value="4" checked>四</label>
           <label><input type="checkbox" value="5" checked>五</label>
-          <label><input type="checkbox" value="6">六</label>
-          <label><input type="checkbox" value="7">日</label>
+          <label><input type="checkbox" value="6" checked>六</label>
+          <label><input type="checkbox" value="7" checked>日</label>
         </div>
       </div>
-      <div class="field"><label for="scTarget">目标</label>
+
+      <!-- 目标范围 -->
+      <div class="field">
+        <label for="scTarget">作用范围</label>
         <select class="select" id="scTarget">
-          <option value="all">全部环境</option>
-          <option value="group">指定分组</option>
-          <option value="ids">指定环境</option>
+          <option value="all">全部浏览器窗口</option>
+          <option value="group">按分组选择（可多选）</option>
+          <option value="ids">指定具体窗口（可多选）</option>
         </select>
       </div>
-      <div class="field" id="scTargetWrap" style="display:none"><label id="scTargetLabel" for="scTargetValue">选择</label>
-        <select class="select" id="scTargetValue"></select>
+      <div class="field" id="scStaggerWrap">
+        <label for="scStaggerSec">多窗口错峰间隔（秒）</label>
+        <input class="input" id="scStaggerSec" type="number" min="0" max="120" value="3">
+      </div>
+      <div class="field full" id="scTargetWrap" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
+          <label id="scTargetLabel" style="margin:0">勾选目标</label>
+          <span style="display:inline-flex;gap:6px">
+            <button type="button" class="btn small ghost" id="scTargetAllBtn">全选</button>
+            <button type="button" class="btn small ghost" id="scTargetClearBtn">清空</button>
+          </span>
+        </div>
+        <div class="pool-check-grid" id="scTargetChecks" style="max-height:136px;overflow-y:auto"></div>
+      </div>
+
+      <!-- 权限授权面板 -->
+      <div class="field full" id="scPermSection">
+        <label>任务执行权限授权（细粒度控制无人值守操作边界）</label>
+        <div class="sch-perm-box">
+          <label class="sch-perm-item">
+            <input type="checkbox" id="scPermLifecycle" checked>
+            <div><strong>窗口自动唤醒与回收</strong><span>窗口未开时允许后台唤醒，跑完按策略休眠/关闭</span></div>
+          </label>
+          <label class="sch-perm-item">
+            <input type="checkbox" id="scPermRead" checked>
+            <div><strong>网页访问与内容读取</strong><span>允许打开网址、拟人滚动与提取页面快照</span></div>
+          </label>
+          <label class="sch-perm-item">
+            <input type="checkbox" id="scPermInteract">
+            <div><strong>页面点击与拟人输入</strong><span>允许点击按钮、填写表单与填入托管账密</span></div>
+          </label>
+          <label class="sch-perm-item solo">
+            <input type="checkbox" id="scPermPublish">
+            <div><strong>Solo 高敏发布 / 提交全权</strong><span>允许直接发布帖子或提交表单，不暂停等人工审批</span></div>
+          </label>
+        </div>
+      </div>
+
+      <div class="field" id="scPostActionWrap">
+        <label for="scPostAction">任务完成后窗口处理</label>
+        <select class="select" id="scPostAction">
+          <option value="hibernate">自动休眠省内存（保留标签页）</option>
+          <option value="stop">关闭浏览器窗口</option>
+          <option value="keep">保持窗口继续运行</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="scWebhookUrl">结果通知 Webhook（选填）</label>
+        <input class="input" id="scWebhookUrl" dir="ltr" spellcheck="false" placeholder="https:// 飞书/钉钉/Slack/n8n 回调地址">
       </div>
     </div>
     <div class="foot">
-      <button class="btn" data-close="scheduleMask">取消</button>
-      <button class="btn primary" id="saveSchedule">保存</button>
+      <button class="btn" type="button" data-close="scheduleMask">取消</button>
+      <button class="btn primary" type="button" id="saveSchedule">保存定时任务</button>
     </div>
   </div>
 </dialog>
@@ -13250,70 +13422,80 @@ const WARMUP_PRESET_LABELS = {
   tech_creator: "极客轨迹",
 };
 
+function schedulePermBadgeHtml(s) {
+  if (["launch", "stop", "hibernate", "proxy_check"].includes(s.action)) {
+    return '<span class="ops-badge">系统调度</span>';
+  }
+  const p = s.permissions || {};
+  if (p.publish) {
+    return '<span class="ops-badge warn" title="已授权 Solo 高敏发布/提交无人值守权限">Solo 全权</span>';
+  }
+  if (p.interact) {
+    return '<span class="ops-badge accent" title="允许点击与拟人输入，高敏发布自动拦截待审">交互 · 发帖拦截</span>';
+  }
+  return '<span class="ops-badge ok" title="仅限打开网页、滚动浏览与读取内容快照">只读安全</span>';
+}
+
 function renderSchedules() {
   const list = state.schedules || [];
-  const enabledList = list.filter((s) => s.enabled);
-  const nextCandidates = enabledList.map((s) => s.next_run_at).filter(Boolean).sort();
-  const nearestNext = nextCandidates[0] ? fmtTime(nextCandidates[0]) : "暂无计划";
-  let lastOkSum = 0;
-  let lastFailSum = 0;
-  list.forEach((s) => {
-    if (s.last_result) {
-      lastOkSum += Number(s.last_result.ok || 0);
-      lastFailSum += Number(s.last_result.failed || 0);
-    }
-  });
-
-  if ($("schedulesQuota")) {
-    $("schedulesQuota").innerHTML = `
-      <div class="quota-card">
-        <div class="quota-top"><span class="quota-label">计划总数</span><span class="quota-meta">自动调度</span></div>
-        <div class="quota-main"><div class="quota-value"><strong>${list.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">条任务</span></div></div>
-        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? 100 : 0}%"></span></div>
-      </div>
-      <div class="quota-card">
-        <div class="quota-top"><span class="quota-label">启用中计划</span><span class="quota-meta">${list.length ? Math.round((enabledList.length / list.length) * 100) + "%" : "0%"}</span></div>
-        <div class="quota-main"><div class="quota-value"><strong>${enabledList.length.toLocaleString("zh-CN")}</strong><span class="quota-limit">/ ${list.length.toLocaleString("zh-CN")}</span></div></div>
-        <div class="quota-track" aria-hidden="true"><span style="width:${list.length ? ((enabledList.length / list.length) * 100).toFixed(1) : 0}%"></span></div>
-      </div>
-      <div class="quota-card">
-        <div class="quota-top"><span class="quota-label">最近批次结果</span><span class="quota-meta">${lastFailSum ? `异常 ${lastFailSum}` : "零报错"}</span></div>
-        <div class="quota-main"><div class="quota-value"><strong>${lastOkSum.toLocaleString("zh-CN")}</strong><span class="quota-limit">窗口成功</span></div></div>
-        <div class="quota-track" aria-hidden="true"><span style="width:${lastOkSum ? 100 : 0}%"></span></div>
-      </div>
-      <div class="quota-card">
-        <div class="quota-top"><span class="quota-label">最近下次触发</span><span class="quota-meta">本地时区</span></div>
-        <div class="quota-main"><div class="quota-value"><strong style="font-size:16px">${esc(nearestNext)}</strong></div></div>
-        <div class="quota-track" aria-hidden="true"><span style="width:${enabledList.length ? 100 : 0}%"></span></div>
-      </div>`;
-  }
-
   if ($("scheduleResultCount")) {
-    $("scheduleResultCount").textContent = list.length ? `共 ${list.length} 条计划` : "暂无计划";
+    const enCnt = list.filter((s) => s.enabled).length;
+    $("scheduleResultCount").textContent = list.length ? `共 ${list.length} 条计划（启用 ${enCnt} 条）` : "暂无计划";
   }
   $("scheduleEmpty").style.display = list.length ? "none" : "block";
   $("scheduleRows").innerHTML = list.map((s) => {
+    const cfg = s.task_config || {};
     const days = s.mode === "interval"
       ? "循环间隔"
-      : (s.weekdays.length === 7
-        ? "每天"
-        : (JSON.stringify([...s.weekdays].sort()) === "[1,2,3,4,5]" ? "周一至周五" : "周" + s.weekdays.map((d) => WEEK_NAMES[d]).join("、")));
+      : s.mode === "once"
+        ? "单次定时"
+        : (s.weekdays.length === 7
+          ? "每天"
+          : (JSON.stringify([...s.weekdays].sort()) === "[1,2,3,4,5]" ? "周一至周五" : "周" + s.weekdays.map((d) => WEEK_NAMES[d]).join("、")));
+
+    let triggerMain = s.time_of_day || "09:00";
+    if (s.mode === "interval") triggerMain = `每 ${s.interval_minutes} 分钟`;
+    else if (s.mode === "multi_time") triggerMain = (cfg.run_times && cfg.run_times.length) ? cfg.run_times.join(", ") : s.time_of_day;
+    else if (s.mode === "once") triggerMain = (cfg.run_at || "").replace("T", " ") || "单次";
+    else if (cfg.jitter_minutes > 0) triggerMain = `${s.time_of_day} ±${cfg.jitter_minutes}m`;
+
+    const resSummary = s.last_result?.summary ? ` · ${s.last_result.summary.slice(0, 26)}` : "";
     const result = s.last_result
-      ? `上次成功 ${s.last_result.ok}${s.last_result.failed ? ` · 失败 ${s.last_result.failed}` : ""}`
+      ? `成功 ${s.last_result.ok}${s.last_result.failed ? ` · 失败 ${s.last_result.failed}` : ""}${resSummary}`
       : "尚未执行";
+
     const actMap = {
+      ai_agent: { label: "AI 智能体", cls: "launch" },
+      custom_flow: { label: "自定义动作流", cls: "launch" },
+      social_warmup: { label: "阶梯养号", cls: "warmup" },
+      warmup: { label: "Cookie 预热", cls: "warmup" },
       launch: { label: "打开窗口", cls: "launch" },
-      warmup: { label: "自动养号", cls: "warmup" },
+      hibernate: { label: "智能休眠", cls: "" },
       stop: { label: "关闭窗口", cls: "" },
+      proxy_check: { label: "代理巡检", cls: "" },
     };
-    const actInfo = actMap[s.action] || actMap.stop;
-    const presetSub = s.action === "warmup" ? `<span class="proxy-detail">${esc(WARMUP_PRESET_LABELS[s.warmup_preset] || "社媒轨迹")}</span>` : "";
-    const tgt = scheduleTargetLabel(s);
+    const actInfo = actMap[s.action] || { label: s.action, cls: "" };
+    let detailSub = "";
+    if (s.action === "ai_agent" && cfg.agent_prompt) {
+      detailSub = cfg.agent_prompt.slice(0, 32);
+    } else if (s.action === "custom_flow" && Array.isArray(cfg.custom_urls) && cfg.custom_urls.length) {
+      detailSub = `${cfg.custom_urls.length} 个网址 · 滑动 ${cfg.scroll_rounds ?? 2} 轮`;
+    } else if (s.action === "social_warmup") {
+      detailSub = cfg.warmup_template_key ? `模版 ${cfg.warmup_template_key}` : "按窗口养号计划推进";
+    } else if (s.action === "warmup") {
+      detailSub = WARMUP_PRESET_LABELS[s.warmup_preset] || "社媒轨迹";
+    } else if (cfg.post_action === "hibernate" && !["launch", "stop", "hibernate", "proxy_check"].includes(s.action)) {
+      detailSub = "跑完自动休眠";
+    }
+    const subHtml = detailSub ? `<span class="proxy-detail" title="${esc(detailSub)}">${esc(detailSub)}</span>` : "";
+    const tgt = s.action === "proxy_check" && s.target_type === "all" ? "全部代理节点" : scheduleTargetLabel(s);
+
     return `<tr>
       <td><div class="proxy-lines"><button type="button" class="group-name-btn" data-sch-edit="${s.id}" title="${esc(s.name)}">${esc(s.name)}</button><span class="proxy-detail" title="${esc(tgt)}">${esc(tgt)}</span></div></td>
-      <td><div class="proxy-lines"><span class="sch-act-pill ${actInfo.cls}">${actInfo.label}</span>${presetSub}</div></td>
-      <td><div class="proxy-lines"><span class="mono">${s.mode === "interval" ? `每 ${s.interval_minutes} 分钟` : esc(s.time_of_day)}</span><span class="proxy-detail">${esc(days)}</span></div></td>
-      <td><div class="proxy-lines"><span class="mono">${s.enabled && s.next_run_at ? esc(fmtTime(s.next_run_at)) : "已暂停"}</span><span class="proxy-detail">${esc(result)}</span></div></td>
+      <td><div class="proxy-lines"><span class="sch-act-pill ${actInfo.cls}">${esc(actInfo.label)}</span>${subHtml}</div></td>
+      <td>${schedulePermBadgeHtml(s)}</td>
+      <td><div class="proxy-lines"><span class="mono">${esc(triggerMain)}</span><span class="proxy-detail">${esc(days)}</span></div></td>
+      <td><div class="proxy-lines"><span class="mono">${s.enabled && s.next_run_at ? esc(fmtTime(s.next_run_at)) : "已暂停"}</span><span class="proxy-detail" title="${esc(result)}">${esc(result)}</span></div></td>
       <td><div class="action-cell" style="gap:7px">
         <label class="switch" title="${s.enabled ? "已启用" : "已暂停"}"><input type="checkbox" data-sch-toggle="${s.id}" ${s.enabled ? "checked" : ""}><span></span></label>
         <button class="btn small" type="button" data-sch-run="${s.id}">运行</button>
@@ -13325,54 +13507,140 @@ function renderSchedules() {
 }
 
 let editingSchedule = null;
-function openScheduleModal(schedule = null) {
+async function populateScheduleWarmupTemplates(selectedKey = "") {
+  const sel = $("scSocialWarmupTpl");
+  if (!sel) return;
+  try {
+    const d = await api("/social-ops/warmup");
+    const pbs = d.playbooks || [];
+    sel.innerHTML = `<option value="">优先沿用窗口已绑定的养号计划（未绑定则默认 TikTok 7 天）</option>` + pbs.map((tpl) =>
+      `<option value="${esc(tpl.key)}">${esc(tpl.label)}（${tpl.total_days} 天${tpl.custom ? " · 自定义" : ""}）</option>`
+    ).join("");
+    sel.value = selectedKey || "";
+  } catch (_) {
+    sel.innerHTML = `<option value="tiktok_7d">TikTok 新号破冷启动（7 天）</option>`;
+  }
+}
+
+async function openScheduleModal(schedule = null) {
   editingSchedule = schedule && schedule.id ? schedule.id : null;
-  $("scheduleModalTitle").textContent = editingSchedule ? "编辑定时任务" : "新建定时任务";
+  $("scheduleModalTitle").textContent = editingSchedule ? "编辑定制化定时任务" : "新建定制化定时任务";
+  const act = schedule?.action || "ai_agent";
+  const cfg = schedule?.task_config || {};
+  const perms = schedule?.permissions || {
+    window_lifecycle: true,
+    page_read: true,
+    interact: ["ai_agent", "custom_flow"].includes(act),
+    publish: false,
+  };
+
   $("scName").value = schedule?.name || "";
-  $("scAction").value = schedule?.action || "launch";
+  $("scAction").value = act;
   if ($("scWarmupPreset")) $("scWarmupPreset").value = schedule?.warmup_preset || "social_global";
+  $("scAgentPrompt").value = cfg.agent_prompt || "";
+  $("scCustomUrls").value = Array.isArray(cfg.custom_urls) ? cfg.custom_urls.join("\n") : (cfg.custom_urls || "");
+  $("scDwellSec").value = cfg.dwell_seconds ?? 3;
+  $("scScrollRounds").value = cfg.scroll_rounds ?? 2;
+  $("scClickSel").value = cfg.click_selector || "";
+  $("scFillSel").value = cfg.fill_selector || "";
+  $("scFillText").value = cfg.fill_text || "";
+
   $("scMode").value = schedule?.mode || "daily";
   $("scInterval").value = schedule?.interval_minutes || 60;
   $("scTime").value = schedule?.time_of_day || "09:00";
-  toggleScheduleMode();
-  const days = new Set(schedule?.weekdays || [1, 2, 3, 4, 5]);
+  $("scJitter").value = cfg.jitter_minutes ?? 0;
+  $("scMultiTimes").value = Array.isArray(cfg.run_times) && cfg.run_times.length ? cfg.run_times.join(", ") : "09:00, 15:00, 21:00";
+  if ($("scOnceAt")) {
+    const defOnce = new Date(Date.now() + 3600 * 1000);
+    defOnce.setMinutes(defOnce.getMinutes() - defOnce.getTimezoneOffset());
+    $("scOnceAt").value = cfg.run_at ? cfg.run_at.slice(0, 16) : defOnce.toISOString().slice(0, 16);
+  }
+
+  const days = new Set(schedule?.weekdays || [1, 2, 3, 4, 5, 6, 7]);
   $("scWeekdays").querySelectorAll("input").forEach((el) => { el.checked = days.has(Number(el.value)); });
+
   $("scTarget").value = schedule?.target_type || "all";
+  $("scStaggerSec").value = cfg.stagger_seconds ?? 3;
   renderScheduleTarget(schedule?.target_type || "all", schedule?.target_ids || []);
+
+  $("scPermLifecycle").checked = perms.window_lifecycle !== false;
+  $("scPermRead").checked = perms.page_read !== false;
+  $("scPermInteract").checked = Boolean(perms.interact);
+  $("scPermPublish").checked = Boolean(perms.publish);
+  $("scPostAction").value = cfg.post_action || (["launch", "stop", "hibernate", "proxy_check"].includes(act) ? "keep" : "hibernate");
+  $("scWebhookUrl").value = cfg.webhook_url || "";
+
+  await populateScheduleWarmupTemplates(cfg.warmup_template_key || "");
+  toggleScheduleMode();
   openModal("scheduleMask");
 }
 
 function renderScheduleTarget(type, selected = []) {
   const wrap = $("scTargetWrap");
-  if (type === "all") { wrap.style.display = "none"; return; }
+  const grid = $("scTargetChecks");
+  if (!wrap || !grid) return;
+  if (type === "all") {
+    wrap.style.display = "none";
+    grid.innerHTML = "";
+    return;
+  }
   wrap.style.display = "";
-  const sel = $("scTargetValue");
+  const selSet = new Set(selected || []);
   if (type === "group") {
-    $("scTargetLabel").textContent = "选择分组";
-    sel.multiple = false;
-    sel.innerHTML = state.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")
-      || '<option value="">还没有分组</option>';
-    if (selected[0]) sel.value = selected[0];
+    $("scTargetLabel").textContent = "勾选生效分组（可多选）";
+    grid.innerHTML = state.groups.length
+      ? state.groups.map((g) => `<label class="pool-check-item">
+          <input type="checkbox" name="scTargetCheck" value="${esc(g.id)}"${selSet.has(g.id) ? " checked" : ""}>
+          <span>${esc(g.name)}</span>
+        </label>`).join("")
+      : '<div class="muted" style="font-size:12px">暂无分组</div>';
   } else {
-    $("scTargetLabel").textContent = "选择环境（可多选）";
-    sel.multiple = true;
-    sel.size = Math.min(6, Math.max(3, state.profiles.length));
-    sel.innerHTML = state.profiles.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
-    [...sel.options].forEach((opt) => { opt.selected = selected.includes(opt.value); });
+    $("scTargetLabel").textContent = "勾选目标浏览器窗口（可多选）";
+    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+    grid.innerHTML = sorted.length
+      ? sorted.map((p) => `<label class="pool-check-item">
+          <input type="checkbox" name="scTargetCheck" value="${esc(p.id)}"${selSet.has(p.id) ? " checked" : ""}>
+          <span>#${profileSeq(p.id)} ${esc(p.name)}</span>
+        </label>`).join("")
+      : '<div class="muted" style="font-size:12px">暂无浏览器窗口</div>';
   }
 }
 
 $("scTarget").addEventListener("change", (e) => renderScheduleTarget(e.target.value, []));
+$("scTargetAllBtn")?.addEventListener("click", () => {
+  document.querySelectorAll('input[name="scTargetCheck"]').forEach((el) => { el.checked = true; });
+});
+$("scTargetClearBtn")?.addEventListener("click", () => {
+  document.querySelectorAll('input[name="scTargetCheck"]').forEach((el) => { el.checked = false; });
+});
+$("scPermPublish")?.addEventListener("change", () => {
+  if ($("scPermPublish").checked) $("scPermInteract").checked = true;
+});
 
 function toggleScheduleMode() {
-  const interval = $("scMode").value === "interval";
-  $("scTimeWrap").style.display = interval ? "none" : "";
-  $("scWeekWrap").style.display = interval ? "none" : "";
-  $("scIntervalWrap").style.display = interval ? "" : "none";
-  if ($("scWarmupWrap")) $("scWarmupWrap").style.display = $("scAction").value === "warmup" ? "" : "none";
+  const mode = $("scMode").value;
+  const act = $("scAction").value;
+  $("scTimeWrap").style.display = mode === "daily" ? "" : "none";
+  $("scMultiTimeWrap").style.display = mode === "multi_time" ? "" : "none";
+  $("scIntervalWrap").style.display = mode === "interval" ? "" : "none";
+  $("scOnceWrap").style.display = mode === "once" ? "" : "none";
+  $("scWeekWrap").style.display = (mode === "daily" || mode === "multi_time") ? "" : "none";
+
+  $("scAgentWrap").style.display = act === "ai_agent" ? "" : "none";
+  $("scFlowWrap").style.display = act === "custom_flow" ? "" : "none";
+  $("scSocialWarmupWrap").style.display = act === "social_warmup" ? "" : "none";
+  if ($("scWarmupWrap")) $("scWarmupWrap").style.display = act === "warmup" ? "" : "none";
+
+  const isSimpleSys = ["launch", "stop", "hibernate", "proxy_check"].includes(act);
+  if ($("scPermSection")) $("scPermSection").style.display = isSimpleSys ? "none" : "";
+  if ($("scPostActionWrap")) $("scPostActionWrap").style.display = isSimpleSys ? "none" : "";
 }
 $("scMode").addEventListener("change", toggleScheduleMode);
-$("scAction").addEventListener("change", toggleScheduleMode);
+$("scAction").addEventListener("change", () => {
+  const act = $("scAction").value;
+  if (["ai_agent", "custom_flow"].includes(act)) $("scPermInteract").checked = true;
+  toggleScheduleMode();
+});
 
 if ($("schedulePresets")) {
   $("schedulePresets").addEventListener("click", (e) => {
@@ -13381,30 +13649,74 @@ if ($("schedulePresets")) {
     const key = btn.dataset.schPreset;
     const firstGrp = state.groups?.[0]?.id ? [state.groups[0].id] : [];
     const presets = {
+      ai_patrol: {
+        name: "每日 AI 智能体消息与通知巡检",
+        action: "ai_agent",
+        mode: "daily",
+        time_of_day: "10:00",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        target_type: firstGrp.length ? "group" : "all",
+        target_ids: firstGrp,
+        task_config: {
+          agent_prompt: "打开当前窗口的主页与通知页，检查是否有未读私信、客户评论或异常安全提示，并用简短要点总结。",
+          jitter_minutes: 10,
+          post_action: "hibernate",
+        },
+        permissions: { window_lifecycle: true, page_read: true, interact: false, publish: false },
+      },
+      custom_flow: {
+        name: "多时段自定义网页浏览与签到动作流",
+        action: "custom_flow",
+        mode: "multi_time",
+        time_of_day: "09:30",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        target_type: firstGrp.length ? "group" : "all",
+        target_ids: firstGrp,
+        task_config: {
+          run_times: ["09:30", "15:30", "21:00"],
+          custom_urls: ["https://www.reddit.com/", "https://x.com/home"],
+          dwell_seconds: 3,
+          scroll_rounds: 3,
+          post_action: "hibernate",
+        },
+        permissions: { window_lifecycle: true, page_read: true, interact: true, publish: false },
+      },
+      social_warmup: {
+        name: "每日社媒阶梯模版自动养号",
+        action: "social_warmup",
+        mode: "daily",
+        time_of_day: "11:00",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        target_type: firstGrp.length ? "group" : "all",
+        target_ids: firstGrp,
+        task_config: { jitter_minutes: 15, post_action: "hibernate", stagger_seconds: 5 },
+        permissions: { window_lifecycle: true, page_read: true, interact: false, publish: false },
+      },
       morning_launch: {
-        name: "早间主力矩阵预热开窗",
+        name: "工作日早间错峰批量开窗",
         action: "launch",
         mode: "daily",
         time_of_day: "09:00",
         weekdays: [1, 2, 3, 4, 5],
         target_type: firstGrp.length ? "group" : "all",
         target_ids: firstGrp,
+        task_config: { stagger_seconds: 5, post_action: "keep" },
       },
-      night_warmup: {
-        name: "跨时区每日静默 Cookie 养号",
-        action: "warmup",
-        warmup_preset: "social_global",
+      night_hibernate: {
+        name: "夜间自动保存标签并休眠释放内存",
+        action: "hibernate",
         mode: "daily",
-        time_of_day: "03:00",
+        time_of_day: "23:30",
         weekdays: [1, 2, 3, 4, 5, 6, 7],
         target_type: "all",
         target_ids: [],
       },
-      night_stop: {
-        name: "夜间自动休眠回收内存",
-        action: "stop",
-        mode: "daily",
-        time_of_day: "23:30",
+      proxy_patrol: {
+        name: "每小时代理池连通性与出口 IP 巡检",
+        action: "proxy_check",
+        mode: "interval",
+        interval_minutes: 60,
+        time_of_day: "09:00",
         weekdays: [1, 2, 3, 4, 5, 6, 7],
         target_type: "all",
         target_ids: [],
@@ -13421,27 +13733,57 @@ $("refreshSchedules").onclick = () => loadSchedules();
 $("saveSchedule").onclick = async () => {
   const name = $("scName").value.trim();
   if (!name) return toast("请填写任务名称", true);
+  const mode = $("scMode").value;
+  const action = $("scAction").value;
   const weekdays = [...$("scWeekdays").querySelectorAll("input")]
     .filter((el) => el.checked)
     .map((el) => Number(el.value));
-  if ($("scMode").value === "daily" && !weekdays.length) return toast("至少选择一天", true);
+  if ((mode === "daily" || mode === "multi_time") && !weekdays.length) {
+    return toast("请至少勾选一天生效星期", true);
+  }
   const targetType = $("scTarget").value;
-  const sel = $("scTargetValue");
   const targetIds = targetType === "all"
     ? []
-    : [...sel.selectedOptions].map((o) => o.value).filter(Boolean);
-  if (targetType !== "all" && !targetIds.length) return toast("请选择目标", true);
+    : [...document.querySelectorAll('input[name="scTargetCheck"]:checked')].map((o) => o.value).filter(Boolean);
+  if (targetType !== "all" && !targetIds.length) {
+    return toast("请至少勾选 1 个目标分组或窗口", true);
+  }
+
   const payload = {
     name,
-    action: $("scAction").value,
+    action,
     warmup_preset: $("scWarmupPreset") ? $("scWarmupPreset").value : "social_global",
-    mode: $("scMode").value,
+    mode,
     interval_minutes: Number($("scInterval").value) || 60,
-    time_of_day: $("scTime").value,
-    weekdays,
+    time_of_day: $("scTime").value || "09:00",
+    weekdays: weekdays.length ? weekdays : [1, 2, 3, 4, 5, 6, 7],
     target_type: targetType,
     target_ids: targetIds,
+    task_config: {
+      run_at: $("scOnceAt")?.value || "",
+      run_times: $("scMultiTimes")?.value || "",
+      jitter_minutes: Number($("scJitter")?.value || 0),
+      stagger_seconds: Number($("scStaggerSec")?.value ?? 3),
+      post_action: $("scPostAction")?.value || "hibernate",
+      webhook_url: $("scWebhookUrl")?.value.trim() || "",
+      agent_prompt: $("scAgentPrompt")?.value.trim() || "",
+      warmup_template_key: $("scSocialWarmupTpl")?.value || "",
+      custom_urls: $("scCustomUrls")?.value || "",
+      dwell_seconds: Number($("scDwellSec")?.value || 3),
+      scroll_rounds: Number($("scScrollRounds")?.value ?? 2),
+      click_selector: $("scClickSel")?.value.trim() || "",
+      fill_selector: $("scFillSel")?.value.trim() || "",
+      fill_text: $("scFillText")?.value || "",
+    },
+    permissions: {
+      window_lifecycle: Boolean($("scPermLifecycle")?.checked),
+      page_read: Boolean($("scPermRead")?.checked),
+      interact: Boolean($("scPermInteract")?.checked),
+      publish: Boolean($("scPermPublish")?.checked),
+      respect_ip_guard: true,
+    },
   };
+
   const btn = $("saveSchedule");
   btn.disabled = true;
   try {
@@ -13450,7 +13792,7 @@ $("saveSchedule").onclick = async () => {
     } else {
       await api("/schedules", { method: "POST", body: JSON.stringify(payload) });
     }
-    toast("已保存");
+    toast("定时任务已保存");
     closeModal("scheduleMask");
     await loadSchedules();
   } catch (err) {

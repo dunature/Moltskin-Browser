@@ -511,3 +511,104 @@ def test_custom_warmup_templates_crud_and_execution(api, monkeypatch):
     dash = api.get("/api/v1/social-ops/warmup").json()["data"]
     assert not any(p["key"] == tpl_key for p in dash["playbooks"])
     assert len(dash["plans"]) == 1
+
+
+def test_customizable_schedules_permissions_and_actions(api, monkeypatch):
+    from moltskin.services.core import agent as side_agent, cdp, launcher, memory_governor
+
+    win = api.post("/api/v1/profiles", json={"name": "Scheduled Ops Win"}).json()["data"]
+
+    # 1. Create custom_flow schedule WITHOUT `interact` permission -> click step must be blocked
+    sch_resp = api.post(
+        "/api/v1/schedules",
+        json={
+            "name": "每日多时段签到流",
+            "action": "custom_flow",
+            "mode": "multi_time",
+            "time_of_day": "09:00",
+            "weekdays": [1, 2, 3, 4, 5],
+            "target_type": "ids",
+            "target_ids": [win["id"]],
+            "task_config": {
+                "run_times": ["09:00", "15:30"],
+                "custom_urls": ["https://example.com/dashboard"],
+                "dwell_seconds": 0.5,
+                "scroll_rounds": 1,
+                "click_selector": "button.checkin",
+                "post_action": "hibernate",
+            },
+            "permissions": {
+                "window_lifecycle": True,
+                "page_read": True,
+                "interact": False,
+                "publish": False,
+            },
+        },
+    )
+    assert sch_resp.status_code == 201
+    sch = sch_resp.json()["data"]
+    assert sch["task_config"]["run_times"] == ["09:00", "15:30"]
+    assert sch["permissions"]["interact"] is False
+
+    blocked_run = api.post(f"/api/v1/schedules/{sch['id']}/run").json()["data"]
+    assert blocked_run["failed"] == 1
+    assert any("页面点击与拟人输入" in err for err in blocked_run["errors"])
+
+    # 2. Grant `interact=True` -> custom_flow executes navigate + scroll + click + hibernate
+    clicked_selectors: list[str] = []
+    hibernated_ids: list[str] = []
+    monkeypatch.setattr(launcher, "launch", lambda *a, **kw: {"session_id": "s_sch"})
+    monkeypatch.setattr(cdp, "navigate", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(cdp, "scroll", lambda *a, **kw: {"ok": True})
+    monkeypatch.setattr(cdp, "click", lambda _d, selector, **kw: (clicked_selectors.append(selector) or {"ok": True}))
+    monkeypatch.setattr(memory_governor, "hibernate_profile", lambda pid, **kw: (hibernated_ids.append(pid) or {"ok": True}))
+
+    patched = api.patch(
+        f"/api/v1/schedules/{sch['id']}",
+        json={"permissions": {"window_lifecycle": True, "page_read": True, "interact": True, "publish": False}},
+    )
+    assert patched.status_code == 200
+    ok_run = api.post(f"/api/v1/schedules/{sch['id']}/run").json()["data"]
+    assert ok_run["ok"] == 1 and ok_run["failed"] == 0
+    assert clicked_selectors == ["button.checkin"]
+    assert hibernated_ids == [win["id"]]
+
+    # 3. `ai_agent` with `mode='once'` and Solo `publish=True` maps to `mode='auto'` and auto-disables after run
+    observed_modes: list[str] = []
+
+    def fake_stream_user_turn(*, user_message, session_id="", mode="safe", pinned_profile_ids=None, **kw):
+        observed_modes.append(mode)
+        yield 'data: {"type": "delta", "content": "巡检完成，无未读异常"}\n\n'
+        yield 'data: {"type": "done", "awaiting_confirm": false}\n\n'
+
+    monkeypatch.setattr(side_agent.orchestrator, "stream_user_turn", fake_stream_user_turn)
+    once_sch = api.post(
+        "/api/v1/schedules",
+        json={
+            "name": "单次 Solo 智能体发布任务",
+            "action": "ai_agent",
+            "mode": "once",
+            "target_type": "ids",
+            "target_ids": [win["id"]],
+            "task_config": {
+                "run_at": "2026-12-03T10:00",
+                "agent_prompt": "检查收件箱并自动回复标准欢迎语",
+                "post_action": "hibernate",
+            },
+            "permissions": {
+                "window_lifecycle": True,
+                "page_read": True,
+                "interact": True,
+                "publish": True,
+            },
+        },
+    ).json()["data"]
+
+    agent_out = api.post(f"/api/v1/schedules/{once_sch['id']}/run").json()["data"]
+    assert agent_out["ok"] == 1
+    assert observed_modes == ["auto"]
+    assert "巡检完成" in agent_out["summary"]
+
+    # `once` schedule auto-disables after firing once
+    refreshed = next(s for s in api.get("/api/v1/schedules").json()["data"] if s["id"] == once_sch["id"])
+    assert refreshed["enabled"] is False
