@@ -43,6 +43,7 @@ from . import (
     config,
     cookies as cookie_store,
     db,
+    ecommerce_ops,
     extensions,
     geoip,
     jobs,
@@ -55,6 +56,7 @@ from . import (
     proxy_parser,
     recycle,
     scheduler,
+    scraper_ops,
     selftest,
     social_accounts,
     social_ops,
@@ -464,6 +466,8 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "pinned_resident": bool(row["pinned_resident"]) if "pinned_resident" in row.keys() else False,
         "hibernated_at": row["hibernated_at"] if "hibernated_at" in row.keys() else None,
         "hibernated_tabs": json.loads(row["hibernated_tabs"] or "[]") if "hibernated_tabs" in row.keys() else [],
+        "store_guard_enabled": bool(row["store_guard_enabled"]) if "store_guard_enabled" in row.keys() else False,
+        "bound_exit_ip": row["bound_exit_ip"] if "bound_exit_ip" in row.keys() else "",
         "group": {"id": row["group_id"], "name": row["group_name"]} if row["group_id"] else None,
         "tags": json.loads(row["tags"] or "[]"),
         "remark": row["remark"],
@@ -4764,3 +4768,210 @@ def api_update_signal(sig_id: str, payload: dict[str, Any]):
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
     except ValueError as exc:
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+# ---------------------------------------------------------------------------
+# 数据采集工作台 API（号池轮转 · 隔离世界提取 · 频控熔断 · 一键转入社媒商机）
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/scraper-ops/dashboard")
+def api_scraper_dashboard(job_id: str | None = None):
+    return {"data": scraper_ops.get_scraper_dashboard(job_id=job_id)}
+
+
+@app.get("/api/v1/scraper-ops/jobs")
+def api_list_scraper_jobs():
+    return {"data": scraper_ops.list_jobs()}
+
+
+@app.post("/api/v1/scraper-ops/jobs", status_code=201)
+def api_create_scraper_job(payload: dict[str, Any]):
+    try:
+        return {"data": scraper_ops.create_job(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/scraper-ops/jobs/{job_id}")
+def api_delete_scraper_job(job_id: str):
+    ok = scraper_ops.delete_job(job_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "采集任务不存在"}})
+    return {"data": {"deleted": True, "id": job_id}}
+
+
+@app.post("/api/v1/scraper-ops/jobs/{job_id}/run")
+def api_run_scraper_job(job_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    reset_prog = bool(body.get("reset_progress", False))
+    if bool(body.get("async_run", False)):
+        Thread(
+            target=scraper_ops.execute_scraper_job,
+            args=(job_id,),
+            kwargs={"reset_progress": reset_prog},
+            daemon=True,
+        ).start()
+        return {"data": {"job_id": job_id, "status": "running", "async": True}}
+    try:
+        return {"data": scraper_ops.execute_scraper_job(job_id, reset_progress=reset_prog)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.get("/api/v1/scraper-ops/records")
+def api_list_scraper_records(job_id: str | None = None, limit: int = 200):
+    return {"data": scraper_ops.list_records(job_id=job_id, limit=limit)}
+
+
+@app.post("/api/v1/scraper-ops/jobs/{job_id}/records", status_code=201)
+def api_create_scraper_record(job_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": scraper_ops.create_record_manual(job_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/scraper-ops/records/{record_id}")
+def api_delete_scraper_record(record_id: str):
+    ok = scraper_ops.delete_record(record_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "结果记录不存在"}})
+    return {"data": {"deleted": True, "id": record_id}}
+
+
+@app.post("/api/v1/scraper-ops/records/push-to-social")
+def api_push_scraper_records_to_social(payload: dict[str, Any]):
+    try:
+        record_ids = payload.get("record_ids") if isinstance(payload.get("record_ids"), list) else []
+        target_pid = str(payload.get("target_profile_id") or "").strip() or None
+        return {
+            "data": scraper_ops.push_records_to_social_signals(
+                record_ids,
+                target_profile_id=target_pid,
+            )
+        }
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.get("/api/v1/scraper-ops/records/export.csv")
+def api_export_scraper_records_csv(job_id: str | None = None):
+    csv_text = "\ufeff" + scraper_ops.export_records_csv(job_id=job_id)
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-scraper-records.csv"'},
+    )
+
+
+@app.get("/api/v1/scraper-ops/records/export.jsonl")
+def api_export_scraper_records_jsonl(job_id: str | None = None):
+    jsonl_text = scraper_ops.export_records_jsonl(job_id=job_id)
+    return Response(
+        content=jsonl_text.encode("utf-8"),
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-scraper-records.jsonl"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# 跨境电商多店铺工作台 API（防关联铁闸 · 只读静默巡店 · 防跟卖监控）
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/ecommerce-ops/dashboard")
+def api_ecommerce_dashboard(platform: str = "all"):
+    launcher.reap_stale()
+    return {"data": ecommerce_ops.get_ecommerce_dashboard(platform=platform)}
+
+
+@app.get("/api/v1/ecommerce-ops/stores/export.csv")
+def api_export_ecommerce_stores_csv():
+    csv_text = "\ufeff" + ecommerce_ops.export_stores_csv()
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-ecommerce-stores.csv"'},
+    )
+
+
+@app.post("/api/v1/ecommerce-ops/stores", status_code=201)
+def api_upsert_ecommerce_store(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.upsert_store(payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ecommerce-ops/stores/{store_id}")
+def api_delete_ecommerce_store(store_id: str):
+    ok = ecommerce_ops.delete_store(store_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "店铺记录不存在"}})
+    return {"data": {"deleted": True, "id": store_id}}
+
+
+@app.post("/api/v1/ecommerce-ops/profiles/{profile_id}/store-guard")
+def api_configure_store_guard(profile_id: str, payload: dict[str, Any] | None = None):
+    try:
+        return {"data": ecommerce_ops.configure_store_guard(profile_id, payload or {})}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/stores/{profile_id}/patrol")
+def api_patrol_ecommerce_store(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": ecommerce_ops.patrol_store(
+                profile_id,
+                auto_launch_slice=bool(body.get("auto_launch_slice", False)),
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/stores/patrol-all")
+def api_patrol_all_ecommerce_stores(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    return {
+        "data": ecommerce_ops.patrol_all_stores(
+            auto_launch_slice=bool(body.get("auto_launch_slice", False))
+        )
+    }
+
+
+@app.get("/api/v1/ecommerce-ops/listings")
+def api_list_ecommerce_listings(platform: str = "all"):
+    return {"data": ecommerce_ops.list_listing_monitors(platform=platform)}
+
+
+@app.post("/api/v1/ecommerce-ops/listings", status_code=201)
+def api_create_ecommerce_listing(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.create_listing_monitor(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.patch("/api/v1/ecommerce-ops/listings/{item_id}")
+def api_update_ecommerce_listing(item_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.update_listing_monitor(item_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@app.delete("/api/v1/ecommerce-ops/listings/{item_id}")
+def api_delete_ecommerce_listing(item_id: str):
+    ok = ecommerce_ops.delete_listing_monitor(item_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "监控商品不存在"}})
+    return {"data": {"deleted": True, "id": item_id}}

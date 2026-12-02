@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
   hibernated_at    TEXT,
+  store_guard_enabled INTEGER NOT NULL DEFAULT 0 CHECK (store_guard_enabled IN (0,1)),
+  bound_exit_ip    TEXT NOT NULL DEFAULT '',
   browser_version  TEXT,
   fingerprint      TEXT NOT NULL DEFAULT '{}',
   user_data_dir    TEXT NOT NULL,
@@ -336,6 +338,86 @@ CREATE TABLE IF NOT EXISTS social_signals (
 );
 
 CREATE INDEX IF NOT EXISTS idx_social_sig_status ON social_signals(status, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS scraper_jobs (
+  id                   TEXT PRIMARY KEY,
+  name                 TEXT NOT NULL,
+  template_key         TEXT NOT NULL DEFAULT 'kol_contact',
+  schema_fields        TEXT NOT NULL DEFAULT '[]',
+  target_urls          TEXT NOT NULL DEFAULT '[]',
+  pool_profile_ids     TEXT NOT NULL DEFAULT '[]',
+  max_parallel_windows INTEGER NOT NULL DEFAULT 2,
+  rotate_every_n_urls  INTEGER NOT NULL DEFAULT 10,
+  scroll_rounds        INTEGER NOT NULL DEFAULT 2,
+  swap_out_after       INTEGER NOT NULL DEFAULT 1 CHECK (swap_out_after IN (0,1)),
+  webhook_url          TEXT NOT NULL DEFAULT '',
+  status               TEXT NOT NULL DEFAULT 'ready'
+                         CHECK (status IN ('ready','running','paused_cooldown','completed','failed')),
+  progress_done        INTEGER NOT NULL DEFAULT 0,
+  progress_total       INTEGER NOT NULL DEFAULT 0,
+  cooldown_reason      TEXT NOT NULL DEFAULT '',
+  last_run_at          TEXT,
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_scraper_jobs_status ON scraper_jobs(status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS scraper_records (
+  id                 TEXT PRIMARY KEY,
+  job_id             TEXT NOT NULL REFERENCES scraper_jobs(id) ON DELETE CASCADE,
+  source_url         TEXT NOT NULL,
+  profile_id         TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  data_json          TEXT NOT NULL DEFAULT '{}',
+  exported_to_social INTEGER NOT NULL DEFAULT 0 CHECK (exported_to_social IN (0,1)),
+  captured_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_scraper_rec_job ON scraper_records(job_id, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS ecommerce_stores (
+  id                  TEXT PRIMARY KEY,
+  profile_id          TEXT NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
+  platform            TEXT NOT NULL DEFAULT 'TikTok Shop',
+  store_name          TEXT NOT NULL,
+  seller_url          TEXT NOT NULL DEFAULT '',
+  region              TEXT NOT NULL DEFAULT 'US',
+  account_health_score REAL NOT NULL DEFAULT 100.0,
+  health_status       TEXT NOT NULL DEFAULT 'healthy'
+                        CHECK (health_status IN ('healthy','ip_conflict','risk_warning','urgent_action')),
+  orders_today        INTEGER NOT NULL DEFAULT 0,
+  gmv_today           REAL NOT NULL DEFAULT 0.0,
+  unshipped_urgent    INTEGER NOT NULL DEFAULT 0,
+  low_stock_skus      INTEGER NOT NULL DEFAULT 0,
+  negative_reviews_7d INTEGER NOT NULL DEFAULT 0,
+  unread_tickets      INTEGER NOT NULL DEFAULT 0,
+  guard_notes         TEXT NOT NULL DEFAULT '[]',
+  last_patrol_at      TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ecom_stores_plat ON ecommerce_stores(platform, health_status);
+
+CREATE TABLE IF NOT EXISTS ecommerce_listing_monitors (
+  id               TEXT PRIMARY KEY,
+  platform         TEXT NOT NULL DEFAULT 'Amazon',
+  sku_or_asin      TEXT NOT NULL,
+  product_title    TEXT NOT NULL,
+  product_url      TEXT NOT NULL DEFAULT '',
+  scout_profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  our_price        REAL NOT NULL DEFAULT 0.0,
+  buybox_price     REAL NOT NULL DEFAULT 0.0,
+  seller_count     INTEGER NOT NULL DEFAULT 1,
+  hijack_alert     INTEGER NOT NULL DEFAULT 0 CHECK (hijack_alert IN (0,1)),
+  bsr_rank         INTEGER NOT NULL DEFAULT 0,
+  rating           REAL NOT NULL DEFAULT 5.0,
+  last_checked_at  TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ecom_listings_alert ON ecommerce_listing_monitors(hijack_alert DESC, updated_at DESC);
 """
 
 
@@ -567,6 +649,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "pinned_resident": "INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1))",
         "hibernated_tabs": "TEXT NOT NULL DEFAULT '[]'",
         "hibernated_at": "TEXT",
+        "store_guard_enabled": "INTEGER NOT NULL DEFAULT 0 CHECK (store_guard_enabled IN (0,1))",
+        "bound_exit_ip": "TEXT NOT NULL DEFAULT ''",
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -643,6 +727,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
                   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
                   hibernated_at    TEXT,
+                  store_guard_enabled INTEGER NOT NULL DEFAULT 0 CHECK (store_guard_enabled IN (0,1)),
+                  bound_exit_ip    TEXT NOT NULL DEFAULT '',
                   browser_version  TEXT,
                   fingerprint      TEXT NOT NULL DEFAULT '{}',
                   user_data_dir    TEXT NOT NULL,

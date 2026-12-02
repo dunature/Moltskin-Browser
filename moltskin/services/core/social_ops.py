@@ -657,7 +657,7 @@ def inspect_profile_health_and_metrics(
                 time.sleep(0.8)
 
             profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
-            snap = cdp.snapshot(profile_dir, max_elements=60, max_text_chars=3000, timeout=4.0)
+            snap = cdp.snapshot(profile_dir, max_elements=60, include_text=True)
             page_text = str(snap.get("text") or "")
             page_url = str(snap.get("url") or "").lower()
             extracted = _extract_metrics_from_text(page_text)
