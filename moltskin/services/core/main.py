@@ -4662,6 +4662,7 @@ def api_run_calendar_task(task_id: str):
 
 @app.get("/api/v1/social-ops/analytics")
 def api_get_social_analytics(platform: str = "all"):
+    launcher.reap_stale()
     return {"data": social_ops.get_analytics_dashboard(platform_filter=platform)}
 
 
