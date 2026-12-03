@@ -1042,7 +1042,7 @@ def export_analytics_csv() -> str:
     writer = csv.writer(buf)
     writer.writerow([
         "窗口名称", "平台", "账号 Handle", "出口地区/IP", "粉丝数", "净增粉",
-        "近7天曝光/播放", "点赞", "评论", "互动率(%)", "连续0播数", "健康检测状态", "诊断建议", "更新时间",
+        "累计发帖", "点赞", "评论", "更新时间",
     ])
     for a in dash["accounts"]:
         writer.writerow([
@@ -1052,13 +1052,9 @@ def export_analytics_csv() -> str:
             f"{a['proxy_country']} {a['proxy_exit_ip']}".strip(),
             a["followers"],
             a["followers_delta"],
-            a["views_7d"],
+            a["posts_count"],
             a["likes_7d"],
             a["comments_7d"],
-            a["engagement_rate"],
-            a["zero_view_streak"],
-            a["health_status"],
-            "；".join(a["health_notes"]),
             a["captured_at"] or "",
         ])
     return buf.getvalue()

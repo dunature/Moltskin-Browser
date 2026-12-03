@@ -5836,7 +5836,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>账号数据看板</h1>
-          <p>跨平台粉丝增长、近 7 天自然流曝光与矩阵互动表现</p>
+          <p>汇总各平台窗口绑定账号、出口地区与粉丝变化</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="socialExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出报表</button>
@@ -5866,7 +5866,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                   <th>账号 / 绑定环境</th>
                   <th>出口地区</th>
                   <th>粉丝 / 净增</th>
-                  <th>近 7 天播放 · 互动率</th>
                   <th style="text-align:right">操作</th>
                 </tr>
               </thead>
@@ -6966,15 +6965,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
       <div class="field">
         <label for="snapPosts">累计发帖数</label>
-        <input class="input" type="number" id="snapPosts" min="0" value="0">
-      </div>
-      <div class="field">
-        <label for="snapViews7d">近 7 天播放 / 曝光量</label>
-        <input class="input" type="number" id="snapViews7d" min="0" value="0">
-      </div>
-      <div class="field">
-        <label for="snapZeroStreak">近期连续 0 播 / 低播贴数（≥3 自动预警限流）</label>
-        <input class="input" type="number" id="snapZeroStreak" min="0" value="0">
+        <input class="input" id="snapPosts" type="number" min="0" value="0">
       </div>
       <div class="field">
         <label for="snapLikes7d">近 7 天获赞</label>
@@ -6987,7 +6978,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     </div>
     <div class="foot">
       <button type="button" class="btn" data-close="socialSnapshotMask">取消</button>
-      <button type="submit" class="btn primary">保存并重算健康度</button>
+      <button type="submit" class="btn primary">保存数据</button>
     </div>
   </form>
 </dialog>
@@ -19550,17 +19541,13 @@ function openLiveViewport(profileId) {
               <strong>${fmtCompact(a.followers)}</strong>
               <span class="muted" style="font-size:11.5px;margin-left:4px">(${esc(deltaStr)})</span>
             </td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <strong>${fmtCompact(a.views_7d)}</strong>
-              <span class="muted" style="font-size:11.5px;margin-left:5px">${a.engagement_rate.toFixed(1)}%</span>
-            </td>
             <td style="text-align:right;white-space:nowrap">
               <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">加排期</button>
               <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准数据</button>
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="5" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
+      : `<tr><td colspan="4" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
   }
 
   window.loadSocialAnalytics = async function loadSocialAnalytics() {
@@ -19569,27 +19556,33 @@ function openLiveViewport(profileId) {
       const data = await api(`/social-ops/analytics?platform=${encodeURIComponent(plat)}`);
       cachedAnalytics = data;
       const s = data.summary || {};
-      const avgEng = Number(s.avg_engagement_rate || 0);
+      const accs = data.accounts || [];
+      const totalAcc = Number(s.accounts_total || accs.length || 0);
+      const runningCnt = accs.filter((a) => a.status === "running").length;
+      const proxiedCnt = accs.filter((a) => Boolean(a.proxy_country || a.proxy_exit_ip)).length;
+      const handleCnt = accs.filter((a) => a.handle && a.handle !== "—").length;
+      const proxyPct = totalAcc ? Math.round((proxiedCnt / totalAcc) * 100) : 0;
+      const handlePct = totalAcc ? Math.round((handleCnt / totalAcc) * 100) : 0;
       $("socialAnalyticsKpis").innerHTML = `
         <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">矩阵总览</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.accounts_total || 0}</strong><span class="quota-limit">个矩阵号</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.accounts_total ? 100 : 0}%"></span></div>
+          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">运行中 ${runningCnt}</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${totalAcc}</strong><span class="quota-limit">个矩阵号</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${totalAcc ? 100 : 0}%"></span></div>
+        </div>
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">已绑代理环境</span><span class="quota-meta">${proxyPct}%</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${proxiedCnt}</strong><span class="quota-limit">/ ${totalAcc}</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${proxyPct}%"></span></div>
+        </div>
+        <div class="quota-card">
+          <div class="quota-top"><span class="quota-label">已绑定账号凭据</span><span class="quota-meta">${handlePct}%</span></div>
+          <div class="quota-main"><div class="quota-value"><strong>${handleCnt}</strong><span class="quota-limit">/ ${totalAcc}</span></div></div>
+          <div class="quota-track" aria-hidden="true"><span style="width:${handlePct}%"></span></div>
         </div>
         <div class="quota-card">
           <div class="quota-top"><span class="quota-label">矩阵总粉丝规模</span><span class="quota-meta">净变化 ${s.followers_delta >= 0 ? "+" : ""}${fmtCompact(s.followers_delta || 0)}</span></div>
           <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_followers || 0)}</strong><span class="quota-limit">Followers</span></div></div>
           <div class="quota-track" aria-hidden="true"><span style="width:${s.total_followers ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">近 7 天总播放/曝光</span><span class="quota-meta">自然流汇总</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_views_7d || 0)}</strong><span class="quota-limit">Views</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_views_7d ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">矩阵均值互动率</span><span class="quota-meta">7 日加权</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${avgEng.toFixed(2)}%</strong><span class="quota-limit">Engagement</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${Math.min(100, avgEng * 8).toFixed(1)}%"></span></div>
         </div>`;
       renderAnalyticsTable();
     } catch (err) {
@@ -19638,8 +19631,6 @@ function openLiveViewport(profileId) {
     const cur = (cachedAnalytics?.accounts || []).find((x) => x.profile_id === $("snapProfileId").value);
     $("snapFollowers").value = cur?.followers ?? 0;
     $("snapPosts").value = cur?.posts_count ?? 0;
-    $("snapViews7d").value = cur?.views_7d ?? 0;
-    $("snapZeroStreak").value = cur?.zero_view_streak ?? 0;
     $("snapLikes7d").value = cur?.likes_7d ?? 0;
     $("snapComments7d").value = cur?.comments_7d ?? 0;
     openModal("socialSnapshotMask");
@@ -19651,8 +19642,6 @@ function openLiveViewport(profileId) {
     if (cur) {
       $("snapFollowers").value = cur.followers ?? 0;
       $("snapPosts").value = cur.posts_count ?? 0;
-      $("snapViews7d").value = cur.views_7d ?? 0;
-      $("snapZeroStreak").value = cur.zero_view_streak ?? 0;
       $("snapLikes7d").value = cur.likes_7d ?? 0;
       $("snapComments7d").value = cur.comments_7d ?? 0;
     }
@@ -19668,14 +19657,12 @@ function openLiveViewport(profileId) {
         body: JSON.stringify({
           followers: Number($("snapFollowers").value) || 0,
           posts_count: Number($("snapPosts").value) || 0,
-          views_7d: Number($("snapViews7d").value) || 0,
-          zero_view_streak: Number($("snapZeroStreak").value) || 0,
           likes_7d: Number($("snapLikes7d").value) || 0,
           comments_7d: Number($("snapComments7d").value) || 0,
         }),
       });
       closeModal("socialSnapshotMask");
-      toast("运营指标与限流健康度已更新");
+      toast("账号运营数据已更新");
       window.loadSocialAnalytics();
     } catch (err) {
       toast(err.message, true);
