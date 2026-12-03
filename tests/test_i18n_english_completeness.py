@@ -1,4 +1,4 @@
-"""Regression tests ensuring 100% UI localization coverage across en, ja, ko, zh-TW, es, and fr."""
+"""Regression tests ensuring 100% UI localization coverage across all 13 supported languages."""
 
 from __future__ import annotations
 
@@ -17,22 +17,24 @@ ZH_RE = re.compile(r"[\u4e00-\u9fff]")
 SIMP_ONLY_RE = re.compile(
     r"[们这没为进开关设浏览账态页缓唤驻软户绑检测选择删编辑复粘贴导录码钥盘执创暂无败错误试联网级统计详预规则权调]"
 )
+NON_CJK_LANGS = ("en", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id")
+ALL_NON_ZH_CN = ("zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required to evaluate web/i18n.js")
-def test_i18n_multilang_covers_all_static_html_and_dynamic_patterns():
+def test_i18n_13langs_cover_all_static_html_and_dynamic_patterns():
     i18n_path = WEB_DIR / "i18n.js"
     index_path = WEB_DIR / "index.html"
 
     # 1. JavaScript syntax check
     subprocess.run(["node", "--check", str(i18n_path)], check=True)
 
-    # 2. Verify #sUiLang includes all required languages
+    # 2. Verify #sUiLang includes all 13 languages
     raw_html = index_path.read_text(encoding="utf-8")
     m_sel = re.search(r'<select[^>]*id="sUiLang"[^>]*>([\s\S]*?)</select>', raw_html)
     assert m_sel is not None
     opt_vals = re.findall(r'<option\s+value="([^"]+)"', m_sel.group(1))
-    for required_lang in ("zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr"):
+    for required_lang in ("zh-CN", *ALL_NON_ZH_CN):
         assert required_lang in opt_vals, f"Missing {required_lang} in #sUiLang"
 
     # 3. Extract static HTML text nodes and translatable attributes from web/index.html
@@ -76,6 +78,7 @@ def test_i18n_multilang_covers_all_static_html_and_dynamic_patterns():
 const fs = require("fs");
 const vm = require("vm");
 const inputs = JSON.parse(fs.readFileSync(0, "utf8"));
+const langs = ["zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id"];
 const sandbox = {
   window: { addEventListener(){}, dispatchEvent(){} },
   document: {
@@ -100,7 +103,7 @@ vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
 const t = sandbox.window.MoltskinI18n.t;
 const out = {};
-for (const lang of ["en", "ja", "ko", "zh-TW", "es", "fr"]) {
+for (const lang of langs) {
   out[lang] = inputs.map((s) => [s, t(s, lang)]);
 }
 process.stdout.write(JSON.stringify(out));
@@ -114,7 +117,7 @@ process.stdout.write(JSON.stringify(out));
     )
     results = json.loads(proc.stdout)
 
-    for lang in ("en", "ko", "es", "fr"):
+    for lang in NON_CJK_LANGS:
         leaks = [(src, tr) for src, tr in results[lang] if ZH_RE.search(tr)]
         assert leaks == [], f"[{lang}] Untranslated CJK strings: {leaks[:10]}"
 

@@ -16,10 +16,17 @@
 <p>
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
-  <a href="README.es.md">Español</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.ru.md">Русский</a> ·
   <a href="README.pt.md">Português</a> ·
-  <strong>Français</strong>
+  <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.es.md">Español</a> ·
+  <strong>Français</strong> ·
+  <a href="README.tr.md">Türkçe</a> ·
+  <a href="README.id.md">Bahasa Indonesia</a>
 </p>
 
 </div>
@@ -30,7 +37,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** est un navigateur anti-détection open source et un studio d'automatisation IA multi-fenêtres basé sur **Chromium `158.0.8127.88`** (**41 patchs C++ auditables**). Tous vos profils, identifiants chiffrés via `Fernet`, secrets 2FA, Cookies et mémoires IA restent **100 % en local sur votre machine** (`SQLite WAL`), avec une interface intégrée en **6 langues** (**English, Français, Español, Português, 简体中文, 日本語**).
+**Moltskin** est un navigateur anti-détection open source et un studio d'automatisation IA multi-fenêtres basé sur **Chromium `158.0.8127.88`** (**41 patchs C++ auditables**). Tous vos profils, identifiants chiffrés via `Fernet`, secrets 2FA, Cookies et mémoires IA restent **100 % en local sur votre machine** (`SQLite WAL`), avec une interface intégrée en **13 langues** (**English, Français, Español, Português, 简体中文, 日本語**).
 
 ---
 
