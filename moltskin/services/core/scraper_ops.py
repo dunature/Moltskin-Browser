@@ -402,7 +402,7 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
             guarded = [r["name"] for r in valid_rows if int(r["store_guard_enabled"] or 0) == 1]
             if guarded:
                 raise ValueError(
-                    f"防关联保护拦截：店铺环境（{', '.join(guarded)}）已开启防关联铁闸，禁止加入爬虫轮转号池"
+                    f"防关联保护拦截：店铺窗口（{', '.join(guarded)}）已开启防关联保护，禁止加入爬虫轮转号池"
                 )
             pool_ids = [r["id"] for r in valid_rows]
         else:

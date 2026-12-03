@@ -5159,6 +5159,26 @@ def api_preflight_all_ecommerce_stores():
     return {"data": ecommerce_ops.run_all_stores_preflight()}
 
 
+@app.post("/api/v1/ecommerce-ops/proxy-probe")
+def api_ecommerce_proxy_probe(payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.probe_candidate_proxy_for_ecommerce(payload or {})}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_PROXY", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/stores/{profile_id}/bind-proxy")
+def api_ecommerce_bind_store_proxy(profile_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": ecommerce_ops.bind_probed_proxy_to_store(profile_id, payload or {})}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
 @app.post("/api/v1/ecommerce-ops/stores/{profile_id}/patrol")
 def api_patrol_ecommerce_store(profile_id: str, payload: dict[str, Any] | None = None):
     body = payload or {}

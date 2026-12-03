@@ -28,7 +28,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import bookmarks_warmup, cdp, chromium_presets, config, db, geoip, memory_governor, proxy_checker, secret_store, social_accounts
+from . import bookmarks_warmup, cdp, chromium_presets, config, cookies as cookie_store, db, geoip, memory_governor, proxy_checker, proxy_parser, secret_store, social_accounts
 
 ECOM_GROUP_ID = "grp_preset_ecom_stores"
 ECOM_GROUP_NAME = "电商 · 独立防关联店铺"
@@ -304,20 +304,20 @@ def audit_store_isolation(
     store_region = str(store_row["region"] or "US").upper() if store_row else ""
 
     if proxy is None:
-        msg = "防关联铁闸拦截：该店铺窗口未绑定独立代理，严禁本机直连裸奔启动"
-        notes.append("未绑定独立代理（直连高危）")
+        msg = "防关联保护拦截：该店铺尚未绑定代理 IP，已禁止用本机网络直接打开"
+        notes.append("未绑定代理 IP（已禁止本机直连）")
         return ("STORE_GUARD_NO_PROXY" if guarded else None, msg if guarded else None, notes)
 
     cur_ip = str(proxy.get("exit_ip") or "").strip()
     if bound_ip:
         if not cur_ip:
-            msg = f"防关联铁闸拦截：店铺已锁定白名单出口 IP ({bound_ip})，当前代理尚未测速确认出口 IP"
-            notes.append(f"代理未测速校验锁定 IP ({bound_ip})")
+            msg = f"防关联保护拦截：店铺已锁定固定 IP ({bound_ip})，当前代理尚未测速确认出口 IP"
+            notes.append(f"代理尚未检测出口 IP ({bound_ip})")
             return ("STORE_GUARD_IP_DRIFT" if guarded else None, msg if guarded else None, notes)
         if cur_ip != bound_ip:
             msg = (
-                f"防关联铁闸拦截：当前代理出口 IP ({cur_ip}) 与店铺白名单锁定 IP ({bound_ip}) 不一致，"
-                "已阻止启动以防异地跳 IP 触发二审"
+                f"防关联保护拦截：当前代理 IP ({cur_ip}) 与店铺锁定的固定 IP ({bound_ip}) 不一致，"
+                "已阻止打开以防异地跳 IP 触发平台验证"
             )
             notes.append(f"出口 IP 漂移：当前 {cur_ip} ≠ 锁定 {bound_ip}")
             return ("STORE_GUARD_IP_DRIFT" if guarded else None, msg if guarded else None, notes)
@@ -369,7 +369,7 @@ def audit_store_isolation(
 
     if conflicts:
         joined = "、".join(conflicts[:3])
-        msg = f"防关联铁闸拦截：当前代理/出口 IP 与店铺环境「{joined}」重复共用，严禁多店同 IP 启动"
+        msg = f"防关联保护拦截：当前代理 IP 与店铺「{joined}」重复共用，禁止多店使用同一个 IP"
         notes.append(f"代理/出口 IP 与「{joined}」冲突")
         return ("STORE_GUARD_IP_CONFLICT" if guarded else None, msg if guarded else None, notes)
 
@@ -1010,38 +1010,38 @@ def run_store_preflight(profile_id: str, *, align_environment: bool = True) -> d
         checks: list[dict[str, str]] = []
         # 1. Proxy Connectivity
         if proxy is None:
-            checks.append({"key": "proxy", "status": "block", "label": "独享代理通道", "detail": "尚未绑定独享代理（铁闸已禁止本机直连裸奔）"})
+            checks.append({"key": "proxy", "status": "block", "label": "代理连通与 IP", "detail": "尚未绑定代理 IP（默认禁止本机网络直连打开）"})
         elif probe.get("status") == "failed":
-            checks.append({"key": "proxy", "status": "block", "label": "独享代理通道", "detail": f"代理连接失败：{probe.get('error') or '超时或不可达'}"})
+            checks.append({"key": "proxy", "status": "block", "label": "代理连通与 IP", "detail": f"代理连接失败：{probe.get('error') or '超时或无法连接'}"})
         else:
             ms_txt = f"{latency_ms} ms" if latency_ms is not None else "连通正常"
-            checks.append({"key": "proxy", "status": "pass", "label": "独享代理通道", "detail": f"出口 {exit_ip}（{country or '未知地区'} · {ms_txt}）"})
+            checks.append({"key": "proxy", "status": "pass", "label": "代理连通与 IP", "detail": f"出口 {exit_ip}（{country or '未知地区'} · {ms_txt}）"})
 
         # 2. Same-Platform Shared IP Isolation
         shared_note = next((n for n in notes if "冲突" in n), "")
         if shared_note:
-            checks.append({"key": "isolation", "status": "block", "label": "同平台防撞 IP", "detail": shared_note})
+            checks.append({"key": "isolation", "status": "block", "label": "多店防撞 IP", "detail": shared_note})
         else:
-            checks.append({"key": "isolation", "status": "pass", "label": "同平台防撞 IP", "detail": f"当前 {store['platform']} 无其他店铺共用该代理或出口 IP"})
+            checks.append({"key": "isolation", "status": "pass", "label": "多店防撞 IP", "detail": f"当前 {store['platform']} 无其他店铺共用该代理或出口 IP"})
 
         # 3. Bound Exit IP Whitelist
         bound_ip = str(prof["bound_exit_ip"] or "").strip()
         if bound_ip and exit_ip and bound_ip != exit_ip:
-            checks.append({"key": "whitelist", "status": "block", "label": "固定 IP 防跳锁", "detail": f"出口已漂移（锁定 {bound_ip} ≠ 当前 {exit_ip}）"})
+            checks.append({"key": "whitelist", "status": "block", "label": "固定 IP 锁定", "detail": f"出口 IP 已变动（原锁定 {bound_ip} ≠ 当前 {exit_ip}）"})
         elif bound_ip:
-            checks.append({"key": "whitelist", "status": "pass", "label": "固定 IP 防跳锁", "detail": f"出口与白名单 {bound_ip} 完全一致"})
+            checks.append({"key": "whitelist", "status": "pass", "label": "固定 IP 锁定", "detail": f"出口与锁定的固定 IP {bound_ip} 完全一致"})
         else:
-            checks.append({"key": "whitelist", "status": "warn", "label": "固定 IP 防跳锁", "detail": "尚未锁定出口白名单 IP（建议开启铁闸锁定）"})
+            checks.append({"key": "whitelist", "status": "warn", "label": "固定 IP 锁定", "detail": "尚未锁定固定出口 IP（建议开启锁定防止 IP 跳变）"})
 
         # 4. ASN / ISP Purity
         if proxy is None or probe.get("status") == "failed":
-            checks.append({"key": "isp", "status": "warn", "label": "ASN 网络纯净度", "detail": "代理连通后自动识别本土宽带 ISP 或机房 ASN"})
+            checks.append({"key": "isp", "status": "warn", "label": "网络类型（宽带 / 机房）", "detail": "代理连通后自动识别家庭宽带 ISP 或云服务器机房 IP"})
         elif ip_type == "datacenter":
-            checks.append({"key": "isp", "status": "warn", "label": "ASN 网络纯净度", "detail": f"{ip_type_label}（{isp_org}）· 跨境平台高风控站点建议使用静态住宅 ISP"})
+            checks.append({"key": "isp", "status": "warn", "label": "网络类型（宽带 / 机房）", "detail": f"{ip_type_label}（{isp_org}）· 高风控平台建议使用家庭/静态住宅宽带 IP"})
         elif isp_org:
-            checks.append({"key": "isp", "status": "pass", "label": "ASN 网络纯净度", "detail": f"{ip_type_label}（{isp_org}）"})
+            checks.append({"key": "isp", "status": "pass", "label": "网络类型（宽带 / 机房）", "detail": f"{ip_type_label}（{isp_org}）"})
         else:
-            checks.append({"key": "isp", "status": "pass", "label": "ASN 网络纯净度", "detail": "出口连通正常（探测源未返回 ASN 名称）"})
+            checks.append({"key": "isp", "status": "pass", "label": "网络类型（宽带 / 机房）", "detail": "代理通信正常（当前查询源未返回运营商名称）"})
 
         # 5. Timezone / Language / WebRTC Alignment
         webrtc_ok = str(prof["webrtc_policy"] or "standard") in ("proxy", "disabled")
@@ -1105,6 +1105,134 @@ def run_all_stores_preflight() -> dict[str, Any]:
         "block_count": sum(1 for r in results if r["verdict"] == "block"),
         "results": results,
     }
+
+
+def probe_candidate_proxy_for_ecommerce(payload: dict[str, Any]) -> dict[str, Any]:
+    """Parse & probe a pasted proxy string or existing proxy_id, checking store IP collisions."""
+    proxy_id = str(payload.get("proxy_id") or "").strip()
+    raw_text = str(payload.get("text") or "").strip()
+
+    if proxy_id:
+        with db.session() as conn:
+            px_row = conn.execute("SELECT * FROM proxies WHERE id=?", (proxy_id,)).fetchone()
+        if px_row is None:
+            raise KeyError("所选代理不存在")
+        probe = proxy_checker.check_and_save(dict(px_row))
+        parsed_meta = {
+            "proxy_id": proxy_id,
+            "name": px_row["name"],
+            "protocol": px_row["protocol"],
+            "host": px_row["host"],
+            "port": int(px_row["port"]),
+            "username": px_row["username"] or "",
+        }
+    elif raw_text:
+        parsed = proxy_parser.parse_proxy_text(raw_text)
+        enc_pw = secret_store.encrypt(parsed["password"]) if parsed.get("password") else None
+        probe = proxy_checker.check_proxy(
+            parsed["protocol"],
+            parsed["host"],
+            int(parsed["port"]),
+            parsed.get("username"),
+            enc_pw,
+            channel=parsed.get("channel"),
+        )
+        parsed_meta = {
+            "proxy_id": "",
+            "name": parsed["name"],
+            "protocol": parsed["protocol"],
+            "host": parsed["host"],
+            "port": int(parsed["port"]),
+            "username": parsed.get("username") or "",
+        }
+    else:
+        raise ValueError("请粘贴代理配置串或选择已有独享代理")
+
+    exit_ip = str(probe.get("exit_ip") or "").strip()
+    colliding_stores: list[dict[str, str]] = []
+    with db.session() as conn:
+        rows = conn.execute(
+            """
+            SELECT s.store_name, s.platform, s.region, p.bound_exit_ip,
+                   px.host, px.port, px.exit_ip AS proxy_exit_ip
+              FROM ecommerce_stores s
+              JOIN profiles p ON p.id = s.profile_id
+              LEFT JOIN proxies px ON px.id = p.proxy_id
+            """
+        ).fetchall()
+        for r in rows:
+            same_ip = bool(exit_ip and (exit_ip == str(r["proxy_exit_ip"] or "") or exit_ip == str(r["bound_exit_ip"] or "")))
+            same_ep = bool(
+                r["host"]
+                and str(r["host"]).lower() == str(parsed_meta["host"]).lower()
+                and int(r["port"] or 0) == int(parsed_meta["port"])
+            )
+            if same_ip or same_ep:
+                colliding_stores.append({
+                    "store_name": str(r["store_name"]),
+                    "platform": str(r["platform"]),
+                    "region": str(r["region"] or "US"),
+                })
+
+    return {
+        "parsed": parsed_meta,
+        "probe": probe,
+        "colliding_stores": colliding_stores,
+        "has_collision": len(colliding_stores) > 0,
+    }
+
+
+def bind_probed_proxy_to_store(profile_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Create (or reuse) a proxy, bind it to the target store window, lock Iron Gate, and run preflight."""
+    proxy_id = str(payload.get("proxy_id") or "").strip()
+    raw_text = str(payload.get("text") or "").strip()
+    custom_name = str(payload.get("name") or "").strip()
+
+    with db.session() as conn:
+        prof = conn.execute("SELECT id, name, status FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if prof is None:
+            raise KeyError("目标店铺窗口不存在")
+        if prof["status"] == "running":
+            raise ValueError("请先关闭该店铺浏览器窗口后再换绑独享代理")
+
+        if not proxy_id:
+            if not raw_text:
+                raise ValueError("请先粘贴代理配置串或选择已有代理")
+            parsed = proxy_parser.parse_proxy_text(raw_text)
+            dup = conn.execute(
+                "SELECT id FROM proxies WHERE protocol=? AND host=? AND port=? AND COALESCE(username,'')=?",
+                (parsed["protocol"], parsed["host"], int(parsed["port"]), parsed.get("username") or ""),
+            ).fetchone()
+            if dup is not None:
+                proxy_id = str(dup["id"])
+            else:
+                proxy_id = f"px_{os.urandom(6).hex()}"
+                ts = db.now()
+                enc_pw = secret_store.encrypt(parsed["password"]) if parsed.get("password") else None
+                conn.execute(
+                    """
+                    INSERT INTO proxies (id, name, protocol, host, port, username, password, status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unchecked', ?, ?)
+                    """,
+                    (
+                        proxy_id,
+                        custom_name or parsed["name"],
+                        parsed["protocol"],
+                        parsed["host"],
+                        int(parsed["port"]),
+                        parsed.get("username"),
+                        enc_pw,
+                        ts,
+                        ts,
+                    ),
+                )
+
+        conn.execute(
+            "UPDATE profiles SET proxy_id=?, store_guard_enabled=1, bound_exit_ip='', updated_at=? WHERE id=?",
+            (proxy_id, db.now(), profile_id),
+        )
+
+    return run_store_preflight(profile_id, align_environment=True)
 
 
 def delete_store(store_id: str) -> bool:
@@ -1852,6 +1980,7 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
         rows = conn.execute(
             """
             SELECT s.*, p.name AS profile_name, p.status AS profile_status,
+                   p.user_data_dir,
                    p.proxy_id, p.social_platform, p.account_username, p.account_password,
                    p.totp_secret,
                    p.store_guard_enabled, p.bound_exit_ip, p.hibernated_at, p.pinned_resident,
@@ -1959,6 +2088,14 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             d["totp_code"] = totp_code
             d["totp_remaining"] = totp_remaining
             d["seller_bookmarks"] = get_seller_bookmarks(str(r["platform"] or "Amazon"), str(r["seller_url"] or ""))
+            cookie_cnt = 0
+            try:
+                pdir = config.stored_profile_directory(str(r["profile_id"]), str(r["user_data_dir"] or ""))
+                cookie_cnt = len(cookie_store.read_cookies(pdir, engine="chromium"))
+            except Exception:  # noqa: BLE001
+                cookie_cnt = 0
+            d["cookie_count"] = cookie_cnt
+            d.pop("user_data_dir", None)
             d.pop("account_password", None)
             d.pop("totp_secret", None)
             stores.append(d)

@@ -609,5 +609,47 @@ def test_ecommerce_preflight_isp_purity_live_2fa_and_workbench_gate(api, monkeyp
     assert wb_totp.status_code == 200
     assert len(wb_totp.json()["data"]["code"]) == 6
 
+    # 4) Paste proxy string -> live purity & collision probe -> 1-click bind to store
+    probe_res = api.post(
+        "/api/v1/ecommerce-ops/proxy-probe",
+        json={"text": "socks5://user1:pass1@198.51.100.88:1080"},
+    )
+    assert probe_res.status_code == 200
+    pr_data = probe_res.json()["data"]
+    assert pr_data["has_collision"] is True  # collides with PrimeGear's 198.51.100.88!
+
+    new_store = api.post(
+        "/api/v1/ecommerce-ops/stores",
+        json={"platform": "Shopify", "region": "US"},
+    ).json()["data"]
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *_a, **_k: {
+            "status": "ok",
+            "exit_ip": "203.0.113.55",
+            "country": "US",
+            "region": "California",
+            "city": "Los Angeles",
+            "timezone": "America/Los_Angeles",
+            "locale": "en-US",
+            "latitude": 34.05,
+            "longitude": -118.24,
+            "latency_ms": 118,
+            "isp_org": "AS7018 AT&T Services, Inc.",
+            "ip_type": "residential_isp",
+            "ip_type_label": "本土宽带 / ISP",
+            "error": None,
+        },
+    )
+    bound_rep = api.post(
+        f"/api/v1/ecommerce-ops/stores/{new_store['profile_id']}/bind-proxy",
+        json={"text": "socks5://att_u:att_p@203.0.113.55:1080"},
+    )
+    assert bound_rep.status_code == 200
+    assert bound_rep.json()["data"]["verdict"] == "pass"
+    assert bound_rep.json()["data"]["exit_ip"] == "203.0.113.55"
+
+
 
 

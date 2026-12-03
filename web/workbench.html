@@ -448,25 +448,25 @@
           <div class="store-gate-ico" id="storeGateIco"></div>
           <div>
             <div class="store-gate-title">
-              <span id="storeGateHeading">跨境店铺开店安全检票</span>
+              <span id="storeGateHeading">开店前代理 IP 安全检测</span>
               <span class="gate-tag warn" id="storeRoleBadge" hidden>法人主账号</span>
             </div>
-            <div class="store-gate-sub" id="storeGateSub">在核验真实出口 IP 与隔离指纹前，绝不向电商卖家后台发送任何网络请求</div>
+            <div class="store-gate-sub" id="storeGateSub">确认当前代理 IP 正常前，不会向卖家后台发送任何网络请求</div>
           </div>
         </div>
-        <span class="gate-pill" id="storeGateVerdict">正在实测出口环境…</span>
+        <span class="gate-pill" id="storeGateVerdict">正在检测当前代理 IP…</span>
       </div>
       <div class="store-gate-grid" id="storeGateChecks">
-        <div class="gate-check-item"><div class="gate-check-top"><span>固定出口 IP 白名单</span><span class="gate-tag" id="gcTagIp">检测中</span></div><div class="gate-check-sub" id="gcSubIp">正在比对当前浏览器出口与锁定白名单…</div></div>
+        <div class="gate-check-item"><div class="gate-check-top"><span>固定代理 IP 核对</span><span class="gate-tag" id="gcTagIp">检测中</span></div><div class="gate-check-sub" id="gcSubIp">正在核对当前出口 IP 是否与绑定值一致…</div></div>
         <div class="gate-check-item"><div class="gate-check-top"><span>站点与代理地区对齐</span><span class="gate-tag" id="gcTagGeo">检测中</span></div><div class="gate-check-sub" id="gcSubGeo">正在校验出口国家与目标站点…</div></div>
-        <div class="gate-check-item"><div class="gate-check-top"><span>ASN 网络纯净度</span><span class="gate-tag" id="gcTagIsp">检测中</span></div><div class="gate-check-sub" id="gcSubIsp">正在识别本土宽带 ISP 或云服务器机房…</div></div>
+        <div class="gate-check-item"><div class="gate-check-top"><span>网络类型（宽带 / 机房）</span><span class="gate-tag" id="gcTagIsp">检测中</span></div><div class="gate-check-sub" id="gcSubIsp">正在识别本土宽带或云服务器机房 IP…</div></div>
         <div class="gate-check-item"><div class="gate-check-top"><span>时区 · 语言 · WebRTC</span><span class="gate-tag" id="gcTagEnv">检测中</span></div><div class="gate-check-sub" id="gcSubEnv">正在校验浏览器时区与 WebRTC 防泄露…</div></div>
       </div>
       <div class="store-gate-foot">
-        <span class="feedback" id="storeGateHint" style="display:block;color:#475569">完成检票确认无误后再进入卖家后台，避免异常 IP 触发二审</span>
+        <span class="feedback" id="storeGateHint" style="display:block;color:#475569">确认上方代理 IP 正常后再进入卖家后台，避免代理掉线暴露本机 IP</span>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button class="action" type="button" id="storeGateRecheckBtn">重新检票</button>
-          <a class="gate-enter-btn is-loading" id="storeGateEnterBtn" href="#" rel="noopener noreferrer">正在核验出口环境…</a>
+          <button class="action" type="button" id="storeGateRecheckBtn">重新检测 IP</button>
+          <a class="gate-enter-btn is-loading" id="storeGateEnterBtn" href="#" rel="noopener noreferrer">正在检测代理 IP…</a>
         </div>
       </div>
     </section>
@@ -810,7 +810,7 @@
       if (!storeGate || !storeGate.is_store_gate) return;
       element("storeGateCard").hidden = false;
       const badgeEl = document.querySelector(".env-badge");
-      if (badgeEl) badgeEl.textContent = "跨境防关联检票闸门 · 零请求直触卖家后台";
+      if (badgeEl) badgeEl.textContent = "开店前代理 IP 安全起始页 · 检测通过再进卖家后台";
       const slug = storeGate.platform_slug || "amazon";
       const meta = PLATFORM_META[slug] || PLATFORM_META.amazon;
       const icoEl = element("storeGateIco");
@@ -819,8 +819,8 @@
       icoEl.innerHTML = svgPath
         ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="${svgPath}"/></svg>`
         : `<span style="font-size:12px;font-weight:700">${meta.short}</span>`;
-      show("storeGateHeading", `${storeGate.store_name || storeGate.platform} · 开店前安全检票`);
-      show("storeGateSub", `${storeGate.platform} · ${storeGate.region} 站 · 核验通过前绝不向卖家后台发包`);
+      show("storeGateHeading", `${storeGate.store_name || storeGate.platform} · 打开前代理 IP 检测`);
+      show("storeGateSub", `${storeGate.platform} · ${storeGate.region} 站 · 确认 IP 正常前不会访问卖家后台`);
       if (storeGate.account_role === "master") element("storeRoleBadge").hidden = false;
 
       const enterBtn = element("storeGateEnterBtn");
@@ -828,7 +828,7 @@
       enterBtn.addEventListener("click", (ev) => {
         if (storeGateBlocked) {
           ev.preventDefault();
-          alert("防关联安全铁闸已阻断跳转：当前出口 IP 异常或与锁定白名单不一致，请先关闭窗口检查独享代理，切勿强行访问卖家后台！");
+          alert("已阻止跳转：当前代理 IP 未连通或与店铺锁定的固定 IP 不一致，请先关闭窗口检查代理，切勿直接登录卖家后台！");
         }
       });
       element("storeGateRecheckBtn").addEventListener("click", () => lookupIp());
@@ -860,10 +860,10 @@
         hasBlock = true;
         setGateItem("gcTagIp", "gcSubIp", "block", "IP 漂移阻断", `当前出口 ${ip} 与锁定白名单 ${boundIp} 不一致！`);
       } else if (boundIp) {
-        setGateItem("gcTagIp", "gcSubIp", "pass", "白名单匹配", `当前出口 ${ip} 与铁闸锁定 IP 完全一致`);
+        setGateItem("gcTagIp", "gcSubIp", "pass", "固定 IP 匹配", `当前出口 ${ip} 与店铺锁定的固定 IP 完全一致`);
       } else {
         hasWarn = true;
-        setGateItem("gcTagIp", "gcSubIp", "warn", "待锁白名单", `当前出口 ${ip}（建议在面板开启铁闸锁死此 IP）`);
+        setGateItem("gcTagIp", "gcSubIp", "warn", "未锁固定 IP", `当前出口 ${ip}（建议在面板锁定此固定 IP）`);
       }
 
       // 2. Country / Site alignment
@@ -911,22 +911,22 @@
       const btn = element("storeGateEnterBtn");
       if (hasBlock) {
         pill.className = "gate-pill block";
-        pill.textContent = "⛔ 检票未通过 · 已阻断进入后台";
+        pill.textContent = "⛔ 代理 IP 异常 · 已禁止进入后台";
         btn.className = "gate-enter-btn is-blocked";
-        btn.textContent = "⛔ 出口异常已阻断跳转";
-        show("storeGateHint", "检测到代理断连或出口 IP 漂移！未向卖家后台发送任何请求，请先修复代理。");
+        btn.textContent = "⛔ 代理 IP 异常 · 已禁止跳转";
+        show("storeGateHint", "检测到代理未连通或出口 IP 变动！尚未向卖家后台发送任何请求，请先修复代理。");
       } else if (hasWarn) {
         pill.className = "gate-pill warn";
-        pill.textContent = "⚠️ 检票完成（含风险提示）";
+        pill.textContent = "⚠️ 检测通过（含提示项）";
         btn.className = "gate-enter-btn";
         btn.textContent = `确认无误 · 进入 ${storeGate.platform} 卖家后台 ↗`;
-        show("storeGateHint", "基础防关联已就绪，请留意上方黄色提示项后再进入卖家后台。");
+        show("storeGateHint", "代理已连通，请留意上方黄色提示项后再进入卖家后台。");
       } else {
         pill.className = "gate-pill pass";
-        pill.textContent = "✅ 四项安全检票全部通过";
+        pill.textContent = "✅ 代理 IP 与网络检测全部正常";
         btn.className = "gate-enter-btn";
-        btn.textContent = `安全检票通过 · 进入 ${storeGate.platform} 卖家后台 ↗`;
-        show("storeGateHint", "出口 IP、本土运营商、时区与 WebRTC 全部绿灯，可安全登录卖家后台。");
+        btn.textContent = `检测正常 · 进入 ${storeGate.platform} 卖家后台 ↗`;
+        show("storeGateHint", "代理 IP、运营商、时区与 WebRTC 均正常，可放心进入卖家后台。");
       }
     }
 
