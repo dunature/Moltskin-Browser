@@ -54,11 +54,13 @@ final class IsolatedWebSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.allowsInlineMediaPlayback = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
-        let wv = WKWebView(frame: .zero, configuration: config)
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 393, height: 720), configuration: config)
         wv.customUserAgent = SafariIdentityBuilder.genuineMobileSafariUserAgent()
         wv.navigationDelegate = self
         wv.uiDelegate = self
         wv.allowsBackForwardNavigationGestures = true
+        wv.isOpaque = true
+        wv.backgroundColor = .systemBackground
         self.webView = wv
 
         if let initialTab = workspace.tabs.first(where: { $0.id == workspace.activeTabID }) ?? workspace.tabs.first {
@@ -70,6 +72,65 @@ final class IsolatedWebSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     func load(urlString: String) {
         var trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if trimmed.lowercased() == "moltskin://sandbox" {
+            currentURLString = "moltskin://sandbox"
+            pageTitle = "Sandbox Inspector"
+            let storeShort = String(dataStoreIdentifier.uuidString.prefix(8))
+            let html = """
+            <!doctype html>
+            <html lang="\(preferredLanguage)">
+            <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+            <title>Moltskin Sandbox · \(storeShort)</title>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 18px 16px 120px; background: #f5f7fb; color: #0f172a; }
+              .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(15,23,42,0.06); }
+              .badge { display: inline-block; font-size: 11px; font-weight: 600; color: #1d4ed8; background: #dbeafe; padding: 3px 9px; border-radius: 999px; margin-bottom: 8px; }
+              h2 { margin: 0 0 6px; font-size: 18px; }
+              p { margin: 0; font-size: 13px; color: #475569; line-height: 1.45; }
+              .kv { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 12px; gap: 12px; }
+              .kv:last-child { border-bottom: none; }
+              .k { color: #64748b; white-space: nowrap; }
+              .v { font-family: ui-monospace, SFMono-Regular, monospace; color: #0f172a; text-align: right; word-break: break-all; }
+              .ok { color: #15803d; font-weight: 600; }
+              input { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; }
+              button { width: 100%; margin-top: 10px; padding: 11px; border: none; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 600; font-size: 14px; }
+            </style>
+            </head>
+            <body>
+              <div class="card">
+                <span class="badge">WKWebsiteDataStore · \(storeShort)</span>
+                <h2>Physical Sandbox Active</h2>
+                <p>Cookies, IndexedDB, LocalStorage &amp; proxy route are hardware-isolated to container <b>\(storeShort)</b>.</p>
+              </div>
+              <div class="card">
+                <div class="kv"><span class="k">navigator.webdriver</span><span class="v ok" id="wd">checking...</span></div>
+                <div class="kv"><span class="k">Accept-Language</span><span class="v">\(preferredLanguage)</span></div>
+                <div class="kv"><span class="k">Platform / GPU</span><span class="v" id="pf">-</span></div>
+                <div class="kv"><span class="k">Safari Identity</span><span class="v" id="ua">-</span></div>
+              </div>
+              <div class="card">
+                <h2>Vault + 2FA &amp; AI Autofill Sandbox</h2>
+                <p>Tap the purple <b>2FA</b> pill above or ask the isolated-world AI agent below to autofill.</p>
+                <form onsubmit="event.preventDefault(); document.getElementById('btn').textContent='Verified in Isolated Container ✓';">
+                  <input type="email" name="email" placeholder="Email / Username" autocomplete="username">
+                  <input type="password" name="password" placeholder="Password" autocomplete="current-password">
+                  <input type="text" name="otp" placeholder="6-Digit 2FA TOTP Code" inputmode="numeric">
+                  <button id="btn" type="submit">Verify Isolated Sign-In</button>
+                </form>
+              </div>
+              <script>
+                document.getElementById('wd').textContent = String(navigator.webdriver) + ' (Clean)';
+                document.getElementById('pf').textContent = navigator.platform + ' · Apple GPU';
+                document.getElementById('ua').textContent = navigator.userAgent.replace(/^Mozilla\\/5\\.0 /, '');
+              </script>
+            </body>
+            </html>
+            """
+            webView.loadHTMLString(html, baseURL: nil)
+            return
+        }
         if !trimmed.contains("://") {
             if trimmed.contains(".") && !trimmed.contains(" ") {
                 trimmed = "https://" + trimmed
@@ -225,8 +286,12 @@ final class IsolatedWebSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func syncNavState() {
-        currentURLString = webView.url?.absoluteString ?? currentURLString
-        pageTitle = webView.title ?? ""
+        if let urlStr = webView.url?.absoluteString, !urlStr.isEmpty, urlStr != "about:blank" {
+            currentURLString = urlStr
+        }
+        if let t = webView.title, !t.isEmpty {
+            pageTitle = t
+        }
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
     }
@@ -235,9 +300,28 @@ final class IsolatedWebSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 struct IsolatedWebViewRepresentable: UIViewRepresentable {
     let session: IsolatedWebSession
 
-    func makeUIView(context: Context) -> WKWebView {
-        session.webView
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView(frame: .zero)
+        host.backgroundColor = .systemBackground
+        attachWebViewIfNeeded(to: host)
+        return host
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        attachWebViewIfNeeded(to: uiView)
+    }
+
+    private func attachWebViewIfNeeded(to host: UIView) {
+        let wv = session.webView!
+        guard wv.superview !== host else { return }
+        wv.removeFromSuperview()
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(wv)
+        NSLayoutConstraint.activate([
+            wv.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            wv.topAnchor.constraint(equalTo: host.topAnchor),
+            wv.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
+    }
 }

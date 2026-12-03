@@ -86,6 +86,18 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case preflightBlockedTitle
     case vaultShort
     case directSafariNative
+    case engineLocalSandbox
+    case engineDesktopChromium
+    case chipSummarize
+    case chipOpenDocs
+    case chipScrollDown
+    case agentTrailTitle
+    case agentReadyHint
+    case proxiesEmptyDesc
+    case addVaultSecret
+    case vaultFooterNote
+    case pastePairURIPlaceholder
+    case desktopTokenPlaceholder
 }
 
 public enum LocalizationCatalog {
@@ -93,8 +105,174 @@ public enum LocalizationCatalog {
         if let langMap = table[lang], let text = langMap[key] {
             return text
         }
-        return table[.en]?[key] ?? key.rawValue
+        if let fallback = extraTable[lang]?[key] {
+            return fallback
+        }
+        return table[.en]?[key] ?? extraTable[.en]?[key] ?? key.rawValue
     }
+
+    private static let extraTable: [AppLanguage: [L10nKey: String]] = [
+        .zhCN: [
+            .engineLocalSandbox: "本地 iOS 沙盒", .engineDesktopChromium: "电脑满血窗口",
+            .chipSummarize: "总结当前页面", .chipOpenDocs: "打开 WebKit 文档", .chipScrollDown: "向下滚动页面",
+            .agentTrailTitle: "隔离世界执行轨迹", .agentReadyHint: "WKContentWorld 隔离引擎已就绪 · 网页零感知",
+            .proxiesEmptyDesc: "基于 iOS 17 Network.ProxyConfiguration 实现单窗口 HTTP / HTTPS / SOCKS5 独立代理。\n支持直接粘贴 Decodo / Oxylabs / Smartproxy 的 curl 命令或代理串。",
+            .addVaultSecret: "添加账号与 2FA 密钥", .vaultFooterNote: "采用与电脑端互通的 Fernet (AES-128-CBC + HMAC-SHA256) 静态加密，主密钥受 iOS 钥匙串保护。",
+            .pastePairURIPlaceholder: "粘贴 moltskin://pair?... 配对链接", .desktopTokenPlaceholder: "桌面端 Bearer 访问令牌",
+        ],
+        .zhTW: [
+            .engineLocalSandbox: "本機 iOS 沙盒", .engineDesktopChromium: "電腦版視窗",
+            .chipSummarize: "摘要目前頁面", .chipOpenDocs: "開啟 WebKit 文件", .chipScrollDown: "向下捲動頁面",
+            .agentTrailTitle: "隔離世界執行軌跡", .agentReadyHint: "WKContentWorld 隔離引擎已就緒 · 網頁零感知",
+            .proxiesEmptyDesc: "透過 iOS 17 Network.ProxyConfiguration 實現單視窗 HTTP / HTTPS / SOCKS5 獨立代理。\n支援直接貼上 Decodo / Oxylabs / Smartproxy 的 curl 指令。",
+            .addVaultSecret: "新增帳號與 2FA 金鑰", .vaultFooterNote: "採用與桌面版相容的 Fernet (AES-128-CBC + HMAC-SHA256) 加密，主金鑰受 iOS 鑰匙圈保護。",
+            .pastePairURIPlaceholder: "貼上 moltskin://pair?... 配對連結", .desktopTokenPlaceholder: "桌面端 Bearer 權杖",
+        ],
+        .en: [
+            .engineLocalSandbox: "iOS Sandbox", .engineDesktopChromium: "Desktop Chromium",
+            .chipSummarize: "Summarize active page", .chipOpenDocs: "Open WebKit Docs", .chipScrollDown: "Scroll Down",
+            .agentTrailTitle: "Isolated-World Action Trail", .agentReadyHint: "WKContentWorld.defaultClient Isolated Agent Ready",
+            .proxiesEmptyDesc: "Supports HTTP, HTTPS & SOCKS5 per-workspace isolation via iOS 17 Network.ProxyConfiguration.\nPaste Decodo / Oxylabs / Smartproxy curl snippets directly.",
+            .addVaultSecret: "Add Account & 2FA Secret", .vaultFooterNote: "Encrypted at rest with desktop-compatible Fernet (AES-128-CBC + HMAC-SHA256) backed by iOS Keychain.",
+            .pastePairURIPlaceholder: "Paste moltskin://pair?...", .desktopTokenPlaceholder: "Desktop Bearer Token",
+        ],
+        .ja: [
+            .engineLocalSandbox: "iOS サンドボックス", .engineDesktopChromium: "PC版 Chromium",
+            .chipSummarize: "現在のページを要約", .chipOpenDocs: "WebKit公式を開く", .chipScrollDown: "下にスクロール",
+            .agentTrailTitle: "隔離ワールド実行ログ", .agentReadyHint: "WKContentWorld 隔離エージェント待機中",
+            .proxiesEmptyDesc: "iOS 17 Network.ProxyConfiguration によりウィンドウ別 HTTP / HTTPS / SOCKS5 分離を実現。\ncurl コマンドやプロキシ文字列をそのまま貼り付け可能。",
+            .addVaultSecret: "アカウントと2FA鍵を追加", .vaultFooterNote: "PC版互換の Fernet (AES-128-CBC + HMAC-SHA256) で暗号化し、iOSキーチェーンで保護します。",
+            .pastePairURIPlaceholder: "moltskin://pair?... を貼り付け", .desktopTokenPlaceholder: "PC版 Bearer トークン",
+        ],
+        .ko: [
+            .engineLocalSandbox: "iOS 샌드박스", .engineDesktopChromium: "데스크톱 Chromium",
+            .chipSummarize: "현재 페이지 요약", .chipOpenDocs: "WebKit 문서 열기", .chipScrollDown: "아래로 스크롤",
+            .agentTrailTitle: "격리 월드 실행 기록", .agentReadyHint: "WKContentWorld 격리 에이전트 준비 완료",
+            .proxiesEmptyDesc: "iOS 17 Network.ProxyConfiguration 기반 창별 HTTP / HTTPS / SOCKS5 독립 프록시 지원.\ncurl 스니펫을 바로 붙여넣으세요.",
+            .addVaultSecret: "계정 및 2FA 시크릿 추가", .vaultFooterNote: "데스크톱 호환 Fernet (AES-128-CBC + HMAC-SHA256) 암호화 및 iOS 키체인 보호.",
+            .pastePairURIPlaceholder: "moltskin://pair?... 붙여넣기", .desktopTokenPlaceholder: "데스크톱 Bearer 토큰",
+        ],
+        .ru: [
+            .engineLocalSandbox: "Песочница iOS", .engineDesktopChromium: "Окна ПК",
+            .chipSummarize: "Сводка страницы", .chipOpenDocs: "Открыть WebKit Docs", .chipScrollDown: "Прокрутить вниз",
+            .agentTrailTitle: "Журнал изолированного мира", .agentReadyHint: "Изолированный агент WKContentWorld готов",
+            .proxiesEmptyDesc: "Поддержка HTTP, HTTPS и SOCKS5 на каждое окно через iOS 17 Network.ProxyConfiguration.\nВставляйте команды curl напрямую.",
+            .addVaultSecret: "Добавить аккаунт и 2FA", .vaultFooterNote: "Шифрование Fernet (AES-128-CBC + HMAC-SHA256), совместимое с ПК, в связке ключей iOS.",
+            .pastePairURIPlaceholder: "Вставьте moltskin://pair?...", .desktopTokenPlaceholder: "Bearer-токен ПК",
+        ],
+        .uk: [
+            .engineLocalSandbox: "Пісочниця iOS", .engineDesktopChromium: "Вікна ПК",
+            .chipSummarize: "Підсумувати сторінку", .chipOpenDocs: "Відкрити WebKit Docs", .chipScrollDown: "Прокрутити вниз",
+            .agentTrailTitle: "Журнал ізольованого світу", .agentReadyHint: "Ізольований агент WKContentWorld готовий",
+            .proxiesEmptyDesc: "Підтримка HTTP, HTTPS та SOCKS5 на кожне вікно через iOS 17 Network.ProxyConfiguration.\nВставляйте команди curl напряму.",
+            .addVaultSecret: "Додати акаунт і 2FA", .vaultFooterNote: "Шифрування Fernet (AES-128-CBC + HMAC-SHA256), сумісне з ПК, у в'язці ключів iOS.",
+            .pastePairURIPlaceholder: "Вставте moltskin://pair?...", .desktopTokenPlaceholder: "Bearer-токен ПК",
+        ],
+        .pt: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium no PC",
+            .chipSummarize: "Resumir página atual", .chipOpenDocs: "Abrir WebKit Docs", .chipScrollDown: "Rolar para baixo",
+            .agentTrailTitle: "Histórico do Mundo Isolado", .agentReadyHint: "Agente isolado WKContentWorld pronto",
+            .proxiesEmptyDesc: "Suporta HTTP, HTTPS e SOCKS5 por espaço via iOS 17 Network.ProxyConfiguration.\nCole comandos curl diretamente.",
+            .addVaultSecret: "Adicionar Conta e 2FA", .vaultFooterNote: "Criptografado com Fernet (AES-128-CBC + HMAC-SHA256) compatível com desktop via Keychain.",
+            .pastePairURIPlaceholder: "Colar moltskin://pair?...", .desktopTokenPlaceholder: "Token Bearer do Desktop",
+        ],
+        .vi: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium Máy tính",
+            .chipSummarize: "Tóm tắt trang hiện tại", .chipOpenDocs: "Mở tài liệu WebKit", .chipScrollDown: "Cuộn xuống",
+            .agentTrailTitle: "Nhật ký Thế giới Cô lập", .agentReadyHint: "Tác nhân cô lập WKContentWorld đã sẵn sàng",
+            .proxiesEmptyDesc: "Hỗ trợ HTTP, HTTPS & SOCKS5 riêng từng cửa sổ qua iOS 17 Network.ProxyConfiguration.\nDán trực tiếp lệnh curl.",
+            .addVaultSecret: "Thêm tài khoản & khóa 2FA", .vaultFooterNote: "Mã hóa Fernet (AES-128-CBC + HMAC-SHA256) tương thích máy tính, bảo vệ bởi iOS Keychain.",
+            .pastePairURIPlaceholder: "Dán moltskin://pair?...", .desktopTokenPlaceholder: "Bearer Token máy tính",
+        ],
+        .th: [
+            .engineLocalSandbox: "แซนด์บ็อกซ์ iOS", .engineDesktopChromium: "Chromium บน PC",
+            .chipSummarize: "สรุปหน้าปัจจุบัน", .chipOpenDocs: "เปิดเอกสาร WebKit", .chipScrollDown: "เลื่อนลง",
+            .agentTrailTitle: "ประวัติการทำงานแบบแยกโลก", .agentReadyHint: "เอเจนต์แยกส่วน WKContentWorld พร้อมทำงาน",
+            .proxiesEmptyDesc: "รองรับ HTTP, HTTPS และ SOCKS5 แยกตามเวิร์กสเปซผ่าน iOS 17 Network.ProxyConfiguration\nวางคำสั่ง curl ได้ทันที",
+            .addVaultSecret: "เพิ่มบัญชีและรหัส 2FA", .vaultFooterNote: "เข้ารหัสด้วย Fernet (AES-128-CBC + HMAC-SHA256) ที่เข้ากันได้กับพีซีบน iOS Keychain",
+            .pastePairURIPlaceholder: "วางลิงก์ moltskin://pair?...", .desktopTokenPlaceholder: "โทเค็น Bearer ของพีซี",
+        ],
+        .hi: [
+            .engineLocalSandbox: "iOS सैंडबॉक्स", .engineDesktopChromium: "डेस्कटॉप Chromium",
+            .chipSummarize: "वर्तमान पेज का सारांश", .chipOpenDocs: "WebKit दस्तावेज़ खोलें", .chipScrollDown: "नीचे स्क्रॉल करें",
+            .agentTrailTitle: "पृथक-वर्ल्ड एक्शन लॉग", .agentReadyHint: "WKContentWorld पृथक एजेंट तैयार है",
+            .proxiesEmptyDesc: "iOS 17 Network.ProxyConfiguration द्वारा प्रति-विंडो HTTP, HTTPS व SOCKS5 प्रॉक्सी समर्थन।\ncurl कमांड सीधे पेस्ट करें।",
+            .addVaultSecret: "खाता और 2FA कुंजी जोड़ें", .vaultFooterNote: "डेस्कटॉप-संगत Fernet (AES-128-CBC + HMAC-SHA256) व iOS Keychain द्वारा सुरक्षित।",
+            .pastePairURIPlaceholder: "moltskin://pair?... पेस्ट करें", .desktopTokenPlaceholder: "डेस्कटॉप Bearer टोकन",
+        ],
+        .de: [
+            .engineLocalSandbox: "iOS-Sandbox", .engineDesktopChromium: "Desktop-Chromium",
+            .chipSummarize: "Seite zusammenfassen", .chipOpenDocs: "WebKit-Doku öffnen", .chipScrollDown: "Nach unten scrollen",
+            .agentTrailTitle: "Isoliertes Ausführungsprotokoll", .agentReadyHint: "Isolierter WKContentWorld-Agent bereit",
+            .proxiesEmptyDesc: "HTTP-, HTTPS- & SOCKS5-Isolation pro Bereich über iOS 17 Network.ProxyConfiguration.\ncurl-Befehle direkt einfügen.",
+            .addVaultSecret: "Konto & 2FA hinzufügen", .vaultFooterNote: "Verschlüsselt mit Desktop-kompatiblem Fernet (AES-128-CBC + HMAC-SHA256) im iOS-Schlüsselbund.",
+            .pastePairURIPlaceholder: "moltskin://pair?... einfügen", .desktopTokenPlaceholder: "Desktop-Bearer-Token",
+        ],
+        .es: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium de PC",
+            .chipSummarize: "Resumir página actual", .chipOpenDocs: "Abrir WebKit Docs", .chipScrollDown: "Desplazar abajo",
+            .agentTrailTitle: "Historial del Mundo Aislado", .agentReadyHint: "Agente aislado WKContentWorld listo",
+            .proxiesEmptyDesc: "Aislamiento HTTP, HTTPS y SOCKS5 por ventana mediante iOS 17 Network.ProxyConfiguration.\nPega comandos curl directamente.",
+            .addVaultSecret: "Añadir cuenta y secreto 2FA", .vaultFooterNote: "Cifrado con Fernet (AES-128-CBC + HMAC-SHA256) compatible con PC en el llavero de iOS.",
+            .pastePairURIPlaceholder: "Pegar moltskin://pair?...", .desktopTokenPlaceholder: "Token Bearer de PC",
+        ],
+        .fr: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium Bureau",
+            .chipSummarize: "Résumer la page", .chipOpenDocs: "Ouvrir doc WebKit", .chipScrollDown: "Défiler vers le bas",
+            .agentTrailTitle: "Journal du Monde Isolé", .agentReadyHint: "Agent isolé WKContentWorld prêt",
+            .proxiesEmptyDesc: "Isolation HTTP, HTTPS et SOCKS5 par espace via iOS 17 Network.ProxyConfiguration.\nCollez vos commandes curl directement.",
+            .addVaultSecret: "Ajouter compte et clé 2FA", .vaultFooterNote: "Chiffré avec Fernet (AES-128-CBC + HMAC-SHA256) compatible bureau via le trousseau iOS.",
+            .pastePairURIPlaceholder: "Coller moltskin://pair?...", .desktopTokenPlaceholder: "Jeton Bearer Bureau",
+        ],
+        .it: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium Desktop",
+            .chipSummarize: "Riassumi pagina", .chipOpenDocs: "Apri doc WebKit", .chipScrollDown: "Scorri in basso",
+            .agentTrailTitle: "Registro Mondo Isolato", .agentReadyHint: "Agente isolato WKContentWorld pronto",
+            .proxiesEmptyDesc: "Isolamento HTTP, HTTPS e SOCKS5 per spazio tramite iOS 17 Network.ProxyConfiguration.\nIncolla direttamente comandi curl.",
+            .addVaultSecret: "Aggiungi account e 2FA", .vaultFooterNote: "Cifrato con Fernet (AES-128-CBC + HMAC-SHA256) compatibile con desktop nel portachiavi iOS.",
+            .pastePairURIPlaceholder: "Incolla moltskin://pair?...", .desktopTokenPlaceholder: "Token Bearer Desktop",
+        ],
+        .pl: [
+            .engineLocalSandbox: "Piaskownica iOS", .engineDesktopChromium: "Chromium na PC",
+            .chipSummarize: "Podsumuj stronę", .chipOpenDocs: "Otwórz WebKit Docs", .chipScrollDown: "Przewiń w dół",
+            .agentTrailTitle: "Dziennik Świata Izolowanego", .agentReadyHint: "Izolowany agent WKContentWorld gotowy",
+            .proxiesEmptyDesc: "Izolacja HTTP, HTTPS i SOCKS5 na każde okno przez iOS 17 Network.ProxyConfiguration.\nWklejaj polecenia curl bezpośrednio.",
+            .addVaultSecret: "Dodaj konto i klucz 2FA", .vaultFooterNote: "Szyfrowanie Fernet (AES-128-CBC + HMAC-SHA256) zgodne z wersją PC w pęku kluczy iOS.",
+            .pastePairURIPlaceholder: "Wklej moltskin://pair?...", .desktopTokenPlaceholder: "Token Bearer PC",
+        ],
+        .tr: [
+            .engineLocalSandbox: "iOS Sandbox", .engineDesktopChromium: "Masaüstü Chromium",
+            .chipSummarize: "Sayfayı özetle", .chipOpenDocs: "WebKit Belgelerini Aç", .chipScrollDown: "Aşağı Kaydır",
+            .agentTrailTitle: "İzole Dünya İşlem Kaydı", .agentReadyHint: "WKContentWorld İzole Ajan Hazır",
+            .proxiesEmptyDesc: "iOS 17 Network.ProxyConfiguration ile pencere başına HTTP, HTTPS ve SOCKS5 izolasyonu.\ncurl komutlarını doğrudan yapıştırın.",
+            .addVaultSecret: "Hesap ve 2FA Anahtarı Ekle", .vaultFooterNote: "Masaüstü uyumlu Fernet (AES-128-CBC + HMAC-SHA256) ile şifrelenir ve iOS Anahtarlık ile korunur.",
+            .pastePairURIPlaceholder: "moltskin://pair?... yapıştırın", .desktopTokenPlaceholder: "Masaüstü Bearer Jetonu",
+        ],
+        .id: [
+            .engineLocalSandbox: "Sandbox iOS", .engineDesktopChromium: "Chromium Desktop",
+            .chipSummarize: "Rangkum halaman aktif", .chipOpenDocs: "Buka Dokumen WebKit", .chipScrollDown: "Gulir ke Bawah",
+            .agentTrailTitle: "Jejak Aksi Dunia Terisolasi", .agentReadyHint: "Agen Terisolasi WKContentWorld Siap",
+            .proxiesEmptyDesc: "Mendukung isolasi HTTP, HTTPS & SOCKS5 per ruang via iOS 17 Network.ProxyConfiguration.\nTempel perintah curl secara langsung.",
+            .addVaultSecret: "Tambah Akun & Rahasia 2FA", .vaultFooterNote: "Dienkripsi dengan Fernet (AES-128-CBC + HMAC-SHA256) kompatibel desktop di Rantai Kunci iOS.",
+            .pastePairURIPlaceholder: "Tempel moltskin://pair?...", .desktopTokenPlaceholder: "Token Bearer Desktop",
+        ],
+        .fa: [
+            .engineLocalSandbox: "سندباکس آیفون", .engineDesktopChromium: "مرورگر رایانه",
+            .chipSummarize: "خلاصه‌سازی صفحه فعلی", .chipOpenDocs: "باز کردن مستندات WebKit", .chipScrollDown: "اسکرول به پایین",
+            .agentTrailTitle: "گزارش عملیات محیط ایزوله", .agentReadyHint: "عامل ایزوله WKContentWorld آماده است",
+            .proxiesEmptyDesc: "پشتیبانی از پروکسی مستقل HTTP، HTTPS و SOCKS5 برای هر پنجره با iOS 17 Network.ProxyConfiguration.\nدستورات curl را مستقیماً جای‌گذاری کنید.",
+            .addVaultSecret: "افزودن حساب و کلید 2FA", .vaultFooterNote: "رمزنگاری‌شده با Fernet سازگار با دسکتاپ و محافظت‌شده در Keychain آیفون.",
+            .pastePairURIPlaceholder: "پیوند moltskin://pair?... را جای‌گذاری کنید", .desktopTokenPlaceholder: "توکن دسترسی رایانه",
+        ],
+        .ar: [
+            .engineLocalSandbox: "معزول الآيفون", .engineDesktopChromium: "متصفح الحاسوب",
+            .chipSummarize: "تلخيص الصفحة الحالية", .chipOpenDocs: "فتح وثائق WebKit", .chipScrollDown: "التمرير لأسفل",
+            .agentTrailTitle: "سجل عمليات العالم المعزول", .agentReadyHint: "وكيل WKContentWorld المعزول جاهز للعمل",
+            .proxiesEmptyDesc: "يدعم عزل وكلاء HTTP وHTTPS وSOCKS5 لكل نافذة عبر iOS 17 Network.ProxyConfiguration.\nالصق أوامر curl مباشرة.",
+            .addVaultSecret: "إضافة حساب ومفتاح 2FA", .vaultFooterNote: "مشفّر بمعيار Fernet المتوافق مع الحاسوب ومحمي داخل سلسلة مفاتيح iOS.",
+            .pastePairURIPlaceholder: "الصق رابط moltskin://pair?...", .desktopTokenPlaceholder: "رمز وصول الحاسوب Bearer",
+        ],
+    ]
 
     private static let table: [AppLanguage: [L10nKey: String]] = [
         .zhCN: [

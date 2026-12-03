@@ -12,7 +12,7 @@ struct ProxiesTabView: View {
                     ContentUnavailableView {
                         Label(store.tr(.tabProxies), systemImage: "network.badge.shield.half.filled")
                     } description: {
-                        Text("Supports HTTP, HTTPS & SOCKS5 per-workspace isolation via iOS 17 Network.ProxyConfiguration.\nPaste Decodo / Oxylabs / Smartproxy curl snippets directly.")
+                        Text(store.tr(.proxiesEmptyDesc))
                     } actions: {
                         Button(store.tr(.smartPasteProxy)) {
                             showImportSheet = true

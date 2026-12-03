@@ -25,6 +25,7 @@ final class AppStoreState {
     var language: AppLanguage = .zhCN
 
     var activeSessions: [UUID: IsolatedWebSession] = [:]
+    var selectedTab: Int = 0
     var presentedWorkspaceID: UUID?
     var isAgentRunning: Bool = false
     var pendingApproval: PendingAgentApproval?
@@ -46,6 +47,43 @@ final class AppStoreState {
         self.stateFileURL = dir.appendingPathComponent("studio_state.json")
         self.masterKey = KeychainVaultStore.loadOrCreateMasterKey()
         loadOrSeedDefaultState()
+        applyLaunchArguments()
+    }
+
+    private func applyLaunchArguments() {
+        let args = CommandLine.arguments
+        var idx = 1
+        while idx < args.count {
+            let flag = args[idx]
+            let next = (idx + 1 < args.count) ? args[idx + 1] : ""
+            switch flag {
+            case "--lang" where !next.isEmpty:
+                if let matched = AppLanguage.allCases.first(where: { $0.rawValue.lowercased() == next.lowercased() }) {
+                    language = matched
+                }
+                idx += 2
+            case "--tab" where !next.isEmpty:
+                switch next.lowercased() {
+                case "0", "workspaces": selectedTab = 0
+                case "1", "agent": selectedTab = 1
+                case "2", "proxies": selectedTab = 2
+                case "3", "studio", "vault": selectedTab = 3
+                default: break
+                }
+                idx += 2
+            case "--open-workspace" where !next.isEmpty:
+                if let wIdx = Int(next), workspaces.indices.contains(wIdx) {
+                    let ws = workspaces[wIdx]
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(250))
+                        await openWorkspaceWithGate(ws)
+                    }
+                }
+                idx += 2
+            default:
+                idx += 1
+            }
+        }
     }
 
     // MARK: - Localization Helper
@@ -117,8 +155,8 @@ final class AppStoreState {
             preflightIPGateEnabled: true,
             vaultCredentialID: demoVault.id,
             tabs: [
-                BrowserTabItem(title: "Wikipedia", urlString: "https://en.m.wikipedia.org/wiki/WebKit"),
-                BrowserTabItem(title: "Hacker News", urlString: "https://news.ycombinator.com"),
+                BrowserTabItem(title: "Sandbox Check", urlString: "moltskin://sandbox"),
+                BrowserTabItem(title: "Example", urlString: "https://example.com"),
             ],
             personaPrompt: "Research assistant focused on concise technical synthesis."
         )
@@ -476,8 +514,41 @@ final class AppStoreState {
         if let parsed = DesktopCompanionClient.parsePairingPayload(url.absoluteString) {
             remoteConnection.serverURL = parsed.serverURL
             desktopBearerToken = parsed.token
+            selectedTab = 3
             save()
             Task { await syncDesktopStudio() }
+            return
+        }
+        guard url.scheme?.lowercased() == "moltskin" else { return }
+        let host = (url.host ?? "").lowercased()
+        let sub = url.pathComponents.dropFirst().first ?? ""
+        switch host {
+        case "tab":
+            presentedWorkspaceID = nil
+            switch sub.lowercased() {
+            case "workspaces", "0": selectedTab = 0
+            case "agent", "1": selectedTab = 1
+            case "proxies", "2": selectedTab = 2
+            case "studio", "vault", "3": selectedTab = 3
+            default: break
+            }
+        case "open":
+            if let idx = Int(sub), workspaces.indices.contains(idx) {
+                let ws = workspaces[idx]
+                Task { await openWorkspaceWithGate(ws) }
+            } else if let uid = UUID(uuidString: sub),
+                      let ws = workspaces.first(where: { $0.id == uid }) {
+                Task { await openWorkspaceWithGate(ws) }
+            }
+        case "close":
+            presentedWorkspaceID = nil
+        case "lang":
+            if let matched = AppLanguage.allCases.first(where: { $0.rawValue.lowercased() == sub.lowercased() }) {
+                language = matched
+                save()
+            }
+        default:
+            break
         }
     }
 

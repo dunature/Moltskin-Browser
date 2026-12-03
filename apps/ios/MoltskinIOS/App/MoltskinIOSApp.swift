@@ -20,26 +20,30 @@ struct RootStudioView: View {
     @Bindable var store: AppStoreState
 
     var body: some View {
-        TabView {
+        TabView(selection: $store.selectedTab) {
             WorkspacesTabView(store: store)
                 .tabItem {
                     Label(store.tr(.tabWorkspaces), systemImage: "square.stack.3d.up.fill")
                 }
+                .tag(0)
 
             AgentStudioTabView(store: store)
                 .tabItem {
                     Label(store.tr(.tabAgent), systemImage: "sparkles")
                 }
+                .tag(1)
 
             ProxiesTabView(store: store)
                 .tabItem {
                     Label(store.tr(.tabProxies), systemImage: "network.badge.shield.half.filled")
                 }
+                .tag(2)
 
             VaultAndStudioTabView(store: store)
                 .tabItem {
                     Label(store.tr(.tabStudio), systemImage: "lock.shield.fill")
                 }
+                .tag(3)
         }
         .tint(Color(red: 0.145, green: 0.388, blue: 0.922))
         .fullScreenCover(

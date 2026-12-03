@@ -39,8 +39,8 @@ struct AgentStudioTabView: View {
     private var targetAndGovernanceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Engine", selection: $dispatchTargetMode) {
-                Text("iOS Sandbox").tag(0)
-                Text("Desktop Chromium").tag(1)
+                Text(store.tr(.engineLocalSandbox)).tag(0)
+                Text(store.tr(.engineDesktopChromium)).tag(1)
             }
             .pickerStyle(.segmented)
 
@@ -100,9 +100,9 @@ struct AgentStudioTabView: View {
     private var quickTemplatesRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                quickChip("Summarize active page", prompt: "Summarize the current page and key links")
-                quickChip("Open Hacker News", prompt: "Navigate to https://news.ycombinator.com")
-                quickChip("Scroll Down", prompt: "Scroll down")
+                quickChip(store.tr(.chipSummarize), prompt: "Summarize the current page and key links")
+                quickChip(store.tr(.chipOpenDocs), prompt: "Navigate to https://developer.apple.com/documentation/webkit")
+                quickChip(store.tr(.chipScrollDown), prompt: "Scroll down")
                 quickChip(store.tr(.autofillNow), prompt: "Autofill login & 2FA")
             }
         }
@@ -124,7 +124,7 @@ struct AgentStudioTabView: View {
     private var executionTimelineSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Isolated-World Action Trail")
+                Text(store.tr(.agentTrailTitle))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 if !store.agentSteps.isEmpty {
@@ -173,7 +173,7 @@ struct AgentStudioTabView: View {
                     Image(systemName: "wand.and.stars")
                         .font(.largeTitle)
                         .foregroundStyle(.tertiary)
-                    Text("WKContentWorld.defaultClient Isolated Agent Ready")
+                    Text(store.tr(.agentReadyHint))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                 }

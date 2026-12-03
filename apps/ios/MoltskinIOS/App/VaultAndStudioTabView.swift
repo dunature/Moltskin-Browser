@@ -26,29 +26,29 @@ struct VaultAndStudioTabView: View {
                         Button {
                             showAddVaultSheet = true
                         } label: {
-                            Label("Add Account & 2FA Secret", systemImage: "plus.circle.fill")
+                            Label(store.tr(.addVaultSecret), systemImage: "plus.circle.fill")
                         }
                     } header: {
                         Text(store.tr(.vaultAnd2FA))
                     } footer: {
-                        Text("Encrypted at rest with desktop-compatible Fernet (AES-128-CBC + HMAC-SHA256) backed by iOS Keychain.")
+                        Text(store.tr(.vaultFooterNote))
                     }
 
                     // 2. Desktop Moltskin Studio Companion
                     Section(store.tr(.desktopCompanion)) {
-                        TextField("Desktop URL (e.g. http://192.168.1.10:8765)", text: $store.remoteConnection.serverURL)
+                        TextField("http://192.168.1.10:8765", text: $store.remoteConnection.serverURL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
-                        SecureField("Desktop Bearer Token", text: $desktopTokenDraft)
+                        SecureField(store.tr(.desktopTokenPlaceholder), text: $desktopTokenDraft)
                             .textInputAutocapitalization(.never)
                             .onChange(of: desktopTokenDraft) { _, val in
                                 store.desktopBearerToken = val
                             }
 
                         HStack {
-                            TextField("Paste moltskin://pair?...", text: $pairURIDraft)
+                            TextField(store.tr(.pastePairURIPlaceholder), text: $pairURIDraft)
                                 .font(.caption)
                                 .textInputAutocapitalization(.never)
                             if !pairURIDraft.isEmpty {
