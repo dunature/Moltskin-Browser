@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -39,7 +39,7 @@
 <p>
   <a href="#quick-start">Quick Start &amp; Downloads</a> ·
   <a href="#five-specialized-workspaces">Workspaces</a> ·
-  <a href="#five-engineering-pillars">41 C++ Patches</a> ·
+  <a href="#five-engineering-pillars">42 C++ Patches</a> ·
   <a href="#ai-agent--stealth-mcp-server">MCP &amp; Python SDK</a> ·
   <a href="docs/API.md">API Reference</a>
 </p>
@@ -52,7 +52,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
 
-**Moltskin** is a local-first, open-source anti-detect browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**41 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in multi-language control panel (**English, 简体中文, 日本語, Español, Português, Français**).
+**Moltskin** is a local-first, open-source anti-detect browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**42 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in multi-language control panel (**English, 简体中文, 日本語, Español, Português, Français**).
 
 ---
 
@@ -70,7 +70,7 @@ A single natural-language prompt coordinates **multiple isolated browser environ
 
 | Capability | Stock Playwright / Chrome MCP | Cloud Anti-Detect SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
-| **Browser Engine** | Unpatched stock Chromium | Opaque closed-source binary | **Open-source `158.0.8127.88` + 41 auditable C++ patches** |
+| **Browser Engine** | Unpatched stock Chromium | Opaque closed-source binary | **Open-source `158.0.8127.88` + 42 auditable C++ patches** |
 | **Data Sovereignty** | Plaintext scripts / env vars | Cloud-synced profile & Cookie vaults | **100% Local-First SQLite (WAL) + local `Fernet` encryption** |
 | **Anti-Bot & CDP Stealth** | Enables `Runtime.enable` & `webdriver` | External WebDriver / scannable ports | **Zero-`Runtime.enable` isolated-world CDP + Blink root stealth** |
 | **Input Biometrics** | `0ms` teleport clicks & `paste` events | Rigid macro replay | **Fitts's Law minimum-jerk arcs, Gaussian hitboxes & digraph typing** |
@@ -137,9 +137,9 @@ flowchart TB
 
 ## Five Engineering Pillars
 
-### 1. Chromium C++ Kernel Architecture (`0001`–`0041`)
+### 1. Chromium C++ Kernel Architecture (`0001`–`0042`)
 
-Every profile runs in its own OS process and `user_data_dir` backed by **41 surgical C++ patches** compiled directly into Chromium `158.0.8127.88`:
+Every profile runs in its own OS process and `user_data_dir` backed by **42 surgical C++ patches** compiled directly into Chromium `158.0.8127.88`:
 
 | Patch Domain | Patch IDs | Root-Level Mechanism |
 | :--- | :--- | :--- |
@@ -147,7 +147,7 @@ Every profile runs in its own OS process and `user_data_dir` backed by **41 surg
 | **Edge-Aware Canvas & WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | Deterministic `±1` pixel noise strictly on anti-aliased edges/glyphs (preserving solid fills byte-for-byte); WebGPU `adapter.info` alignment & dynamic symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` simulation. |
 | **Silence-Preserving Audio & Hardware** | `0008` `0014` `0015` `0025` `0028` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode` while keeping silent frames exact zero; coherent `hardwareConcurrency`, `deviceMemory` & storage quota jitter. |
 | **Cross-Platform Timezone, Fonts & Speech** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | Per-window `Accept-Language`, Blink ICU locale, default voice alignment, per-profile Windows ICU `TZ` override (preventing host registry timezone leaks), and cross-OS font family allowlisting. |
-| **Geolocation, WebRTC & Port-Scan Shield** | `0004` `0005` `0031` `0034` `0037` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 ICE candidate rewrite + IPv6 relay enforcement; built-in loopback port-scan protection (`--moltskin-port-scan-protection`). |
+| **Geolocation, WebRTC & Port-Scan Shield** | `0004` `0005` `0031` `0034` `0037` `0042` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP & `getStats()` + IPv6 relay enforcement; native `float32` fractional `ClientRects`/`TextMetrics` perturbation, cross-process `ServiceWorker` `NetworkInformation` parity & loopback port-scan protection. |
 | **CDP Stealth & Native OS Shell** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); native macOS dual-app Dock badges and native Windows panel/workbench toolbar integration. |
 
 > **Engineering Scope & Host-OS Fidelity Note:** Same-host native OS profiles (`macOS Apple Silicon` on macOS, `Windows` on Windows, `Linux` on Linux) are generated by default and recommended for strict anti-fraud environments, as underlying GPU rasterization and font glyph metrics run natively on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL1/2 limits, extension lists, `WEBGL_debug_shaders` signatures, and CSS font-family visibility as a compatibility layer. Full verification matrix: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
@@ -288,7 +288,7 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 ```text
 Moltskin/
 ├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, OS bundlers & isolation shims
-│   └── patches/              # 0001..0041 (41 C++ kernel privacy & anti-correlation patches)
+│   └── patches/              # 0001..0042 (42 C++ kernel privacy & anti-correlation patches)
 ├── moltskin/
 │   ├── services/core/        # FastAPI daemon, AI Studio, AI Web Guard, Store Isolation, Scraper, Memory Pool & MCP
 │   └── client.py             # Python SDK client

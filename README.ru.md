@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**41 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **20 языков**, включая **русский**.
+**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**42 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **20 языков**, включая **русский**.
 
 ---
 
 ## Ключевые возможности (v0.11)
 
-1. **41 C++ патч ядра Chromium (`0001`–`0041`)**: Стелс-управление по CDP в изолированном мире без `Runtime.enable`, удаление `navigator.webdriver` на уровне Blink, детерминированный микро-шум Canvas и Audio, принудительная маршрутизация WebRTC через прокси и изоляция часовых поясов и шрифтов.
+1. **42 C++ патч ядра Chromium (`0001`–`0042`)**: Стелс-управление по CDP в изолированном мире без `Runtime.enable`, удаление `navigator.webdriver` на уровне Blink, детерминированный микро-шум Canvas и Audio, принудительная маршрутизация WebRTC через прокси и изоляция часовых поясов и шрифтов.
 2. **30 встроенных платформ и отдельные почтовые профили**: Полная поддержка соцсетей, маркетплейсов, AI-сервисов и почты (**Gmail, Outlook, Proton, Yahoo, корпоративная почта**) с биометрическим вводом без событий `paste` и живыми 6-значными кодами 2FA TOTP.
 3. **AI Web Studio (защита от банов и деградации + 5-этапная проверка)**: Нативные профили для **Claude, ChatGPT, Gemini, Grok, Perplexity и DeepSeek** с реальным GPU хоста, защитой от смены IP и проверкой резидентских ISP / серверных ASN в один клик.
 4. **Изоляция магазинов E-Commerce и парсер данных**: Строгая привязка 1 магазин = 1 статический IP (Amazon, Shopify, TikTok Shop, Shopee, eBay, Etsy) + ротационный мультиоконный парсер с поиском по ключам, пагинацией, AI-извлечением и экспортом в CSV/JSONL/Markdown.

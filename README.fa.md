@@ -9,7 +9,7 @@
 
 <p dir="ltr">
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -45,13 +45,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** یک مرورگر ضدتشخیص (Anti-Detect) متن‌باز و استودیوی اتوماسیون هوش مصنوعی چندپنجره‌ای مبتنی بر هسته سفارشی **Chromium `158.0.8127.88`** (**۴۱ پچ هسته C++ قابل ممیزی**) است. تمامی پروفایل‌ها، رمزهای عبور رمزنگاری‌شده با `Fernet`، کلیدهای 2FA، کوکی‌ها و حافظه هوش مصنوعی **۱۰۰٪ به‌صورت محلی روی دستگاه شما** (`SQLite WAL`) ذخیره می‌شوند و رابط کاربری به‌طور کامل از **۲۰ زبان زنده دنیا** از جمله **فارسی (همراه با چیدمان بومی راست‌به‌چپ RTL)** پشتیبانی می‌کند.
+**Moltskin** یک مرورگر ضدتشخیص (Anti-Detect) متن‌باز و استودیوی اتوماسیون هوش مصنوعی چندپنجره‌ای مبتنی بر هسته سفارشی **Chromium `158.0.8127.88`** (**۴۲ پچ هسته C++ قابل ممیزی**) است. تمامی پروفایل‌ها، رمزهای عبور رمزنگاری‌شده با `Fernet`، کلیدهای 2FA، کوکی‌ها و حافظه هوش مصنوعی **۱۰۰٪ به‌صورت محلی روی دستگاه شما** (`SQLite WAL`) ذخیره می‌شوند و رابط کاربری به‌طور کامل از **۲۰ زبان زنده دنیا** از جمله **فارسی (همراه با چیدمان بومی راست‌به‌چپ RTL)** پشتیبانی می‌کند.
 
 ---
 
 ## ویژگی‌های کلیدی (v0.11)
 
-1. **۴۱ پچ هسته C++ در Chromium (`0001`–`0041`)**: کنترل مخفی CDP بدون `Runtime.enable`، حذف بومی `navigator.webdriver` در سطح Blink، نویز میکرو قطعی Canvas و Audio، مسیریابی اجباری WebRTC از طریق پروکسی و جداسازی منطقه زمانی و فونت‌ها.
+1. **۴۲ پچ هسته C++ در Chromium (`0001`–`0042`)**: کنترل مخفی CDP بدون `Runtime.enable`، حذف بومی `navigator.webdriver` در سطح Blink، نویز میکرو قطعی Canvas و Audio، مسیریابی اجباری WebRTC از طریق پروکسی و جداسازی منطقه زمانی و فونت‌ها.
 2. **۳۰ پلتفرم داخلی و پنجره‌های اختصاصی ایمیل**: پشتیبانی کامل از شبکه‌های اجتماعی، فروشگاه‌های آنلاین، سرویس‌های هوش مصنوعی و **Gmail، Outlook، Proton، Yahoo و ایمیل سازمانی** همراه با تکمیل خودکار زیست‌سنجی بدون رویداد `paste` و کدهای زنده ۶ رقمی 2FA.
 3. **استودیوی وب هوش مصنوعی (ضد مسدودی و بررسی زنده ۵ مرحله‌ای)**: پروفایل‌های بومی GPU واقعی میزبان برای **Claude، ChatGPT، Gemini، Grok، Perplexity و DeepSeek** با قفل جلوگیری از تغییر IP و تشخیص ISP خانگی در برابر دیتاسنتر.
 4. **جداسازی فروشگاه‌های تجارت الکترونیک و استودیوی استخراج داده**: ۱ فروشگاه = ۱ آی‌پی ثابت (Amazon، Shopify، TikTok Shop، Etsy، eBay) + خزنده چرخشی چندپنجره‌ای با جستجوی کلیدواژه، صفحه‌بندی خودکار و خروجی CSV/JSONL/Markdown.

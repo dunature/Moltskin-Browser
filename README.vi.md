@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** là trình duyệt antidetect mã nguồn mở và studio tự động hóa AI đa cửa sổ được xây dựng trên nhân **Chromium `158.0.8127.88`** với **41 bản vá C++ có thể kiểm chứng**. Toàn bộ hồ sơ, mật khẩu mã hóa `Fernet`, khóa 2FA, Cookie và bộ nhớ AI đều lưu **100% cục bộ trên máy** (`SQLite WAL`), hỗ trợ giao diện bản địa hóa hoàn chỉnh bằng **20 ngôn ngữ** bao gồm **Tiếng Việt**.
+**Moltskin** là trình duyệt antidetect mã nguồn mở và studio tự động hóa AI đa cửa sổ được xây dựng trên nhân **Chromium `158.0.8127.88`** với **42 bản vá C++ có thể kiểm chứng**. Toàn bộ hồ sơ, mật khẩu mã hóa `Fernet`, khóa 2FA, Cookie và bộ nhớ AI đều lưu **100% cục bộ trên máy** (`SQLite WAL`), hỗ trợ giao diện bản địa hóa hoàn chỉnh bằng **20 ngôn ngữ** bao gồm **Tiếng Việt**.
 
 ---
 
 ## Tính năng nổi bật (v0.11)
 
-1. **41 bản vá C++ nhân Chromium (`0001`–`0041`)**: Điều khiển CDP ẩn danh không dùng `Runtime.enable`, gỡ bỏ `navigator.webdriver` từ gốc Blink, nhiễu vi mô Canvas & Audio tất định, khóa WebRTC qua proxy và cách ly múi giờ / phông chữ.
+1. **42 bản vá C++ nhân Chromium (`0001`–`0042`)**: Điều khiển CDP ẩn danh không dùng `Runtime.enable`, gỡ bỏ `navigator.webdriver` từ gốc Blink, nhiễu vi mô Canvas & Audio tất định, khóa WebRTC qua proxy và cách ly múi giờ / phông chữ.
 2. **30 nền tảng tích hợp & cửa sổ Email riêng biệt**: Hỗ trợ đầy đủ mạng xã hội, sàn TMĐT, AI cùng **Gmail, Outlook, Proton, Yahoo, Email doanh nghiệp** với tự động điền sinh trắc học không sự kiện `paste` và mã 2FA 6 số trực tiếp.
 3. **AI Web Studio (Chống khóa & chống giảm thông minh + Kiểm tra 5 bước)**: Hồ sơ chuẩn phần cứng thật cho **Claude, ChatGPT, Gemini, Grok, Perplexity, DeepSeek**, khóa chống nhảy IP và kiểm tra ISP dân cư / ASN máy chủ.
 4. **Cách ly cửa hàng TMĐT & Studio Thu thập dữ liệu**: 1 cửa hàng = 1 IP tĩnh riêng (Amazon, Shopify, TikTok Shop, Shopee, Etsy, eBay) + trình cào dữ liệu xoay vòng tài khoản phụ với tìm kiếm từ khóa, phân trang tự động và xuất CSV/JSONL/Markdown.

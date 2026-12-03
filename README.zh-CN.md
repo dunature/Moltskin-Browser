@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.11.0--beta-2563eb?style=flat-square" alt="v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/内核-Chromium_158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/内核-Chromium_158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
@@ -67,7 +67,7 @@
 
 | 核心维度 | 普通 Playwright / Chrome MCP | 闭源云端指纹浏览器 SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
-| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 41 项可审计 C++ 补丁** |
+| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 42 项可审计 C++ 补丁** |
 | **账号与密钥主权** | 明文脚本或环境变量 | 账密、Cookie 同步至厂商云端 | **100% 本地优先 SQLite (WAL) + 本机 `Fernet` 加密** |
 | **协议层反检测隐身** | 开启 `Runtime.enable`，暴露 `webdriver` | 外部 WebDriver / 端口易被扫描 | **C++ 根级剥离自动化特征 + 硬性封禁 `Runtime.enable` 隔离域操控** |
 | **输入行为生物特征** | `0ms` 瞬移点击、触发剪贴板 `paste` 风控 | 简单机械录制回放 | **费茨定律最小急动度手腕弧线、高斯落点、双字母组零粘贴敲字** |
@@ -136,9 +136,9 @@ flowchart TB
 
 ## 五大核心工程支柱
 
-### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0041`）
+### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0042`）
 
-每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `158.0.8127.88` 源码树的 **41 项 C++ 补丁**提供底层硬件自洽与防关联隔离：
+每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `158.0.8127.88` 源码树的 **42 项 C++ 补丁**提供底层硬件自洽与防关联隔离：
 
 | 补丁能力域 | 补丁编号 | C++ 根级实现机制 |
 | :--- | :--- | :--- |
@@ -146,7 +146,7 @@ flowchart TB
 | **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块保持原样）；同步 WebGPU 适配器信息与动态 D3D11 HLSL 调试源码。 |
 | **保静音 Audio 微噪与硬件防关联** | `0008` `0014` `0015` `0025` `0028` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的确定性微扰（静音帧严格保持精确零值）；CPU 核数、内存档位与磁盘配额微抖动一致。 |
 | **双端独立时区、字体过滤与语音对齐** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | 按窗口同步 `Accept-Language`、Blink ICU 区域与默认语音（含 Windows ICU 进程级 `TZ` 独立时区接管，杜绝读取系统注册表时区）；跨系统字体白名单过滤。 |
-| **经纬度微抖动、WebRTC 与端口扫描防护** | `0004` `0005` `0031` `0034` `0037` | 按代理出口经纬度注入微抖动；重写 WebRTC IPv4 公网候选并管控 IPv6 中继；内置本地回环端口扫描防护（`--moltskin-port-scan-protection`）。 |
+| **经纬度微抖动、WebRTC 与亚像素防关联** | `0004` `0005` `0031` `0034` `0037` `0042` | 按代理出口注入经纬度微抖动；WebRTC 虚拟代理 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()` 并管控 IPv6 中继；原生 `float32` 亚像素 `ClientRects`/`TextMetrics` 微扰、跨进程 `ServiceWorker` 网络特征对齐与本地端口扫描防护。 |
 | **无痕反爬隐身与 macOS / Windows 原生外壳** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Blink 根级关闭 `AutomationControlled`（主线程与 Worker `webdriver` 为 `false`）；原生支持 macOS 双应用分离角标与 Windows 原生面板/工作台工具栏。 |
 
 > **同宿主原生画像与跨系统边界说明**：默认与推荐方案为**同宿主原生系统画像**（macOS 宿主使用 Apple Silicon 原生画像、Windows 宿主使用 Windows 原生画像），此时 GPU 底层光栅化、原生着色器后端与系统字形度量完全自洽。跨系统预设属于接口层兼容模拟（对齐 UA-CH、WebGL 参数/扩展白名单、动态着色器符号与 CSS 字体族列表），不改变宿主底层图形驱动像素输出与共用字体文件度量。逐项实测范围与已知边界见：[chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
@@ -290,7 +290,7 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 ```text
 Moltskin/
 ├── chromium/                 # Chromium 158.0.8127.88 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
-│   └── patches/              # 0001..0041 共 41 项 C++ 内核级隐私与硬件自洽防关联补丁
+│   └── patches/              # 0001..0042 共 42 项 C++ 内核级隐私与硬件自洽防关联补丁
 ├── moltskin/
 │   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP、更新器与 MCP
 │   └── client.py             # Python SDK 客户端

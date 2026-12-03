@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** é um navegador antidetecção de código aberto e estúdio de automação IA multi-janela construído sobre o **Chromium `158.0.8127.88`** com **41 patches C++ auditáveis**. Todos os perfis, senhas criptografadas com `Fernet`, chaves 2FA, Cookies e memórias de IA permanecem **100% na sua máquina local** (`SQLite WAL`), com interface nativa em **20 idiomas** (**English, Português, Español, Français, 简体中文, 日本語**).
+**Moltskin** é um navegador antidetecção de código aberto e estúdio de automação IA multi-janela construído sobre o **Chromium `158.0.8127.88`** com **42 patches C++ auditáveis**. Todos os perfis, senhas criptografadas com `Fernet`, chaves 2FA, Cookies e memórias de IA permanecem **100% na sua máquina local** (`SQLite WAL`), com interface nativa em **20 idiomas** (**English, Português, Español, Français, 简体中文, 日本語**).
 
 ---
 
 ## Principais Recursos (v0.11)
 
-1. **41 Patches C++ no Kernel Chromium (`0001`–`0041`)**: Controle CDP em mundo isolado sem `Runtime.enable`, remoção nativa de `navigator.webdriver`, micro-ruído determinístico em Canvas e Áudio, proteção WebRTC forçada por proxy e isolamento de fuso horário e fontes.
+1. **42 Patches C++ no Kernel Chromium (`0001`–`0042`)**: Controle CDP em mundo isolado sem `Runtime.enable`, remoção nativa de `navigator.webdriver`, micro-ruído determinístico em Canvas e Áudio, proteção WebRTC forçada por proxy e isolamento de fuso horário e fontes.
 2. **30 Plataformas Integradas e Janelas de E-mail**: Suporte completo para redes sociais, lojas, IA e **janelas dedicadas de e-mail** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `E-mail corporativo`) com preenchimento biométrico sem eventos `paste` e códigos 2FA TOTP em tempo real.
 3. **Estúdio IA Anti-Banimento e Diagnóstico de 5 Etapas**: Perfis nativos para **Claude, ChatGPT, Gemini, Grok, Perplexity e DeepSeek** com GPU nativa do host, trava contra mudança de IP e verificação em tempo real de ISP residencial vs. datacenter.
 4. **Isolamento de Lojas E-Commerce e Extrator Web**: 1 loja = 1 IP dedicado (Amazon, Shopify, TikTok Shop, Shopee, Temu, eBay, Etsy, Walmart) + extração web rotativa por URLs, busca por palavras-chave, sublinks e prompts de IA com exportação CSV, JSONL e Markdown.

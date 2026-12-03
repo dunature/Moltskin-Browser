@@ -8,7 +8,7 @@
 
 <p dir="ltr">
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** to otwartoźródłowa przeglądarka antydetekcyjna (Anti-Detect) oraz wielookienne studio automatyzacji AI zbudowane na bazie zmodyfikowanego **Chromium `158.0.8127.88`** (**41 weryfikowalnych łatek C++ jądra**). Wszystkie profile, hasła szyfrowane `Fernet`, klucze 2FA, pliki Cookie i pamięć AI pozostają **w 100% lokalnie na Twoim urządzeniu** (`SQLite WAL`), z pełnym interfejsem w **20 językach**, w tym po **polsku**.
+**Moltskin** to otwartoźródłowa przeglądarka antydetekcyjna (Anti-Detect) oraz wielookienne studio automatyzacji AI zbudowane na bazie zmodyfikowanego **Chromium `158.0.8127.88`** (**42 weryfikowalnych łatek C++ jądra**). Wszystkie profile, hasła szyfrowane `Fernet`, klucze 2FA, pliki Cookie i pamięć AI pozostają **w 100% lokalnie na Twoim urządzeniu** (`SQLite WAL`), z pełnym interfejsem w **20 językach**, w tym po **polsku**.
 
 ---
 
 ## Najważniejsze funkcje (v0.11)
 
-1. **41 łatek C++ jądra Chromium (`0001`–`0041`)**: Niewidoczne sterowanie CDP bez `Runtime.enable`, usunięcie `navigator.webdriver` u źródła w Blinku, deterministyczny mikroszum Canvas i Audio, wymuszona ochrona WebRTC przez proxy oraz izolacja stref czasowych i czcionek.
+1. **42 łatek C++ jądra Chromium (`0001`–`0042`)**: Niewidoczne sterowanie CDP bez `Runtime.enable`, usunięcie `navigator.webdriver` u źródła w Blinku, deterministyczny mikroszum Canvas i Audio, wymuszona ochrona WebRTC przez proxy oraz izolacja stref czasowych i czcionek.
 2. **30 wbudowanych platform i dedykowane okna poczty**: Pełna obsługa social media, e-commerce, AI oraz **Gmail, Outlook, Proton, Yahoo i poczty firmowej** z biometrycznym autouzupełnianiem bez zdarzeń `paste` i kodami 2FA na żywo.
 3. **Studio AI Web (ochrona przed blokadą i 5-etapowy audyt na żywo)**: Natywne profile GPU hosta dla **Claude, ChatGPT, Gemini, Grok, Perplexity i DeepSeek** z blokadą zmiany IP oraz weryfikacją domowego ISP względem ASN centrum danych.
 4. **Izolacja sklepów e-commerce i studio Web Scrapingu**: Zasada 1 sklep = 1 stałe IP (Amazon, Allegro/eBay, Shopify, TikTok Shop, Etsy) + rotacyjny scraper wielookienny z wyszukiwaniem słów kluczowych, autopaginacją i eksportem CSV/JSONL/Markdown.

@@ -283,8 +283,12 @@ def resolve_os_family(os_family: str = "auto") -> str:
     if normalized == "auto":
         family = host_platform.family
         return family if family in ("macos", "windows", "linux") else "windows"
+    if normalized == "mobile":
+        # Prefer Android Chrome on Chromium so BoringSSL JA3/JA4 & HTTP/2 frames
+        # match the JS fingerprint natively without WebKit TLS divergence.
+        return "android"
     if normalized not in ("macos", "windows", "linux", "android", "ios"):
-        raise ValueError("不支持的画像系统类型，可选 auto / macos / windows / linux / android / ios")
+        raise ValueError("不支持的画像系统类型，可选 auto / mobile / macos / windows / linux / android / ios")
     return normalized
 
 
@@ -334,16 +338,29 @@ def generate_chromium_preset(
     else:
         browser_language, browser_timezone = rng.choice(_LOCALE_TIMEZONE_PAIRS)
 
-    fidelity_note = (
-        "跨系统兼容模拟（底层光栅化与字体度量仍受宿主系统影响，高风控平台建议使用同系统原生画像）"
-        if cross_os
-        else "原生同宿主画像（GPU 着色器、字体度量、默认朗读声音与真机硬件规格一致）"
-    )
+    tls_native_aligned = target_os != "ios"
+    if target_os == "android":
+        fidelity_note = (
+            "移动端 Chromium 同源画像（BoringSSL JA3/JA4 与 HTTP/2 帧特征和 Android Chrome 原生一致）"
+        )
+    elif target_os == "ios":
+        fidelity_note = (
+            "移动端 iOS 兼容模拟（底层 TLS 握手仍为 Chromium BoringSSL 而非 WebKit SecureTransport，高风控站点建议优先选用 Android 画像）"
+        )
+    elif cross_os:
+        fidelity_note = (
+            "跨系统兼容模拟（已启用跨平台字体过滤与亚像素 ClientRects 防关联微扰，高风控平台建议使用同系统原生画像）"
+        )
+    else:
+        fidelity_note = (
+            "原生同宿主画像（TLS/HTTP2、GPU 着色器、字体度量、默认朗读声音与真机硬件规格一致）"
+        )
 
     return {
         "os_family": target_os,
         "host_os_family": host_os,
         "cross_os_simulated": cross_os,
+        "tls_native_aligned": tls_native_aligned,
         "fidelity_note": fidelity_note,
         "template_label": chosen["label"],
         "chromium_platform": chosen["chromium_platform"],

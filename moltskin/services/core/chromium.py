@@ -16,7 +16,7 @@ from platforms import current as host_platform
 from chromium.native import (
     CANVAS_READBACK_SWITCH, CAPABILITY, DOCK_BADGE_CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
     MEDIA_CAPTURE_CAPABILITY, PORT_SCAN_PROTECTION_CAPABILITY, VERSION_PATTERN,
-    AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
+    AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, CLIENT_RECTS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
     SCREEN_METRICS_CAPABILITY, SCREEN_AVAIL_CAPABILITY,
     WEBDRIVER_CAPABILITY, WEBGL_DEBUG_INFO_CAPABILITY, WEBGL_INFO_CAPABILITY, WEBGL_PARAMS_CAPABILITY,
@@ -51,6 +51,7 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
                    browser_language: str = "", browser_window_size: str = "",
                    chromium_screen: str = "", chromium_platform: str = "",
                    chromium_webgl: str = "", canvas_noise_seed: int = 0,
+                   client_rects_noise_seed: int = 0,
                    audio_noise_seed: int = 0,
                    hardware_concurrency: int = 0, device_memory: int = 0,
                    hardware_seed: int = 0,
@@ -92,6 +93,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         raise ValueError("未知的显卡预设")
     if canvas_noise_seed and not 0 < canvas_noise_seed <= 0xFFFFFFFF:
         raise ValueError("Canvas 噪声种子无效")
+    if client_rects_noise_seed and not 0 < client_rects_noise_seed <= 0xFFFFFFFF:
+        raise ValueError("ClientRects 噪声种子无效")
     if audio_noise_seed and not 0 < audio_noise_seed <= 0xFFFFFFFF:
         raise ValueError("音频噪声种子无效")
     if hardware_concurrency and hardware_concurrency not in config.CHROMIUM_HARDWARE_CONCURRENCY_VALUES:
@@ -272,6 +275,9 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
             args.append("--moltskin-webgl-profile=windows")
     if canvas_noise_seed:
         args.append(f"--{CANVAS_NOISE_CAPABILITY}={canvas_noise_seed}")
+    effective_rects_seed = client_rects_noise_seed or canvas_noise_seed
+    if effective_rects_seed and CLIENT_RECTS_NOISE_CAPABILITY in capabilities:
+        args.append(f"--{CLIENT_RECTS_NOISE_CAPABILITY}={effective_rects_seed}")
     if audio_noise_seed:
         args.append(f"--{AUDIO_NOISE_CAPABILITY}={audio_noise_seed}")
     resolved_extensions: list[str] = []
@@ -368,6 +374,11 @@ def _noise_seed(scope: str, profile_id: str) -> int:
 def canvas_noise_seed(profile_id: str) -> int:
     """Stable per-profile seed; a new profile id produces a new noise pattern."""
     return _noise_seed("canvas", profile_id)
+
+
+def client_rects_noise_seed(profile_id: str) -> int:
+    """Independent per-profile seed for sub-pixel ClientRects & TextMetrics."""
+    return _noise_seed("client-rects", profile_id)
 
 
 def audio_noise_seed(profile_id: str) -> int:

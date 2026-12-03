@@ -39,6 +39,7 @@ fi
 CHROMIUM="${MOLTSKIN_CHROMIUM_BINARY:-}"
 if [[ -z "$CHROMIUM" ]]; then
   for cand in \
+    "$HOME/chromium-baseline/src/out/Moltskin/Chromium.app" \
     "$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app" \
     "$HOME/chromium-baseline/src/out/Default/Chromium.app" \
     "$ROOT/dist/Moltskin-0.9.0-beta.1-macOS-${ARCH}/Moltskin Browser.app"; do

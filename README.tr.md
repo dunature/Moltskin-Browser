@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**41 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **20 dilde** eksiksiz arayüz sunar.
+**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**42 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **20 dilde** eksiksiz arayüz sunar.
 
 ---
 
 ## Öne Çıkan Özellikler (v0.11)
 
-1. **41 Chromium C++ Çekirdek Yaması (`0001`–`0041`)**: `Runtime.enable` olmadan izole CDP kontrolü, Blink kök düzeyinde `navigator.webdriver` kaldırma, deterministik Canvas ve Ses mikro gürültüsü, proxy zorunlu WebRTC koruması ve saat dilimi/yazı tipi izolasyonu.
+1. **42 Chromium C++ Çekirdek Yaması (`0001`–`0042`)**: `Runtime.enable` olmadan izole CDP kontrolü, Blink kök düzeyinde `navigator.webdriver` kaldırma, deterministik Canvas ve Ses mikro gürültüsü, proxy zorunlu WebRTC koruması ve saat dilimi/yazı tipi izolasyonu.
 2. **30 Yerleşik Platform ve Özel E-posta Pencereleri**: Sosyal medya, e-ticaret, YZ ve **Gmail, Outlook, Proton, Yahoo, Kurumsal E-posta** için `paste` olayı bırakmayan biyometrik otomatik doldurma ve canlı 6 haneli 2FA kodları.
 3. **YZ Web Stüdyosu (Engel Önleme & 5 Aşamalı Canlı Denetim)**: **Claude, ChatGPT, Gemini, Grok, Perplexity ve DeepSeek** için gerçek ana bilgisayar GPU parmak izi, IP kayma kilidi ve konut ISP / veri merkezi ASN doğrulaması.
 4. **E-Ticaret Mağaza İzolasyonu ve Veri Kazıma Stüdyosu**: Amazon, Shopify, TikTok Shop, Etsy ve eBay için 1 mağaza = 1 sabit IP koruması ile anahtar kelime aramalı, otomatik sayfalamalı ve CSV/JSONL/Markdown çıktılı çoklu pencere kazıyıcı.

@@ -8,7 +8,7 @@
 
 <p dir="ltr">
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** คือเบราว์เซอร์แอนตี้ดีเทกต์แบบโอเพนซอร์สและสตูดิโออัตโนมัติ AI หลายหน้าต่างที่พัฒนาบน **Chromium `158.0.8127.88`** รุ่นปรับแต่งพิเศษ (**แพตช์ C++ ที่ตรวจสอบได้ 41 รายการ**) ข้อมูลโปรไฟล์ รหัสผ่านเข้ารหัส `Fernet` รหัส 2FA คุกกี้ และหน่วยความจำ AI ทั้งหมดจัดเก็บ **ในเครื่องของคุณ 100%** (`SQLite WAL`) พร้อมรองรับอินเทอร์เฟซ **20 ภาษา** รวมถึง **ภาษาไทย** อย่างสมบูรณ์
+**Moltskin** คือเบราว์เซอร์แอนตี้ดีเทกต์แบบโอเพนซอร์สและสตูดิโออัตโนมัติ AI หลายหน้าต่างที่พัฒนาบน **Chromium `158.0.8127.88`** รุ่นปรับแต่งพิเศษ (**แพตช์ C++ ที่ตรวจสอบได้ 42 รายการ**) ข้อมูลโปรไฟล์ รหัสผ่านเข้ารหัส `Fernet` รหัส 2FA คุกกี้ และหน่วยความจำ AI ทั้งหมดจัดเก็บ **ในเครื่องของคุณ 100%** (`SQLite WAL`) พร้อมรองรับอินเทอร์เฟซ **20 ภาษา** รวมถึง **ภาษาไทย** อย่างสมบูรณ์
 
 ---
 
 ## จุดเด่นสำคัญ (v0.11)
 
-1. **แพตช์เคอร์เนล Chromium C++ 41 รายการ (`0001`–`0041`)**: ควบคุม CDP แบบไร้ร่องรอยโดยไม่ใช้ `Runtime.enable` ลบ `navigator.webdriver` ตั้งแต่ระดับ Blink สัญญาณรบกวนไมโคร Canvas และ Audio แบบคงที่ บังคับเส้นทาง WebRTC ผ่านพร็อกซี และแยกเขตเวลากับฟอนต์อิสระ
+1. **แพตช์เคอร์เนล Chromium C++ 42 รายการ (`0001`–`0042`)**: ควบคุม CDP แบบไร้ร่องรอยโดยไม่ใช้ `Runtime.enable` ลบ `navigator.webdriver` ตั้งแต่ระดับ Blink สัญญาณรบกวนไมโคร Canvas และ Audio แบบคงที่ บังคับเส้นทาง WebRTC ผ่านพร็อกซี และแยกเขตเวลากับฟอนต์อิสระ
 2. **30 แพลตฟอร์มในตัวและหน้าต่างอีเมลแยกเฉพาะ**: รองรับโซเชียลมีเดีย อีคอมเมิร์ซ AI และ **Gmail, Outlook, Proton, Yahoo, อีเมลองค์กร** พร้อมระบบกรอกรหัสผ่านแบบจำลองมนุษย์ไร้เหตุการณ์ `paste` และรหัส 2FA 6 หลักแบบเรียลไทม์
 3. **AI Web Studio (ป้องกันโดนแบนและตรวจสอบสด 5 ขั้นตอน)**: โปรไฟล์ GPU จริงของเครื่องสำหรับ **Claude, ChatGPT, Gemini, Grok, Perplexity และ DeepSeek** พร้อมล็อกป้องกัน IP เปลี่ยนและตรวจสอบ ISP บ้านเทียบกับดาต้าเซ็นเตอร์
 4. **แยกร้านค้าอีคอมเมิร์ซและสตูดิโอเก็บข้อมูลเว็บ**: 1 ร้านค้า = 1 IP คงที่ (Amazon, Shopify, TikTok Shop, Shopee, Etsy, eBay) พร้อมระบบดึงข้อมูลหมุนเวียนหลายหน้าต่าง ค้นหาตามคีย์เวิร์ด แบ่งหน้าอัตโนมัติ และส่งออก CSV/JSONL/Markdown

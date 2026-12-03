@@ -1,0 +1,601 @@
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 918510b..37f5e53 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -450,6 +450,7 @@ bool HandleVersionSwitches(const base::CommandLine& command_line) {
+       puts("moltskin-audio-noise");
+       puts("moltskin-brand");
+       puts("moltskin-canvas-noise");
++      puts("moltskin-client-rects-noise");
+       puts("moltskin-font-filter");
+       puts("moltskin-limit-hardware-reporting");
+       puts("moltskin-hardware-profile");
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+index d673a18..66338b8 100644
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -4039,6 +4039,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+       blink::switches::kMoltskinBrandVersion,
+       blink::switches::kMoltskinBrandFullVersion,
+       blink::switches::kMoltskinCanvasNoise,
++      blink::switches::kMoltskinClientRectsNoise,
+       blink::switches::kMoltskinFontFilter,
+       blink::switches::kMoltskinHideWebdriver,
+       blink::switches::kMoltskinDeviceMemory,
+diff --git a/third_party/blink/public/common/moltskin_client_rects.h b/third_party/blink/public/common/moltskin_client_rects.h
+new file mode 100644
+index 0000000..a0424ba
+--- /dev/null
++++ b/third_party/blink/public/common/moltskin_client_rects.h
+@@ -0,0 +1,115 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_CLIENT_RECTS_H_
++#define THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_CLIENT_RECTS_H_
++
++#include <bit>
++#include <cmath>
++#include <cstdint>
++#include <limits>
++
++#include "base/command_line.h"
++#include "base/strings/string_number_conversions.h"
++#include "third_party/blink/public/common/moltskin_hardware.h"
++#include "third_party/blink/public/common/moltskin_switches.h"
++#include "ui/gfx/geometry/rect_f.h"
++
++namespace blink {
++
++inline uint32_t GetMoltskinClientRectsSeed() {
++  static const uint32_t kSeed = []() -> uint32_t {
++    const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++    if (!cmd || !cmd->HasSwitch(switches::kMoltskinClientRectsNoise)) {
++      return 0;
++    }
++    uint32_t parsed = 0;
++    if (!base::StringToUint(
++            cmd->GetSwitchValueASCII(switches::kMoltskinClientRectsNoise),
++            &parsed)) {
++      return 0;
++    }
++    return parsed;
++  }();
++  return kSeed;
++}
++
++inline float PerturbMoltskinFractionalFloat(float value,
++                                            uint32_t seed,
++                                            uint32_t salt) {
++  if (!std::isfinite(value) || value <= 0.0f || std::floor(value) == value) {
++    return value;
++  }
++  const uint32_t h =
++      MoltskinHardwareMix(seed ^ std::bit_cast<uint32_t>(value) ^ salt);
++  const int steps = 1 + static_cast<int>(h % 6U);
++  const bool prefer_up = ((h >> 8) & 1U) != 0;
++
++  auto step_toward = [&](bool up) -> float {
++    const float target =
++        up ? std::numeric_limits<float>::infinity() : 0.0f;
++    float cur = value;
++    for (int i = 0; i < steps; ++i) {
++      cur = std::nextafterf(cur, target);
++    }
++    return cur;
++  };
++
++  float candidate = step_toward(prefer_up);
++  if (!std::isfinite(candidate) || candidate <= 0.0f ||
++      std::floor(candidate) == candidate) {
++    candidate = step_toward(!prefer_up);
++  }
++  if (!std::isfinite(candidate) || candidate <= 0.0f) {
++    return value;
++  }
++  return candidate;
++}
++
++// Perturbs only sub-pixel fractional ClientRects in native float32 space so:
++// 1. Explicit integer CSS boxes (width: 100px; height: 24px) stay exact.
++// 2. Math.fround(rect.width) === rect.width holds identically to clean Blink.
++// 3. Scroll offsets (x, y) never alter an element's width or height.
++inline void ApplyMoltskinClientRectNoise(gfx::RectF* rect) {
++  const uint32_t seed = GetMoltskinClientRectsSeed();
++  if (seed == 0 || !rect || rect->width() <= 0.0f || rect->height() <= 0.0f) {
++    return;
++  }
++  const float orig_w = rect->width();
++  const float orig_h = rect->height();
++  const uint32_t w_bits = std::bit_cast<uint32_t>(orig_w);
++  const uint32_t h_bits = std::bit_cast<uint32_t>(orig_h);
++  rect->set_width(
++      PerturbMoltskinFractionalFloat(orig_w, seed, 0x43525731U ^ h_bits));
++  rect->set_height(
++      PerturbMoltskinFractionalFloat(orig_h, seed, 0x43524832U ^ w_bits));
++}
++
++// Applies a deterministic multiplicative float32 micro-factor per
++// (profile_seed, font_family, font_size) to Canvas2D / OffscreenCanvas2D
++// TextMetrics so Window and Dedicated/Shared/Service Workers match bit-for-bit
++// while preserving linear glyph advance additivity and alignment invariants.
++inline void ApplyMoltskinTextMetricsNoise(float* xpos,
++                                          gfx::RectF* glyph_bounds,
++                                          uint32_t font_signature) {
++  const uint32_t seed = GetMoltskinClientRectsSeed();
++  if (seed == 0 || !xpos || !std::isfinite(*xpos) || *xpos <= 0.0f) {
++    return;
++  }
++  const uint32_t h =
++      MoltskinHardwareMix(seed ^ font_signature ^ 0x544D5831U);
++  const int mag = 1 + static_cast<int>(h % 5U);
++  const float sign = ((h >> 8) & 1U) ? 1.0f : -1.0f;
++  // 2^-16 (~1.5258789e-5f) * mag keeps perturbations subtle (~1e-5..7.6e-5)
++  // while shifting float32 TextMetrics.width across profiles.
++  const float scale = 1.0f + sign * static_cast<float>(mag) * 1.52587890625e-5f;
++  *xpos = (*xpos) * scale;
++  if (glyph_bounds && !glyph_bounds->IsEmpty()) {
++    glyph_bounds->Scale(scale, 1.0f);
++  }
++}
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_PUBLIC_COMMON_MOLTSKIN_CLIENT_RECTS_H_
+diff --git a/third_party/blink/public/common/moltskin_switches.h b/third_party/blink/public/common/moltskin_switches.h
+index d13e314..536fede 100644
+--- a/third_party/blink/public/common/moltskin_switches.h
++++ b/third_party/blink/public/common/moltskin_switches.h
+@@ -67,6 +67,11 @@ inline constexpr char kMoltskinWorkbenchURL[] = "moltskin-workbench-url";
+ // Adds deterministic per-profile noise to canvas and WebGL pixel readbacks.
+ inline constexpr char kMoltskinCanvasNoise[] = "moltskin-canvas-noise";
+ 
++// Adds deterministic float32 sub-pixel perturbation to fractional ClientRects
++// and Canvas/OffscreenCanvas TextMetrics advances.
++inline constexpr char kMoltskinClientRectsNoise[] =
++    "moltskin-client-rects-noise";
++
+ // Adds deterministic per-profile noise to rendered and decoded audio samples.
+ inline constexpr char kMoltskinAudioNoise[] = "moltskin-audio-noise";
+ 
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 19f2e8b..98b83aa 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -37,6 +37,7 @@
+ #include "cc/input/snap_selection_strategy.h"
+ #include "components/viz/common/surfaces/tracked_element_rects.h"
+ #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/public/common/moltskin_client_rects.h"
+ #include "third_party/blink/public/mojom/scroll/scroll_enums.mojom-blink.h"
+ #include "third_party/blink/public/mojom/scroll/scroll_into_view_params.mojom-blink.h"
+ #include "third_party/blink/public/web/web_autofill_state.h"
+@@ -3479,6 +3480,7 @@ DOMRectList* Element::getClientRects() {
+   for (auto& rect : rects) {
+     GetDocument().AdjustRectForScrollAndAbsoluteZoom(rect,
+                                                      *element_layout_object);
++    ApplyMoltskinClientRectNoise(&rect);
+   }
+   return MakeGarbageCollected<DOMRectList>(rects);
+ }
+@@ -3576,6 +3578,25 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
+   // TODO(crbug.com/1499981): This should be removed once synchronized scrolling
+   // impact is understood.
+   SyncScrollAttemptHeuristic::DidAccessScrollOffset();
++  if (GetMoltskinClientRectsSeed() != 0) {
++    Vector<gfx::RectF> rects = GetClientRectsNoAdjustment();
++    if (rects.empty()) {
++      return DOMRect::FromRectF(gfx::RectF());
++    }
++    LayoutObject* element_layout_object = GetLayoutObject();
++    DCHECK(element_layout_object);
++    gfx::RectF union_rect;
++    for (auto& rect : rects) {
++      GetDocument().AdjustRectForScrollAndAbsoluteZoom(rect,
++                                                       *element_layout_object);
++      ApplyMoltskinClientRectNoise(&rect);
++      union_rect.Union(rect);
++    }
++    if (union_rect.IsEmpty()) {
++      return DOMRect::FromRectF(rects.front());
++    }
++    return DOMRect::FromRectF(union_rect);
++  }
+   return GetBoundingClientRect();
+ }
+ 
+diff --git a/third_party/blink/renderer/core/dom/range.cc b/third_party/blink/renderer/core/dom/range.cc
+index 4b6baab..1703dda 100644
+--- a/third_party/blink/renderer/core/dom/range.cc
++++ b/third_party/blink/renderer/core/dom/range.cc
+@@ -26,6 +26,7 @@
+ #include "third_party/blink/renderer/core/dom/range.h"
+ 
+ #include "base/check.h"
++#include "third_party/blink/public/common/moltskin_client_rects.h"
+ #include "third_party/blink/renderer/core/display_lock/display_lock_document_state.h"
+ #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
+ #include "third_party/blink/renderer/core/dom/character_data.h"
+@@ -1668,6 +1669,17 @@ DOMRectList* Range::getClientRects() const {
+   Vector<gfx::QuadF> quads;
+   GetBorderAndTextQuads(quads);
+ 
++  if (GetMoltskinClientRectsSeed() != 0) {
++    Vector<gfx::RectF> rects;
++    rects.reserve(quads.size());
++    for (const gfx::QuadF& quad : quads) {
++      gfx::RectF rect = quad.BoundingBox();
++      ApplyMoltskinClientRectNoise(&rect);
++      rects.push_back(rect);
++    }
++    return MakeGarbageCollected<DOMRectList>(rects);
++  }
++
+   return MakeGarbageCollected<DOMRectList>(quads);
+ }
+ 
+@@ -1675,6 +1687,20 @@ DOMRect* Range::getBoundingClientRect() const {
+   // TODO(crbug.com/1499981): This should be removed once synchronized scrolling
+   // impact is understood.
+   SyncScrollAttemptHeuristic::DidAccessScrollOffset();
++  if (GetMoltskinClientRectsSeed() != 0 && !collapsed()) {
++    DOMRectList* rect_list = getClientRects();
++    gfx::RectF result;
++    for (unsigned i = 0; i < rect_list->length(); ++i) {
++      DOMRect* item = rect_list->item(i);
++      result.Union(gfx::RectF(
++          static_cast<float>(item->x()), static_cast<float>(item->y()),
++          static_cast<float>(item->width()),
++          static_cast<float>(item->height())));
++    }
++    if (!result.IsEmpty()) {
++      return DOMRect::FromRectF(result);
++    }
++  }
+   return DOMRect::FromRectF(BoundingRect());
+ }
+ 
+diff --git a/third_party/blink/renderer/core/html/canvas/text_metrics.cc b/third_party/blink/renderer/core/html/canvas/text_metrics.cc
+index a78150b..539ded8 100644
+--- a/third_party/blink/renderer/core/html/canvas/text_metrics.cc
++++ b/third_party/blink/renderer/core/html/canvas/text_metrics.cc
+@@ -5,6 +5,7 @@
+ #include "third_party/blink/renderer/core/html/canvas/text_metrics.h"
+ 
+ #include "base/numerics/checked_math.h"
++#include "third_party/blink/public/common/moltskin_client_rects.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_canvas_text_align.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_canvas_text_baseline.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_text_cluster_options.h"
+@@ -107,6 +108,16 @@ void TextMetrics::Update(const Font* font,
+   direction_ = direction;
+ 
+   auto [xpos, glyph_bounds] = MeasureRuns(text_painter);
++  if (GetMoltskinClientRectsSeed() != 0 && !text.empty() && xpos > 0.0f) {
++    uint32_t fnv = 2166136261U;
++    const AtomicString& fam =
++        font->GetFontDescription().Family().FamilyName();
++    for (unsigned i = 0; i < fam.length(); ++i) {
++      fnv = (fnv ^ static_cast<uint32_t>(fam[i])) * 16777619U;
++    }
++    fnv ^= std::bit_cast<uint32_t>(font->GetFontDescription().ComputedSize());
++    ApplyMoltskinTextMetricsNoise(&xpos, &glyph_bounds, fnv);
++  }
+   double real_width = xpos;
+   width_ = real_width;
+ 
+diff --git a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
+index f3c7841..6521ba8 100644
+--- a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
++++ b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
+@@ -198,6 +198,9 @@
+ #include "third_party/webrtc/api/rtc_error.h"
+ #include "third_party/webrtc/api/rtp_transceiver_interface.h"
+ #include "third_party/webrtc/api/scoped_refptr.h"
++#include "third_party/webrtc/api/stats/rtc_stats.h"
++#include "third_party/webrtc/api/stats/rtc_stats_report.h"
++#include "third_party/webrtc/api/stats/rtcstats_objects.h"
+ #include "third_party/webrtc/api/transport/enums.h"
+ #include "third_party/webrtc/rtc_base/rtc_certificate.h"
+ #include "third_party/webrtc/rtc_base/ssl_identity.h"
+@@ -2033,8 +2036,17 @@ ScriptPromise<RTCStatsReport> RTCPeerConnection::getStats(
+       resolver->Detach();
+     } else {
+       peer_handler_->GetStats(
+-          CrossThreadBindOnce(WebRTCStatsReportCallbackResolver,
+-                              WrapCrossThreadPersistent(resolver)));
++          CrossThreadBindOnce(
++              [](RTCPeerConnection* self,
++                 ScriptPromiseResolver<RTCStatsReport>* resolver,
++                 std::unique_ptr<RTCStatsReportPlatform> report) {
++                if (self && report) {
++                  report = self->SanitizeMoltskinStatsReport(std::move(report));
++                }
++                WebRTCStatsReportCallbackResolver(resolver, std::move(report));
++              },
++              WrapCrossThreadPersistent(this),
++              WrapCrossThreadPersistent(resolver)));
+     }
+     return promise;
+   }
+@@ -2742,6 +2754,7 @@ std::string InjectCandidateBlockIntoSdp(const std::string& sdp,
+   std::string out;
+   out.reserve(sdp.size() + candidate_block.size() + 64);
+   bool in_first_media = false;
++  bool seen_any_media = false;
+   bool injected = false;
+   for (std::string_view raw_line :
+        base::SplitStringPiece(sdp, "\n", base::KEEP_WHITESPACE,
+@@ -2754,7 +2767,8 @@ std::string InjectCandidateBlockIntoSdp(const std::string& sdp,
+         injected = true;
+       }
+       in_first_media = !injected;
+-    } else if (in_first_media && !public_ip.empty() &&
++      seen_any_media = true;
++    } else if (seen_any_media && !public_ip.empty() &&
+                (line == "c=IN IP4 0.0.0.0" || line == "c=IN IP6 ::")) {
+       out.append(is_ipv6 ? "c=IN IP6 " : "c=IN IP4 ");
+       out.append(public_ip);
+@@ -2770,6 +2784,20 @@ std::string InjectCandidateBlockIntoSdp(const std::string& sdp,
+   return out;
+ }
+ 
++bool MoltskinDisablesNonProxiedUdp() {
++  static const bool kDisabled = []() -> bool {
++    const auto* cmd = base::CommandLine::ForCurrentProcess();
++    if (!cmd) {
++      return false;
++    }
++    return cmd->GetSwitchValueASCII("webrtc-ip-handling-policy") ==
++               "disable_non_proxied_udp" ||
++           cmd->GetSwitchValueASCII("force-webrtc-ip-handling-policy") ==
++               "disable_non_proxied_udp";
++  }();
++  return kDisabled;
++}
++
+ }  // namespace
+ 
+ void RTCPeerConnection::DidGenerateICECandidate(
+@@ -2853,6 +2881,10 @@ void RTCPeerConnection::DidChangeSessionDescriptions(
+         moltskin_injected_ufrag_ = String();
+         moltskin_injected_candidate_block_ = String();
+         moltskin_injected_public_ip_ = String();
++        moltskin_synth_stun_url_ = String();
++        moltskin_synth_port_ = 0;
++        moltskin_synth_host_foundation_ = 0;
++        moltskin_synth_srflx_foundation_ = 0;
+         moltskin_emitted_webrtc_candidates_ = false;
+       }
+     }
+@@ -3254,10 +3286,16 @@ void RTCPeerConnection::MaybeEmitMoltskinIceCandidates() {
+   sdp_block += "a=end-of-candidates\r\n";
+ 
+   moltskin_emitted_webrtc_candidates_ = true;
++  moltskin_synth_port_ = port;
++  moltskin_synth_host_foundation_ = f_host;
++  moltskin_synth_srflx_foundation_ = f_srflx;
+   moltskin_injected_ufrag_ = String::FromUtf8(ufrag);
+   moltskin_injected_candidate_block_ = String::FromUtf8(sdp_block);
+   moltskin_injected_public_ip_ =
+       !stun_url.empty() ? String::FromUtf8(public_ip) : String();
++  moltskin_synth_stun_url_ =
++      !stun_url.empty() ? String::FromUtf8(stun_url) : String();
++  ApplyMoltskinCandidatesToDescriptions();
+ 
+   auto* host_platform = MakeGarbageCollected<RTCIceCandidatePlatform>(
+       String::FromUtf8(host_cand), String::FromUtf8(mid), uint16_t{0},
+@@ -3280,6 +3318,102 @@ void RTCPeerConnection::MaybeEmitMoltskinIceCandidates() {
+   }
+ }
+ 
++std::unique_ptr<RTCStatsReportPlatform>
++RTCPeerConnection::SanitizeMoltskinStatsReport(
++    std::unique_ptr<RTCStatsReportPlatform> report) {
++  const std::string& public_ip = MoltskinConfiguredWebrtcPublicIp();
++  if (public_ip.empty() && !MoltskinDisablesNonProxiedUdp()) {
++    return report;
++  }
++  const webrtc::RTCStatsReport& orig = report->stats_report();
++  auto filtered = webrtc::RTCStatsReport::Create(orig.timestamp());
++
++  std::string primary_transport_id = "T01";
++  for (const webrtc::RTCStats& stat : orig) {
++    if (std::string_view(stat.type()) == webrtc::RTCTransportStats::kType) {
++      primary_transport_id = stat.id();
++      break;
++    }
++  }
++
++  bool has_udp_host = false;
++  bool has_srflx = false;
++  for (const webrtc::RTCStats& stat : orig) {
++    if (std::string_view(stat.type()) ==
++        webrtc::RTCLocalIceCandidateStats::kType) {
++      auto copy = stat.copy();
++      auto* local = static_cast<webrtc::RTCLocalIceCandidateStats*>(copy.get());
++      const std::string ctype = local->candidate_type.value_or("");
++      const std::string proto = local->protocol.value_or("");
++      const std::string addr = local->address.value_or("");
++      if (ctype == "host") {
++        // Real Chrome mDNS obfuscation reports empty ip/address in
++        // RTCLocalIceCandidateStats instead of exposing 0.0.0.0 / :: / LAN IP.
++        if (!addr.empty() && !base::EndsWith(addr, ".local",
++                                             base::CompareCase::INSENSITIVE_ASCII)) {
++          local->ip = "";
++          local->address = "";
++        }
++        if (proto == "udp") {
++          has_udp_host = true;
++        }
++      } else if ((ctype == "srflx" || ctype == "prflx") && !public_ip.empty()) {
++        local->ip = public_ip;
++        local->address = public_ip;
++        has_srflx = true;
++      }
++      filtered->AddStats(std::move(copy));
++    } else {
++      filtered->AddStats(stat.copy());
++    }
++  }
++
++  if (!public_ip.empty() && !moltskin_injected_ufrag_.empty() &&
++      moltskin_synth_port_ != 0) {
++    const std::string ufrag = moltskin_injected_ufrag_.Utf8();
++    if (!has_udp_host) {
++      auto host_stat = std::make_unique<webrtc::RTCLocalIceCandidateStats>(
++          base::StringPrintf("Imh%u", moltskin_synth_host_foundation_),
++          orig.timestamp());
++      host_stat->transport_id = primary_transport_id;
++      host_stat->is_remote = false;
++      host_stat->network_type = "unknown";
++      host_stat->ip = "";
++      host_stat->address = "";
++      host_stat->port = static_cast<int32_t>(moltskin_synth_port_);
++      host_stat->protocol = "udp";
++      host_stat->candidate_type = "host";
++      host_stat->priority = 2122260223;
++      host_stat->foundation =
++          base::NumberToString(moltskin_synth_host_foundation_);
++      host_stat->username_fragment = ufrag;
++      filtered->AddStats(std::move(host_stat));
++    }
++    if (!has_srflx && !moltskin_synth_stun_url_.empty()) {
++      auto srflx_stat = std::make_unique<webrtc::RTCLocalIceCandidateStats>(
++          base::StringPrintf("Ims%u", moltskin_synth_srflx_foundation_),
++          orig.timestamp());
++      srflx_stat->transport_id = primary_transport_id;
++      srflx_stat->is_remote = false;
++      srflx_stat->network_type = "unknown";
++      srflx_stat->ip = public_ip;
++      srflx_stat->address = public_ip;
++      srflx_stat->port = static_cast<int32_t>(moltskin_synth_port_);
++      srflx_stat->protocol = "udp";
++      srflx_stat->candidate_type = "srflx";
++      srflx_stat->priority = 1686052607;
++      srflx_stat->url = moltskin_synth_stun_url_.Utf8();
++      srflx_stat->foundation =
++          base::NumberToString(moltskin_synth_srflx_foundation_);
++      srflx_stat->username_fragment = ufrag;
++      filtered->AddStats(std::move(srflx_stat));
++    }
++  }
++
++  return std::make_unique<RTCStatsReportPlatform>(
++      base::WrapRefCounted(filtered.get()));
++}
++
+ void RTCPeerConnection::ChangeIceGatheringState(
+     webrtc::PeerConnectionInterface::IceGatheringState ice_gathering_state) {
+   if (ice_connection_state_ !=
+diff --git a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
+index 41affdf..324a919 100644
+--- a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
++++ b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
+@@ -465,6 +465,8 @@ class MODULES_EXPORT RTCPeerConnection final
+   bool SetIceGatheringState(webrtc::PeerConnectionInterface::IceGatheringState);
+   void MaybeEmitMoltskinIceCandidates();
+   void ApplyMoltskinCandidatesToDescriptions();
++  std::unique_ptr<RTCStatsReportPlatform> SanitizeMoltskinStatsReport(
++      std::unique_ptr<RTCStatsReportPlatform> report);
+ 
+   void ChangeIceConnectionState(
+       webrtc::PeerConnectionInterface::IceConnectionState);
+@@ -593,9 +595,13 @@ class MODULES_EXPORT RTCPeerConnection final
+   // and https://w3c.github.io/webrtc-extensions/#ice-csp-modifications.
+   bool are_ice_candidates_administratively_prohibited_ = false;
+   bool moltskin_emitted_webrtc_candidates_ = false;
++  uint16_t moltskin_synth_port_ = 0;
++  uint32_t moltskin_synth_host_foundation_ = 0;
++  uint32_t moltskin_synth_srflx_foundation_ = 0;
+   String moltskin_injected_ufrag_;
+   String moltskin_injected_candidate_block_;
+   String moltskin_injected_public_ip_;
++  String moltskin_synth_stun_url_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/platform/network/network_state_notifier.cc b/third_party/blink/renderer/platform/network/network_state_notifier.cc
+index ad1c85e..e6c96f8 100644
+--- a/third_party/blink/renderer/platform/network/network_state_notifier.cc
++++ b/third_party/blink/renderer/platform/network/network_state_notifier.cc
+@@ -26,6 +26,7 @@
+ #include "third_party/blink/renderer/platform/network/network_state_notifier.h"
+ 
+ #include <array>
++#include <cmath>
+ #include <memory>
+ 
+ #include "base/synchronization/lock.h"
+@@ -34,6 +35,7 @@
+ #include "net/nqe/network_quality_estimator_params.h"
+ #include "services/network/public/cpp/client_hints.h"
+ #include "third_party/blink/public/common/client_hints/client_hints.h"
++#include "third_party/blink/public/common/moltskin_hardware.h"
+ #include "third_party/blink/public/mojom/webpreferences/web_preferences.mojom-blink.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/post_cross_thread_task.h"
+ #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
+@@ -385,7 +387,13 @@ double NetworkStateNotifier::GetRandomMultiplier(const String& host) const {
+   if (!host)
+     return 1.0;
+ 
+-  uint32_t hash = GetHash(host) + RandomizationSalt();
++  const uint32_t moltskin_seed = GetMoltskinHardwareSeed();
++  const uint8_t salt =
++      moltskin_seed != 0
++          ? static_cast<uint8_t>(
++                1U + (MoltskinHardwareMix(moltskin_seed ^ 0x4E455431U) % 20U))
++          : RandomizationSalt();
++  uint32_t hash = GetHash(host) + salt;
+   double random_multiplier = 0.9 + static_cast<double>((hash % 21)) * 0.01;
+   DCHECK_LE(0.90, random_multiplier);
+   DCHECK_GE(1.10, random_multiplier);
+@@ -395,7 +403,15 @@ double NetworkStateNotifier::GetRandomMultiplier(const String& host) const {
+ uint32_t NetworkStateNotifier::RoundRtt(
+     const String& host,
+     const std::optional<base::TimeDelta>& rtt) const {
+-  if (!rtt.has_value()) {
++  const uint32_t moltskin_seed = GetMoltskinHardwareSeed();
++  std::optional<base::TimeDelta> effective_rtt = rtt;
++  if (moltskin_seed != 0 &&
++      (!effective_rtt.has_value() || effective_rtt->is_zero())) {
++    const uint32_t tier =
++        1U + (MoltskinHardwareMix(moltskin_seed ^ 0x4E455432U) % 3U);
++    effective_rtt = base::Milliseconds(50 * tier);
++  }
++  if (!effective_rtt.has_value()) {
+     // RTT is unavailable. So, return the fastest value.
+     return 0;
+   }
+@@ -406,10 +422,11 @@ uint32_t NetworkStateNotifier::RoundRtt(
+   constexpr auto kGranularity = base::Milliseconds(50);
+ 
+   const base::TimeDelta modified_rtt =
+-      std::min(rtt.value() * GetRandomMultiplier(host), kMaxRtt);
++      std::min(effective_rtt.value() * GetRandomMultiplier(host), kMaxRtt);
+   DCHECK_GE(modified_rtt, base::TimeDelta());
+-  return static_cast<uint32_t>(
++  const uint32_t rounded_ms = static_cast<uint32_t>(
+       modified_rtt.RoundToMultiple(kGranularity).InMilliseconds());
++  return moltskin_seed != 0 ? std::max<uint32_t>(50U, rounded_ms) : rounded_ms;
+ }
+ 
+ double NetworkStateNotifier::RoundMbps(
+@@ -420,8 +437,15 @@ double NetworkStateNotifier::RoundMbps(
+   static const size_t kBucketSize = 50;
+   static const double kMaxDownlinkKbps = 10.0 * 1000;
+ 
++  const uint32_t moltskin_seed = GetMoltskinHardwareSeed();
+   double downlink_kbps = 0;
+-  if (!downlink_mbps.has_value()) {
++  if (moltskin_seed != 0 &&
++      (!downlink_mbps.has_value() ||
++       std::abs(downlink_mbps.value() - 1.6) < 1e-6)) {
++    downlink_kbps =
++        3600.0 + static_cast<double>(
++                     MoltskinHardwareMix(moltskin_seed ^ 0x4E455433U) % 6000U);
++  } else if (!downlink_mbps.has_value()) {
+     // Throughput is unavailable. So, return the fastest value.
+     downlink_kbps = kMaxDownlinkKbps;
+   } else {

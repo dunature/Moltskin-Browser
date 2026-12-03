@@ -8,7 +8,7 @@
 
 <p dir="ltr">
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** è un browser anti-detect open source e uno studio di automazione IA multi-finestra basato su **Chromium `158.0.8127.88`** personalizzato (**41 patch C++ verificabili del kernel**). Tutti i profili, le credenziali crittografate con `Fernet`, i segreti 2FA, i Cookie e la memoria IA restano **al 100% in locale sul tuo dispositivo** (`SQLite WAL`), con interfaccia nativa completa in **20 lingue**, incluso l'**italiano**.
+**Moltskin** è un browser anti-detect open source e uno studio di automazione IA multi-finestra basato su **Chromium `158.0.8127.88`** personalizzato (**42 patch C++ verificabili del kernel**). Tutti i profili, le credenziali crittografate con `Fernet`, i segreti 2FA, i Cookie e la memoria IA restano **al 100% in locale sul tuo dispositivo** (`SQLite WAL`), con interfaccia nativa completa in **20 lingue**, incluso l'**italiano**.
 
 ---
 
 ## Funzionalità Principali (v0.11)
 
-1. **41 Patch C++ del Kernel Chromium (`0001`–`0041`)**: Controllo CDP invisibile in mondo isolato senza `Runtime.enable`, rimozione nativa di `navigator.webdriver` in Blink, micro-rumore deterministico Canvas e Audio, instradamento WebRTC forzato su proxy e isolamento di fuso orario e font.
+1. **42 Patch C++ del Kernel Chromium (`0001`–`0042`)**: Controllo CDP invisibile in mondo isolato senza `Runtime.enable`, rimozione nativa di `navigator.webdriver` in Blink, micro-rumore deterministico Canvas e Audio, instradamento WebRTC forzato su proxy e isolamento di fuso orario e font.
 2. **30 Piattaforme Integrate e Finestre Email Dedicate**: Supporto completo per social media, e-commerce, IA e **Gmail, Outlook, Proton, Yahoo ed email aziendale** con compilazione biometrica senza eventi `paste` e codici 2FA a 6 cifre in tempo reale.
 3. **AI Web Studio (Anti-Ban e Verifica Live in 5 Fasi)**: Profili GPU nativi dell'host per **Claude, ChatGPT, Gemini, Grok, Perplexity e DeepSeek** con blocco deriva IP e verifica ISP residenziale vs. ASN datacenter.
 4. **Isolamento Negozi E-Commerce e Web Scraping Studio**: Regola 1 negozio = 1 IP statico (Amazon, Shopify, TikTok Shop, Shopee, eBay, Etsy) + scraper multi-finestra a rotazione con ricerca per parole chiave, paginazione automatica ed esportazione CSV/JSONL/Markdown.
