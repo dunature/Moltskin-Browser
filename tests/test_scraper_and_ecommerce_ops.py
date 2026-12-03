@@ -651,5 +651,89 @@ def test_ecommerce_preflight_isp_purity_live_2fa_and_workbench_gate(api, monkeyp
     assert bound_rep.json()["data"]["exit_ip"] == "203.0.113.55"
 
 
+def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
+    shop_win = api.post(
+        "/api/v1/ecommerce-ops/stores",
+        json={"platform": "Amazon", "region": "US", "store_guard_enabled": True},
+    ).json()["data"]
+    scout_win = api.post(
+        "/api/v1/profiles",
+        json={"name": "TikTok 找达人小号 #1", "social_platform": "tiktok"},
+    ).json()["data"]
+
+    # 1. Store-guarded window must be rejected
+    rej_shop = api.post("/api/v1/scraper-ops/capture-live", json={"profile_id": shop_win["profile_id"]})
+    assert rej_shop.status_code == 422
+
+    # 2. Stopped window must prompt operator to open window first
+    rej_stopped = api.post("/api/v1/scraper-ops/capture-live", json={"profile_id": scout_win["id"]})
+    assert rej_stopped.status_code == 422
+
+    # 3. Mark scout_win running and mock cdp.snapshot -> extracts creator handle, followers & email
+    with db.session() as conn:
+        conn.execute("UPDATE profiles SET status='running' WHERE id=?", (scout_win["id"],))
+
+    monkeypatch.setattr(
+        cdp,
+        "snapshot",
+        lambda *_a, **_k: {
+            "url": "https://www.tiktok.com/@techdesk_studio",
+            "title": "TechDesk Studio (@techdesk_studio) | TikTok",
+            "text": "@techdesk_studio · 245.8K Followers · Business inquiries: partner@techdesk.io · Minimalist Mac desk setups.",
+            "elements": [{"href": "https://www.youtube.com/@techdesk_studio"}],
+        },
+    )
+    ok_res = api.post(
+        "/api/v1/scraper-ops/capture-live",
+        json={"profile_id": scout_win["id"], "template_key": "kol_contact", "save_record": True},
+    )
+    assert ok_res.status_code == 200
+    cap = ok_res.json()["data"]
+    assert cap["saved"] is True
+    assert cap["blocked_by_verification"] is False
+    assert "partner@techdesk.io" in cap["emails"]
+    assert cap["extracted"]["followers"] == "245.8K"
+    assert cap["extracted"]["handle"] == "@techdesk_studio"
+
+    dash = api.get("/api/v1/scraper-ops/dashboard").json()["data"]
+    assert dash["summary"]["total_records"] >= 1
+    assert dash["summary"]["email_records_count"] >= 1
+    assert dash["summary"]["running_pool_windows"] >= 1
+
+    # 4. Verification / rate-limit page triggers circuit breaker without saving garbage
+    monkeypatch.setattr(
+        cdp,
+        "snapshot",
+        lambda *_a, **_k: {
+            "url": "https://www.tiktok.com/verify/challenge",
+            "title": "Security Check",
+            "text": "Please verify you are a human to continue.",
+            "elements": [],
+        },
+    )
+    blocked_res = api.post(
+        "/api/v1/scraper-ops/capture-live",
+        json={"profile_id": scout_win["id"], "template_key": "kol_contact", "save_record": True},
+    ).json()["data"]
+    assert blocked_res["blocked_by_verification"] is True
+    assert blocked_res["saved"] is False
+
+    # 5. Dashboard HTML renders all 3 plain-Chinese scraper pages with zero obscure jargon
+    html = api.get("/").text
+    for expected in (
+        'id="page-scraper-hub"',
+        'id="page-scraper-live"',
+        'id="page-scraper-results"',
+        "批量采集任务",
+        "抓取当前网页",
+        "采集结果与导出",
+    ):
+        assert expected in html
+    for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照"):
+        assert forbidden not in html
+
+
+
+
 
 

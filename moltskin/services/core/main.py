@@ -5041,6 +5041,16 @@ def api_list_scraper_records(job_id: str | None = None, limit: int = 200):
     return {"data": scraper_ops.list_records(job_id=job_id, limit=limit)}
 
 
+@app.post("/api/v1/scraper-ops/capture-live")
+def api_capture_live_scraper_window(payload: dict[str, Any]):
+    try:
+        return {"data": scraper_ops.capture_live_window_page(payload or {})}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
 @app.post("/api/v1/scraper-ops/jobs/{job_id}/records", status_code=201)
 def api_create_scraper_record(job_id: str, payload: dict[str, Any]):
     try:

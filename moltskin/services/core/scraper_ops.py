@@ -34,32 +34,32 @@ from . import cdp, config, db, memory_governor, social_ops
 SCRAPER_TEMPLATES: dict[str, dict[str, Any]] = {
     "kol_contact": {
         "key": "kol_contact",
-        "label": "海外红人 / KOL 建联采集",
-        "description": "提取达人主页账号、粉丝体量、公开合作邮箱与垂类简介，支持一键转入社媒建联池。",
+        "label": "TikTok / IG 找达人邮箱",
+        "description": "提取达人账号、粉丝数、公开合作邮箱与主页简介，支持一键转去社媒跟进。",
         "default_fields": ["handle", "display_name", "platform", "followers", "email", "bio_summary"],
     },
     "b2b_lead_directory": {
         "key": "b2b_lead_directory",
-        "label": "B2B 企业名录 / 独立站线索",
-        "description": "提取海外独立站或行业黄页中的品牌名、公开询盘邮箱、电话与社媒主页链接。",
+        "label": "独立站 / 黄页找客户联系方式",
+        "description": "提取海外独立站或行业名录里的公司名、公开邮箱、电话与社媒主页链接。",
         "default_fields": ["company_name", "website", "email", "phone", "social_links", "summary"],
     },
     "social_pain_points": {
         "key": "social_pain_points",
-        "label": "社媒评论区 / 社区痛点挖掘",
-        "description": "聚合帖子正文与高赞评论中的槽点词、求购意向原话与互动热度。",
+        "label": "Reddit / X 抓评论痛点",
+        "description": "提取帖子与高赞评论里的差评槽点、求推荐原话与阅读互动量。",
         "default_fields": ["topic_title", "author_handle", "pain_points", "high_intent_quotes", "views_or_votes"],
     },
     "ecommerce_product_reviews": {
         "key": "ecommerce_product_reviews",
-        "label": "竞品 Listing 价格与差评情报",
-        "description": "提取商品标题、售价、星级评分、评论数及高频差评痛点片段。",
+        "label": "Amazon 抓商品评价与价格",
+        "description": "提取商品标题、价格、星级评分、评价数与买家高频差评。",
         "default_fields": ["product_title", "price", "rating", "review_count", "pain_points"],
     },
     "custom_schema": {
         "key": "custom_schema",
-        "label": "自定义字段 Schema 提取",
-        "description": "按自定义字段名列表在隔离世界快照中匹配对应文本与数值。",
+        "label": "自定义字段提取",
+        "description": "按你填写的字段名从网页正文中自动提取对应文字与数值。",
         "default_fields": ["title", "price", "email", "summary"],
     },
 }
@@ -905,17 +905,160 @@ def export_records_jsonl(job_id: str | None = None) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+def capture_live_window_page(payload: dict[str, Any]) -> dict[str, Any]:
+    """Capture and extract structured fields directly from an already-open browser window."""
+    profile_id = str(payload.get("profile_id") or "").strip()
+    if not profile_id:
+        raise ValueError("请先选择一个正在运行的浏览器窗口")
+
+    template_key = str(payload.get("template_key") or "kol_contact").strip()
+    if template_key not in SCRAPER_TEMPLATES:
+        template_key = "kol_contact"
+
+    raw_fields = payload.get("schema_fields")
+    if isinstance(raw_fields, str) and raw_fields.strip():
+        schema_fields = [f.strip() for f in raw_fields.split(",") if f.strip()]
+    elif isinstance(raw_fields, list) and raw_fields:
+        schema_fields = [str(f).strip() for f in raw_fields if str(f).strip()]
+    else:
+        schema_fields = list(SCRAPER_TEMPLATES[template_key]["default_fields"])
+
+    scroll_rounds = max(0, min(5, int(payload.get("scroll_rounds") or 0)))
+    save_record = bool(payload.get("save_record", True))
+    requested_job_id = str(payload.get("job_id") or "").strip()
+
+    with db.session() as conn:
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if prof is None:
+            raise KeyError("指定的浏览器窗口不存在")
+        if int(prof["store_guard_enabled"] or 0) == 1:
+            raise ValueError("该窗口已开启跨境店铺防关联保护，禁止用于网页采集")
+        active_sess = conn.execute(
+            "SELECT id FROM sessions WHERE profile_id=? AND state IN ('starting','running') LIMIT 1",
+            (profile_id,),
+        ).fetchone()
+        is_running = active_sess is not None or str(prof["status"] or "") == "running"
+        if not is_running:
+            raise ValueError("该窗口尚未打开，请先打开窗口进入目标网页后再点击抓取")
+
+    profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
+    for _ in range(scroll_rounds):
+        try:
+            cdp.scroll(profile_dir, delta_y=560.0, humanize_input=True)
+            time.sleep(0.2)
+        except Exception:  # noqa: BLE001
+            break
+
+    req_fields = schema_fields[:12] if template_key == "custom_schema" else None
+    snap = cdp.snapshot(
+        profile_dir,
+        max_elements=160,
+        include_text=True,
+        requested_fields=req_fields,
+    )
+    snap_url = str(snap.get("url") or "").strip() or "https://local.page/"
+    snap_title = str(snap.get("title") or "").strip()
+    snap_text = str(snap.get("text") or "").strip()
+    snap_elements = snap.get("elements") if isinstance(snap.get("elements"), list) else []
+
+    trigger = detect_cooldown_trigger(snap_url, snap_title, snap_text)
+    if trigger:
+        return {
+            "saved": False,
+            "blocked_by_verification": True,
+            "warning": trigger,
+            "profile_id": profile_id,
+            "profile_name": prof["name"],
+            "page_url": snap_url,
+            "page_title": snap_title,
+            "extracted": {},
+            "emails": [],
+            "phones": [],
+            "handles": [],
+        }
+
+    extracted = extract_structured_record(
+        template_key=template_key,
+        url=snap_url,
+        title=snap_title,
+        text=snap_text,
+        elements=snap_elements,
+        schema_fields=schema_fields,
+    )
+    emails = _clean_emails(snap_text)
+    phones = [m.group(0).strip() for m in _PHONE_RE.finditer(snap_text)][:5]
+    handles = _extract_handles(f"{snap_title}\n{snap_text}", snap_url)
+    prices = _PRICE_RE.findall(snap_text)[:5]
+
+    saved_rec: dict[str, Any] | None = None
+    if save_record:
+        target_job_id = ""
+        if requested_job_id:
+            with db.session() as conn:
+                existing_j = conn.execute("SELECT id FROM scraper_jobs WHERE id=?", (requested_job_id,)).fetchone()
+                if existing_j:
+                    target_job_id = existing_j["id"]
+        if not target_job_id:
+            default_name = f"当前网页抓取 · {SCRAPER_TEMPLATES[template_key]['label']}"
+            with db.session() as conn:
+                existing_auto = conn.execute(
+                    "SELECT id FROM scraper_jobs WHERE name=? AND template_key=? LIMIT 1",
+                    (default_name, template_key),
+                ).fetchone()
+            if existing_auto:
+                target_job_id = existing_auto["id"]
+            else:
+                created_j = create_job(
+                    {
+                        "name": default_name,
+                        "template_key": template_key,
+                        "schema_fields": schema_fields,
+                        "target_urls": [snap_url],
+                        "pool_profile_ids": [profile_id],
+                        "swap_out_after": False,
+                    }
+                )
+                target_job_id = created_j["id"]
+
+        saved_rec = create_record_manual(
+            target_job_id,
+            {
+                "source_url": snap_url,
+                "profile_id": profile_id,
+                "data": extracted,
+            },
+        )
+
+    return {
+        "saved": bool(saved_rec),
+        "blocked_by_verification": False,
+        "record": saved_rec,
+        "profile_id": profile_id,
+        "profile_name": prof["name"],
+        "page_url": snap_url,
+        "page_title": snap_title,
+        "extracted": extracted,
+        "emails": emails,
+        "phones": phones,
+        "handles": handles,
+        "prices": prices,
+        "text_preview": snap_text[:500],
+    }
+
+
 def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
     jobs = list_jobs()
     records = list_records(job_id=job_id, limit=250)
     with db.session() as conn:
-        totals = conn.execute(
-            """
-            SELECT COUNT(*) AS total_records,
-                   COALESCE(SUM(CASE WHEN exported_to_social = 1 THEN 1 ELSE 0 END), 0) AS exported_cnt
-              FROM scraper_records
-            """
-        ).fetchone()
+        all_rec_rows = conn.execute(
+            "SELECT data_json, exported_to_social FROM scraper_records"
+        ).fetchall()
+        running_sids = {
+            r["profile_id"]
+            for r in conn.execute(
+                "SELECT DISTINCT profile_id FROM sessions WHERE state IN ('starting','running')"
+            ).fetchall()
+        }
         eligible_pool = conn.execute(
             """
             SELECT p.id, p.name, p.social_platform, p.status, px.country AS proxy_country, px.exit_ip
@@ -926,6 +1069,27 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
             """
         ).fetchall()
 
+    total_records = len(all_rec_rows)
+    exported_cnt = sum(1 for r in all_rec_rows if int(r["exported_to_social"] or 0) == 1)
+    email_cnt = 0
+    for r in all_rec_rows:
+        try:
+            d = json.loads(r["data_json"] or "{}")
+            if str(d.get("email") or "").strip():
+                email_cnt += 1
+        except Exception:  # noqa: BLE001
+            pass
+
+    hydrated_pool: list[dict[str, Any]] = []
+    running_pool_cnt = 0
+    for r in eligible_pool:
+        item = dict(r)
+        is_run = item["id"] in running_sids or str(item.get("status") or "") == "running"
+        item["is_running"] = is_run
+        if is_run:
+            running_pool_cnt += 1
+        hydrated_pool.append(item)
+
     cooldown_jobs = sum(1 for j in jobs if j["status"] == "paused_cooldown")
     running_or_ready = sum(1 for j in jobs if j["status"] in ("ready", "running"))
 
@@ -934,12 +1098,14 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
             "total_jobs": len(jobs),
             "running_or_ready_jobs": running_or_ready,
             "cooldown_jobs": cooldown_jobs,
-            "total_records": int(totals["total_records"] or 0),
-            "exported_to_social_count": int(totals["exported_cnt"] or 0),
-            "eligible_pool_windows": len(eligible_pool),
+            "total_records": total_records,
+            "email_records_count": email_cnt,
+            "exported_to_social_count": exported_cnt,
+            "eligible_pool_windows": len(hydrated_pool),
+            "running_pool_windows": running_pool_cnt,
         },
         "templates": list(SCRAPER_TEMPLATES.values()),
-        "eligible_profiles": [dict(r) for r in eligible_pool],
+        "eligible_profiles": hydrated_pool,
         "jobs": jobs,
         "records": records,
     }
