@@ -463,7 +463,7 @@ def create_stable_window(payload: dict[str, Any]) -> dict[str, Any]:
             prof_name = (
                 db.available_profile_name(conn, req_name)
                 if req_name
-                else db.available_profile_name(conn, f"{cat['label']} · 防封稳定窗")
+                else db.available_profile_name(conn, cat["label"])
             )
             pw_enc = (secret_store.encrypt(raw_pw) or "") if raw_pw else ""
             udd = config.PROFILES_DIR / pid

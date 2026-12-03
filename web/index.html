@@ -1240,20 +1240,69 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 :root[data-mode="dark"] .ops-badge.ok { background: rgb(22 101 52 / 22%); border-color: rgb(34 197 94 / 35%); color: #86efac; }
 :root[data-mode="dark"] .ops-badge.warn { background: rgb(146 64 14 / 24%); border-color: rgb(245 158 11 / 35%); color: #fcd34d; }
 :root[data-mode="dark"] .ops-badge.danger { background: rgb(153 27 27 / 24%); border-color: rgb(239 68 68 / 35%); color: #fca5a5; }
+#page-ai-web-hub .page-title { flex: 1 1 220px; }
+.aiw-quick-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 12px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.aiw-quick-label { font-size: 12px; font-weight: 560; color: var(--muted); white-space: nowrap; }
+.aiw-quick-list { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.aiw-plat-btn {
+  display: inline-flex; align-items: center; gap: 6.5px; height: 32px; padding: 0 10px 0 7px;
+  border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 560; cursor: pointer; white-space: nowrap;
+  transition: border-color .13s, background .13s, box-shadow .13s;
+}
+.aiw-plat-btn:hover { border-color: #cbd5e1; background: var(--panel-2); }
+.aiw-plat-ico {
+  width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center;
+  color: #fff; flex: none;
+}
+.aiw-plat-ico svg.brand-ico { width: 11.5px; height: 11.5px; }
+.aiw-plat-cnt {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
+  padding: 0 4.5px; border-radius: 999px; background: var(--panel-2); color: var(--muted);
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.aiw-plat-plus { width: 12px; height: 12px; color: var(--dim); transition: color .12s; }
+.aiw-plat-btn:hover .aiw-plat-plus { color: var(--accent); }
+
+.aiw-toolbar {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding: 11px 14px; border-bottom: 1px solid var(--border-soft);
+}
+.aiw-toolbar :is(.select, .btn) { height: 32px; border-radius: 7px; font-size: 12.5px; }
+.aiw-toolbar .btn.icon { width: 32px; padding: 0; }
+.aiw-table.grid { min-width: 0 !important; width: 100%; table-layout: fixed; }
+.aiw-table.grid thead th { padding: 9px 10px; white-space: nowrap; }
+.aiw-table.grid tbody td { padding: 11px 10px; overflow: hidden; vertical-align: middle; }
+.aiw-table.grid :is(th, td):first-child { padding-left: 14px; }
+.aiw-table.grid :is(th, td):last-child { padding-right: 14px; }
+.select.aiw-fp-select {
+  height: 28px; width: auto; max-width: 100%; min-width: 124px; padding: 0 24px 0 8.5px;
+  border-radius: 6px; font-size: 12px; font-weight: 540; background-color: var(--panel-2); border-color: var(--border-soft);
+}
+.aiw-proxy-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.aiw-bind-proxy {
+  display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 8.5px;
+  border-radius: 6px; border: 1px dashed #cbd5e1; background: transparent; color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 530; cursor: pointer; white-space: nowrap;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.aiw-bind-proxy:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.aiw-proxy-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 25px; padding: 0 8px; max-width: 100%;
+  border-radius: 6px; border: 1px solid var(--border-soft); background: var(--panel-2); color: var(--text);
+  font: inherit; font-size: 12px; font-weight: 530; cursor: pointer; font-variant-numeric: tabular-nums;
+  transition: border-color .12s, background .12s;
+}
+.aiw-proxy-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aiw-proxy-pill .i { width: 11.5px; height: 11.5px; color: var(--dim); flex: none; }
+.aiw-proxy-pill:hover { border-color: var(--border); background: var(--raised); }
 .ai-quota-btn { cursor: pointer; transition: filter .12s, border-color .12s; }
 .ai-quota-btn:hover { filter: brightness(.96); }
 .ai-q-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
-.select.ai-tier-sel {
-  height: 26px; width: auto; min-width: 88px; padding: 0 24px 0 8px;
-  border-radius: 5px; font-size: 11.5px; font-weight: 560; background-color: var(--panel-2);
-}
-.ai-proxy-cell { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ai-proxy-edit {
-  border: 0; background: transparent; color: var(--dim); cursor: pointer; padding: 2px 4px; border-radius: 4px;
-  display: inline-grid; place-items: center;
-}
-.ai-proxy-edit:hover { background: var(--panel-2); color: var(--text); }
-.ai-proxy-edit .i { width: 12.5px; height: 12.5px; }
 
 /* Preset Account Warm-up Templates */
 .wmp-sec-head {
@@ -6298,50 +6347,52 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>AI 防封稳定窗口</h1>
-          <p>针对 Claude、ChatGPT、Gemini 等高风控平台预设同宿主真机指纹、WebRTC 禁泄真实 IP、时区自动对齐与固定 IP 防跳锁，降低封号与降智概率</p>
+          <p>预设同宿主真机硬件画像、WebRTC 仅走代理与固定出口 IP 防跳锁</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="aiWebRefreshBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>刷新体检</span></button>
-          <button class="btn primary" type="button" id="aiWebAddOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>自定义防封窗口</span></button>
+          <button class="btn primary" type="button" id="aiWebAddOpenBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>自定义新建</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <div class="wmp-sec-head">
-          <span>按平台一键生成防封稳定环境</span>
-          <span class="muted" style="font-weight:450;font-size:11.5px">默认开启同宿主真机 GPU 画像 + WebRTC 严格走代理 + 零篡改噪点防 PoW 降智</span>
+        <div class="aiw-quick-bar" aria-label="按平台一键新建窗口">
+          <span class="aiw-quick-label">一键新建</span>
+          <div class="aiw-quick-list" id="aiWebCatalogGrid"></div>
         </div>
-        <div class="wmp-tpl-grid" id="aiWebCatalogGrid"></div>
 
         <div class="card" style="padding:0;overflow:hidden">
-          <div style="padding:11px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <select class="select" id="aiWebPlatFilter" aria-label="按 AI 平台筛选" style="height:29px;font-size:12px;width:auto;min-width:128px">
-                <option value="all">全部 AI 平台</option>
-                <option value="claude">Claude</option>
-                <option value="chatgpt">ChatGPT</option>
-                <option value="gemini">Gemini</option>
-                <option value="grok">Grok</option>
-                <option value="perplexity">Perplexity</option>
-                <option value="deepseek">DeepSeek</option>
-              </select>
-              <select class="select" id="aiWebGradeFilter" aria-label="按防封稳态筛选" style="height:29px;font-size:12px;width:auto;min-width:140px">
-                <option value="all">全部稳态诊断</option>
-                <option value="hardened">高稳态防封</option>
-                <option value="needs_proxy">待绑定独立代理</option>
-                <option value="at_risk">存在风控隐患</option>
-              </select>
-            </div>
-            <span class="muted" id="aiWebCountLabel" style="font-size:12px">共 0 个防封窗口</span>
+          <div class="aiw-toolbar">
+            <select class="select" id="aiWebPlatFilter" aria-label="按 AI 平台筛选" style="width:auto;min-width:112px">
+              <option value="all">全部平台</option>
+              <option value="claude">Claude</option>
+              <option value="chatgpt">ChatGPT</option>
+              <option value="gemini">Gemini</option>
+              <option value="grok">Grok</option>
+              <option value="perplexity">Perplexity</option>
+              <option value="deepseek">DeepSeek</option>
+            </select>
+            <select class="select" id="aiWebGradeFilter" aria-label="按状态筛选" style="width:auto;min-width:118px">
+              <option value="all">全部状态</option>
+              <option value="hardened">已绑代理稳态</option>
+              <option value="needs_proxy">待绑代理</option>
+              <option value="at_risk">需加固</option>
+            </select>
+            <button class="btn icon" type="button" id="aiWebRefreshBtn" title="刷新列表" aria-label="刷新列表"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <span class="sub-count" id="aiWebCountLabel" style="margin-left:auto;white-space:nowrap">共 0 个窗口</span>
           </div>
-          <div style="overflow-x:auto">
-            <table class="grid" aria-label="AI 防封稳定窗口体检列表" style="min-width:0;width:100%">
+          <div>
+            <table class="grid aiw-table" aria-label="AI 防封稳定窗口列表">
+              <colgroup>
+                <col style="width:34%">
+                <col style="width:23%">
+                <col>
+                <col style="width:138px">
+              </colgroup>
               <thead>
                 <tr>
-                  <th>窗口环境 · 硬件与时区</th>
-                  <th style="width:190px">防封指纹策略</th>
-                  <th style="width:225px">代理出口 · 固定 IP 锁</th>
-                  <th style="width:215px">防封稳态评估</th>
-                  <th style="text-align:right;width:195px">操作</th>
+                  <th>窗口 / 硬件环境</th>
+                  <th>指纹模式</th>
+                  <th>代理与固定 IP</th>
+                  <th style="text-align:right">操作</th>
                 </tr>
               </thead>
               <tbody id="aiWebRows"></tbody>
@@ -8548,9 +8599,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <label for="awProxy">绑定纯净静态代理 IP（强烈建议）</label>
         <select class="select" id="awProxy"></select>
       </div>
-      <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text);cursor:pointer">
-        <input type="checkbox" id="awIpLock">
-        <span>开启固定出口 IP 防跳锁（未绑代理或出口 IP 漂移时拦截启动，防止裸奔秒封）</span>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer;padding-top:2px">
+        <span>开启固定出口 IP 防跳锁（未绑代理或出口变动时拦截启动）</span>
+        <input class="mem-switch" type="checkbox" id="awIpLock">
       </label>
     </div>
     <div class="foot">
@@ -21214,7 +21265,16 @@ function openLiveViewport(profileId) {
   });
 
   /* ---- 8. AI 防封稳定窗口生成与稳态体检 (AI Anti-Ban Stable Windows) ---- */
+  function cleanAiWinTitle(w, meta) {
+    let raw = String(w.name || "").trim();
+    raw = raw.replace(/\s*·\s*防封稳定窗(?=\s|$)/g, "").trim();
+    return raw || meta.label || "AI 窗口";
+  }
+
   window.loadAiWebHub = async function loadAiWebHub() {
+    if (!state.profiles?.length && typeof refresh === "function") {
+      await refresh({ silent: true }).catch(() => {});
+    }
     const plat = $("aiWebPlatFilter")?.value || "all";
     const grade = $("aiWebGradeFilter")?.value || "all";
     try {
@@ -21228,99 +21288,103 @@ function openLiveViewport(profileId) {
       if (gridEl) {
         gridEl.innerHTML = catalog.map((c) => {
           const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
-          return `<div class="wmp-tpl-card">
-            <div class="wmp-tpl-top">
-              <span class="wmp-tpl-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
-              <span class="wmp-tpl-name">${esc(c.label)}</span>
-              ${c.count > 0 ? `<span class="ops-badge accent" style="margin-left:auto">已建 ${c.count} 个</span>` : ""}
-            </div>
-            <div class="wmp-tpl-desc">${esc(c.summary || "")}</div>
-            <div class="wmp-tpl-foot">
-              <span>${esc(c.risk_tag || "原生真机防封")}</span>
-              <button class="btn small" type="button" data-ai-quick-create="${esc(c.key)}">生成防封窗口</button>
-            </div>
-          </div>`;
+          return `<button class="aiw-plat-btn" type="button" data-ai-quick-create="${esc(c.key)}" title="一键新建 ${esc(c.label)} 防封窗口">
+            <span class="aiw-plat-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+            <span>${esc(c.label)}</span>
+            ${c.count > 0 ? `<span class="aiw-plat-cnt">${c.count}</span>` : ""}
+            <svg class="i aiw-plat-plus" aria-hidden="true"><use href="#i-plus"/></svg>
+          </button>`;
         }).join("");
       }
 
       if ($("aiWebCountLabel")) {
-        $("aiWebCountLabel").textContent = `共 ${windows.length} 个防封稳定窗口`;
+        $("aiWebCountLabel").textContent = `共 ${windows.length} 个窗口`;
       }
 
       const rowsEl = $("aiWebRows");
       if (!rowsEl) return;
       if (!windows.length) {
-        rowsEl.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">暂无匹配的防封窗口，点击上方任意平台「生成防封窗口」即可自动配置同宿主真机画像与 WebRTC 锁代理</td></tr>';
+        rowsEl.innerHTML = `<tr><td colspan="4">
+          <div class="panel-empty-clean" style="padding:36px 20px">
+            <span class="empty-badge"><svg class="i"><use href="#i-shield"/></svg></span>
+            <strong>暂无匹配的 AI 窗口</strong>
+            <span>点击上方任意平台按钮一键新建，或点击右上角「自定义新建」绑定现有窗口</span>
+          </div>
+        </td></tr>`;
         return;
       }
 
       rowsEl.innerHTML = windows.map((w) => {
         const meta = SOCIAL_META[w.platform] || { color: "#0f172a", icon: "web", label: w.platform_label || w.platform };
         const seq = profileSeq(w.profile_id);
+        const displayTitle = cleanAiWinTitle(w, meta);
         const isRunning = w.status === "running";
         const isBusy = state.busy.has(w.profile_id);
         const runBadge = isRunning
-          ? '<span class="ops-badge ok" style="margin-left:6px">运行中</span>'
-          : (w.hibernated ? '<span class="ops-badge" style="margin-left:6px">已休眠</span>' : "");
+          ? '<span class="ops-badge ok">运行中</span>'
+          : (w.hibernated ? '<span class="ops-badge">已休眠</span>' : "");
 
-        const fpSelect = `<select class="select ai-tier-sel" data-ai-fpmode="${esc(w.profile_id)}" aria-label="防封指纹模式" style="min-width:152px">
-          <option value="pure_native"${w.fp_mode === "pure_native" ? " selected" : ""}>纯净真机（零噪防降智）</option>
-          <option value="isolated_persona"${w.fp_mode === "isolated_persona" ? " selected" : ""}>微噪隔离（多号防关联）</option>
+        const fpSelect = `<select class="select aiw-fp-select" data-ai-fpmode="${esc(w.profile_id)}" aria-label="指纹模式">
+          <option value="pure_native"${w.fp_mode === "pure_native" ? " selected" : ""}>纯净真机 · 防降智</option>
+          <option value="isolated_persona"${w.fp_mode === "isolated_persona" ? " selected" : ""}>微噪隔离 · 防关联</option>
         </select>`;
-        const webrtcChip = w.webrtc_ok
-          ? '<span class="ops-badge ok" style="margin-top:4px">WebRTC 锁代理</span>'
-          : '<span class="ops-badge danger" style="margin-top:4px">WebRTC 直连泄露</span>';
+        const hardenChip = w.needs_harden
+          ? `<button type="button" class="ops-badge warn ai-quota-btn" style="margin-top:4px" data-ai-harden="${esc(w.profile_id)}" title="${esc((w.issues || [])[0] || "点击修复真机画像与 WebRTC 锁代理")}">⚡ 一键加固</button>`
+          : "";
 
-        let proxyLabel = "未绑代理（本机直连）";
-        if (w.proxy_id) {
+        const lockActive = Boolean(w.ip_lock);
+        let proxyCellHtml = "";
+        if (!w.proxy_id) {
+          const bareLockChip = lockActive
+            ? `<button type="button" class="ops-badge warn ai-quota-btn" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="1" title="已开启禁直连保护（未绑代理将拦截启动），点击关闭">禁直连锁已开</button>`
+            : "";
+          proxyCellHtml = `<div class="aiw-proxy-row">
+            <button type="button" class="aiw-bind-proxy" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="绑定独立住宅或 ISP 代理"><svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>绑定独立代理</span></button>
+            ${bareLockChip}
+          </div>`;
+        } else {
           const fl = flagOf(w.proxy_country);
           const cn = countryNameZh(w.proxy_country);
           const ipPart = w.proxy_exit_ip || (w.proxy_host ? `${w.proxy_host}:${w.proxy_port}` : w.proxy_name);
-          proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || w.proxy_name || "独立代理";
+          const proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || w.proxy_name || "独立代理";
+          const lockPill = w.ip_drifted
+            ? `<button type="button" class="ops-badge danger ai-quota-btn" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="1" title="出口 IP 已偏离锁定值 ${esc(w.locked_exit_ip)}，点击解除锁定">IP 漂移已锁</button>`
+            : `<button type="button" class="ops-badge ${lockActive ? "ok" : ""} ai-quota-btn" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="${lockActive ? "1" : "0"}" title="${lockActive ? "出口 IP 漂移时自动拦截启动，点击解锁" : "锁定当前出口 IP，漂移时阻止启动"}"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>${lockActive ? "已锁 IP" : "锁定 IP"}</span></button>`;
+          const conflictPill = w.shared_ip_conflict
+            ? `<span class="ops-badge warn" title="同平台其他窗口共用此出口 IP">共用 IP</span>`
+            : "";
+          proxyCellHtml = `<div class="aiw-proxy-row">
+            <button type="button" class="aiw-proxy-pill" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="点击更换代理：${esc(proxyLabel)}"><span>${esc(proxyLabel)}</span><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            ${lockPill}${conflictPill}
+          </div>`;
         }
-        const lockActive = Boolean(w.ip_lock);
-        const lockBtn = `<button type="button" class="ops-badge ${lockActive ? "ok" : ""} ai-quota-btn" style="margin-top:4px" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="${lockActive ? "1" : "0"}" title="${esc(lockActive ? "已开启固定 IP 防跳锁：未绑代理或出口 IP 变动时将阻止启动" : "点击开启固定出口 IP 防跳锁")}">
-          <span class="ai-q-dot" aria-hidden="true"></span>
-          <span>${lockActive ? (w.locked_exit_ip ? `已锁 IP (${w.locked_exit_ip})` : "已锁固定 IP") : "开启固定 IP 锁"}</span>
-        </button>`;
-
-        const gradeCls = w.stability_grade === "hardened" ? "ok" : (w.stability_grade === "at_risk" ? "danger" : "warn");
-        const issueHint = (w.issues && w.issues.length) ? w.issues[0] : "真机硬件、WebRTC 与代理时区均已对齐";
 
         return `<tr>
           <td>
-            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px">
-              <span class="social-pill" style="background:${meta.color}">${brandIcon(meta.icon)}<span>${esc(meta.label)}</span></span>
-              <strong style="font-size:13px">#${seq} · ${esc(w.name)}</strong>${runBadge}
-            </div>
-            <div class="muted" style="font-size:11.5px;margin-top:4px">
-              ${esc(w.hardware_short)} · ${esc(w.browser_language)} · ${esc(w.browser_timezone)}
+            <div class="vault-site-cell">
+              <span class="vault-brand-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+              <div class="vault-site-meta">
+                <div style="display:flex;align-items:center;gap:5px;min-width:0">
+                  ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
+                  <span class="vault-site-title" title="${esc(w.name)}">${esc(displayTitle)}</span>
+                  ${runBadge}
+                </div>
+                <div class="vault-site-sub" title="${esc(w.hardware_short + " · " + w.browser_language + " · " + w.browser_timezone)}">${esc(w.hardware_short)} · ${esc(w.browser_language)} · ${esc(w.browser_timezone)}</div>
+              </div>
             </div>
           </td>
           <td>
             <div>${fpSelect}</div>
-            <div>${webrtcChip}</div>
+            ${hardenChip ? `<div>${hardenChip}</div>` : ""}
           </td>
-          <td>
-            <div class="ai-proxy-cell">
-              <span style="max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${w.proxy_id ? "var(--text)" : "var(--warn)"}" title="${esc(proxyLabel)}">${esc(proxyLabel)}</span>
-              <button type="button" class="ai-proxy-edit" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" title="绑定或更换独立住宅代理 IP" ${isRunning ? "disabled" : ""}>${icon("edit")}</button>
-            </div>
-            <div>${lockBtn}</div>
-          </td>
-          <td>
-            <div><span class="ops-badge ${gradeCls}"><span class="ai-q-dot" aria-hidden="true"></span><span>${esc(w.stability_label)} · ${w.stability_score}分</span></span></div>
-            <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.35">${esc(issueHint)}</div>
-          </td>
-          <td style="text-align:right;white-space:nowrap">
+          <td>${proxyCellHtml}</td>
+          <td style="text-align:right"><div class="action-cell" style="justify-content:flex-end;gap:4px">
             ${isRunning
               ? `<button class="btn small" type="button" data-ai-stop="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
-              : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开窗口</button>`}
-            ${w.needs_harden
-              ? `<button class="btn small" type="button" data-ai-harden="${esc(w.profile_id)}" title="一键修复同宿主真机画像、WebRTC 锁代理与时区对齐">一键加固</button>`
-              : `<button class="btn small" type="button" data-ai-fp="${esc(w.profile_id)}" title="查看或微调底层指纹参数">指纹</button>`}
-            <button class="btn small ghost" type="button" data-ai-remove="${esc(w.profile_id)}" title="从防封列表移出（保留原浏览器窗口）">移出</button>
-          </td>
+              : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
+            <button class="icon-btn" type="button" data-ai-fp="${esc(w.profile_id)}" title="编辑窗口与指纹参数" aria-label="编辑窗口与指纹参数">${icon("sliders")}</button>
+            <button class="icon-btn danger" type="button" data-ai-remove="${esc(w.profile_id)}" title="从列表移出（保留原窗口）" aria-label="移出列表">${icon("trash")}</button>
+          </div></td>
         </tr>`;
       }).join("");
     } catch (err) {
