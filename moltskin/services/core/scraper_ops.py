@@ -905,12 +905,49 @@ def export_records_jsonl(job_id: str | None = None) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def capture_live_window_page(payload: dict[str, Any]) -> dict[str, Any]:
-    """Capture and extract structured fields directly from an already-open browser window."""
-    profile_id = str(payload.get("profile_id") or "").strip()
-    if not profile_id:
-        raise ValueError("请先选择一个正在运行的浏览器窗口")
+_AI_ONLY_PLATFORMS = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
+_NAME_BRAND_FIXES = (
+    ("linkedin", "linkedin"),
+    ("tiktok", "tiktok"),
+    ("instagram", "instagram"),
+    ("youtube", "youtube"),
+    ("facebook", "facebook"),
+    ("reddit", "reddit"),
+    ("pinterest", "pinterest"),
+    ("discord", "discord"),
+    ("telegram", "telegram"),
+    ("x ·", "x"),
+    ("x ", "x"),
+)
 
+
+def _is_ai_chat_only_profile(name: str, social_platform: str | None) -> bool:
+    plats = {p.strip().lower() for p in str(social_platform or "").split(",") if p.strip()}
+    if plats and plats.issubset(_AI_ONLY_PLATFORMS):
+        return True
+    low_name = str(name or "").strip().lower()
+    return "防封稳定窗" in low_name or any(low_name.startswith(k) for k in _AI_ONLY_PLATFORMS)
+
+
+def _normalized_profile_platform(conn, profile_id: str, name: str, social_platform: str | None) -> str:
+    cur = str(social_platform or "").strip().lower()
+    low_name = str(name or "").strip().lower()
+    for prefix, slug in _NAME_BRAND_FIXES:
+        if low_name.startswith(prefix) and cur != slug:
+            conn.execute("UPDATE profiles SET social_platform=? WHERE id=?", (slug, profile_id))
+            return slug
+    return cur
+
+
+def capture_live_window_page(payload: dict[str, Any]) -> dict[str, Any]:
+    """Capture structured fields either by navigating to `target_url` or reading an already-open window."""
+    from . import launcher
+
+    raw_url = str(payload.get("target_url") or "").strip()
+    if raw_url and not raw_url.startswith(("http://", "https://")):
+        raw_url = "https://" + raw_url
+
+    profile_id = str(payload.get("profile_id") or "").strip()
     template_key = str(payload.get("template_key") or "kol_contact").strip()
     if template_key not in SCRAPER_TEMPLATES:
         template_key = "kol_contact"
@@ -923,40 +960,78 @@ def capture_live_window_page(payload: dict[str, Any]) -> dict[str, Any]:
     else:
         schema_fields = list(SCRAPER_TEMPLATES[template_key]["default_fields"])
 
-    scroll_rounds = max(0, min(5, int(payload.get("scroll_rounds") or 0)))
+    scroll_rounds = max(0, min(5, int(payload.get("scroll_rounds") or (1 if raw_url else 0))))
     save_record = bool(payload.get("save_record", True))
+    swap_out_after = bool(payload.get("swap_out_after", True))
     requested_job_id = str(payload.get("job_id") or "").strip()
 
     with db.session() as conn:
-        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
-        if prof is None:
-            raise KeyError("指定的浏览器窗口不存在")
+        if not profile_id and raw_url:
+            cand_rows = conn.execute(
+                "SELECT * FROM profiles WHERE COALESCE(store_guard_enabled, 0) = 0 ORDER BY created_at ASC"
+            ).fetchall()
+            chosen = next(
+                (r for r in cand_rows if not _is_ai_chat_only_profile(r["name"], r["social_platform"])),
+                cand_rows[0] if cand_rows else None,
+            )
+            if chosen is None:
+                raise ValueError("当前没有可用于采集的小号窗口，请先创建一个普通浏览窗口")
+            prof = chosen
+            profile_id = prof["id"]
+        else:
+            if not profile_id:
+                raise ValueError("请先选择一个浏览器窗口")
+            prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+            if prof is None:
+                raise KeyError("指定的浏览器窗口不存在")
+
         if int(prof["store_guard_enabled"] or 0) == 1:
             raise ValueError("该窗口已开启跨境店铺防关联保护，禁止用于网页采集")
+
         active_sess = conn.execute(
             "SELECT id FROM sessions WHERE profile_id=? AND state IN ('starting','running') LIMIT 1",
             (profile_id,),
         ).fetchone()
-        is_running = active_sess is not None or str(prof["status"] or "") == "running"
-        if not is_running:
-            raise ValueError("该窗口尚未打开，请先打开窗口进入目标网页后再点击抓取")
+        was_running = active_sess is not None or str(prof["status"] or "") == "running"
+        if not raw_url and not was_running:
+            raise ValueError("该窗口尚未打开，请先打开窗口或切换到「输入网址抓取」")
 
-    profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
-    for _ in range(scroll_rounds):
-        try:
-            cdp.scroll(profile_dir, delta_y=560.0, humanize_input=True)
-            time.sleep(0.2)
-        except Exception:  # noqa: BLE001
-            break
+    launched_here = False
+    memory_governor.acquire_lease(profile_id, "scraper:single_capture")
+    try:
+        if raw_url and not was_running:
+            memory_governor.ensure_capacity_for_launch(profile_id, force_evict_idle=True)
+            launcher.launch(profile_id, actor="scraper_single", background=True)
+            launched_here = True
+            time.sleep(0.6)
 
-    req_fields = schema_fields[:12] if template_key == "custom_schema" else None
-    snap = cdp.snapshot(
-        profile_dir,
-        max_elements=160,
-        include_text=True,
-        requested_fields=req_fields,
-    )
-    snap_url = str(snap.get("url") or "").strip() or "https://local.page/"
+        profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
+        if raw_url:
+            cdp.navigate(profile_dir, raw_url, wait_until="domcontentloaded", timeout=18.0)
+
+        for _ in range(scroll_rounds):
+            try:
+                cdp.scroll(profile_dir, delta_y=560.0, humanize_input=True)
+                time.sleep(0.2)
+            except Exception:  # noqa: BLE001
+                break
+
+        req_fields = schema_fields[:12] if template_key == "custom_schema" else None
+        snap = cdp.snapshot(
+            profile_dir,
+            max_elements=160,
+            include_text=True,
+            requested_fields=req_fields,
+        )
+    finally:
+        memory_governor.release_lease(profile_id)
+        if raw_url and swap_out_after and launched_here and not int(prof["pinned_resident"] or 0):
+            try:
+                memory_governor.hibernate_profile(profile_id, reason="scraper_single_swap", force=False)
+            except Exception:  # noqa: BLE001
+                pass
+
+    snap_url = str(snap.get("url") or raw_url or "").strip() or "https://local.page/"
     snap_title = str(snap.get("title") or "").strip()
     snap_text = str(snap.get("text") or "").strip()
     snap_elements = snap.get("elements") if isinstance(snap.get("elements"), list) else []
@@ -999,7 +1074,7 @@ def capture_live_window_page(payload: dict[str, Any]) -> dict[str, Any]:
                 if existing_j:
                     target_job_id = existing_j["id"]
         if not target_job_id:
-            default_name = f"当前网页抓取 · {SCRAPER_TEMPLATES[template_key]['label']}"
+            default_name = f"单页抓取 · {SCRAPER_TEMPLATES[template_key]['label']}"
             with db.session() as conn:
                 existing_auto = conn.execute(
                     "SELECT id FROM scraper_jobs WHERE name=? AND template_key=? LIMIT 1",
@@ -1059,7 +1134,7 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
                 "SELECT DISTINCT profile_id FROM sessions WHERE state IN ('starting','running')"
             ).fetchall()
         }
-        eligible_pool = conn.execute(
+        raw_pool = conn.execute(
             """
             SELECT p.id, p.name, p.social_platform, p.status, px.country AS proxy_country, px.exit_ip
               FROM profiles p
@@ -1068,6 +1143,13 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
              ORDER BY p.created_at ASC
             """
         ).fetchall()
+        eligible_pool: list[dict[str, Any]] = []
+        for r in raw_pool:
+            d = dict(r)
+            d["social_platform"] = _normalized_profile_platform(conn, d["id"], d["name"], d.get("social_platform"))
+            if _is_ai_chat_only_profile(d["name"], d["social_platform"]):
+                continue
+            eligible_pool.append(d)
 
     total_records = len(all_rec_rows)
     exported_cnt = sum(1 for r in all_rec_rows if int(r["exported_to_social"] or 0) == 1)
@@ -1082,8 +1164,7 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
 
     hydrated_pool: list[dict[str, Any]] = []
     running_pool_cnt = 0
-    for r in eligible_pool:
-        item = dict(r)
+    for item in eligible_pool:
         is_run = item["id"] in running_sids or str(item.get("status") or "") == "running"
         item["is_running"] = is_run
         if is_run:

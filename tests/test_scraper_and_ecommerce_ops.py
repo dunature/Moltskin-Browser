@@ -718,18 +718,52 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
     assert blocked_res["blocked_by_verification"] is True
     assert blocked_res["saved"] is False
 
-    # 5. Dashboard HTML renders all 3 plain-Chinese scraper pages with zero obscure jargon
+    # 5. AI chat window & brand-name normalization + single-URL capture
+    ai_win = api.post(
+        "/api/v1/profiles",
+        json={"name": "ChatGPT · 防封稳定窗", "social_platform": "chatgpt"},
+    ).json()["data"]
+    li_win = api.post(
+        "/api/v1/profiles",
+        json={"name": "LinkedIn · B2B 品牌号", "social_platform": "shopify"},
+    ).json()["data"]
+
+    dash2 = api.get("/api/v1/scraper-ops/dashboard").json()["data"]
+    elig_ids = {p["id"] for p in dash2["eligible_profiles"]}
+    assert ai_win["id"] not in elig_ids
+    li_entry = next(p for p in dash2["eligible_profiles"] if p["id"] == li_win["id"])
+    assert li_entry["social_platform"] == "linkedin"
+
+    monkeypatch.setattr(cdp, "navigate", lambda *_a, **_k: {"ok": True})
+    monkeypatch.setattr(
+        cdp,
+        "snapshot",
+        lambda *_a, **_k: {
+            "url": "https://acme-hardware.io/contact",
+            "title": "Acme Hardware | Contact Us",
+            "text": "Wholesale & OEM inquiries: sales@acme-hardware.io · Tel +1 415-555-0199",
+            "elements": [],
+        },
+    )
+    url_cap = api.post(
+        "/api/v1/scraper-ops/capture-live",
+        json={"profile_id": scout_win["id"], "target_url": "acme-hardware.io/contact", "template_key": "b2b_lead_directory"},
+    ).json()["data"]
+    assert url_cap["saved"] is True
+    assert "sales@acme-hardware.io" in url_cap["emails"]
+
+    # 6. Dashboard HTML renders all 3 plain-Chinese scraper pages with zero obscure jargon
     html = api.get("/").text
     for expected in (
         'id="page-scraper-hub"',
         'id="page-scraper-live"',
         'id="page-scraper-results"',
         "批量采集任务",
-        "抓取当前网页",
+        "单页即时抓取",
         "采集结果与导出",
     ):
         assert expected in html
-    for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照"):
+    for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照", "粘贴网页文字提取邮箱与线索"):
         assert forbidden not in html
 
 

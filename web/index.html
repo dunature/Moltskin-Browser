@@ -4699,7 +4699,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span class="count" id="navScraperJobs" hidden>0</span>
         </a>
         <a class="nav-item" href="#/scraper-live" data-page="scraper-live">
-          <svg class="i"><use href="#i-eye"/></svg><span>抓取当前网页</span>
+          <svg class="i"><use href="#i-eye"/></svg><span>单页即时抓取</span>
         </a>
         <a class="nav-item" href="#/scraper-results" data-page="scraper-results">
           <svg class="i"><use href="#i-export"/></svg><span>采集结果与导出</span>
@@ -6534,12 +6534,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ 数据采集工作台 2：抓取当前网页 ============ -->
+    <!-- ============ 数据采集工作台 2：单页即时抓取 ============ -->
     <section class="page" id="page-scraper-live" data-page="scraper-live">
       <header class="page-head">
         <div class="page-title">
-          <h1>抓取当前网页</h1>
-          <p>不用建批量队列：直接从当前已打开的浏览器窗口提取邮箱、电话、达人粉丝数或商品评价，也可粘贴文字提取</p>
+          <h1>单页即时抓取</h1>
+          <p>输入单个网址用指定小号窗口打开并提取，或直接抓取当前已打开窗口正在浏览的页面</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="slGoResultsBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>查看全部结果</span></button>
@@ -6549,49 +6549,66 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="ecom-dual-grid">
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>从已打开的浏览器窗口直接抓取</strong>
-              <select class="select" id="slLiveTemplate" style="width:auto;min-width:175px;height:30px;font-size:12px" aria-label="选择要提取的内容类型">
-                <option value="kol_contact">提取：达人账号 / 粉丝 / 邮箱</option>
-                <option value="b2b_lead_directory">提取：公司邮箱 / 电话 / 网址</option>
-                <option value="social_pain_points">提取：评论区槽点 / 求推荐原话</option>
-                <option value="ecommerce_product_reviews">提取：商品价格 / 评分 / 差评</option>
-                <option value="custom_schema">提取：网页标题 / 价格 / 邮箱</option>
-              </select>
+              <strong>选择抓取方式</strong>
+              <div class="segmented" id="slModeTabs" role="tablist" aria-label="单页抓取模式">
+                <button type="button" class="active" data-sl-mode="url">输入网址抓取</button>
+                <button type="button" data-sl-mode="open" id="slOpenTabBtn">已打开窗口 (0)</button>
+              </div>
             </div>
             <div class="ecom-panel-body">
-              <div id="slLiveResultWrap" hidden></div>
-              <div id="slEligibleWindowsList" style="display:flex;flex-direction:column;gap:8px"></div>
+              <div class="field">
+                <label for="slLiveTemplate">要提取什么内容</label>
+                <select class="select" id="slLiveTemplate">
+                  <option value="kol_contact">TikTok / IG 达人账号、粉丝数与合作邮箱</option>
+                  <option value="b2b_lead_directory">独立站 / 企业页邮箱、电话与社媒链接</option>
+                  <option value="social_pain_points">Reddit / X 帖子槽点与求推荐原话</option>
+                  <option value="ecommerce_product_reviews">Amazon / 电商商品价格、评分与差评</option>
+                  <option value="custom_schema">通用网页标题、价格、邮箱与正文摘要</option>
+                </select>
+              </div>
+
+              <!-- 模式 A：输入单个网址直接抓取 -->
+              <div id="slUrlModePane" style="display:flex;flex-direction:column;gap:11px">
+                <div class="field">
+                  <label for="slTargetUrl">目标网页网址</label>
+                  <input class="input" id="slTargetUrl" dir="ltr" spellcheck="false" placeholder="https://www.tiktok.com/@creator 或 https://brand.com/contact">
+                </div>
+                <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:10px">
+                  <div class="field">
+                    <label for="slWindowPicker">使用哪个小号窗口抓取</label>
+                    <select class="select" id="slWindowPicker"></select>
+                  </div>
+                  <div class="field">
+                    <label for="slUrlSwapMode">抓完后窗口处理</label>
+                    <select class="select" id="slUrlSwapMode">
+                      <option value="1">抓完自动休眠省内存</option>
+                      <option value="0">保持窗口打开</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;padding-top:2px">
+                  <button class="btn primary" type="button" id="slRunUrlCaptureBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg><span>立即抓取此网页</span></button>
+                  <span class="muted" style="font-size:11.5px">跨境店铺与 AI 聊天窗口已自动排除</span>
+                </div>
+              </div>
+
+              <!-- 模式 B：仅列出当前真正已打开的窗口 -->
+              <div id="slOpenModePane" style="display:flex;flex-direction:column;gap:9px" hidden>
+                <div id="slRunningWindowsList" style="display:flex;flex-direction:column;gap:8px"></div>
+              </div>
             </div>
           </section>
 
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>粘贴网页文字提取邮箱与线索</strong>
-              <span class="ops-badge ok">自动识别邮箱 / 电话 / 价格</span>
+              <strong>本次抓取结果预览</strong>
+              <span class="ops-badge" id="slPreviewBadge">等待抓取</span>
             </div>
-            <div class="ecom-panel-body">
-              <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:10px">
-                <div class="field">
-                  <label for="slPasteUrl">来源网址（选填）</label>
-                  <input class="input" id="slPasteUrl" dir="ltr" placeholder="https://www.tiktok.com/@creator_name">
-                </div>
-                <div class="field">
-                  <label for="slPasteTemplate">提取类型</label>
-                  <select class="select" id="slPasteTemplate">
-                    <option value="kol_contact">达人邮箱与粉丝数</option>
-                    <option value="b2b_lead_directory">公司邮箱与电话</option>
-                    <option value="social_pain_points">评论痛点与求购原话</option>
-                    <option value="ecommerce_product_reviews">商品价格与差评</option>
-                  </select>
-                </div>
-              </div>
-              <div class="field">
-                <label for="slPasteText">粘贴复制下来的达人主页简介、关于我们或评论区文字</label>
-                <textarea class="textarea" id="slPasteText" rows="5" placeholder="例如：@desk_creator · 148.5K Followers · 商务合作邮箱 collab@deskminimal.co · 专注桌面数码测评"></textarea>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px">
-                <button class="btn primary" type="button" id="slRunPasteExtractBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg><span>提取并存入结果库</span></button>
-                <span class="muted" style="font-size:11.5px">自动过滤无效邮箱并归档至采集结果</span>
+            <div class="ecom-panel-body" id="slLiveResultWrap">
+              <div class="panel-empty-clean" style="padding:38px 18px">
+                <span class="empty-badge"><svg class="i"><use href="#i-eye"/></svg></span>
+                <strong>尚未抓取页面</strong>
+                <span>在左侧输入单个网址点击「立即抓取」，或从已打开的浏览器窗口抓取后，提取到的邮箱、电话、账号和评价将显示在这里</span>
               </div>
             </div>
           </section>
@@ -20397,7 +20414,10 @@ function openLiveViewport(profileId) {
     if ($("sjFields")) $("sjFields").value = SCRAPER_TPL_FIELDS[presetTpl] || SCRAPER_TPL_FIELDS.kol_contact;
     if ($("sjName") && preset) $("sjName").placeholder = `例如：${preset.defaultName}`;
     if ($("sjUrls") && preset) $("sjUrls").placeholder = preset.urlPlaceholder;
-    const sorted = [...(state.profiles || [])].sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
+    const eligibleIds = new Set((scraperDash?.eligible_profiles || []).map((x) => x.id));
+    const sorted = [...(state.profiles || [])]
+      .filter((p) => Boolean(p.store_guard_enabled) || !eligibleIds.size || eligibleIds.has(p.id))
+      .sort((a, b) => profileSeq(a.id) - profileSeq(b.id));
     if ($("sjPoolGrid")) {
       $("sjPoolGrid").innerHTML = sorted.map((p) => {
         const guarded = Boolean(p.store_guard_enabled);
@@ -20410,21 +20430,106 @@ function openLiveViewport(profileId) {
     openModal("scraperJobMask");
   }
 
+  let slCaptureMode = "url"; // 'url' | 'open'
+  let slModeUserTouched = false;
+
+  function applySlCaptureModeDom(mode) {
+    slCaptureMode = mode === "open" ? "open" : "url";
+    document.querySelectorAll("#slModeTabs [data-sl-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.slMode === slCaptureMode);
+    });
+    if ($("slUrlModePane")) $("slUrlModePane").hidden = slCaptureMode !== "url";
+    if ($("slOpenModePane")) $("slOpenModePane").hidden = slCaptureMode !== "open";
+  }
+
+  function renderSingleCaptureResult(res) {
+    const wrap = $("slLiveResultWrap");
+    const badge = $("slPreviewBadge");
+    if (!wrap) return;
+    if (res.blocked_by_verification) {
+      if (badge) { badge.className = "ops-badge danger"; badge.textContent = "遇验证已暂停"; }
+      wrap.innerHTML = `<div class="ecom-probe-box" style="border-color:#fca5a5;background:#fef2f2">
+        <strong style="color:#b91c1c;font-size:13px">⛔ ${esc(res.warning || "当前页面出现人机验证，已自动停下避免伤号")}</strong>
+        <div class="muted" style="font-size:12px">页面：${esc(res.page_url || "")} · 请在对应浏览器窗口手动查看或更换代理窗口。</div>
+      </div>`;
+      return;
+    }
+    if (badge) { badge.className = "ops-badge ok"; badge.textContent = "✓ 已存入结果库"; }
+    const ex = res.extracted || {};
+    const emails = res.emails || [];
+    const phones = res.phones || [];
+    const kvRows = Object.entries(ex)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "—")
+      .map(([k, v]) => `<div class="pf-check-row" style="padding:7px 10px">
+        <span class="muted" style="font-size:12px;flex:none;min-width:72px">${esc(FIELD_LABELS_ZH[k] || k)}</span>
+        <span style="font-size:12.5px;font-weight:560;color:var(--text);word-break:break-word;text-align:right">${esc(String(v).slice(0, 140))}</span>
+      </div>`)
+      .join("");
+    wrap.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <div>
+          <div style="font-size:13px;font-weight:620;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(res.page_title || res.page_url)}</div>
+          <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(res.page_url)} · 窗口：${esc(res.profile_name || "")}</div>
+        </div>
+        ${(emails.length || phones.length) ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${emails.map((em) => `<span class="ops-badge ok">邮箱：${esc(em)}</span>`).join("")}
+          ${phones.map((ph) => `<span class="ops-badge accent">电话：${esc(ph)}</span>`).join("")}
+        </div>` : ""}
+        <div class="pf-check-list">${kvRows || `<div class="muted" style="font-size:12px;padding:8px">已读取页面正文：${esc((res.text_preview || "").slice(0, 180) || "无文本")}</div>`}</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
+          ${emails.length ? `<button class="btn small" type="button" data-sl-copy-em="${esc(emails.join(", "))}">复制邮箱</button>` : ""}
+          <button class="btn small primary" type="button" data-sl-goto-res="1">去结果库查看 / 导出 →</button>
+        </div>
+      </div>`;
+  }
+
   function renderScraperLivePage() {
     if (!scraperDash) return;
     const eligible = scraperDash.eligible_profiles || [];
-    const listEl = $("slEligibleWindowsList");
-    if (!listEl) return;
-    if (!eligible.length) {
-      listEl.innerHTML = `<div class="panel-empty-clean" style="padding:28px 16px"><strong>暂无可用于采集的小号窗口</strong><span>跨境店铺窗口已自动保护排除；请先创建一个普通浏览或社媒小号窗口</span></div>`;
+    const running = eligible.filter((p) => Boolean(p.is_running) || p.status === "running");
+
+    if ($("slOpenTabBtn")) {
+      $("slOpenTabBtn").textContent = `已打开窗口 (${running.length})`;
+    }
+    if (!slModeUserTouched) {
+      applySlCaptureModeDom(running.length > 0 ? "open" : "url");
+    }
+
+    // Populate clean 1-line window <select> in Mode A
+    const winSel = $("slWindowPicker");
+    if (winSel) {
+      const prev = winSel.value;
+      winSel.innerHTML = eligible.length
+        ? eligible.map((p) => {
+            const seq = profileSeq(p.id);
+            const stTag = (p.is_running || p.status === "running") ? " · 已打开" : "";
+            const pxTag = p.exit_ip ? ` · ${p.proxy_country || ""} ${p.exit_ip}`.trim() : "";
+            return `<option value="${esc(p.id)}">${seq ? `#${seq} ` : ""}${esc(p.name)}${esc(stTag)}${esc(pxTag)}</option>`;
+          }).join("")
+        : `<option value="">暂无可用采集窗口（请先新建小号窗口）</option>`;
+      if (prev && eligible.some((x) => x.id === prev)) winSel.value = prev;
+    }
+
+    // Populate Mode B: ONLY actually running windows (never dump 12 closed windows!)
+    const runListEl = $("slRunningWindowsList");
+    if (!runListEl) return;
+    if (!running.length) {
+      const quickOpts = eligible.map((p) => `<option value="${esc(p.id)}">#${profileSeq(p.id)} ${esc(p.name)}</option>`).join("");
+      runListEl.innerHTML = `<div class="ecom-probe-box" style="padding:16px">
+        <strong style="font-size:13px;color:var(--text)">当前没有正在打开的采集窗口</strong>
+        <span class="muted" style="font-size:12px">你可以切回「输入网址抓取」直接填链接抓，或者从下方选一个小号窗口先打开登录：</span>
+        ${eligible.length ? `<div style="display:flex;align-items:center;gap:8px;padding-top:4px">
+          <select class="select" id="slQuickOpenSelect" style="flex:1;height:32px;font-size:12.5px">${quickOpts}</select>
+          <button class="btn small primary" type="button" id="slQuickOpenBtn">打开窗口</button>
+        </div>` : ""}
+      </div>`;
       return;
     }
-    const sorted = [...eligible].sort((a, b) => Number(Boolean(b.is_running)) - Number(Boolean(a.is_running)));
-    listEl.innerHTML = sorted.map((p) => {
+
+    runListEl.innerHTML = running.map((p) => {
       const seq = profileSeq(p.id);
       const platSlug = String(p.social_platform || "").split(",")[0].trim();
       const meta = SOCIAL_META[platSlug] || { color: "#334155", icon: "web" };
-      const isRun = Boolean(p.is_running) || p.status === "running";
       const ipTxt = p.exit_ip ? `${p.proxy_country || ""} ${p.exit_ip}`.trim() : "未绑代理（本机网络）";
       return `<div class="ecom-matrix-row">
         <div class="ecom-matrix-top">
@@ -20433,16 +20538,12 @@ function openLiveViewport(profileId) {
             <div style="min-width:0">
               <div style="display:flex;align-items:center;gap:6px">
                 <strong style="font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${seq ? `#${seq} ` : ""}${esc(p.name)}</strong>
-                ${isRun ? '<span class="ops-badge ok">已打开</span>' : '<span class="ops-badge">未打开</span>'}
+                <span class="ops-badge ok">运行中</span>
               </div>
               <div class="muted" style="font-size:11px">${esc(ipTxt)}</div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;flex:none">
-            ${isRun
-              ? `<button class="btn small primary" type="button" data-sl-capture="${esc(p.id)}">抓取当前页</button>`
-              : `<button class="btn small" type="button" data-sl-open-win="${esc(p.id)}">先打开窗口</button>`}
-          </div>
+          <button class="btn small primary" type="button" data-sl-capture="${esc(p.id)}">抓取当前页面</button>
         </div>
       </div>`;
     }).join("");
@@ -20541,7 +20642,7 @@ function openLiveViewport(profileId) {
         <div class="ecom-posture-card">
           <div class="ecom-posture-top">
             <span class="ecom-posture-k"><svg class="i" style="width:13px;height:13px;flex:none" aria-hidden="true"><use href="#i-window"/></svg><span>可用采集窗口</span></span>
-            <button class="ecom-posture-act" type="button" data-scr-goto="scraper-live">抓当前页 →</button>
+            <button class="ecom-posture-act" type="button" data-scr-goto="scraper-live">单页抓取 →</button>
           </div>
           <div class="ecom-posture-v">${s.eligible_pool_windows || 0} 个可用（已打开 ${s.running_pool_windows || 0} 个）</div>
           <div class="ecom-posture-sub">跨境店铺窗口已自动排除保护</div>
@@ -20673,11 +20774,58 @@ function openLiveViewport(profileId) {
     } catch (err) { toast(err.message, true); }
   });
 
-  // Page 2: Live Window Capture & Paste Text Extraction Handlers
+  // Page 2: Single-Page Instant Capture (URL or Running Window) Handlers
+  $("slModeTabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sl-mode]");
+    if (!btn) return;
+    slModeUserTouched = true;
+    applySlCaptureModeDom(btn.dataset.slMode);
+  });
+
+  $("slRunUrlCaptureBtn")?.addEventListener("click", async () => {
+    const targetUrl = ($("slTargetUrl")?.value || "").trim();
+    const pid = $("slWindowPicker")?.value || "";
+    const tpl = $("slLiveTemplate")?.value || "kol_contact";
+    const swapAfter = $("slUrlSwapMode")?.value !== "0";
+    if (!targetUrl) return toast("请先输入要抓取的网页网址", true);
+    const btn = $("slRunUrlCaptureBtn");
+    btn.disabled = true;
+    if ($("slPreviewBadge")) { $("slPreviewBadge").className = "ops-badge accent"; $("slPreviewBadge").textContent = "正在抓取…"; }
+    try {
+      toast("正在用所选小号窗口打开网页并提取内容…");
+      const res = await api("/scraper-ops/capture-live", {
+        method: "POST",
+        body: JSON.stringify({
+          profile_id: pid,
+          target_url: targetUrl,
+          template_key: tpl,
+          swap_out_after: swapAfter,
+          save_record: true,
+        }),
+      });
+      renderSingleCaptureResult(res);
+      if (res.blocked_by_verification) {
+        toast(res.warning || "检测到页面验证，已自动停下保护账号", true);
+      } else {
+        toast(`抓取完成${(res.emails || []).length ? `（提取到邮箱：${res.emails[0]}）` : ""}`);
+        await refresh({ silent: true });
+        await window.loadScraperHub();
+      }
+    } catch (err) {
+      if ($("slPreviewBadge")) { $("slPreviewBadge").className = "ops-badge danger"; $("slPreviewBadge").textContent = "抓取失败"; }
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $("page-scraper-live")?.addEventListener("click", async (e) => {
-    const openWinBtn = e.target.closest("[data-sl-open-win]");
-    if (openWinBtn) {
-      await startProfile(openWinBtn.dataset.slOpenWin);
+    if (e.target.closest("#slQuickOpenBtn")) {
+      const pid = $("slQuickOpenSelect")?.value || "";
+      if (!pid) return;
+      await startProfile(pid);
+      slModeUserTouched = true;
+      applySlCaptureModeDom("open");
       await window.loadScraperHub();
       return;
     }
@@ -20686,45 +20834,22 @@ function openLiveViewport(profileId) {
       const pid = capBtn.dataset.slCapture;
       const tpl = $("slLiveTemplate")?.value || "kol_contact";
       capBtn.disabled = true;
+      if ($("slPreviewBadge")) { $("slPreviewBadge").className = "ops-badge accent"; $("slPreviewBadge").textContent = "正在提取…"; }
       try {
-        toast("正在从已打开的网页提取数据…");
+        toast("正在从已打开窗口提取当前页面数据…");
         const res = await api("/scraper-ops/capture-live", {
           method: "POST",
           body: JSON.stringify({ profile_id: pid, template_key: tpl, save_record: true }),
         });
-        const wrap = $("slLiveResultWrap");
+        renderSingleCaptureResult(res);
         if (res.blocked_by_verification) {
-          if (wrap) {
-            wrap.hidden = false;
-            wrap.innerHTML = `<div class="ecom-probe-box" style="border-color:#fca5a5;background:#fef2f2">
-              <strong style="color:#b91c1c;font-size:13px">⛔ ${esc(res.warning || "当前页面正在显示人机验证，请先在窗口内手动完成后再抓取")}</strong>
-            </div>`;
-          }
           toast(res.warning || "检测到页面验证提示，已暂停抓取", true);
         } else {
-          const ex = res.extracted || {};
-          const emails = res.emails || [];
-          const kvHtml = Object.entries(ex)
-            .filter(([, v]) => v && String(v).trim() !== "—")
-            .map(([k, v]) => `<div><span class="muted">${esc(FIELD_LABELS_ZH[k] || k)}：</span><strong>${esc(String(v).slice(0, 90))}</strong></div>`)
-            .join("");
-          if (wrap) {
-            wrap.hidden = false;
-            wrap.innerHTML = `<div class="ecom-probe-box">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <strong style="font-size:13px">✓ 已抓取并存入结果库：${esc(res.page_title || res.page_url)}</strong>
-                <div style="display:flex;gap:6px">
-                  ${emails.length ? `<button class="btn small" type="button" data-sl-copy-em="${esc(emails.join(", "))}">复制邮箱 (${emails.length})</button>` : ""}
-                  <button class="btn small primary" type="button" data-sl-goto-res="1">查看结果库 →</button>
-                </div>
-              </div>
-              <div style="font-size:12px;display:flex;flex-direction:column;gap:3px">${kvHtml || "<span class='muted'>页面正文已解析入库</span>"}</div>
-            </div>`;
-          }
-          toast(`抓取成功${emails.length ? `（提取到邮箱：${emails[0]}）` : ""}`);
+          toast(`抓取成功${(res.emails || []).length ? `（提取到邮箱：${res.emails[0]}）` : ""}`);
           await window.loadScraperHub();
         }
       } catch (err) {
+        if ($("slPreviewBadge")) { $("slPreviewBadge").className = "ops-badge danger"; $("slPreviewBadge").textContent = "提取失败"; }
         toast(err.message, true);
       } finally {
         capBtn.disabled = false;
@@ -20739,42 +20864,6 @@ function openLiveViewport(profileId) {
     }
     if (e.target.closest("[data-sl-goto-res]")) {
       go("scraper-results");
-    }
-  });
-
-  $("slRunPasteExtractBtn")?.addEventListener("click", async () => {
-    const text = ($("slPasteText")?.value || "").trim();
-    if (!text) return toast("请先粘贴要提取的网页文字或达人简介", true);
-    const srcUrl = ($("slPasteUrl")?.value || "").trim() || "https://pasted-content.local/snippet";
-    const tpl = $("slPasteTemplate")?.value || "kol_contact";
-    const btn = $("slRunPasteExtractBtn");
-    btn.disabled = true;
-    try {
-      let targetJob = (scraperDash?.jobs || []).find((j) => j.template_key === tpl);
-      if (!targetJob) {
-        targetJob = await api("/scraper-ops/jobs", {
-          method: "POST",
-          body: JSON.stringify({
-            name: `文字粘贴提取 · ${$("slPasteTemplate")?.selectedOptions?.[0]?.textContent || "线索"}`,
-            template_key: tpl,
-            target_urls: [srcUrl],
-            swap_out_after: true,
-          }),
-        });
-      }
-      const createdRec = await api(`/scraper-ops/jobs/${encodeURIComponent(targetJob.id)}/records`, {
-        method: "POST",
-        body: JSON.stringify({ source_url: srcUrl, text }),
-      });
-      $("slPasteText").value = "";
-      await window.loadScraperHub();
-      const gotEm = createdRec?.data?.email;
-      toast(`已提取并存入结果库${gotEm ? `（识别到邮箱：${gotEm}）` : ""}`);
-      go("scraper-results");
-    } catch (err) {
-      toast(err.message, true);
-    } finally {
-      btn.disabled = false;
     }
   });
 
