@@ -47,7 +47,7 @@
 A single natural-language prompt coordinates **multiple isolated browser environments** in parallel across residential ISP proxies — streaming live 60fps viewports side-by-side inside the workspace while driving independent human-like cursors in the background without stealing OS window focus.
 
 <p align="center">
-  <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="Live 5-Window Concurrent AI Orchestration & CreepJS Verification">
+  <img src="docs/screenshots/en/live-multi-window-demo.gif" width="100%" alt="Live 4-Window Concurrent AI Orchestration & Approval Gate">
 </p>
 
 ---

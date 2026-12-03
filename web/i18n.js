@@ -263,7 +263,7 @@
     // Browser Windows toolbar & table
     "全部": ["All", "すべて", "Todos"],
     "已打开": ["Running", "起動中", "Abiertas"],
-    "未打开": ["Stopped", "停止中", "Cerradas"],
+    "未打开": ["Never Opened", "未起動", "Sin abrir"],
     "未运行": ["Stopped", "停止中", "Detenidas"],
     "异常": ["Error", "エラー", "Con error"],
     "打开": ["Launch", "開く", "Abrir"],
@@ -650,6 +650,96 @@
     "AI · 防封稳定环境": ["AI Anti-Ban", "AI 安定環境", "IA Estable"],
     "站点 / 平台": ["Platform / Site", "サイト / プラットフォーム", "Sitio / Plataforma"],
     "账号与密码": ["Credentials", "ID・パスワード", "Credenciales"],
+
+    // Status badges, Starter Profile Names, Starter Groups & Starter Tags
+    "已关闭": ["Stopped", "停止中", "Detenido"],
+    "已休眠": ["Sleeping", "休止中", "En reposo"],
+    "已休眠省内存": ["Sleeping (0 MB)", "メモリ節約休止中", "En reposo (0 MB)"],
+    "TikTok · 短视频主号": ["TikTok · Main Creator", "TikTok · メイン動画垢", "TikTok · Cuenta principal"],
+    "X · 推文运营号": ["X · Official Feed", "X · 公式フィード", "X · Cuenta oficial"],
+    "Instagram · 视觉种草号": ["Instagram · Visual Brand", "Instagram · ビジュアル垢", "Instagram · Marca visual"],
+    "YouTube · 频道主号": ["YouTube · Main Channel", "YouTube · メインチャンネル", "YouTube · Canal principal"],
+    "Facebook · 公共主页号": ["Facebook · Brand Page", "Facebook · 公式ページ", "Facebook · Página oficial"],
+    "LinkedIn · B2B 品牌号": ["LinkedIn · B2B Brand", "LinkedIn · B2B ブランド", "LinkedIn · Marca B2B"],
+    "Reddit · 社区口碑号": ["Reddit · Community", "Reddit · コミュニティ", "Reddit · Comunidad"],
+    "Pinterest · 灵感图钉号": ["Pinterest · Inspiration", "Pinterest · インスピレーション", "Pinterest · Inspiración"],
+    "Discord · 社群管理号": ["Discord · Server Admin", "Discord · サーバー管理", "Discord · Servidor"],
+    "Telegram · 频道运营号": ["Telegram · Channel Ops", "Telegram · チャンネル運用", "Telegram · Canal"],
+    "Gmail · 独立邮箱窗": ["Gmail · Dedicated Mail", "Gmail · 専用メール", "Gmail · Correo dedicado"],
+    "社媒 · 矩阵主号": ["Social · Main Matrix", "SNS · メイン運用", "Social · Matriz principal"],
+    "社媒 · 冷启动养号": ["Social · Warm-up", "SNS · ウォームアップ", "Social · Calentamiento"],
+    "社媒 · 社群私域": ["Social · Community", "SNS · コミュニティ", "Social · Comunidad"],
+    "电商 · 独立防关联店铺": ["E-Com · Isolated Stores", "EC · 分離ストア", "E-Com · Tiendas aisladas"],
+    "采集 · 轮转号池": ["Scraper · Rotation Pool", "収集 · ローテーション枠", "Scraper · Pool rotativo"],
+    "短视频": ["Short Video", "ショート動画", "Video corto"],
+    "主号": ["Primary", "メイン", "Principal"],
+    "推文": ["Posts", "ポスト", "Posts"],
+    "资讯": ["News", "ニュース", "Noticias"],
+    "图文": ["Carousel", "カルーセル", "Carrusel"],
+    "长视频": ["Long-form", "長尺動画", "Video largo"],
+    "公共主页": ["Page", "公式ページ", "Página"],
+    "品牌": ["Brand", "ブランド", "Marca"],
+    "职场": ["Business", "ビジネス", "Negocios"],
+    "社区": ["Community", "コミュニティ", "Comunidad"],
+    "图钉": ["Pins", "ピン", "Pines"],
+    "视觉引流": ["Visual SEO", "ビジュアル集客", "Tráfico visual"],
+    "社群": ["Server", "コミュニティ", "Comunidad"],
+    "服务器": ["Guild", "サーバー", "Servidor"],
+    "频道": ["Channel", "チャンネル", "Canal"],
+    "私域": ["Subscribers", "購読者", "Suscriptores"],
+    "防封稳态": ["Hardened", "BAN防止", "Protegido"],
+    "纯净真机": ["Pure Native", "ネイティブ", "Nativo puro"],
+    "微噪隔离": ["Subtle Noise", "微細ノイズ", "Ruido sutil"],
+    "TikTok 短视频发布与日常运营环境": [
+      "TikTok short-form publishing & daily operations profile",
+      "TikTok ショート動画投稿・日常運用プロファイル",
+      "Perfil de publicación y gestión diaria en TikTok",
+    ],
+    "X (Twitter) 推文发布与互动环境": [
+      "X (Twitter) posting & engagement profile",
+      "X (Twitter) 投稿・エンゲージメント運用プロファイル",
+      "Perfil de publicación e interacción en X (Twitter)",
+    ],
+    "Instagram 图文轮播与 Reels 运营环境": [
+      "Instagram carousel & Reels operations profile",
+      "Instagram カルーセル・Reels 運用プロファイル",
+      "Perfil de carruseles y Reels en Instagram",
+    ],
+    "YouTube 频道与 Shorts 创作环境": [
+      "YouTube channel & Shorts studio profile",
+      "YouTube チャンネル・Shorts 制作プロファイル",
+      "Perfil de estudio para canal y Shorts de YouTube",
+    ],
+    "Facebook 公共主页与内容运营环境": [
+      "Facebook brand page & content publishing profile",
+      "Facebook ページ・コンテンツ運用プロファイル",
+      "Perfil de página oficial y contenidos en Facebook",
+    ],
+    "LinkedIn 职场洞察与海外客户建联环境": [
+      "LinkedIn B2B brand & outbound networking profile",
+      "LinkedIn B2B ブランド・顧客開拓プロファイル",
+      "Perfil B2B y networking profesional en LinkedIn",
+    ],
+    "Reddit 垂直 Subreddit 讨论与养号环境": [
+      "Reddit niche community & karma warm-up profile",
+      "Reddit コミュニティ参加・ウォームアップ環境",
+      "Perfil de comunidades y calentamiento en Reddit",
+    ],
+    "Pinterest 视觉灵感与长尾搜索引流环境": [
+      "Pinterest visual boards & search traffic profile",
+      "Pinterest ボード運用・検索流入プロファイル",
+      "Perfil de tableros visuales y tráfico en Pinterest",
+    ],
+    "Discord 官方服务器与粉丝社群管理环境": [
+      "Discord official server & community management profile",
+      "Discord 公式サーバー・コミュニティ管理環境",
+      "Perfil de administración de servidor en Discord",
+    ],
+    "Telegram 订阅频道与群组广播环境": [
+      "Telegram broadcast channel & group operations profile",
+      "Telegram 配信チャンネル・グループ管理環境",
+      "Perfil de canal y difusión en Telegram",
+    ],
     "此刻，从哪一扇窗开始": ["Select a window or describe a task", "どのウィンドウから始めますか", "Elige una ventana para comenzar"],
     "暮色四合，彼岸正值白昼": ["Multi-window AI Studio Ready", "マルチウィンドウ AI 準備完了", "Estudio IA multi-ventana listo"],
     "午后好，风正顺，宜运行": ["Multi-window AI Studio Ready", "マルチウィンドウ AI 準備完了", "Estudio IA multi-ventana listo"],
@@ -1095,6 +1185,30 @@
       fr: (_, pre) => `${pre} Réseau local`,
     },
     {
+      re: /^已休眠\s*·\s*(\d+)页$/,
+      en: (_, n) => `Sleeping · ${n} tabs`,
+      ja: (_, n) => `休止中 · ${n}タブ`,
+      es: (_, n) => `En reposo · ${n} pest.`,
+      pt: (_, n) => `Em repouso · ${n} abas`,
+      fr: (_, n) => `En veille · ${n} onglets`,
+    },
+    {
+      re: /^(.+?)\s*·\s*防封稳定窗$/,
+      en: (_, p) => `${p} · Stable Window`,
+      ja: (_, p) => `${p} · 安定ウィンドウ`,
+      es: (_, p) => `${p} · Ventana estable`,
+      pt: (_, p) => `${p} · Janela estável`,
+      fr: (_, p) => `${p} · Fenêtre stable`,
+    },
+    {
+      re: /^(.+?)\s*·\s*([A-Z]{2})\s*店$/,
+      en: (_, p, reg) => `${p} · ${reg} Store`,
+      ja: (_, p, reg) => `${p} · ${reg} ストア`,
+      es: (_, p, reg) => `${p} · Tienda ${reg}`,
+      pt: (_, p, reg) => `${p} · Loja ${reg}`,
+      fr: (_, p, reg) => `${p} · Boutique ${reg}`,
+    },
+    {
       re: /^(.+?)\s*密码待输入$/,
       en: (_, pre) => `${pre} pending`,
       ja: (_, pre) => `${pre} 未入力`,
@@ -1155,7 +1269,7 @@
   function isSkippedNode(el) {
     if (!el || el.nodeType !== 1) return false;
     const tag = el.tagName;
-    if (tag === "SCRIPT" || tag === "STYLE" || tag === "CODE" || tag === "PRE" || tag === "SVG" || tag === "TEXTAREA") {
+    if (tag === "SCRIPT" || tag === "STYLE" || tag === "CODE" || tag === "PRE" || tag === "SVG") {
       return true;
     }
     if (el.getAttribute("translate") === "no" || el.hasAttribute("data-no-i18n")) {
@@ -1182,7 +1296,7 @@
         if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
         let p = node.parentElement;
         while (p && p !== root.parentElement) {
-          if (isSkippedNode(p)) return NodeFilter.FILTER_REJECT;
+          if (p.tagName === "TEXTAREA" || isSkippedNode(p)) return NodeFilter.FILTER_REJECT;
           p = p.parentElement;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -1195,7 +1309,10 @@
         base = node.nodeValue;
         origText.set(node, base);
       }
-      const next = lang === "zh-CN" ? base : translateText(base, lang);
+      const trimmedBase = base.trim();
+      const next = lang === "zh-CN"
+        ? base
+        : (trimmedBase === "页" && lang !== "ja" ? "" : translateText(base, lang));
       if (node.nodeValue !== next) {
         node.nodeValue = next;
       }
