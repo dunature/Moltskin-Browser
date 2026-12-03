@@ -1,0 +1,35 @@
+name: Android High-Privilege GitHub APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/android-github-apk.yml"
+  pull_request:
+    paths:
+      - "apps/android/**"
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Core Unit Tests
+        run: ./gradlew :core:test --no-daemon
+      - name: Assemble GitHub High-Privilege APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moltskin-Android-GitHub-HighPriv-APK
+          path: apps/android/app/build/outputs/apk/release/*.apk
