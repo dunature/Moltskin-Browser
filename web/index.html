@@ -1240,7 +1240,7 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 :root[data-mode="dark"] .ops-badge.ok { background: rgb(22 101 52 / 22%); border-color: rgb(34 197 94 / 35%); color: #86efac; }
 :root[data-mode="dark"] .ops-badge.warn { background: rgb(146 64 14 / 24%); border-color: rgb(245 158 11 / 35%); color: #fcd34d; }
 :root[data-mode="dark"] .ops-badge.danger { background: rgb(153 27 27 / 24%); border-color: rgb(239 68 68 / 35%); color: #fca5a5; }
-#page-ai-web-hub .page-title { flex: 1 1 220px; }
+#page-ai-web-hub .page-title, #page-ecommerce-hub .page-title { flex: 1 1 220px; }
 .aiw-quick-bar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 10px 14px; margin-bottom: 12px; border-radius: 10px;
@@ -1267,6 +1267,11 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 }
 .aiw-plat-plus { width: 12px; height: 12px; color: var(--dim); transition: color .12s; }
 .aiw-plat-btn:hover .aiw-plat-plus { color: var(--accent); }
+#page-ecommerce-hub .aiw-quick-bar { gap: 8px; padding: 9px 12px; }
+#page-ecommerce-hub .aiw-quick-list { gap: 5px; }
+#page-ecommerce-hub .aiw-plat-btn { gap: 4.5px; height: 31px; padding: 0 7px 0 5.5px; font-size: 12px; }
+#page-ecommerce-hub .aiw-plat-ico { width: 19px; height: 19px; border-radius: 5px; }
+#page-ecommerce-hub .aiw-plat-ico svg.brand-ico { width: 12px; height: 12px; }
 
 .aiw-toolbar {
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
@@ -4455,10 +4460,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   <symbol id="b-pinterest" viewBox="0 0 24 24"><path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/></symbol>
   <symbol id="b-amazon" viewBox="0 0 24 24"><path d="M.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.87 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zm6.565-6.218c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.92-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.83.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zm3.753-.438c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02zm9.162 7.027c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z"/></symbol>
   <symbol id="b-shopify" viewBox="0 0 24 24"><path d="M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z"/></symbol>
-  <symbol id="b-shopee" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.6 7.5h14.8l1.1 12.2a2 2 0 0 1-2 2.2H5.5a2 2 0 0 1-2-2.2L4.6 7.5ZM8.5 7.5V6a3.5 3.5 0 0 1 7 0v1.5M14.3 11.4c-.5-.6-1.3-.9-2.3-.9-1.4 0-2.4.7-2.4 1.7 0 2.1 4.9 1.3 4.9 3.7 0 1.1-1.1 1.9-2.6 1.9-1.1 0-2-.4-2.6-1.1"/></symbol>
-  <symbol id="b-temu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M4.8 7.6h14.4l1 12a2 2 0 0 1-2 2.2H5.8a2 2 0 0 1-2-2.2l1-12ZM8.6 7.6V6a3.4 3.4 0 0 1 6.8 0v1.6M8.7 11.8h6.6M12 11.8v6.6"/></symbol>
-  <symbol id="b-ebay" viewBox="0 0 24 24"><path d="M7.1 7.2c-3 0-5.1 2.1-5.1 5.2 0 3.2 2.1 5.2 5.3 5.2 2.2 0 3.8-.9 4.5-2.3l-2.1-.9c-.4.8-1.2 1.3-2.3 1.3-1.5 0-2.6-.9-2.8-2.4h7.3v-.9c0-3.1-1.9-5.2-4.8-5.2zm-2.4 4.1c.2-1.3 1.1-2.2 2.4-2.2 1.3 0 2.2.9 2.4 2.2H4.7zm8.4-6.9v13h2.4v-1.3c.6.9 1.7 1.5 3 1.5 2.5 0 4.3-2.1 4.3-5.2s-1.8-5.2-4.3-5.2c-1.3 0-2.3.5-2.9 1.4V4.4h-2.5zm5 4.9c1.4 0 2.3 1.2 2.3 3.1s-.9 3.1-2.3 3.1-2.4-1.2-2.4-3.1 1-3.1 2.4-3.1z"/></symbol>
-  <symbol id="b-etsy" viewBox="0 0 24 24"><path d="M5.2 4.3h13.2l.4 3.8h-1.7c-.3-1.4-1-1.9-2.4-1.9h-4.1v4.7h3.4c1 0 1.5-.4 1.7-1.5h1.5v4.8h-1.5c-.2-1.1-.7-1.5-1.7-1.5h-3.4v5.1h4.5c1.7 0 2.4-.6 2.8-2.2h1.7l-.5 4.1H5.2v-1.6h1.3c.7 0 1-.3 1-1V6.9c0-.7-.3-1-1-1H5.2V4.3z"/></symbol>
+  <symbol id="b-shopee" viewBox="0 0 24 24"><path fill="currentColor" d="M15.9414 17.9633c.229-1.879-.981-3.077-4.1758-4.0969-1.548-.528-2.277-1.22-2.26-2.1719.065-1.056 1.048-1.825 2.352-1.85a5.2898 5.2898 0 0 1 2.8838.89c.116.072.197.06.263-.039.09-.145.315-.494.39-.62.051-.081.061-.187-.068-.281-.185-.1369-.704-.4149-.983-.5319a6.4697 6.4697 0 0 0-2.5118-.514c-1.909.008-3.4129 1.215-3.5389 2.826-.082 1.1629.494 2.1078 1.73 2.8278.262.152 1.6799.716 2.2438.892 1.774.552 2.695 1.5419 2.478 2.6969-.197 1.047-1.299 1.7239-2.818 1.7439-1.2039-.046-2.2878-.537-3.1278-1.19l-.141-.11c-.104-.08-.218-.075-.287.03-.05.077-.376.547-.458.67-.077.108-.035.168.045.234.35.293.817.613 1.134.775a6.7097 6.7097 0 0 0 2.8289.727 4.9048 4.9048 0 0 0 2.0759-.354c1.095-.465 1.8029-1.394 1.9449-2.554zM11.9986 1.4009c-2.068 0-3.7539 1.95-3.8329 4.3899h7.6657c-.08-2.44-1.765-4.3899-3.8328-4.3899zm7.8516 22.5981-.08.001-15.7843-.002c-1.074-.04-1.863-.91-1.971-1.991l-.01-.195L1.298 6.2858a.459.459 0 0 1 .45-.494h4.9748C6.8448 2.568 9.1607 0 11.9996 0c2.8388 0 5.1537 2.5689 5.2757 5.7898h4.9678a.459.459 0 0 1 .458.483l-.773 15.5883-.007.131c-.094 1.094-.979 1.9769-2.0709 2.0059z"/></symbol>
+  <symbol id="b-temu" viewBox="0 0 24 24"><path fill="currentColor" d="M1 8.6h4.3V10H3.95v5.4h-1.6V10H1V8.6zm5 0h4V10H7.55v1.3h2.15v1.3H7.55V14h2.5v1.4H6V8.6zm4.8 0h1.6l1.4 3.55 1.4-3.55h1.6V15.4h-1.5v-4.1l-1.15 2.9h-.7l-1.15-2.9v4.1h-1.5V8.6zm6.9 0h1.6v4.15c0 .82.42 1.28 1.05 1.28s1.05-.46 1.05-1.28V8.6H23v4.2c0 1.76-1.02 2.75-2.65 2.75s-2.65-.99-2.65-2.75V8.6z"/></symbol>
+  <symbol id="b-ebay" viewBox="0 0 24 24"><path fill="currentColor" d="M6.056 12.132v-4.92h1.2v3.026c.59-.703 1.402-.906 2.202-.906 1.34 0 2.828.904 2.828 2.855 0 .233-.015.457-.06.668.24-.953 1.274-1.305 2.896-1.344.51-.018 1.095-.018 1.56-.018v-.135c0-.885-.556-1.244-1.53-1.244-.72 0-1.245.3-1.305.81h-1.275c.136-1.29 1.5-1.62 2.686-1.62 1.064 0 1.995.27 2.415 1.02l-.436-.84h1.41l2.055 4.125 2.055-4.126H24l-3.72 7.305h-1.346l1.07-2.04-2.33-4.38c.13.255.2.555.2.93v2.46c0 .346.01.69.04 1.005H16.8a6.543 6.543 0 01-.046-.765c-.603.734-1.32.96-2.32.96-1.48 0-2.272-.78-2.272-1.695 0-.15.015-.284.037-.405-.3 1.246-1.36 2.086-2.767 2.086-.87 0-1.694-.315-2.2-.93 0 .24-.015.494-.04.734h-1.18c.02-.39.04-.855.04-1.245v-1.05h-4.83c.065 1.095.818 1.74 1.853 1.74.718 0 1.355-.3 1.568-.93h1.24c-.24 1.29-1.61 1.725-2.79 1.725C.95 15.009 0 13.822 0 12.232c0-1.754.982-2.91 3.116-2.91 1.688 0 2.93.886 2.94 2.806v.005zm9.137.183c-1.095.034-1.77.233-1.77.95 0 .465.36.97 1.305.97 1.26 0 1.935-.69 1.935-1.814v-.13c-.45 0-.99.006-1.484.022h.012zm-6.06 1.875c1.11 0 1.876-.806 1.876-2.02s-.768-2.02-1.893-2.02c-1.11 0-1.89.806-1.89 2.02s.765 2.02 1.875 2.02h.03zm-4.35-2.514c-.044-1.125-.854-1.546-1.725-1.546-.944 0-1.694.474-1.815 1.546z"/></symbol>
+  <symbol id="b-etsy" viewBox="0 0 24 24"><path fill="currentColor" d="M8.559 2.445c0-.325.033-.52.59-.52h7.465c1.3 0 2.02 1.11 2.54 3.193l.42 1.666h1.27c.23-4.728.43-6.784.43-6.784s-3.196.36-5.09.36H6.635L1.521.196v1.37l1.725.326c1.21.24 1.5.496 1.6 1.606 0 0 .11 3.27.11 8.64 0 5.385-.09 8.61-.09 8.61 0 .973-.39 1.333-1.59 1.573l-1.722.33V24l5.13-.165h8.55c1.935 0 6.39.165 6.39.165.105-1.17.75-6.48.855-7.064h-1.2l-1.284 2.91c-1.005 2.28-2.476 2.445-4.11 2.445h-4.906c-1.63 0-2.415-.64-2.415-2.05V12.8s3.62 0 4.79.096c.912.064 1.463.325 1.76 1.598l.39 1.695h1.41l-.09-4.278.192-4.305h-1.391l-.45 1.89c-.283 1.244-.48 1.47-1.754 1.6-1.666.17-4.815.14-4.815.14V2.45h-.05z"/></symbol>
   <symbol id="b-walmart" viewBox="0 0 24 24"><g stroke="#FFC220" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M12 2.2v4.8M12 17v4.8M20.49 7.1l-4.16 2.4M7.67 14.5l-4.16 2.4M20.49 16.9l-4.16-2.4M7.67 9.5 3.51 7.1"/></g></symbol>
   <symbol id="b-web" viewBox="0 0 24 24"><rect x="2.8" y="4" width="18.4" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.8 9h18.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6.5" cy="6.5" r="1" fill="currentColor"/><circle cx="9.8" cy="6.5" r="1" fill="currentColor"/></symbol>
   <symbol id="b-google" viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></symbol>
@@ -4583,27 +4588,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="nav-group" data-ws-group="ecommerce">
         <div class="nav-sec-label">跨境电商工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
         <a class="nav-item" href="#/ecommerce-hub" data-page="ecommerce-hub">
-          <svg class="i"><use href="#i-shield"/></svg><span>店铺防关联与巡检</span>
-          <span class="count" id="navEcomAlerts" hidden>0</span>
-        </a>
-        <a class="nav-item" href="#/ecommerce-listings" data-page="ecommerce-listings">
-          <svg class="i"><use href="#i-eye"/></svg><span>爆品防跟卖与竞品</span>
-          <span class="count" id="navEcomHijacks" hidden>0</span>
-        </a>
-        <a class="nav-item" href="#/ecommerce-profit" data-page="ecommerce-profit">
-          <svg class="i"><use href="#i-sliders"/></svg><span>选品利润与定价测算</span>
-          <span class="count" id="navEcomSkus" hidden>0</span>
-        </a>
-        <a class="nav-item" href="#/ecommerce-voc" data-page="ecommerce-voc">
-          <svg class="i"><use href="#i-at"/></svg><span>差评客诉与达人寄样</span>
-          <span class="count" id="navEcomVoc" hidden>0</span>
+          <svg class="i"><use href="#i-shield"/></svg><span>店铺防关联环境</span>
+          <span class="count" id="navEcomCount" hidden>0</span>
         </a>
         <div class="nav-sec-label">资源与底座</div>
-        <button type="button" class="nav-item" data-page="memory-pool">
-          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
-        </button>
         <button type="button" class="nav-item" data-page="proxies" data-keep-ws="1">
           <svg class="i"><use href="#i-globe"/></svg><span>独享代理池</span>
+        </button>
+        <button type="button" class="nav-item" data-page="memory-pool" data-keep-ws="1">
+          <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
         </button>
         <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
           <svg class="i"><use href="#i-window"/></svg><span>店铺指纹窗口</span>
@@ -5978,52 +5971,61 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ 跨境电商 1：店铺防关联与巡检总览 ============ -->
+    <!-- ============ 跨境电商工作台：多店铺防关联环境 ============ -->
     <section class="page" id="page-ecommerce-hub" data-page="ecommerce-hub">
       <header class="page-head">
         <div class="page-title">
-          <h1>店铺防关联与巡检总览</h1>
-          <p>一店一固定出口防关联铁闸、WebRTC/时区环境体检与分时间片静默巡店</p>
+          <h1>店铺防关联环境</h1>
+          <p>一店一固定出口 IP 铁闸：未绑代理禁开、同平台撞 IP 拦截、出口漂移锁死与卖家 2FA 托管</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="ecomExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出台账</button>
-          <button class="btn" type="button" id="ecomUpsertStoreBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>登记/校准店铺</button>
-          <button class="btn primary" type="button" id="ecomPatrolAllBtn"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>一键安全巡店</button>
+          <button class="btn primary" type="button" id="ecomUpsertStoreBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建 / 绑定店铺</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <section class="quota in-scroll" id="ecomHubKpis" aria-label="跨境电商多店铺概览"></section>
-        <div class="card">
-          <div class="vault-toolbar">
-            <select class="select" id="ecomPlatFilter" style="width:auto;min-width:136px" aria-label="按电商平台筛选">
-              <option value="all">全部电商平台</option>
+        <div class="aiw-quick-bar" aria-label="按电商平台一键新建防关联店铺">
+          <span class="aiw-quick-label">一键建店</span>
+          <div class="aiw-quick-list" id="ecomCatalogGrid"></div>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="aiw-toolbar">
+            <select class="select" id="ecomPlatFilter" style="width:auto;min-width:124px" aria-label="按电商平台筛选">
+              <option value="all">全部平台</option>
               <option value="Amazon">Amazon</option>
               <option value="TikTok Shop">TikTok Shop</option>
               <option value="Shopify">Shopify</option>
               <option value="Temu">Temu</option>
               <option value="Shopee">Shopee</option>
-              <option value="eBay">eBay</option>
               <option value="Walmart">Walmart</option>
+              <option value="eBay">eBay</option>
               <option value="Etsy">Etsy</option>
             </select>
-            <select class="select" id="ecomHealthFilter" style="width:auto;min-width:148px" aria-label="按隔离状态筛选">
-              <option value="all">全部店铺状态</option>
-              <option value="ip_conflict">防关联拦截 / IP 风险</option>
-              <option value="urgent_action">紧急待发货 / 绩效预警</option>
-              <option value="healthy">隔离与绩效正常</option>
+            <select class="select" id="ecomHealthFilter" style="width:auto;min-width:132px" aria-label="按隔离状态筛选">
+              <option value="all">全部状态</option>
+              <option value="locked_safe">铁闸已锁 IP</option>
+              <option value="no_proxy">待绑独享代理</option>
+              <option value="ip_conflict">撞 IP / 漂移拦截</option>
             </select>
-            <button class="btn small icon" type="button" id="ecomRefreshBtn" title="刷新店铺状态"><svg class="i"><use href="#i-refresh"/></svg></button>
-            <span class="muted" id="ecomStoresCount" style="margin-left:auto;font-size:12px"></span>
+            <button class="btn icon" type="button" id="ecomRefreshBtn" title="刷新店铺状态" aria-label="刷新店铺状态"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+              <button class="btn small" type="button" id="ecomExportCsvBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>导出 CSV</span></button>
+              <span class="sub-count" id="ecomStoresCount" style="white-space:nowrap">共 0 家店铺</span>
+            </div>
           </div>
-          <div style="overflow-x:auto">
-            <table class="grid" aria-label="跨境店铺防关联与巡检台账">
+          <div>
+            <table class="grid aiw-table" aria-label="跨境店铺防关联环境列表">
+              <colgroup>
+                <col style="width:32%">
+                <col style="width:22%">
+                <col>
+                <col style="width:138px">
+              </colgroup>
               <thead>
                 <tr>
-                  <th>店铺名称 / 绑定窗口</th>
-                  <th>防关联铁闸 · 环境诊断</th>
-                  <th>健康分 · ACOS</th>
-                  <th>今日订单 · GMV · 待回款</th>
-                  <th>履约积压</th>
+                  <th>店铺窗口 / 站点</th>
+                  <th>卖家账密 / 2FA</th>
+                  <th>独享代理与防关联铁闸</th>
                   <th style="text-align:right">操作</th>
                 </tr>
               </thead>
@@ -6891,90 +6893,67 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   </form>
 </dialog>
 
-<!-- 登记 / 校准跨境电商多店铺 -->
+<!-- 新建 / 绑定防关联跨境店铺 -->
 <dialog class="mask" id="ecomStoreMask" aria-labelledby="ecomStoreModalTitle">
-  <form class="modal" id="ecomStoreForm" style="max-width:600px">
+  <form class="modal" id="ecomStoreForm" style="width:min(500px, 95vw)">
     <div class="head">
-      <span id="ecomStoreModalTitle">登记 / 校准跨境店铺与防关联铁闸</span>
+      <span id="ecomStoreModalTitle">新建 / 绑定防关联跨境店铺</span>
       <button type="button" class="x" data-close="ecomStoreMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
-    <div class="body">
-      <div class="field">
-        <label for="esProfile">绑定店铺指纹窗口</label>
-        <select class="select" id="esProfile" required></select>
+    <div class="body single" style="display:flex;flex-direction:column;gap:11px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label for="esPlatform">电商平台</label>
+          <select class="select" id="esPlatform">
+            <option value="Amazon">Amazon</option>
+            <option value="TikTok Shop">TikTok Shop</option>
+            <option value="Shopify">Shopify</option>
+            <option value="Temu">Temu</option>
+            <option value="Shopee">Shopee</option>
+            <option value="Walmart">Walmart</option>
+            <option value="eBay">eBay</option>
+            <option value="Etsy">Etsy</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="esRegion">目标站点</label>
+          <select class="select" id="esRegion">
+            <option value="US">US · 北美站</option>
+            <option value="UK">UK · 英国站</option>
+            <option value="DE">DE · 德国/欧洲站</option>
+            <option value="JP">JP · 日本站</option>
+            <option value="SG">SG · 新加坡站</option>
+            <option value="MY">MY · 马来站</option>
+            <option value="MX">MX · 墨西哥站</option>
+            <option value="CA">CA · 加拿大站</option>
+            <option value="AU">AU · 澳洲站</option>
+          </select>
+        </div>
       </div>
       <div class="field">
-        <label for="esPlatform">电商平台</label>
-        <select class="select" id="esPlatform">
-          <option value="Amazon">Amazon</option>
-          <option value="TikTok Shop">TikTok Shop</option>
-          <option value="Shopify">Shopify</option>
-          <option value="Temu">Temu</option>
-          <option value="Shopee">Shopee</option>
-          <option value="eBay">eBay</option>
-          <option value="Walmart">Walmart</option>
-          <option value="Etsy">Etsy</option>
-        </select>
+        <label for="esProfile">创建方式</label>
+        <select class="select" id="esProfile"></select>
       </div>
       <div class="field">
-        <label for="esName">店铺显示名称</label>
-        <input class="input" id="esName" placeholder="例如 PrimeGear 北美旗舰店" required>
+        <label for="esName">店铺名称（选填，留空按平台与站点命名）</label>
+        <input class="input" id="esName" placeholder="例如：PrimeGear · 北美站">
+      </div>
+      <div class="field" id="esProxyWrap">
+        <label for="esProxy">绑定独享静态代理 IP（推荐）</label>
+        <select class="select" id="esProxy"></select>
       </div>
       <div class="field">
-        <label for="esRegion">站点地区</label>
-        <input class="input" id="esRegion" value="US" placeholder="US / UK / DE / SG / JP">
-      </div>
-      <div class="field full">
-        <label for="esSellerUrl">卖家后台直达 URL（只读巡店入口，可选）</label>
+        <label for="esSellerUrl">卖家后台 URL（留空自动匹配官方 Seller Center）</label>
         <input class="input" id="esSellerUrl" dir="ltr" placeholder="https://sellercentral.amazon.com/">
       </div>
-      <div class="field">
-        <label for="esGuardEnabled">防关联铁闸（硬性拦截直连与共 IP）</label>
-        <select class="select" id="esGuardEnabled">
-          <option value="1">开启铁闸并校验独享出口</option>
-          <option value="0">暂不开启</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="esBoundIp">白名单锁定出口 IP（留空自动取当前代理 IP）</label>
-        <input class="input" id="esBoundIp" dir="ltr" placeholder="例如 48.45.79.140">
-      </div>
-      <div class="field">
-        <label for="esHealthScore">账户健康分 (0–100)</label>
-        <input class="input" type="number" step="0.5" min="0" max="100" id="esHealthScore" value="98">
-      </div>
-      <div class="field">
-        <label for="esOrdersToday">今日订单数</label>
-        <input class="input" type="number" min="0" id="esOrdersToday" value="0">
-      </div>
-      <div class="field">
-        <label for="esGmvToday">今日销售额 GMV ($)</label>
-        <input class="input" type="number" step="0.01" min="0" id="esGmvToday" value="0">
-      </div>
-      <div class="field">
-        <label for="esPendingPayout">待结算回款金额 ($)</label>
-        <input class="input" type="number" step="0.01" min="0" id="esPendingPayout" value="0">
-      </div>
-      <div class="field">
-        <label for="esAcos">广告 ACOS (%)</label>
-        <input class="input" type="number" step="0.1" min="0" max="200" id="esAcos" value="0">
-      </div>
-      <div class="field">
-        <label for="esUnshipped">紧急待发货单数（&lt;24h 逾期）</label>
-        <input class="input" type="number" min="0" id="esUnshipped" value="0">
-      </div>
-      <div class="field">
-        <label for="esLowStock">低库存预警 SKU 数</label>
-        <input class="input" type="number" min="0" id="esLowStock" value="0">
-      </div>
-      <div class="field">
-        <label for="esNegReviews">近 7 天新增中差评</label>
-        <input class="input" type="number" min="0" id="esNegReviews" value="0">
-      </div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer;padding-top:2px">
+        <span>开启防关联铁闸（禁无代理裸连、拦截同平台撞 IP 与出口漂移）</span>
+        <input class="mem-switch" type="checkbox" id="esGuardEnabled" checked>
+      </label>
     </div>
     <div class="foot">
       <button type="button" class="btn" data-close="ecomStoreMask">取消</button>
-      <button type="submit" class="btn primary">保存店铺配置</button>
+      <button type="submit" class="btn primary" id="esSaveBtn">创建防关联店铺</button>
     </div>
   </form>
 </dialog>
@@ -9061,6 +9040,7 @@ if ($("sideCmdBtn")) {
 }
 
 function go(page) {
+  if (["ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page)) page = "ecommerce-hub";
   if (!page || page === "home" || !document.getElementById("page-" + page)) page = "windows";
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
@@ -14226,6 +14206,7 @@ async function refresh({ silent = false } = {}) {
     if (state.page === "extensions") renderExtensions();
     if (state.page === "schedules") renderSchedules();
     if (state.page === "ai-web-hub" && typeof window.loadAiWebHub === "function") window.loadAiWebHub();
+    if (state.page === "ecommerce-hub" && typeof window.loadEcommerceHub === "function") window.loadEcommerceHub();
     renderAgentWelcomeState(false);
     if (agentState.open && !agentState.monitorHiddenByUser) syncRunningWindowsToMonitor();
   } catch (err) {
@@ -18588,7 +18569,7 @@ function openLiveViewport(profileId) {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
     social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
     ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true, beta: true },
-    ecommerce: { label: "跨境电商", sub: "多平台店铺防关联与订单跟卖巡检", defaultPage: "ecommerce-hub", special: true, beta: true },
+    ecommerce: { label: "跨境电商", sub: "一店一固定 IP 防关联铁闸、撞 IP 拦截与卖家 2FA 托管", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "时间片指纹轮转提取与社媒商机流转", defaultPage: "scraper-hub", special: true, beta: true },
   };
   const SPECIAL_MODES = ["social", "ai_web", "ecommerce", "scraper"];
@@ -20342,278 +20323,151 @@ function openLiveViewport(profileId) {
   function renderEcommerceHub() {
     if (!ecomDash) return;
     const s = ecomDash.summary || {};
+    const allStores = ecomDash.stores || [];
 
-    // Sidebar badges
-    const storeAlerts = (s.ip_conflict_stores || 0) + (s.urgent_unshipped || 0);
-    if ($("navEcomAlerts")) { $("navEcomAlerts").hidden = !storeAlerts; $("navEcomAlerts").textContent = String(storeAlerts); }
-    if ($("navEcomHijacks")) { $("navEcomHijacks").hidden = !(s.hijack_alerts || 0); $("navEcomHijacks").textContent = String(s.hijack_alerts || 0); }
-    if ($("navEcomSkus")) { $("navEcomSkus").hidden = !(s.saved_profit_skus || 0); $("navEcomSkus").textContent = String(s.saved_profit_skus || 0); }
-    if ($("navEcomVoc")) { $("navEcomVoc").hidden = !(s.pending_voc_tickets || 0); $("navEcomVoc").textContent = String(s.pending_voc_tickets || 0); }
+    // Sidebar badge
+    setNavBadge("navEcomCount", s.total_stores || allStores.length || 0);
 
-    // 1. Store Hub KPIs & Table
-    const guardPct = s.total_stores ? (s.guarded_stores / s.total_stores) * 100 : 100;
-    if ($("ecomHubKpis")) {
-      $("ecomHubKpis").innerHTML = `
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">纳管跨境店铺</span><span class="quota-meta">铁闸保护 ${s.guarded_stores || 0}/${s.total_stores || 0}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.total_stores || 0}</strong><span class="quota-limit">家独立店铺</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${guardPct.toFixed(1)}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">防关联隔离铁闸</span><span class="quota-meta">${s.ip_conflict_stores ? "存在高危冲突拦截" : "零共 IP 关联风险"}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.ip_conflict_stores || 0}</strong><span class="quota-limit">家代理/IP 冲突</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.ip_conflict_stores ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">今日汇总销售额</span><span class="quota-meta">待结算回款 $${Number(s.total_pending_payout || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>$${Number(s.total_gmv_today || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><span class="quota-limit">${s.total_orders_today || 0} 单</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_gmv_today ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">紧急履约与待办</span><span class="quota-meta">待回客诉 ${s.pending_voc_tickets || 0} 条</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.urgent_unshipped || 0}</strong><span class="quota-limit">单 &lt;24h 紧急待发</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.urgent_unshipped ? 100 : 0}%"></span></div>
-        </div>`;
+    // 1. Quick-Create Brand Strip
+    const catalog = ecomDash.catalog || [
+      { key: "amazon", label: "Amazon", platform: "Amazon", count: 0 },
+      { key: "tiktok_shop", label: "TikTok Shop", platform: "TikTok Shop", count: 0 },
+      { key: "shopify", label: "Shopify", platform: "Shopify", count: 0 },
+      { key: "temu", label: "Temu", platform: "Temu", count: 0 },
+      { key: "shopee", label: "Shopee", platform: "Shopee", count: 0 },
+      { key: "walmart", label: "Walmart", platform: "Walmart", count: 0 },
+      { key: "ebay", label: "eBay", platform: "eBay", count: 0 },
+      { key: "etsy", label: "Etsy", platform: "Etsy", count: 0 },
+    ];
+    const catGrid = $("ecomCatalogGrid");
+    if (catGrid) {
+      catGrid.innerHTML = catalog.map((c) => {
+        const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
+        return `<button class="aiw-plat-btn" type="button" data-ec-quick-create="${esc(c.platform || c.label)}" title="一键新建 ${esc(c.label)} 防关联店铺窗口">
+          <span class="aiw-plat-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+          <span>${esc(c.label)}</span>
+          ${c.count > 0 ? `<span class="aiw-plat-cnt">${c.count}</span>` : ""}
+          <svg class="i aiw-plat-plus" aria-hidden="true"><use href="#i-plus"/></svg>
+        </button>`;
+      }).join("");
     }
 
+    // 2. Store Isolation Table
     const hFilter = $("ecomHealthFilter")?.value || "all";
-    let stores = ecomDash.stores || [];
-    if (hFilter !== "all") stores = stores.filter((x) => x.health_status === hFilter);
-    if ($("ecomStoresCount")) $("ecomStoresCount").textContent = `共 ${stores.length} 家跨境店铺`;
+    let stores = allStores;
+    if (hFilter === "locked_safe") {
+      stores = stores.filter((x) => x.isolation_state === "locked_safe");
+    } else if (hFilter === "no_proxy") {
+      stores = stores.filter((x) => x.isolation_state === "no_proxy");
+    } else if (hFilter === "ip_conflict") {
+      stores = stores.filter((x) => x.isolation_state === "ip_conflict" || x.isolation_state === "ip_drift");
+    }
+    if ($("ecomStoresCount")) $("ecomStoresCount").textContent = `共 ${stores.length} 家店铺`;
+    if ($("ecomExportCsvBtn")) $("ecomExportCsvBtn").hidden = allStores.length === 0;
 
     if ($("ecomStoresRows")) {
-      $("ecomStoresRows").innerHTML = stores.length
-        ? stores.map((st) => {
-            const note = (st.guard_notes && st.guard_notes[0]) || "等待隔离审计";
-            const profRef = state.profiles.find((p) => p.id === st.profile_id) || { id: st.profile_id, name: st.profile_name, social_platform: st.platform };
-            const badge = typeof agentAvatar === "function" ? agentAvatar(profRef, true) : "";
-            return `<tr>
-              <td style="max-width:220px">
-                <div style="display:flex;align-items:center;gap:8px;min-width:0">
-                  ${badge}
-                  <div style="min-width:0">
-                    <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(st.store_name)}</div>
-                    <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(st.platform)} · ${esc(st.region)} · #${profileSeq(st.profile_id)} ${esc(st.profile_name)}</div>
+      if (!stores.length) {
+        $("ecomStoresRows").innerHTML = `<tr><td colspan="4">
+          <div class="panel-empty-clean" style="padding:36px 20px">
+            <span class="empty-badge"><svg class="i"><use href="#i-shield"/></svg></span>
+            <strong>当前暂无纳管的跨境店铺</strong>
+            <span>点击上方平台按钮一键创建防关联卖家后台窗口，或点击右上角「新建 / 绑定店铺」</span>
+          </div>
+        </td></tr>`;
+      } else {
+        $("ecomStoresRows").innerHTML = stores.map((st) => {
+          const slug = st.platform_slug || "amazon";
+          const meta = SOCIAL_META[slug] || { color: "#232F3E", icon: "web", label: st.platform };
+          const seq = profileSeq(st.profile_id);
+          const isRunning = st.profile_status === "running";
+          const isBusy = state.busy.has(st.profile_id);
+          const runBadge = isRunning
+            ? '<span class="ops-badge ok">运行中</span>'
+            : (st.hibernated ? '<span class="ops-badge">已休眠</span>' : "");
+          const tzLabel = st.browser_timezone || "跟随代理时区";
+          const subLine = `${st.platform} · ${st.region || "US"} 站 · ${tzLabel}`;
+
+          // Column 2: Seller Credentials & 2FA
+          const hasCred = Boolean(st.cred_username || st.has_password || st.has_totp);
+          const credHtml = hasCred
+            ? `<button type="button" class="aiw-proxy-pill" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="点击管理卖家后台账号密码与 2FA 验证码">
+                <span>${esc(st.cred_username || "已存卖家密码")}</span>
+                ${st.has_totp ? '<span class="ops-badge ok" style="padding:0 5px;height:17px;font-size:10.5px">2FA</span>' : ""}
+                <svg class="i" aria-hidden="true"><use href="#i-edit"/></svg>
+              </button>`
+            : `<button type="button" class="aiw-bind-proxy" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="录入卖家后台账号密码与 TOTP 2FA 密钥">
+                <svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>配置账密 / 2FA</span>
+              </button>`;
+
+          // Column 3: Dedicated Proxy & Anti-Association Iron Gate
+          const note = (st.guard_notes && st.guard_notes[0]) || "";
+          const guardOn = Boolean(st.store_guard_enabled);
+          let proxyCellHtml = "";
+          if (!st.proxy_id) {
+            const gateChip = guardOn
+              ? `<button type="button" class="ops-badge warn ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="防关联铁闸已开启：未绑独享代理时禁止裸连启动，点击可关闭">禁直连锁已开</button>`
+              : `<button type="button" class="ops-badge ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="0" title="点击开启防关联铁闸">开启铁闸</button>`;
+            proxyCellHtml = `<div class="aiw-proxy-row">
+              <button type="button" class="aiw-bind-proxy" data-ec-proxy="${esc(st.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="为该店铺绑定独享静态住宅或本土 ISP 代理">
+                <svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>绑定独享代理</span>
+              </button>
+              ${gateChip}
+            </div>`;
+          } else {
+            const fl = flagOf(st.proxy_country);
+            const cn = countryNameZh(st.proxy_country);
+            const ipPart = st.proxy_exit_ip || (st.proxy_host ? `${st.proxy_host}:${st.proxy_port}` : st.proxy_name);
+            const proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || st.proxy_name || "独享代理";
+            let gatePill = "";
+            if (st.isolation_state === "ip_conflict") {
+              gatePill = `<span class="ops-badge danger" title="${esc(note || "检测到与同平台其他店铺共用代理或出口 IP，已硬性阻断启动")}">撞 IP 已拦截</span>`;
+            } else if (st.isolation_state === "ip_drift") {
+              gatePill = `<button type="button" class="ops-badge danger ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="${esc(note || "当前出口 IP 与白名单锁定值不一致，点击解除重新校准")}">IP 漂移已锁</button>`;
+            } else if (guardOn) {
+              gatePill = `<button type="button" class="ops-badge ok ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="铁闸已锁定出口 IP ${esc(st.bound_exit_ip || st.proxy_exit_ip || "")}，点击解除"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>铁闸已锁 IP</span></button>`;
+            } else {
+              gatePill = `<button type="button" class="ops-badge ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="0" title="点击开启防关联铁闸并锁定当前出口 IP"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>锁定铁闸</span></button>`;
+            }
+            proxyCellHtml = `<div class="aiw-proxy-row">
+              <button type="button" class="aiw-proxy-pill" data-ec-proxy="${esc(st.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="点击更换代理：${esc(proxyLabel)}"><span>${esc(proxyLabel)}</span><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></button>
+              ${gatePill}
+            </div>`;
+          }
+
+          return `<tr>
+            <td>
+              <div class="vault-site-cell">
+                <span class="vault-brand-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+                <div class="vault-site-meta">
+                  <div style="display:flex;align-items:center;gap:5px;min-width:0">
+                    ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
+                    <span class="vault-site-title" title="${esc(st.store_name)}">${esc(st.store_name)}</span>
+                    ${runBadge}
                   </div>
-                </div>
-              </td>
-              <td style="max-width:210px">
-                <div style="margin-bottom:2px">${storeHealthBadge(st.health_status, st.store_guard_enabled)}</div>
-                <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc((st.guard_notes || []).join("；"))}">${esc(note)}</div>
-              </td>
-              <td class="nowrap" style="font-variant-numeric:tabular-nums">
-                <strong>${Number(st.account_health_score || 0).toFixed(1)}</strong>
-                <span class="muted" style="font-size:11.5px;margin-left:4px">${st.acos ? `ACOS ${Number(st.acos).toFixed(1)}%` : "/ 100"}</span>
-              </td>
-              <td class="nowrap" style="font-variant-numeric:tabular-nums">
-                <strong>${st.orders_today || 0} 单 · $${Number(st.gmv_today || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong>
-                ${st.pending_payout ? `<div class="muted" style="font-size:11px">待回款 $${Number(st.pending_payout).toLocaleString("en-US", { maximumFractionDigits: 0 })}</div>` : ""}
-              </td>
-              <td class="nowrap" style="font-size:12px">
-                ${st.unshipped_urgent ? `<span class="ops-badge danger">待发 ${st.unshipped_urgent}</span> ` : ""}
-                ${st.low_stock_skus ? `<span class="ops-badge warn">低库存 ${st.low_stock_skus}</span> ` : ""}
-                ${st.negative_reviews_7d ? `<span class="ops-badge warn">差评 ${st.negative_reviews_7d}</span> ` : ""}
-                ${(!st.unshipped_urgent && !st.low_stock_skus && !st.negative_reviews_7d) ? '<span class="muted">无异常积压</span>' : ""}
-              </td>
-              <td style="text-align:right;white-space:nowrap">
-                <button class="btn small" type="button" data-ec-guard="${esc(st.profile_id)}" data-enabled="${st.store_guard_enabled ? "1" : "0"}">${st.store_guard_enabled ? "解锁铁闸" : "锁防关联"}</button>
-                <button class="btn small" type="button" data-ec-patrol="${esc(st.profile_id)}">巡店</button>
-                <button class="btn small" type="button" data-ec-edit="${esc(st.profile_id)}">校准</button>
-              </td>
-            </tr>`;
-          }).join("")
-        : `<tr><td colspan="6" class="panel-empty">暂无匹配的店铺记录，点击右上角「登记/校准店铺」将指纹窗口纳管为受保护跨境店铺</td></tr>`;
-    }
-
-    // 2. Listing Anti-Hijack KPIs & Table
-    const listings = ecomDash.listings || [];
-    const safeListings = listings.filter((m) => !m.hijack_alert).length;
-    const buyboxWinPct = listings.length ? (safeListings / listings.length) * 100 : 100;
-    const avgRating = listings.length ? listings.reduce((acc, m) => acc + Number(m.rating || 0), 0) / listings.length : 5.0;
-    if ($("ecomListingKpis")) {
-      $("ecomListingKpis").innerHTML = `
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">盯防核心 Listing</span><span class="quota-meta">买家号安全隔离巡检</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${listings.length}</strong><span class="quota-limit">款主力 SKU</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${listings.length ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">跟卖与抢车告警</span><span class="quota-meta">自动监测卖家数 &gt; 1</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.hijack_alerts || 0}</strong><span class="quota-limit">款异常跟卖</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.hijack_alerts ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">BuyBox 独家占车率</span><span class="quota-meta">正常在售 ${safeListings} 款</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${Math.round(buyboxWinPct)}%</strong><span class="quota-limit">黄金购物车</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${buyboxWinPct.toFixed(1)}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">监控链接均分</span><span class="quota-meta">4.3★ 以下建议拆解差评</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${avgRating.toFixed(2)}★</strong><span class="quota-limit">平均星级</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${(avgRating / 5 * 100).toFixed(1)}%"></span></div>
-        </div>`;
-    }
-    if ($("ecomListingsCount")) $("ecomListingsCount").textContent = `共 ${listings.length} 款盯防 Listing`;
-    if ($("ecomListingsRows")) {
-      $("ecomListingsRows").innerHTML = listings.length
-        ? listings.map((m) => `<tr>
-            <td style="max-width:235px">
-              <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.sku_or_asin)} · ${esc(m.product_title)}</div>
-              <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.product_url || "站内监控")}</div>
-            </td>
-            <td class="muted nowrap">${esc(m.platform)} · ${esc(m.scout_profile_name || "公用买家号")}</td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <span>我方 $${Number(m.our_price || 0).toFixed(2)}</span>
-              <strong style="margin-left:6px">购物车 $${Number(m.buybox_price || 0).toFixed(2)}</strong>
-            </td>
-            <td class="nowrap">
-              ${m.hijack_alert
-                ? `<span class="ops-badge danger">告警 · ${m.seller_count} 卖家抢车</span>`
-                : `<span class="ops-badge ok">独家在售 (1 卖家)</span>`}
-            </td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">${m.bsr_rank ? `#${m.bsr_rank.toLocaleString()}` : "—"} · ${Number(m.rating || 0).toFixed(1)}★</td>
-            <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-ec-letter="${esc(m.id)}">警告信</button>
-              <button class="btn small" type="button" data-ec-scrape-rev="${esc(m.id)}">拆差评</button>
-              <button class="btn small" type="button" data-ec-del-listing="${esc(m.id)}">移除</button>
-            </td>
-          </tr>`).join("")
-        : `<tr><td colspan="6" class="panel-empty">尚未添加核心爆品盯防，点击右上角「新增盯防商品」监控恶意跟卖与低价抢购物车</td></tr>`;
-    }
-
-    // 3. Profit Models Table
-    const stgFilter = $("pfFilterStage")?.value || "all";
-    let models = ecomDash.profit_models || [];
-    if (stgFilter !== "all") models = models.filter((x) => x.stage === stgFilter);
-    if ($("pfModelsCount")) $("pfModelsCount").textContent = `共 ${models.length} 款选品测算档案`;
-    if ($("ecomProfitRows")) {
-      $("ecomProfitRows").innerHTML = models.length
-        ? models.map((m) => `<tr>
-            <td style="max-width:225px">
-              <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.sku_name)}</div>
-              <div class="muted" style="font-size:11.5px">${esc(m.platform)} · 汇率 ${Number(m.fx_rate).toFixed(2)}</div>
-            </td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <strong>$${Number(m.sale_price).toFixed(2)}</strong>
-              <span class="muted" style="font-size:11.5px;margin-left:5px">拿货 ¥${Number(m.cogs_cny).toFixed(1)} + 头程 ¥${Number(m.first_leg_cny).toFixed(1)}</span>
-            </td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <strong style="color:${m.net_profit_usd < 0 ? "var(--err)" : "var(--text)"}">$${Number(m.net_profit_usd).toFixed(2)}</strong>
-              <span class="ops-badge ${m.margin_pct >= 20 ? "ok" : (m.margin_pct >= 10 ? "warn" : "danger")}" style="margin-left:5px">${Number(m.margin_pct).toFixed(1)}%</span>
-            </td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <span>ROI ${Number(m.roi_pct).toFixed(0)}%</span>
-              <span class="muted" style="font-size:11.5px;margin-left:6px">保本 $${Number(m.breakeven_price).toFixed(2)} · ROAS ${Number(m.breakeven_roas).toFixed(2)}x</span>
-            </td>
-            <td class="nowrap">${profitStageBadge(m.stage)}</td>
-            <td style="text-align:right;white-space:nowrap">
-              ${m.stage === "evaluating" ? `<button class="btn small" type="button" data-pf-stage="${esc(m.id)}" data-next="sampling">立项打样</button>` : ""}
-              ${m.stage === "sampling" ? `<button class="btn small" type="button" data-pf-stage="${esc(m.id)}" data-next="launched">标记上架</button>` : ""}
-              <button class="btn small" type="button" data-pf-del="${esc(m.id)}">删除</button>
-            </td>
-          </tr>`).join("")
-        : `<tr><td colspan="6" class="panel-empty">尚未保存选品测算记录，在上方调整售价与拿货成本后点击「保存到选品立项表」即可沉淀对比</td></tr>`;
-    }
-    recomputeLiveProfitCard();
-
-    // 4. VOC & Affiliate Seeding Page
-    if ($("ecomVocKpis")) {
-      $("ecomVocKpis").innerHTML = `
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">待处理客诉与差评</span><span class="quota-meta">24h 站内信 SLA 优先</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.pending_voc_tickets || 0}</strong><span class="quota-limit">条待跟进</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.pending_voc_tickets ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">售后话术合规保护</span><span class="quota-meta">主动拦截违规诱导改评词</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>100%</strong><span class="quota-limit">符合平台红线</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:100%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">达人寄样履约数</span><span class="quota-meta">建联 ➔ 签收 ➔ 挂车</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${s.active_affiliates || 0}</strong><span class="quota-limit">位合作达人</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.active_affiliates ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">达人带货累计 GMV</span><span class="quota-meta">短视频挂车与独立站分销</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>$${Number(s.affiliate_gmv_total || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong><span class="quota-limit">USD</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.affiliate_gmv_total ? 100 : 0}%"></span></div>
-        </div>`;
-    }
-    if ($("ecomVocWrap")) $("ecomVocWrap").hidden = ecomVocTab !== "voc";
-    if ($("ecomAffWrap")) $("ecomAffWrap").hidden = ecomVocTab !== "affiliates";
-
-    const vFilter = $("ecomVocStatusFilter")?.value || "all";
-    let vocs = ecomDash.voc_tickets || [];
-    if (vFilter !== "all") vocs = vocs.filter((x) => x.status === vFilter);
-    if ($("ecomVocList")) {
-      $("ecomVocList").innerHTML = vocs.length
-        ? vocs.map((v) => {
-            const sevBadge = v.severity === "urgent_sla"
-              ? `<span class="ops-badge danger">24h 必回 SLA</span>`
-              : (v.rating <= 2 ? `<span class="ops-badge warn">${v.rating}★ 差评预警</span>` : `<span class="ops-badge">${v.rating}★ 反馈</span>`);
-            const stBadge = v.status === "resolved"
-              ? `<span class="ops-badge ok">已闭环</span>`
-              : (v.status === "replied" ? `<span class="ops-badge accent">已回复</span>` : `<span class="ops-badge warn">待处理</span>`);
-            return `<article class="signal-card">
-              <div class="signal-head">
-                <div class="signal-meta">
-                  ${sevBadge} ${stBadge}
-                  <strong>${esc(v.platform)} · ${esc(v.store_name)}</strong>
-                  <span class="muted">买家 ${esc(v.buyer_handle)}${v.order_or_asin ? ` · 单号/ASIN ${esc(v.order_or_asin)}` : ""}</span>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button class="btn small" type="button" data-voc-copy="${esc(v.id)}">复制合规回复</button>
-                  ${v.profile_id ? `<button class="btn small" type="button" data-voc-open="${esc(v.profile_id)}">唤醒店铺后台</button>` : ""}
-                  ${v.status !== "resolved" ? `<button class="btn small primary" type="button" data-voc-resolve="${esc(v.id)}">标记闭环</button>` : ""}
-                  <button class="btn small" type="button" data-voc-del="${esc(v.id)}">删除</button>
+                  <div class="vault-site-sub" title="${esc(subLine)}">${esc(subLine)}</div>
                 </div>
               </div>
-              <div class="signal-body">${esc(v.content)}</div>
-              <div class="signal-reply-box"><strong>平台合规售后草稿（零诱导改评词）：</strong>${esc(v.compliant_reply)}</div>
-            </article>`;
-          }).join("")
-        : `<div class="panel-empty" style="padding:28px">暂无客诉或中差评工单，点击右上角「录入客诉/差评」可自动生成符合 Amazon / TikTok 红线的英文安抚回复</div>`;
-    }
-
-    const aFilter = $("ecomAffStageFilter")?.value || "all";
-    let affs = ecomDash.affiliates || [];
-    if (aFilter !== "all") affs = affs.filter((x) => x.stage === aFilter);
-    if ($("ecomAffCount")) $("ecomAffCount").textContent = `共 ${affs.length} 条达人寄样履约记录`;
-    if ($("ecomAffRows")) {
-      const nextStageMap = { outreach: ["shipped", "标记已寄样"], shipped: ["delivered", "确认签收"], delivered: ["posted", "登记已发片"], posted: ["converting", "标记爆单"] };
-      $("ecomAffRows").innerHTML = affs.length
-        ? affs.map((a) => {
-            const nxt = nextStageMap[a.stage];
-            return `<tr>
-              <td>
-                <div style="font-weight:580;color:var(--text)">${esc(a.creator_handle)}</div>
-                <div class="muted" style="font-size:11.5px">${esc(a.platform)}</div>
-              </td>
-              <td>
-                <div style="font-weight:540">${esc(a.product_sku)}</div>
-                <div class="muted" style="font-size:11.5px">达人佣金 ${Number(a.commission_pct).toFixed(1)}%</div>
-              </td>
-              <td class="nowrap">
-                <div>${affStageBadge(a.stage)}</div>
-                <div class="muted" style="font-size:11px;margin-top:2px">${esc(a.sample_tracking_no || "待填物流单号")}</div>
-              </td>
-              <td class="nowrap" style="font-variant-numeric:tabular-nums">
-                <strong>${a.orders_driven || 0} 单</strong>
-                <span class="muted" style="font-size:11.5px;margin-left:5px">$${Number(a.gmv_driven || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
-              </td>
-              <td style="text-align:right;white-space:nowrap">
-                ${nxt ? `<button class="btn small" type="button" data-aff-next="${esc(a.id)}" data-stage="${nxt[0]}">${nxt[1]}</button>` : ""}
-                <button class="btn small" type="button" data-aff-del="${esc(a.id)}">移除</button>
-              </td>
-            </tr>`;
-          }).join("")
-        : `<tr><td colspan="5" class="panel-empty">尚未登记达人寄样记录，点击右上角「登记达人寄样」跟踪样品签收率与挂车出单 GMV</td></tr>`;
+            </td>
+            <td>${credHtml}</td>
+            <td>${proxyCellHtml}</td>
+            <td style="text-align:right"><div class="action-cell" style="justify-content:flex-end;gap:4px">
+              ${isRunning
+                ? `<button class="btn small" type="button" data-ec-stop="${esc(st.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
+                : `<button class="btn small primary" type="button" data-ec-open="${esc(st.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
+              <button class="icon-btn" type="button" data-ec-edit="${esc(st.profile_id)}" title="编辑店铺站点与入口配置" aria-label="编辑店铺配置">${icon("sliders")}</button>
+              <button class="icon-btn danger" type="button" data-ec-del="${esc(st.id)}" title="从店铺台账移出（保留原浏览器窗口）" aria-label="移出店铺">${icon("trash")}</button>
+            </div></td>
+          </tr>`;
+        }).join("");
+      }
     }
   }
 
   window.loadEcommerceHub = async function loadEcommerceHub() {
     try {
+      if (!state.profiles?.length && typeof refresh === "function") {
+        await refresh({ silent: true }).catch(() => {});
+      }
       const plat = $("ecomPlatFilter")?.value || "all";
       ecomDash = await api(`/ecommerce-ops/dashboard?platform=${encodeURIComponent(plat)}`);
       renderEcommerceHub();
@@ -20626,84 +20480,122 @@ function openLiveViewport(profileId) {
   $("ecomPlatFilter")?.addEventListener("change", () => window.loadEcommerceHub());
   $("ecomHealthFilter")?.addEventListener("change", renderEcommerceHub);
   $("ecomRefreshBtn")?.addEventListener("click", () => window.loadEcommerceHub());
-  $("ecomListingsRefreshBtn")?.addEventListener("click", () => window.loadEcommerceHub());
   $("ecomExportCsvBtn")?.addEventListener("click", () => {
-    downloadAuthedFile("/api/v1/ecommerce-ops/stores/export.csv", `moltskin-ecommerce-stores-${new Date().toISOString().slice(0, 10)}.csv`, "已导出跨境多店铺台账 CSV");
+    downloadAuthedFile("/api/v1/ecommerce-ops/stores/export.csv", `moltskin-ecommerce-stores-${new Date().toISOString().slice(0, 10)}.csv`, "已导出防关联店铺台账 CSV");
   });
 
-  function openEcomStoreEditor(prefillPid = "") {
-    $("esProfile").innerHTML = profileOptionsHtml();
-    if (prefillPid) $("esProfile").value = prefillPid;
+  const ECOM_SELLER_URLS = {
+    "Amazon": "https://sellercentral.amazon.com/",
+    "TikTok Shop": "https://seller-us.tiktok.com/",
+    "Shopify": "https://admin.shopify.com/",
+    "Temu": "https://seller.temu.com/",
+    "Shopee": "https://seller.shopee.com/",
+    "Walmart": "https://seller.walmart.com/",
+    "eBay": "https://www.ebay.com/sh/ovw",
+    "Etsy": "https://www.etsy.com/your/shops/me/dashboard",
+  };
+
+  function openEcomStoreEditor(prefillPid = "", presetPlat = "Amazon") {
+    $("esProfile").innerHTML = profileOptionsHtml("新建独立防关联店铺窗口（推荐）");
+    $("esProfile").value = prefillPid || "";
     const curPid = $("esProfile").value;
-    const existing = (ecomDash?.stores || []).find((x) => x.profile_id === curPid);
-    const prof = (state.profiles || []).find((x) => x.id === curPid);
-    $("esPlatform").value = existing?.platform || "Amazon";
-    $("esName").value = existing?.store_name || prof?.name || "";
-    $("esRegion").value = existing?.region || prof?.proxy?.country || "US";
+    const existing = curPid ? (ecomDash?.stores || []).find((x) => x.profile_id === curPid) : null;
+    const prof = curPid ? (state.profiles || []).find((x) => x.id === curPid) : null;
+    const plat = existing?.platform || presetPlat || "Amazon";
+    $("esPlatform").value = plat;
+    $("esName").value = existing?.store_name || (prof ? prof.name : "");
+    const reg = existing?.region || prof?.proxy?.country || "US";
+    $("esRegion").value = Array.from($("esRegion").options).some((o) => o.value === reg) ? reg : "US";
     $("esSellerUrl").value = existing?.seller_url || "";
-    $("esGuardEnabled").value = (existing ? existing.store_guard_enabled : true) ? "1" : "0";
-    $("esBoundIp").value = existing?.bound_exit_ip || prof?.proxy?.exit_ip || "";
-    $("esHealthScore").value = existing?.account_health_score ?? 98;
-    $("esOrdersToday").value = existing?.orders_today ?? 0;
-    $("esGmvToday").value = existing?.gmv_today ?? 0;
-    $("esPendingPayout").value = existing?.pending_payout ?? 0;
-    $("esAcos").value = existing?.acos ?? 0;
-    $("esUnshipped").value = existing?.unshipped_urgent ?? 0;
-    $("esLowStock").value = existing?.low_stock_skus ?? 0;
-    $("esNegReviews").value = existing?.negative_reviews_7d ?? 0;
+    $("esSellerUrl").placeholder = ECOM_SELLER_URLS[plat] || "https://sellercentral.amazon.com/";
+    if ($("esProxy")) {
+      const opts = [["", "暂不绑定（可在列表行内一键绑定独享代理）"], ...(state.proxies || []).map((px) => [
+        px.id,
+        `${px.name} · ${(px.protocol || "http").toUpperCase()}://${px.host}:${px.port}${px.exit_ip ? " (" + px.exit_ip + ")" : ""}`,
+      ])];
+      $("esProxy").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+      $("esProxy").value = existing?.proxy_id || prof?.proxy_id || "";
+    }
+    if ($("esGuardEnabled")) $("esGuardEnabled").checked = existing ? Boolean(existing.store_guard_enabled) : true;
+    if ($("ecomStoreModalTitle")) $("ecomStoreModalTitle").textContent = existing ? "编辑防关联跨境店铺" : "新建 / 绑定防关联跨境店铺";
+    if ($("esSaveBtn")) $("esSaveBtn").textContent = existing ? "保存店铺配置" : (curPid ? "纳管并开启铁闸" : "创建防关联店铺");
     openModal("ecomStoreMask");
   }
 
-  $("ecomUpsertStoreBtn")?.addEventListener("click", () => openEcomStoreEditor());
+  $("ecomUpsertStoreBtn")?.addEventListener("click", () => openEcomStoreEditor(""));
+  $("esPlatform")?.addEventListener("change", () => {
+    $("esSellerUrl").placeholder = ECOM_SELLER_URLS[$("esPlatform").value] || "https://sellercentral.amazon.com/";
+  });
   $("esProfile")?.addEventListener("change", () => {
-    const p = (state.profiles || []).find((x) => x.id === $("esProfile").value);
+    const curPid = $("esProfile").value;
+    const p = (state.profiles || []).find((x) => x.id === curPid);
     if (p && !$("esName").value) $("esName").value = p.name;
-    if (p?.proxy?.exit_ip) $("esBoundIp").value = p.proxy.exit_ip;
+    if (p?.proxy_id && $("esProxy")) $("esProxy").value = p.proxy_id;
+    if ($("esSaveBtn")) $("esSaveBtn").textContent = curPid ? "纳管并开启铁闸" : "创建防关联店铺";
   });
 
   $("ecomStoreForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const saveBtn = $("esSaveBtn");
+    if (saveBtn) saveBtn.disabled = true;
     try {
-      await api("/ecommerce-ops/stores", {
+      const created = await api("/ecommerce-ops/stores", {
         method: "POST",
         body: JSON.stringify({
           profile_id: $("esProfile").value,
           platform: $("esPlatform").value,
           store_name: $("esName").value.trim(),
-          region: $("esRegion").value.trim() || "US",
+          region: $("esRegion").value || "US",
+          proxy_id: $("esProxy")?.value || "",
           seller_url: $("esSellerUrl").value.trim(),
-          store_guard_enabled: $("esGuardEnabled").value === "1",
-          bound_exit_ip: $("esBoundIp").value.trim(),
-          account_health_score: Number($("esHealthScore").value) || 98,
-          orders_today: Number($("esOrdersToday").value) || 0,
-          gmv_today: Number($("esGmvToday").value) || 0,
-          pending_payout: Number($("esPendingPayout").value) || 0,
-          acos: Number($("esAcos").value) || 0,
-          unshipped_urgent: Number($("esUnshipped").value) || 0,
-          low_stock_skus: Number($("esLowStock").value) || 0,
-          negative_reviews_7d: Number($("esNegReviews").value) || 0,
+          store_guard_enabled: Boolean($("esGuardEnabled")?.checked),
         }),
       });
       closeModal("ecomStoreMask");
-      await refresh();
-      toast("已保存跨境店铺配置并更新防关联铁闸");
-      window.loadEcommerceHub();
-    } catch (err) { toast(err.message, true); }
-  });
-
-  $("ecomPatrolAllBtn")?.addEventListener("click", async () => {
-    try {
-      toast("正在执行全店铺防关联隔离审计与只读巡店…");
-      const res = await api("/ecommerce-ops/stores/patrol-all", {
-        method: "POST",
-        body: JSON.stringify({ auto_launch_slice: false }),
-      });
-      toast(`已完成 ${res.patrolled_count} 家跨境店铺安全巡检`);
-      window.loadEcommerceHub();
-    } catch (err) { toast(err.message, true); }
+      await refresh({ silent: true });
+      await window.loadEcommerceHub();
+      toast(`已就绪防关联跨境店铺：${created.store_name || $("esPlatform").value}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
   });
 
   $("page-ecommerce-hub")?.addEventListener("click", async (e) => {
+    const quickBtn = e.target.closest("[data-ec-quick-create]");
+    if (quickBtn) {
+      const plat = quickBtn.dataset.ecQuickCreate;
+      quickBtn.disabled = true;
+      try {
+        const created = await api("/ecommerce-ops/stores", {
+          method: "POST",
+          body: JSON.stringify({ platform: plat, region: "US", store_guard_enabled: true }),
+        });
+        await refresh({ silent: true });
+        await window.loadEcommerceHub();
+        toast(`已创建防关联店铺窗口：${created.store_name || plat}`);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        quickBtn.disabled = false;
+      }
+      return;
+    }
+
+    const credBtn = e.target.closest("[data-ec-cred]");
+    if (credBtn) {
+      await openProfileModal(credBtn.dataset.ecCred, { section: "profileSocial", credPlatform: credBtn.dataset.plat || "" });
+      setTimeout(() => ($("fAccountUser")?.value ? $("fAccountPass") : $("fAccountUser"))?.focus(), 60);
+      return;
+    }
+
+    const proxyBtn = e.target.closest("[data-ec-proxy]");
+    if (proxyBtn) {
+      openQuickProxyModal(proxyBtn.dataset.ecProxy, proxyBtn.dataset.seq || "");
+      return;
+    }
+
     const guardBtn = e.target.closest("[data-ec-guard]");
     if (guardBtn) {
       const nextOn = guardBtn.dataset.enabled !== "1";
@@ -20715,25 +20607,41 @@ function openLiveViewport(profileId) {
         toast(nextOn
           ? `已开启防关联铁闸${res.bound_exit_ip ? `（锁定出口 ${res.bound_exit_ip}）` : ""}`
           : "已解除防关联铁闸");
-        await refresh();
-        window.loadEcommerceHub();
+        await refresh({ silent: true });
+        await window.loadEcommerceHub();
       } catch (err) { toast(err.message, true); }
       return;
     }
-    const patrolBtn = e.target.closest("[data-ec-patrol]");
-    if (patrolBtn) {
-      try {
-        const res = await api(`/ecommerce-ops/stores/${patrolBtn.dataset.ecPatrol}/patrol`, {
-          method: "POST",
-          body: JSON.stringify({ auto_launch_slice: false }),
-        });
-        toast(res.blocking_alert ? res.blocking_alert : `店铺「${res.store_name}」隔离与巡检通过`, Boolean(res.blocking_alert));
-        window.loadEcommerceHub();
-      } catch (err) { toast(err.message, true); }
+
+    const openBtn = e.target.closest("[data-ec-open]");
+    if (openBtn) {
+      await startProfile(openBtn.dataset.ecOpen);
+      window.loadEcommerceHub();
       return;
     }
+
+    const stopBtn = e.target.closest("[data-ec-stop]");
+    if (stopBtn) {
+      await stopProfile(stopBtn.dataset.ecStop);
+      window.loadEcommerceHub();
+      return;
+    }
+
     const editBtn = e.target.closest("[data-ec-edit]");
-    if (editBtn) openEcomStoreEditor(editBtn.dataset.ecEdit);
+    if (editBtn) {
+      openEcomStoreEditor(editBtn.dataset.ecEdit);
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-ec-del]");
+    if (delBtn) {
+      try {
+        await api(`/ecommerce-ops/stores/${delBtn.dataset.ecDel}`, { method: "DELETE" });
+        await refresh({ silent: true });
+        await window.loadEcommerceHub();
+        toast("已从防关联店铺台账移出（原指纹窗口已保留）");
+      } catch (err) { toast(err.message, true); }
+    }
   });
 
   // Listing Anti-Hijack & Warning Letter Listeners

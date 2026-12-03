@@ -462,3 +462,42 @@ def test_ecommerce_profit_calculator_cease_desist_voc_compliance_and_affiliates(
     assert dash["summary"]["saved_profit_skus"] == 1
     assert dash["summary"]["active_affiliates"] == 1
     assert dash["summary"]["affiliate_gmv_total"] == 5120.0
+
+
+def test_ecommerce_quick_create_store_and_prune_false_positive_social_windows(api):
+    # Social profile whose secondary tag mentions walmart must NOT be auto-discovered as a store
+    social_win = api.post(
+        "/api/v1/profiles",
+        json={"name": "X · 推文运营号", "social_platform": "x,walmart"},
+    ).json()["data"]
+
+    # 1-click quick-create store without passing an existing profile_id
+    px = _insert_proxy("px_amz_uk", "UK Amazon Dedicated", "198.51.100.77", 8080, "198.51.100.77", country="GB")
+    created = api.post(
+        "/api/v1/ecommerce-ops/stores",
+        json={"platform": "Amazon", "region": "UK", "proxy_id": px},
+    )
+    assert created.status_code == 201
+    st = created.json()["data"]
+    assert st["platform"] == "Amazon"
+    assert st["region"] == "UK"
+    assert st["store_guard_enabled"] is True
+    assert st["bound_exit_ip"] == "198.51.100.77"
+    assert st["profile_id"] != social_win["id"]
+
+    dash = api.get("/api/v1/ecommerce-ops/dashboard").json()["data"]
+    store_pids = {s["profile_id"] for s in dash["stores"]}
+    assert st["profile_id"] in store_pids
+    assert social_win["id"] not in store_pids
+    my_store = next(s for s in dash["stores"] if s["profile_id"] == st["profile_id"])
+    assert my_store["isolation_state"] == "locked_safe"
+    assert my_store["platform_slug"] == "amazon"
+    assert any(c["key"] == "amazon" and c["count"] >= 1 for c in dash["catalog"])
+
+    # Dismissing a store removes it permanently from auto-discovery while keeping the profile
+    rm = api.delete(f"/api/v1/ecommerce-ops/stores/{st['id']}")
+    assert rm.status_code == 200
+    dash_after = api.get("/api/v1/ecommerce-ops/dashboard").json()["data"]
+    assert st["profile_id"] not in {s["profile_id"] for s in dash_after["stores"]}
+
+

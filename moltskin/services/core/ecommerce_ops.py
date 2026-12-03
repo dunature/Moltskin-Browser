@@ -28,7 +28,41 @@ import sqlite3
 import time
 from typing import Any
 
-from . import cdp, config, db, memory_governor
+from . import cdp, chromium_presets, config, db, memory_governor
+
+ECOM_GROUP_ID = "grp_preset_ecom_stores"
+ECOM_GROUP_NAME = "电商 · 独立防关联店铺"
+
+ECOM_CATALOG: tuple[dict[str, str], ...] = (
+    {"key": "amazon", "platform": "Amazon", "label": "Amazon", "url": "https://sellercentral.amazon.com/"},
+    {"key": "tiktok_shop", "platform": "TikTok Shop", "label": "TikTok Shop", "url": "https://seller-us.tiktok.com/"},
+    {"key": "shopify", "platform": "Shopify", "label": "Shopify", "url": "https://admin.shopify.com/"},
+    {"key": "temu", "platform": "Temu", "label": "Temu", "url": "https://seller.temu.com/"},
+    {"key": "shopee", "platform": "Shopee", "label": "Shopee", "url": "https://seller.shopee.com/"},
+    {"key": "walmart", "platform": "Walmart", "label": "Walmart", "url": "https://seller.walmart.com/"},
+    {"key": "ebay", "platform": "eBay", "label": "eBay", "url": "https://www.ebay.com/sh/ovw"},
+    {"key": "etsy", "platform": "Etsy", "label": "Etsy", "url": "https://www.etsy.com/your/shops/me/dashboard"},
+)
+_ECOM_SLUG_BY_PLATFORM = {c["platform"].lower(): c["key"] for c in ECOM_CATALOG}
+_ECOM_URL_BY_PLATFORM = {c["platform"].lower(): c["url"] for c in ECOM_CATALOG}
+_REGION_LOCALE_DEFAULTS: dict[str, tuple[str, str]] = {
+    "US": ("en-US", "America/New_York"),
+    "CA": ("en-CA", "America/Toronto"),
+    "UK": ("en-GB", "Europe/London"),
+    "GB": ("en-GB", "Europe/London"),
+    "DE": ("de-DE", "Europe/Berlin"),
+    "FR": ("fr-FR", "Europe/Paris"),
+    "IT": ("it-IT", "Europe/Rome"),
+    "ES": ("es-ES", "Europe/Madrid"),
+    "JP": ("ja-JP", "Asia/Tokyo"),
+    "SG": ("en-SG", "Asia/Singapore"),
+    "MY": ("en-MY", "Asia/Kuala_Lumpur"),
+    "TH": ("th-TH", "Asia/Bangkok"),
+    "VN": ("vi-VN", "Asia/Ho_Chi_Minh"),
+    "PH": ("en-PH", "Asia/Manila"),
+    "MX": ("es-MX", "America/Mexico_City"),
+    "AU": ("en-AU", "Australia/Sydney"),
+}
 
 ECOM_PLATFORMS = (
     "Amazon",
@@ -317,9 +351,55 @@ def _compute_store_health_status(
     return "healthy"
 
 
+_ECOM_SLUGS = ("amazon", "shopify", "tiktok_shop", "ebay", "etsy", "temu", "shopee", "walmart")
+_NON_ECOM_PRIMARY_SLUGS = (
+    "x", "twitter", "tiktok", "instagram", "facebook", "reddit",
+    "youtube", "discord", "linkedin", "telegram", "pinterest",
+    "chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek",
+)
+_SOCIAL_NAME_PREFIXES = (
+    "x ·", "twitter", "tiktok ·", "instagram", "facebook", "reddit",
+    "youtube", "discord", "linkedin", "telegram", "pinterest",
+    "chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek",
+)
+
+
 def ensure_discovered_stores() -> None:
-    """Auto-register existing e-commerce profiles into `ecommerce_stores`."""
+    """Auto-register genuine e-commerce profiles and prune false-positive social windows."""
     with db.session() as conn:
+        # Remove previously auto-discovered rows whose primary platform or name is social/AI and not explicitly guarded
+        stale_rows = conn.execute(
+            """
+            SELECT s.id, s.store_name, s.orders_today, s.gmv_today,
+                   p.name AS profile_name, p.social_platform, p.store_guard_enabled,
+                   g.name AS group_name
+              FROM ecommerce_stores s
+              JOIN profiles p ON p.id = s.profile_id
+              LEFT JOIN groups g ON g.id = p.group_id
+            """
+        ).fetchall()
+        for sr in stale_rows:
+            if int(sr["store_guard_enabled"] or 0) == 1:
+                continue
+            if int(sr["orders_today"] or 0) > 0 or float(sr["gmv_today"] or 0.0) > 0:
+                continue
+            if str(sr["store_name"] or "") != str(sr["profile_name"] or ""):
+                continue
+            gname = str(sr["group_name"] or "")
+            pname = str(sr["profile_name"] or "")
+            if "电商" in gname or "店铺" in gname or "旗舰店" in pname or "Shop" in pname:
+                continue
+            tokens = [t.strip().lower() for t in str(sr["social_platform"] or "").split(",") if t.strip()]
+            is_social_win = (tokens and tokens[0] in _NON_ECOM_PRIMARY_SLUGS) or pname.strip().lower().startswith(_SOCIAL_NAME_PREFIXES)
+            if is_social_win:
+                conn.execute("DELETE FROM ecommerce_stores WHERE id = ?", (sr["id"],))
+
+        dismissed_pids = {
+            str(r["target_id"])
+            for r in conn.execute(
+                "SELECT DISTINCT target_id FROM logs WHERE action='ecommerce.store_dismiss' AND target_id IS NOT NULL"
+            ).fetchall()
+        }
         candidates = conn.execute(
             """
             SELECT p.*, g.name AS group_name, px.country AS proxy_country, px.exit_ip
@@ -331,17 +411,22 @@ def ensure_discovered_stores() -> None:
         ).fetchall()
         now_iso = db.now()
         for p in candidates:
-            plat_raw = str(p["social_platform"] or "").lower()
+            if str(p["id"]) in dismissed_pids:
+                continue
+            tokens = [t.strip().lower() for t in str(p["social_platform"] or "").split(",") if t.strip()]
+            primary_tok = tokens[0] if tokens else ""
             gname = str(p["group_name"] or "")
             pname = str(p["name"] or "")
+            if int(p["store_guard_enabled"] or 0) == 0 and pname.strip().lower().startswith(_SOCIAL_NAME_PREFIXES):
+                continue
             is_ecom = (
                 int(p["store_guard_enabled"] or 0) == 1
-                or any(k in plat_raw for k in ("amazon", "shopify", "tiktok_shop", "ebay", "etsy", "temu", "shopee", "walmart"))
+                or primary_tok in _ECOM_SLUGS
                 or ("店铺" in gname or "电商" in gname or "旗舰店" in pname or "Shop" in pname)
             )
             if not is_ecom:
                 continue
-            plat = _normalize_ecom_platform(p["social_platform"], pname)
+            plat = _normalize_ecom_platform(primary_tok or p["social_platform"], pname)
             startup_urls = json.loads(p["startup_urls"] or "[]")
             seller_url = startup_urls[0] if startup_urls else ""
             region = str(p["proxy_country"] or "US").upper()
@@ -432,12 +517,124 @@ def _hydrate_store_row(row: Any) -> dict[str, Any]:
     return d
 
 
+def _create_new_store_profile(conn: sqlite3.Connection, payload: dict[str, Any]) -> str:
+    raw_plat = _normalize_ecom_platform(
+        payload.get("platform") or "Amazon",
+        str(payload.get("store_name") or ""),
+        str(payload.get("seller_url") or ""),
+    )
+    plat_slug = _ECOM_SLUG_BY_PLATFORM.get(raw_plat.lower(), "amazon")
+    default_url = _ECOM_URL_BY_PLATFORM.get(raw_plat.lower(), "https://sellercentral.amazon.com/")
+    seller_url = str(payload.get("seller_url") or "").strip() or default_url
+    proxy_id = str(payload.get("proxy_id") or "").strip() or None
+
+    px_country = ""
+    px_timezone = ""
+    px_exit_ip = ""
+    if proxy_id:
+        px_row = conn.execute("SELECT country, timezone, exit_ip FROM proxies WHERE id=?", (proxy_id,)).fetchone()
+        if px_row is not None:
+            px_country = str(px_row["country"] or "").strip().upper()
+            px_timezone = str(px_row["timezone"] or "").strip()
+            px_exit_ip = str(px_row["exit_ip"] or "").strip()
+
+    region = str(payload.get("region") or px_country or "US").strip().upper() or "US"
+    preset = chromium_presets.generate_chromium_preset(
+        "auto",
+        proxy_country=px_country or ("GB" if region == "UK" else region),
+        proxy_timezone=px_timezone,
+    )
+    def_lang, def_tz = _REGION_LOCALE_DEFAULTS.get(region, ("en-US", "America/New_York"))
+    lang = str(preset.get("browser_language") or def_lang)
+    tz = str(preset.get("browser_timezone") or def_tz)
+    if not px_country and lang.lower().startswith("zh"):
+        lang, tz = def_lang, def_tz
+
+    ts = db.now()
+    grp = conn.execute("SELECT id FROM groups WHERE id=? OR name=?", (ECOM_GROUP_ID, ECOM_GROUP_NAME)).fetchone()
+    if grp is None:
+        conn.execute(
+            "INSERT OR IGNORE INTO groups(id, name, parent_id, sort_order, created_at, updated_at) VALUES (?, ?, NULL, 24, ?, ?)",
+            (ECOM_GROUP_ID, ECOM_GROUP_NAME, ts, ts),
+        )
+        grp = conn.execute("SELECT id FROM groups WHERE id=? OR name=?", (ECOM_GROUP_ID, ECOM_GROUP_NAME)).fetchone()
+    gid = str(grp["id"]) if grp else None
+
+    req_name = str(payload.get("store_name") or "").strip()
+    prof_name = db.available_profile_name(conn, req_name if req_name else f"{raw_plat} · {region} 店")
+    pid = f"pf_{os.urandom(6).hex()}"
+    udd = config.PROFILES_DIR / pid
+    udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+    guard_on = 1 if payload.get("store_guard_enabled", True) else 0
+    bound_ip = (str(payload.get("bound_exit_ip") or px_exit_ip).strip()) if guard_on else ""
+
+    conn.execute(
+        """
+        INSERT INTO profiles (
+          id, name, group_id, proxy_id, tags, remark, os, engine,
+          chromium_platform, chromium_user_agent, chromium_webgl,
+          chromium_screen, browser_window_size,
+          browser_language, browser_timezone, locale_auto,
+          geolocation, webrtc_policy,
+          chromium_hardware_concurrency, chromium_device_memory,
+          chromium_canvas_noise, chromium_audio_noise,
+          startup_page, startup_urls, social_platform,
+          store_guard_enabled, bound_exit_ip,
+          user_data_dir, status, created_at, updated_at
+        ) VALUES (
+          ?, ?, ?, ?, ?, '', 'native', 'chromium',
+          ?, ?, ?,
+          ?, ?,
+          ?, ?, 1,
+          'auto', 'proxy',
+          ?, ?,
+          1, 1,
+          'custom', ?, ?,
+          ?, ?,
+          ?, 'ready', ?, ?
+        )
+        """,
+        (
+            pid,
+            prof_name,
+            gid,
+            proxy_id,
+            json.dumps([raw_plat, f"{region}站", "防关联"], ensure_ascii=False),
+            preset["chromium_platform"],
+            preset["chromium_user_agent"],
+            preset["chromium_webgl"],
+            preset["chromium_screen"],
+            preset["browser_window_size"],
+            lang,
+            tz,
+            preset["chromium_hardware_concurrency"],
+            preset["chromium_device_memory"],
+            json.dumps([seller_url], ensure_ascii=False),
+            plat_slug,
+            guard_on,
+            bound_ip,
+            str(udd),
+            ts,
+            ts,
+        ),
+    )
+    return pid
+
+
 def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
     profile_id = str(payload.get("profile_id") or "").strip()
-    if not profile_id:
-        raise ValueError("请选择要绑定的店铺浏览器窗口")
 
     with db.session() as conn:
+        if not profile_id:
+            profile_id = _create_new_store_profile(conn, payload)
+            if "store_guard_enabled" not in payload:
+                payload = {**payload, "store_guard_enabled": True}
+        elif payload.get("proxy_id"):
+            conn.execute(
+                "UPDATE profiles SET proxy_id=?, updated_at=? WHERE id=?",
+                (str(payload["proxy_id"]).strip(), db.now(), profile_id),
+            )
+
         prof = conn.execute(
             "SELECT p.*, px.country AS proxy_country, px.exit_ip FROM profiles p "
             "LEFT JOIN proxies px ON px.id = p.proxy_id WHERE p.id=?",
@@ -447,6 +644,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
             raise KeyError("所选浏览器窗口不存在")
 
         existing = conn.execute("SELECT * FROM ecommerce_stores WHERE profile_id=?", (profile_id,)).fetchone()
+        conn.execute("DELETE FROM logs WHERE action='ecommerce.store_dismiss' AND target_id=?", (profile_id,))
         store_name = str(payload.get("store_name") or (existing["store_name"] if existing else prof["name"])).strip()
         platform = _normalize_ecom_platform(
             payload.get("platform") or (existing["platform"] if existing else prof["social_platform"]),
@@ -585,8 +783,19 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def delete_store(store_id: str) -> bool:
+    pid = ""
     with db.session() as conn:
+        row = conn.execute("SELECT profile_id FROM ecommerce_stores WHERE id=? OR profile_id=?", (store_id, store_id)).fetchone()
+        if row is not None:
+            pid = str(row["profile_id"] or "")
         deleted = conn.execute("DELETE FROM ecommerce_stores WHERE id=? OR profile_id=?", (store_id, store_id)).rowcount
+        if deleted and pid:
+            conn.execute(
+                "UPDATE profiles SET store_guard_enabled=0, bound_exit_ip='', updated_at=? WHERE id=?",
+                (db.now(), pid),
+            )
+    if deleted and pid:
+        db.log("ecommerce.store_dismiss", pid, {"store_id": store_id})
     return bool(deleted)
 
 
@@ -1318,10 +1527,13 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
         rows = conn.execute(
             """
             SELECT s.*, p.name AS profile_name, p.status AS profile_status,
+                   p.proxy_id, p.social_platform, p.account_username, p.account_password,
+                   p.totp_secret,
                    p.store_guard_enabled, p.bound_exit_ip, p.hibernated_at, p.pinned_resident,
-                   p.webrtc_policy, p.browser_timezone,
-                   px.name AS proxy_name, px.exit_ip AS proxy_exit_ip, px.country AS proxy_country,
-                   px.status AS proxy_status
+                   p.webrtc_policy, p.browser_language, p.browser_timezone,
+                   px.name AS proxy_name, px.host AS proxy_host, px.port AS proxy_port,
+                   px.protocol AS proxy_protocol, px.exit_ip AS proxy_exit_ip,
+                   px.country AS proxy_country, px.status AS proxy_status
               FROM ecommerce_stores s
               JOIN profiles p ON p.id = s.profile_id
               LEFT JOIN proxies px ON px.id = p.proxy_id
@@ -1338,11 +1550,34 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             """
         ).fetchall()
 
+        vault_by_pid: dict[str, list[sqlite3.Row]] = {}
+        has_vault_tbl = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='vault_items'"
+        ).fetchone()
+        if has_vault_tbl is not None:
+            for vr in conn.execute("SELECT profile_id, platform, username, password_enc, totp_secret_enc FROM vault_items WHERE profile_id != ''").fetchall():
+                vault_by_pid.setdefault(str(vr["profile_id"]), []).append(vr)
+
+        counts_by_slug = {c["key"]: 0 for c in ECOM_CATALOG}
+        for r in rows:
+            slug = _ECOM_SLUG_BY_PLATFORM.get(str(r["platform"] or "").lower(), "")
+            if slug in counts_by_slug:
+                counts_by_slug[slug] += 1
+
         stores: list[dict[str, Any]] = []
         for r in rows:
             if platform and platform != "all" and r["platform"].lower() != platform.lower():
                 continue
-            code, block_msg, live_notes = audit_store_isolation(conn, r)
+            prof_ctx = {
+                "id": r["profile_id"],
+                "name": r["profile_name"],
+                "proxy_id": r["proxy_id"],
+                "social_platform": r["social_platform"],
+                "store_guard_enabled": r["store_guard_enabled"],
+                "bound_exit_ip": r["bound_exit_ip"],
+                "webrtc_policy": r["webrtc_policy"],
+            }
+            code, block_msg, live_notes = audit_store_isolation(conn, prof_ctx)
             d = _hydrate_store_row(r)
             d["guard_notes"] = live_notes
             d["blocking_alert"] = block_msg
@@ -1355,6 +1590,34 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
                 low_stock_skus=int(d["low_stock_skus"] or 0),
                 negative_reviews_7d=int(d["negative_reviews_7d"] or 0),
             )
+
+            # Classify clean isolation state for UI without fake ERP noise
+            if not r["proxy_id"]:
+                iso_state = "no_proxy"
+            elif any("冲突" in n for n in live_notes):
+                iso_state = "ip_conflict"
+            elif any("漂移" in n or "校验锁定" in n for n in live_notes):
+                iso_state = "ip_drift"
+            elif d["store_guard_enabled"]:
+                iso_state = "locked_safe"
+            else:
+                iso_state = "proxy_unlocked"
+            d["isolation_state"] = iso_state
+            d["platform_slug"] = _ECOM_SLUG_BY_PLATFORM.get(str(r["platform"] or "").lower(), "amazon")
+
+            # Resolve real seller credentials & 2FA status
+            cred_user = str(r["account_username"] or "").strip()
+            has_pw = bool(r["account_password"])
+            has_2fa = bool(r["totp_secret"])
+            for vr in vault_by_pid.get(str(r["profile_id"]), []):
+                cred_user = cred_user or str(vr["username"] or "").strip()
+                has_pw = has_pw or bool(vr["password_enc"])
+                has_2fa = has_2fa or bool(vr["totp_secret_enc"])
+            d["cred_username"] = cred_user
+            d["has_password"] = has_pw
+            d["has_totp"] = has_2fa
+            d.pop("account_password", None)
+            d.pop("totp_secret", None)
             stores.append(d)
 
     listings = list_listing_monitors(platform=platform)
@@ -1389,6 +1652,10 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             "affiliate_gmv_total": affiliate_gmv,
         },
         "platforms": list(ECOM_PLATFORMS),
+        "catalog": [
+            {**c, "count": counts_by_slug.get(c["key"], 0)}
+            for c in ECOM_CATALOG
+        ],
         "fee_presets": PLATFORM_FEE_PRESETS,
         "profiles": [
             {
