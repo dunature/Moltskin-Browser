@@ -31,6 +31,8 @@ def test_semver_ordering_handles_prereleases():
     assert updater.parse_version_key("0.9.0-beta.2") < updater.parse_version_key("0.10.0-beta")
     assert updater.parse_version_key("0.10.0-beta") < updater.parse_version_key("0.10.0-beta.1")
     assert updater.parse_version_key("0.10.0-beta.1") < updater.parse_version_key("0.10.0")
+    assert updater.parse_version_key("0.10.0-beta") < updater.parse_version_key("0.11.0-beta")
+    assert updater.parse_version_key("0.11.0-beta") < updater.parse_version_key("0.11.0")
     assert updater.parse_version_key("0.9.1") < updater.parse_version_key("1.0.0")
 
 
