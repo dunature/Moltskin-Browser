@@ -17,7 +17,7 @@ import os
 import sqlite3
 from typing import Any
 
-from . import chromium_presets, config, db, secret_store, social_accounts, vault as secret_vault
+from . import chromium_presets, config, db, geoip, proxy_checker, secret_store, social_accounts, vault as secret_vault
 
 AI_WEB_GROUP_ID = "grp_preset_ai_web"
 AI_WEB_GROUP_NAME = "AI · 防封稳定环境"
@@ -726,3 +726,310 @@ def remove_from_ai_guard(profile_id: str) -> bool:
             (",".join(remaining), db.now(), profile_id),
         )
     return True
+
+
+_OVERSEAS_AI_BLOCKED_REGIONS = {"CN", "HK", "MO", "RU", "BY", "KP", "IR"}
+
+
+def check_ai_window(profile_id: str, *, probe_direct: bool = True) -> dict[str, Any]:
+    """Run a live 5-gate anti-ban & anti-degradation check on an AI browser window."""
+    with db.session() as conn:
+        _ensure_ai_table(conn)
+        prof = conn.execute("SELECT * FROM profiles WHERE id = ?", (profile_id,)).fetchone()
+        if prof is None:
+            raise KeyError("浏览器窗口不存在")
+        proxy = (
+            conn.execute("SELECT * FROM proxies WHERE id = ?", (prof["proxy_id"],)).fetchone()
+            if prof["proxy_id"]
+            else None
+        )
+
+    probe: dict[str, Any] = {}
+    if proxy is not None:
+        probe = proxy_checker.check_and_save(dict(proxy))
+    elif probe_direct:
+        try:
+            probe = proxy_checker.check_direct_ip(force_refresh=False)
+        except Exception as exc:  # noqa: BLE001
+            probe = {"status": "failed", "error": str(exc)}
+
+    now_iso = db.now()
+    dash = list_dashboard()
+    win = next((x for x in dash["windows"] if x["profile_id"] == profile_id), None)
+    if win is None:
+        # Ensure any generic profile checked via this endpoint still gets evaluated cleanly
+        with db.session() as conn:
+            row = conn.execute(
+                """
+                SELECT p.*, '' AS group_name, px.name AS proxy_name, px.protocol AS proxy_protocol,
+                       px.host AS proxy_host, px.port AS proxy_port, px.exit_ip AS proxy_exit_ip,
+                       px.country AS proxy_country, px.status AS proxy_status, px.latency_ms AS proxy_latency,
+                       aw.platform AS ai_platform, aw.fp_mode AS ai_fp_mode, aw.ip_lock AS ai_ip_lock,
+                       aw.locked_exit_ip AS ai_locked_exit_ip, aw.hardware_label AS ai_hardware_label
+                  FROM profiles p
+                  LEFT JOIN proxies px ON px.id = p.proxy_id
+                  LEFT JOIN ai_web_guards aw ON aw.profile_id = p.id
+                 WHERE p.id = ?
+                """,
+                (profile_id,),
+            ).fetchone()
+            plat_key = _primary_ai_platform(row["social_platform"] or "", row["ai_platform"] or "")
+            audit = _audit_row(row, plat_key, [])
+            cat = AI_WEB_CATALOG[plat_key]
+            win = {
+                "profile_id": profile_id,
+                "name": row["name"],
+                "platform": plat_key,
+                "platform_label": cat["label"],
+                "browser_language": row["browser_language"] or "en-US",
+                "browser_timezone": row["browser_timezone"] or "跟随代理",
+                "proxy_id": row["proxy_id"] or "",
+                "proxy_name": row["proxy_name"] or "",
+                "proxy_exit_ip": row["proxy_exit_ip"] or "",
+                "proxy_country": row["proxy_country"] or "",
+                "proxy_latency": row["proxy_latency"],
+                **audit,
+            }
+
+    plat_key = str(win.get("platform") or "chatgpt")
+    plat_label = str(win.get("platform_label") or AI_WEB_CATALOG.get(plat_key, {}).get("label") or "AI")
+    has_proxy = bool(win.get("proxy_id"))
+    ip_lock = bool(win.get("ip_lock"))
+    locked_ip = str(win.get("locked_exit_ip") or "").strip()
+
+    exit_ip = str(probe.get("exit_ip") or win.get("proxy_exit_ip") or "").strip()
+    country = str(probe.get("country") or win.get("proxy_country") or "").strip().upper()
+    tz = str(probe.get("timezone") or win.get("browser_timezone") or "").strip()
+    latency_ms = probe.get("latency_ms") if probe.get("latency_ms") is not None else win.get("proxy_latency")
+    isp_org = str(probe.get("isp_org") or "").strip()
+    ip_type = str(probe.get("ip_type") or "unknown")
+    ip_type_label = str(probe.get("ip_type_label") or ("系统直连网络" if not has_proxy else "待识别网络"))
+
+    is_overseas_ai = plat_key != "deepseek"
+    region_blocked = bool(is_overseas_ai and country in _OVERSEAS_AI_BLOCKED_REGIONS)
+
+    # Lock initial IP automatically if `ip_lock` is on and proxy just resolved an IP
+    if has_proxy and ip_lock and not locked_ip and exit_ip and probe.get("status") in ("ok", "slow"):
+        with db.session() as conn:
+            conn.execute(
+                "UPDATE ai_web_guards SET locked_exit_ip = ?, updated_at = ? WHERE profile_id = ?",
+                (exit_ip, now_iso, profile_id),
+            )
+        locked_ip = exit_ip
+
+    ip_drifted = bool(has_proxy and ip_lock and locked_ip and exit_ip and locked_ip != exit_ip)
+
+    checks: list[dict[str, str]] = []
+
+    # 1. Proxy & Exit Region
+    if has_proxy:
+        if probe.get("status") == "failed":
+            checks.append({
+                "key": "proxy",
+                "status": "block",
+                "label": "代理连通与出口地区",
+                "detail": f"代理连接失败：{probe.get('error') or '超时或无法连接代理服务器'}",
+            })
+        elif region_blocked:
+            checks.append({
+                "key": "proxy",
+                "status": "block",
+                "label": "代理与出口地区",
+                "detail": f"出口 {exit_ip} 位于受限地区 ({country})，访问 {plat_label} 极易触发拦截或封号",
+            })
+        else:
+            ms_txt = f"{latency_ms} ms" if latency_ms is not None else "连通正常"
+            checks.append({
+                "key": "proxy",
+                "status": "pass",
+                "label": "代理连通与出口地区",
+                "detail": f"独立代理出口 {exit_ip}（{country or '海外地区'} · {ms_txt}）",
+            })
+    else:
+        if ip_lock:
+            checks.append({
+                "key": "proxy",
+                "status": "block",
+                "label": "代理连通与出口地区",
+                "detail": "已开启「未绑代理禁开」，当前尚未绑定独立代理，已阻止直连启动",
+            })
+        elif region_blocked:
+            checks.append({
+                "key": "proxy",
+                "status": "warn",
+                "label": "代理连通与出口地区",
+                "detail": f"当前使用系统网络（{exit_ip or '直连'} · {country}），访问 {plat_label} 建议绑定美/日/新/英独立代理",
+            })
+        else:
+            net_desc = f"{exit_ip} · {country}" if exit_ip else "本机系统网络"
+            checks.append({
+                "key": "proxy",
+                "status": "warn" if is_overseas_ai else "pass",
+                "label": "代理连通与出口地区",
+                "detail": (
+                    f"当前使用系统网络（{net_desc}），建议绑定独立静态代理防止出口 IP 变动"
+                    if is_overseas_ai
+                    else f"当前出口（{net_desc}）可直接访问 {plat_label}"
+                ),
+            })
+
+    # 2. ISP / Network Type (Residential vs Datacenter PoW Degradation)
+    if probe.get("status") == "failed" and has_proxy:
+        checks.append({
+            "key": "isp",
+            "status": "warn",
+            "label": "网络类型（防降智 / 防秒封）",
+            "detail": "代理恢复连通后自动识别家庭宽带 ISP 或机房云服务器 IP",
+        })
+    elif ip_type == "datacenter":
+        checks.append({
+            "key": "isp",
+            "status": "warn",
+            "label": "网络类型（防降智 / 防秒封）",
+            "detail": f"{ip_type_label}（{isp_org}）· 机房 IP 易触发 {plat_label} 算力降智或循环验证，建议换住宅/ISP 宽带",
+        })
+    elif isp_org:
+        checks.append({
+            "key": "isp",
+            "status": "pass",
+            "label": "网络类型（防降智 / 防秒封）",
+            "detail": f"{ip_type_label}（{isp_org}）· 原生宽带信誉良好",
+        })
+    else:
+        checks.append({
+            "key": "isp",
+            "status": "pass" if has_proxy else "warn",
+            "label": "网络类型（防降智 / 防秒封）",
+            "detail": "网络通信正常（绑定住宅/ISP 代理可降低人机验证与降智概率）" if not has_proxy else "代理通信正常",
+        })
+
+    # 3. Fixed IP Drift Lock & Multi-Account Shared IP Isolation
+    if ip_drifted:
+        checks.append({
+            "key": "ip_lock",
+            "status": "block",
+            "label": "固定 IP 防跳变与多号隔离",
+            "detail": f"出口 IP 已偏离锁定值（原锁定 {locked_ip} ≠ 当前 {exit_ip}），已触发防跳锁拦截",
+        })
+    elif win.get("shared_ip_conflict"):
+        peer_issue = next((x for x in (win.get("issues") or []) if "共用" in x), "与同平台其他窗口共用同一代理 IP")
+        checks.append({
+            "key": "ip_lock",
+            "status": "warn",
+            "label": "固定 IP 防跳变与多号隔离",
+            "detail": f"{peer_issue}，多账号高频并发易关联风控",
+        })
+    elif has_proxy and ip_lock:
+        checks.append({
+            "key": "ip_lock",
+            "status": "pass",
+            "label": "固定 IP 防跳变与多号隔离",
+            "detail": f"已锁定固定出口 IP {locked_ip or exit_ip}，且无同平台撞 IP",
+        })
+    elif has_proxy:
+        checks.append({
+            "key": "ip_lock",
+            "status": "pass",
+            "label": "固定 IP 防跳变与多号隔离",
+            "detail": "当前无同平台撞 IP（可在行内开启「锁定 IP」防止节点意外切换）",
+        })
+    else:
+        checks.append({
+            "key": "ip_lock",
+            "status": "warn",
+            "label": "固定 IP 防跳变与多号隔离",
+            "detail": "绑定独立代理后可开启「锁定 IP」，防止代理掉线直连裸奔",
+        })
+
+    # 4. Same-Host Hardware Persona (Anti-Turnstile / Anti-PoW Degradation)
+    if win.get("persona_ok"):
+        checks.append({
+            "key": "persona",
+            "status": "pass",
+            "label": "真机硬件指纹（防人机循环）",
+            "detail": f"{win.get('hardware_short')} · {win.get('fp_mode_label')}，与宿主机系统一致无伪装破绽",
+        })
+    else:
+        checks.append({
+            "key": "persona",
+            "status": "warn",
+            "label": "真机硬件指纹（防人机循环）",
+            "detail": "指纹尚未对齐宿主机原生 GPU 画像，点击下方「一键加固指纹」即可修复",
+        })
+
+    # 5. WebRTC Leak Protection & Locale/Timezone Alignment
+    eff_tz_show = (tz or win.get("browser_timezone")) if has_proxy else (win.get("browser_timezone") or tz)
+    if win.get("webrtc_ok") and win.get("locale_ok"):
+        checks.append({
+            "key": "webrtc",
+            "status": "pass",
+            "label": "WebRTC 防泄露与语言时区",
+            "detail": f"WebRTC 已强制走代理 · 语言 {win.get('browser_language')} · 时区 {eff_tz_show}",
+        })
+    else:
+        checks.append({
+            "key": "webrtc",
+            "status": "warn",
+            "label": "WebRTC 防泄露与语言时区",
+            "detail": "WebRTC 未锁代理或浏览器语言未对齐海外区域，存在真实地区暴露风险",
+        })
+
+    hard_blocked = bool(
+        (not has_proxy and ip_lock)
+        or (has_proxy and probe.get("status") == "failed")
+        or ip_drifted
+        or (has_proxy and region_blocked)
+    )
+    if any(c["status"] == "block" for c in checks):
+        verdict = "block"
+    elif any(c["status"] == "warn" for c in checks):
+        verdict = "warn"
+    else:
+        verdict = "pass"
+
+    return {
+        "profile_id": profile_id,
+        "name": win.get("name") or "",
+        "platform": plat_key,
+        "platform_label": plat_label,
+        "checked_at": now_iso,
+        "verdict": verdict,
+        "can_open": not hard_blocked,
+        "has_proxy": has_proxy,
+        "needs_harden": bool(win.get("needs_harden")),
+        "stability_score": int(win.get("stability_score") or 0),
+        "exit_ip": exit_ip or ("未绑代理" if not has_proxy else "连接失败"),
+        "connection_mode": "独立代理" if has_proxy else "系统直连",
+        "country": country,
+        "timezone": tz,
+        "latency_ms": latency_ms,
+        "ip_type": ip_type,
+        "ip_type_label": ip_type_label,
+        "isp_org": isp_org,
+        "checks": checks,
+    }
+
+
+def check_all_ai_windows(platform: str = "all") -> dict[str, Any]:
+    """Batch-check all AI windows (reusing cached direct IP probe once so unpaid/unbound rows return fast)."""
+    dash = list_dashboard(platform=platform)
+    reports: list[dict[str, Any]] = []
+    pass_cnt = 0
+    warn_cnt = 0
+    block_cnt = 0
+    for w in dash["windows"]:
+        rep = check_ai_window(w["profile_id"], probe_direct=True)
+        reports.append(rep)
+        if rep["verdict"] == "pass":
+            pass_cnt += 1
+        elif rep["verdict"] == "warn":
+            warn_cnt += 1
+        else:
+            block_cnt += 1
+    return {
+        "checked_count": len(reports),
+        "pass_count": pass_cnt,
+        "warn_count": warn_cnt,
+        "block_count": block_cnt,
+        "reports": reports,
+    }

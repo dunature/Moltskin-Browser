@@ -367,8 +367,8 @@ def test_media_vault_batch_calendar_and_mcp_tools(api, tmp_path, monkeypatch):
         assert callable(getattr(mcp_server, fn_name, None))
 
 
-def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api):
-    from moltskin.services.core import db
+def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api, monkeypatch):
+    from moltskin.services.core import db, proxy_checker
 
     init_dash = api.get("/api/v1/ai-web").json()["data"]
     cat_keys = [c["key"] for c in init_dash["catalog"]]
@@ -436,6 +436,53 @@ def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api):
     assert hardened["webrtc_ok"] is True
     assert hardened["persona_ok"] is True
     assert hardened["needs_harden"] is False
+
+    # Live 5-gate environment check (`POST /api/v1/ai-web/{id}/check` and `check-all`)
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_and_save",
+        lambda px_dict, **_kw: {
+            "status": "ok",
+            "exit_ip": "154.12.34.56",
+            "country": "US",
+            "timezone": "America/Los_Angeles",
+            "latency_ms": 48,
+            "isp_org": "AS7922 Comcast Cable Communications",
+            "ip_type": "residential_isp",
+            "ip_type_label": "本土宽带 / ISP",
+        },
+    )
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_direct_ip",
+        lambda **_kw: {
+            "status": "ok",
+            "exit_ip": "101.88.12.34",
+            "country": "CN",
+            "timezone": "Asia/Shanghai",
+            "latency_ms": 22,
+            "isp_org": "China Telecom",
+            "ip_type": "residential_isp",
+            "ip_type_label": "本土宽带 / ISP",
+        },
+    )
+    with db.session() as conn:
+        conn.execute("UPDATE proxies SET exit_ip = '154.12.34.56' WHERE id = ?", (px["id"],))
+
+    rep_ok = api.post(f"/api/v1/ai-web/{pid}/check").json()["data"]
+    assert rep_ok["verdict"] == "pass"
+    assert rep_ok["can_open"] is True
+    assert rep_ok["exit_ip"] == "154.12.34.56"
+    assert len(rep_ok["checks"]) == 5
+
+    rep_legacy = api.post(f"/api/v1/ai-web/{legacy['id']}/check").json()["data"]
+    assert rep_legacy["verdict"] == "warn"
+    assert rep_legacy["has_proxy"] is False
+
+    batch_rep = api.post("/api/v1/ai-web/check-all", json={"platform": "all"}).json()["data"]
+    assert batch_rep["checked_count"] == 2
+    assert batch_rep["pass_count"] == 1
+    assert batch_rep["warn_count"] == 1
 
     # Remove from AI guard list while preserving underlying profile
     rm = api.delete(f"/api/v1/ai-web/{pid}")

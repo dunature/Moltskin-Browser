@@ -5498,6 +5498,20 @@ def api_update_ai_web(profile_id: str, payload: dict[str, Any]):
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
 
 
+@app.post("/api/v1/ai-web/check-all")
+def api_check_all_ai_web(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    return {"data": ai_web_ops.check_all_ai_windows(platform=str(body.get("platform") or "all"))}
+
+
+@app.post("/api/v1/ai-web/{profile_id}/check")
+def api_check_ai_web(profile_id: str):
+    try:
+        return {"data": ai_web_ops.check_ai_window(profile_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
 @app.post("/api/v1/ai-web/{profile_id}/harden")
 def api_harden_ai_web(profile_id: str, payload: dict[str, Any] | None = None):
     try:
