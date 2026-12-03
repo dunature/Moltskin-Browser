@@ -6144,8 +6144,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="ecom-dual-grid">
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>测试代理 IP 质量（识别家庭宽带 vs 机房 IP）</strong>
-              <span class="muted" style="font-size:11.5px">支持直接粘贴代理商发给你的连接串</span>
+              <strong>测试代理 IP</strong>
+              <span class="muted" style="font-size:11.5px">自动识别家庭宽带 / 机房 IP</span>
             </div>
             <div class="ecom-panel-body">
               <div class="field">
@@ -6158,7 +6158,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <button class="btn primary" type="button" id="epRunProbeBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg><span>开始测试代理 IP</span></button>
-                <span class="muted" style="font-size:11.5px">自动识别本土宽带与 AWS / Vultr 等机房 IP</span>
+                <span class="muted" style="font-size:11.5px">支持直接粘贴代理商提供的连接信息</span>
               </div>
               <div id="epProbeResultWrap" hidden></div>
             </div>
@@ -6166,8 +6166,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>各店铺网络与防关联状态</strong>
-              <span class="sub-count" id="epMatrixCount">0 家店铺</span>
+              <strong>各店铺代理状态</strong>
+              <span class="sub-count" id="epMatrixCount">共 0 家店铺</span>
             </div>
             <div class="ecom-panel-body" id="epStoreMatrixList"></div>
           </section>
@@ -6180,7 +6180,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <header class="page-head">
         <div class="page-title">
           <h1>导入 Cookie 免登录</h1>
-          <p>把旧电脑、VPS 或其他浏览器里已登录的店铺 Cookie 导入进来，打开直接就是登录态，不用重新输密码触发平台验证</p>
+          <p>把旧电脑、VPS 或其他浏览器里已登录的店铺 Cookie 导入进来，打开直接延续登录状态，免输密码</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="emBackHubBtn"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>返回我的店铺</span></button>
@@ -6190,7 +6190,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="ecom-dual-grid">
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>导入 / 备份老店 Cookie（免输密码登录）</strong>
+              <strong>导入老店 Cookie</strong>
               <span class="ops-badge ok">支持 JSON / Netscape</span>
             </div>
             <div class="ecom-panel-body">
@@ -6216,14 +6216,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                 <button class="btn" type="button" id="emExportJsonBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>导出备份</span></button>
                 <button class="btn" type="button" id="emClearCookieBtn">清空 Cookie</button>
               </div>
-              <div class="muted" id="emCookieStatusHint" style="font-size:12px">提示：导入 Cookie 后再绑定同国家的固定代理 IP 打开，就能直接延续原登录状态。</div>
+              <div class="muted" id="emCookieStatusHint" style="font-size:12px">提示：导入 Cookie 后绑定同国家的固定代理 IP 打开，即可直接保持已登录状态。</div>
             </div>
           </section>
 
           <section class="ecom-panel-card">
             <div class="ecom-panel-head">
-              <strong>店铺预设书签与右侧 AI 助手巡查</strong>
-              <span class="ops-badge accent">只看不乱点 · 防风控</span>
+              <strong>各店铺 Cookie 与后台书签</strong>
+              <span class="sub-count" id="emStoreCount">共 0 家店铺</span>
             </div>
             <div class="ecom-panel-body" id="emPatrolStoreList"></div>
           </section>
@@ -20863,16 +20863,18 @@ function openLiveViewport(profileId) {
       if (prev && stores.some((s) => s.profile_id === prev)) $("emTargetStore").value = prev;
     }
 
+    if ($("emStoreCount")) $("emStoreCount").textContent = `共 ${stores.length} 家店铺`;
     const patrolEl = $("emPatrolStoreList");
     if (!patrolEl) return;
     if (!stores.length) {
-      patrolEl.innerHTML = `<div class="panel-empty-clean" style="padding:28px 16px"><strong>暂无跨境店铺</strong><span>创建店铺窗口后，可在此查看内置卖家常用书签与店铺环境状态</span></div>`;
+      patrolEl.innerHTML = `<div class="panel-empty-clean" style="padding:28px 16px"><strong>暂无跨境店铺</strong><span>创建店铺窗口后，可在此查看各店已存 Cookie 数量与卖家后台书签</span></div>`;
       return;
     }
     patrolEl.innerHTML = stores.map((st) => {
       const slug = st.platform_slug || "amazon";
       const meta = SOCIAL_META[slug] || SOCIAL_META.amazon;
       const seq = profileSeq(st.profile_id);
+      const ckCount = Number(st.cookie_count || 0);
       const bms = (st.seller_bookmarks || []).slice(0, 4);
       const bmPills = bms.map((b) => `<span class="ops-badge" title="${esc(b.url)}">${esc(b.title)}</span>`).join("");
       return `<div class="ecom-matrix-row">
@@ -20881,12 +20883,14 @@ function openLiveViewport(profileId) {
             <span class="vault-brand-ico" style="width:24px;height:24px;border-radius:6px;background:${meta.color}">${brandIcon(meta.icon)}</span>
             <div style="min-width:0">
               <div style="font-size:13px;font-weight:600;color:var(--text)">${seq ? `#${seq} ` : ""}${esc(st.store_name)}</div>
-              <div class="muted" style="font-size:11px">已保存 ${st.cookie_count || 0} 条 Cookie · 已内置 ${bms.length} 个卖家常用书签</div>
+              <div class="muted" style="font-size:11px">已存 ${ckCount} 条 Cookie · 内置 ${bms.length} 个卖家后台书签</div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex:none">
-            <button class="btn small" type="button" data-em-patrol="${esc(st.profile_id)}">检查环境</button>
-            <button class="btn small primary" type="button" data-em-ai-ask="${esc(st.profile_id)}">让右侧 AI 查看</button>
+            ${ckCount > 0
+              ? `<button class="btn small" type="button" data-em-export-one="${esc(st.profile_id)}">导出备份</button>`
+              : `<button class="btn small" type="button" data-em-pick-store="${esc(st.profile_id)}">填入导入</button>`}
+            <button class="btn small primary" type="button" data-em-open-store="${esc(st.profile_id)}">打开店铺</button>
           </div>
         </div>
         <div class="ecom-matrix-pills">${bmPills}</div>
@@ -21654,35 +21658,21 @@ function openLiveViewport(profileId) {
   });
 
   $("page-ecommerce-migration")?.addEventListener("click", async (e) => {
-    const patrolBtn = e.target.closest("[data-em-patrol]");
-    if (patrolBtn) {
-      patrolBtn.disabled = true;
-      try {
-        const res = await api(`/ecommerce-ops/stores/${encodeURIComponent(patrolBtn.dataset.emPatrol)}/patrol`, {
-          method: "POST",
-          body: JSON.stringify({ auto_launch_slice: false }),
-        });
-        toast(res.blocking_alert ? res.blocking_alert : `店铺「${res.store_name}」隔离审计与只读巡检通过`, Boolean(res.blocking_alert));
-        window.loadEcommerceHub();
-      } catch (err) { toast(err.message, true); }
-      finally { patrolBtn.disabled = false; }
+    const pickBtn = e.target.closest("[data-em-pick-store]");
+    if (pickBtn) {
+      if ($("emTargetStore")) $("emTargetStore").value = pickBtn.dataset.emPickStore;
+      $("emCookieText")?.focus();
       return;
     }
-    const aiBtn = e.target.closest("[data-em-ai-ask]");
-    if (aiBtn) {
-      const pid = aiBtn.dataset.emAiAsk;
-      const st = (ecomDash?.stores || []).find((x) => x.profile_id === pid);
-      if (typeof toggleSideAgent === "function") toggleSideAgent(true, { userInitiated: true });
-      if (Array.isArray(agentState?.pinnedIds) && !agentState.pinnedIds.includes(pid)) {
-        agentState.pinnedIds.push(pid);
-        if (typeof renderPinnedWindowChips === "function") renderPinnedWindowChips();
-      }
-      const inp = $("agentInput");
-      if (inp) {
-        inp.value = `请以【纯只读模式】（严禁点击任何按钮或修改设置）读取「${st?.store_name || "当前店铺"}」页面快照，检查是否存在 Account Health 绩效红灯警告、待回复超 24h 买家消息或资金冻结提示，并给我 3 行摘要。`;
-        if (typeof syncComposerActionButtons === "function") syncComposerActionButtons();
-        inp.focus();
-      }
+    const expBtn = e.target.closest("[data-em-export-one]");
+    if (expBtn) {
+      const pid = expBtn.dataset.emExportOne;
+      downloadAuthedFile(`/api/v1/profiles/${encodeURIComponent(pid)}/cookies/export?format=json`, `store-cookies-${pid}.json`, "已导出店铺 Cookie JSON 备份");
+      return;
+    }
+    const openBtn = e.target.closest("[data-em-open-store]");
+    if (openBtn) {
+      await launchStoreWithRoleGuard(openBtn.dataset.emOpenStore);
     }
   });
 
