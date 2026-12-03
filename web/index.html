@@ -4673,7 +4673,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <svg class="i"><use href="#i-sliders"/></svg><span>账号数据看板</span>
         </a>
         <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
-          <svg class="i"><use href="#i-calendar"/></svg><span>内容排期月历</span>
+          <svg class="i"><use href="#i-calendar"/></svg><span>定时发帖日历</span>
           <span class="count" id="navSocialCal" hidden>0</span>
         </a>
         <a class="nav-item" href="#/social-warmup" data-page="social-warmup">
@@ -5876,12 +5876,12 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
     </section>
 
-    <!-- ============ 社媒运营：内容排期月历 ============ -->
+    <!-- ============ 社媒运营：定时发帖日历 ============ -->
     <section class="page" id="page-social-calendar" data-page="social-calendar">
       <header class="page-head">
         <div class="page-title">
-          <h1>内容排期月历</h1>
-          <p>跨时区短视频与图文定时排期、本地素材拖拽直传与时间片跑完自动休眠释放内存</p>
+          <h1>定时发帖日历</h1>
+          <p>提前上传视频、图片与文案设定发布时间，到点自动唤醒窗口发帖、发完自动休眠省内存</p>
         </div>
         <div class="head-actions">
           <div class="segmented" id="calViewTabs" role="tablist" aria-label="日历视图">
@@ -5895,7 +5895,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <button class="toolgroup-btn" type="button" id="calTodayBtn">本月</button>
           </div>
           <button class="btn" type="button" id="calBatchImportBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量拖入素材</button>
-          <button class="btn primary" type="button" id="calCreateTaskBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建排期</button>
+          <button class="btn primary" type="button" id="calCreateTaskBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建定时发帖</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
@@ -5907,10 +5907,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </div>
         <div id="calListWrap" class="card" hidden>
           <div style="overflow-x:auto">
-            <table class="grid" aria-label="排期任务队列">
+            <table class="grid" aria-label="定时发帖任务队列">
               <thead>
                 <tr>
-                  <th>排期时间 / 随机抖动</th>
+                  <th>计划发布时间</th>
                   <th>类型</th>
                   <th>目标环境与平台</th>
                   <th>任务内容</th>
@@ -6823,11 +6823,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 <!-- 弹出层容器 -->
 <div class="pop" id="pop"></div>
 
-<!-- 新建 / 编辑社媒发布排期弹窗 -->
+<!-- 新建 / 编辑社媒定时发帖弹窗 -->
 <dialog class="mask" id="calendarTaskMask" aria-labelledby="calTaskModalTitle">
   <form class="modal" id="calendarTaskForm" style="max-width:620px">
     <div class="head">
-      <span id="calTaskModalTitle">新建发布排期</span>
+      <span id="calTaskModalTitle">新建定时发帖</span>
       <button type="button" class="x" data-close="calendarTaskMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body">
@@ -6855,11 +6855,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <input class="input" type="datetime-local" id="calTaskScheduledAt" required>
       </div>
       <div class="field">
-        <label for="calTaskJitter">随机时间抖动（±分钟，防脚本准点特征）</label>
+        <label for="calTaskJitter">随机时间偏移（±分钟，防准点机器人特征）</label>
         <input class="input" type="number" id="calTaskJitter" min="0" max="180" value="12">
       </div>
       <div class="field full">
-        <label for="calTaskTitle">排期标题</label>
+        <label for="calTaskTitle">内容标题 / 备注</label>
         <input class="input" id="calTaskTitle" placeholder="例如：美区晚高峰新品实测短视频 / 周五多图干货合集" required>
       </div>
       <input type="hidden" id="calTaskSliceMin" value="10">
@@ -6882,21 +6882,21 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       </div>
       <label class="field full" style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="calTaskSwapAfter" checked>
-        <span>时间片执行完毕后<strong>自动保存标签页与 Cookie 并休眠换出</strong>，立即释放浏览器进程内存</span>
+        <span>发帖完成后<strong>自动保存标签页与 Cookie 并休眠省内存</strong></span>
       </label>
     </div>
     <div class="foot">
       <button type="button" class="btn" data-close="calendarTaskMask">取消</button>
-      <button type="submit" class="btn primary">保存排期</button>
+      <button type="submit" class="btn primary">保存定时发帖</button>
     </div>
   </form>
 </dialog>
 
-<!-- 批量拖入视频 / 图文与错峰自动排期弹窗 -->
+<!-- 批量拖入视频 / 图文自动定时发帖弹窗 -->
 <dialog class="mask" id="calBatchMediaMask" aria-labelledby="calBatchMediaTitle">
   <form class="modal" id="calBatchMediaForm" style="width:min(680px, 95vw);max-width:680px">
     <div class="head">
-      <span id="calBatchMediaTitle">批量拖入视频 / 图文素材自动排期</span>
+      <span id="calBatchMediaTitle">批量拖入视频 / 图文自动定时发帖</span>
       <button type="button" class="x" data-close="calBatchMediaMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
     <div class="body" style="gap:12px">
@@ -6918,7 +6918,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </select>
       </div>
       <div class="field">
-        <label for="cbmStartAt">首条排期时间</label>
+        <label for="cbmStartAt">首条发布时间</label>
         <input class="input" type="datetime-local" id="cbmStartAt" required>
       </div>
       <div class="field">
@@ -19061,7 +19061,7 @@ function openLiveViewport(profileId) {
 (function initWorkspaceModesAndSocialOps() {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
-    social: { label: "社媒运营", sub: "排期月历、数据限流检测与竞品询盘雷达", defaultPage: "social-analytics", special: true },
+    social: { label: "社媒运营", sub: "账号看板、定时发帖日历、自动养号与竞品监听", defaultPage: "social-analytics", special: true },
     ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true, beta: true },
     ecommerce: { label: "跨境电商", sub: "一店一固定代理 IP、测试宽带/机房 IP 与老店 Cookie 免登录导入", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "多小号轮流抓取达人邮箱、客户联系方式与商品评价，抓完自动休眠省内存", defaultPage: "scraper-hub", special: true, beta: true },
@@ -19506,7 +19506,7 @@ function openLiveViewport(profileId) {
               <span class="muted" style="font-size:11.5px;margin-left:4px">(${esc(deltaStr)})</span>
             </td>
             <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">加排期</button>
+              <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">定时发帖</button>
               ${a.status === "running"
                 ? `<button class="btn small" type="button" data-sa-stop="${esc(a.profile_id)}">关闭</button>`
                 : `<button class="btn small primary" type="button" data-sa-open="${esc(a.profile_id)}">打开</button>`}
@@ -19734,7 +19734,7 @@ function openLiveViewport(profileId) {
   function openCalendarTaskModal(prefill = {}) {
     $("calTaskProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
     $("calTaskId").value = prefill.id || "";
-    $("calTaskModalTitle").textContent = prefill.id ? "编辑发布排期" : "新建发布排期";
+    $("calTaskModalTitle").textContent = prefill.id ? "编辑定时发帖" : "新建定时发帖";
     $("calTaskType").value = "post";
     $("calTaskProfile").value = prefill.profile_id || (state.profiles[0]?.id || "");
     const selProf = state.profiles.find((p) => p.id === $("calTaskProfile").value);
