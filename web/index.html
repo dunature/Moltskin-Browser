@@ -4568,10 +4568,10 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span class="count" id="navAiWebCount" hidden>0</span>
         </a>
         <div class="nav-sec-label">资源与底座</div>
-        <button type="button" class="nav-item" data-page="proxies">
+        <button type="button" class="nav-item" data-page="proxies" data-keep-ws="1">
           <svg class="i"><use href="#i-globe"/></svg><span>代理 IP 池</span>
         </button>
-        <button type="button" class="nav-item" data-page="memory-pool">
+        <button type="button" class="nav-item" data-page="memory-pool" data-keep-ws="1">
           <svg class="i"><use href="#i-layers"/></svg><span>时间片与内存池</span>
         </button>
         <button type="button" class="nav-item" data-page="windows" data-keep-ws="1">
@@ -18675,6 +18675,9 @@ function openLiveViewport(profileId) {
   };
 
   window.syncWorkspaceModeForPage = function syncWorkspaceModeForPage(page) {
+    if (currentWsMode && document.querySelector(`.nav-group[data-ws-group="${currentWsMode}"] [data-page="${page}"]`)) {
+      return;
+    }
     if (["social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
       applyWsModeDom("social");
     } else if (page === "ai-web-hub") {
