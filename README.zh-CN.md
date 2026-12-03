@@ -7,6 +7,8 @@
 ### 自研 Chromium 158 防关联指纹浏览器 · 内置多窗口 AI 并发编排中控
 
 <p>
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.11.0--beta-2563eb?style=flat-square" alt="v0.11.0-beta"></a>
+  <img src="https://img.shields.io/badge/内核-Chromium_158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
@@ -14,8 +16,16 @@
 <p>
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.pt.md">Português</a> ·
+  <a href="README.fr.md">Français</a>
+</p>
+
+<p>
+  <a href="#快速开始">安装包下载与快速开始</a> ·
+  <a href="#五大业务工作空间">五大工作空间</a> ·
   <a href="#ai-agent-与-57-工具无痕-mcp">MCP 与 SDK</a> ·
-  <a href="#快速开始">快速开始</a> ·
   <a href="docs/API.md">API 文档</a>
 </p>
 
@@ -41,14 +51,24 @@
 
 ## 为什么选择 Moltskin？
 
-| 核心维度 | 普通 Playwright / Chrome MCP | 闭源云端指纹浏览器 SaaS | **Moltskin (`v0.9`)** |
+| 核心维度 | 普通 Playwright / Chrome MCP | 闭源云端指纹浏览器 SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
 | **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 41 项可审计 C++ 补丁** |
 | **账号与密钥主权** | 明文脚本或环境变量 | 账密、Cookie 同步至厂商云端 | **100% 本地优先 SQLite (WAL) + 本机 `Fernet` 加密** |
 | **协议层反检测隐身** | 开启 `Runtime.enable`，暴露 `webdriver` | 外部 WebDriver / 端口易被扫描 | **C++ 根级剥离自动化特征 + 硬性封禁 `Runtime.enable` 隔离域操控** |
 | **输入行为生物特征** | `0ms` 瞬移点击、触发剪贴板 `paste` 风控 | 简单机械录制回放 | **费茨定律最小急动度手腕弧线、高斯落点、双字母组零粘贴敲字** |
 | **多窗口实时视口** | 外部独立窗口频繁弹窗抢占桌面焦点 | 仅支持外部独立窗口切换 | **后台静默保帧 + 控制台内嵌 60fps 二进制 WS 四宫格同屏墙** |
-| **AI 编排与记忆隔离** | 单窗口无状态提示词，极易多号串词 | 无内置多窗 Agent | **内置并发波次引擎 + 审批拦截卡 + 每窗口独立 Persona 记忆库** |
+| **内存池与多工作台** | 窗口越多内存无限暴涨 | 仅手动开关窗口 | **时间片内存池自动休眠省内存 + 内置社媒 / AI / 跨境店铺 / 采集工作台** |
+
+---
+
+## 五大业务工作空间
+
+1. **基础环境与独立邮箱窗口**：内置 **30 个主流平台**（覆盖海外社媒、跨境电商、AI 网页及 **Gmail / Outlook / Proton / Yahoo / 企业邮箱**），支持一窗多平台独立账密与实时 6 位 2FA 动态码自动匹配填入。
+2. **AI 网页防封与防降智工作台（`#/ai-web-hub`）**：专为 **Claude、ChatGPT、Gemini、Grok、Perplexity、DeepSeek** 打造同宿主零噪点真机 GPU 画像、WebRTC 强制走代理、固定出口 IP 防跳锁，以及一键 **五项环境检测**（代理地区、住宅宽带 vs 机房 IP 识别、防跳 IP、真机画像、WebRTC 防泄露）。
+3. **跨境电商店铺防关联（`#/ecommerce-hub`）**：覆盖 **Amazon、TikTok Shop、Shopify、Shopee、Temu、eBay、Etsy、Walmart**，支持一店一固定 IP、打开前先测代理 IP、导入 Cookie 免登录与卖家书签栏。
+4. **网页数据采集工作台（`#/scraper-hub`）**：支持按网址（含 `{1..N}` 自动翻页）、按关键词搜索（8 大平台）、抓目录子链接 3 种来源模式，内置 **AI 按要求自由提取**、自动挖邮箱/电话、Markdown 全文与网页截图归档。
+5. **社媒运营与时间片内存池（`#/social-analytics`）**：支持账号粉丝自动同步、定时发帖日历、自动养号、竞品与询盘监听，以及空闲窗口自动保存标签页与 Cookie 休眠释放内存。
 
 ---
 

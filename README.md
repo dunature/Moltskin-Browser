@@ -4,9 +4,11 @@
   <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
-### Native Anti-Detect Fingerprint Browser · Multi-Window AI Studio
+### Native Anti-Detect Fingerprint Browser · Local-First Multi-Window AI Studio
 
 <p>
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
+  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(41_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -14,9 +16,18 @@
 <p>
   <strong>English</strong> ·
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="#ai-agent--57-tool-stealth-mcp">MCP &amp; Python SDK</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="docs/API.md">API Docs</a>
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.pt.md">Português</a> ·
+  <a href="README.fr.md">Français</a>
+</p>
+
+<p>
+  <a href="#quick-start">Quick Start &amp; Downloads</a> ·
+  <a href="#five-specialized-workspaces">Workspaces</a> ·
+  <a href="#five-engineering-pillars">41 C++ Patches</a> ·
+  <a href="#ai-agent--stealth-mcp-server">MCP &amp; Python SDK</a> ·
+  <a href="docs/API.md">API Reference</a>
 </p>
 
 </div>
@@ -24,14 +35,16 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 Product Showcase — Native Anti-Detect Browser & Multi-Window AI Studio">
+  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
+
+**Moltskin** is a local-first, open-source anti-detect browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**41 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in multi-language control panel (**English, 简体中文, 日本語, Español, Português, Français**).
 
 ---
 
 ## Live Multi-Window Orchestration
 
-A single prompt coordinates **5 isolated overseas browser environments** in parallel across US and Singapore residential proxies — streaming 4 live 60fps viewports side-by-side inside the workspace while driving independent human-like cursors in the background without stealing desktop focus.
+A single natural-language prompt coordinates **multiple isolated browser environments** in parallel across residential ISP proxies — streaming live 60fps viewports side-by-side inside the workspace while driving independent human-like cursors in the background without stealing OS window focus.
 
 <p align="center">
   <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="Live 5-Window Concurrent AI Orchestration & CreepJS Verification">
@@ -41,28 +54,36 @@ A single prompt coordinates **5 isolated overseas browser environments** in para
 
 ## Why Moltskin?
 
-| Capability | Stock Playwright / Chrome MCP | Closed-Source Anti-Detect SaaS | **Moltskin (`v0.9`)** |
+| Capability | Stock Playwright / Chrome MCP | Cloud Anti-Detect SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
-| **Browser Engine** | Unpatched stock Chromium | Opaque proprietary binary | **Open-source `158.0.8127.88` + 41 auditable C++ patches** |
-| **Data & Credentials** | Plaintext scripts / env vars | Cloud-synced profile vaults | **100% Local-First SQLite (WAL) + `Fernet` encryption** |
-| **CDP & Anti-Bot Stealth** | Enables `Runtime.enable` & `webdriver` | External Selenium/Puppeteer hooks | **Zero-`Runtime.enable` isolated-world CDP + Blink root stealth** |
-| **Input Biometrics** | `0ms` instant teleport & clipboard paste | Basic macro replay | **Fitts's Law minimum-jerk arcs, Gaussian hitboxes & digraph typing** |
-| **Multi-Window Viewport** | Separate OS windows stealing focus | External OS windows only | **Embedded 60fps binary WebSocket 2×2 live wall (zero focus steal)** |
-| **AI Agent & Memory** | Single-context stateless prompts | None / external add-on | **Built-in parallel wave orchestrator + isolated per-window Persona memory** |
+| **Browser Engine** | Unpatched stock Chromium | Opaque closed-source binary | **Open-source `158.0.8127.88` + 41 auditable C++ patches** |
+| **Data Sovereignty** | Plaintext scripts / env vars | Cloud-synced profile & Cookie vaults | **100% Local-First SQLite (WAL) + local `Fernet` encryption** |
+| **Anti-Bot & CDP Stealth** | Enables `Runtime.enable` & `webdriver` | External WebDriver / scannable ports | **Zero-`Runtime.enable` isolated-world CDP + Blink root stealth** |
+| **Input Biometrics** | `0ms` teleport clicks & `paste` events | Rigid macro replay | **Fitts's Law minimum-jerk arcs, Gaussian hitboxes & digraph typing** |
+| **Multi-Window Viewport** | Separate OS windows stealing focus | External OS windows only | **Embedded 60fps binary WebSocket 2×2 live wall + 1-click takeover** |
+| **Memory Governance** | Unbounded RAM growth across tabs | Manual open/close only | **Time-sliced Memory Pool: auto-hibernates idle processes, keeps Cookies** |
 
 ---
 
-## Product Visual Tour
+## Five Specialized Workspaces
 
-| Multi-Platform Social Profile & Auto-Login | Multi-Window Synchronizer & Unique Copy Broadcast |
+| 30 Built-In Platforms & Multi-Account Auto-Login | AI Anti-Ban Studio & 5-Gate Live Environment Check |
 | :---: | :---: |
-| <img src="docs/screenshots/create-profile.png" alt="Multi-Platform Social Profile & Auto-Login"> | <img src="docs/screenshots/synchronizer.png" alt="Multi-Window Synchronizer"> |
-| Bind social & e-commerce platforms with coherent hardware presets and automatic non-paste credential & 2FA login fill. | Mirror Master clicks, scrolling, and navigation across Follower windows, or type unique captions into each account simultaneously. |
+| <img src="docs/screenshots/en/create-profile.png" alt="30 Built-In Social, Store, AI & Email Platforms"> | <img src="docs/screenshots/en/ai-web-hub.png" alt="AI Anti-Ban Windows & 5-Gate Environment Check"> |
+| Bind **Social, E-Commerce, AI & Email** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `Work Mail`) on a single profile with domain-matched credentials & live 2FA autofill. | Dedicated hardened windows for **Claude, ChatGPT, Gemini, Grok, Perplexity & DeepSeek** with native GPU personas, exit-IP drift locks, and 1-click 5-gate diagnostics. |
 
-| Encrypted Social Vault & Live 2FA Codes | Residential Proxy Pool & Smart `curl` Parser |
+| Local `Fernet` Password Vault & Live 2FA Codes | Residential Proxy Pool & 1-Click `curl` Parser |
 | :---: | :---: |
-| <img src="docs/screenshots/social-vault.png" alt="Encrypted Social Vault & Live 2FA Codes"> | <img src="docs/screenshots/proxies.png" alt="Residential Proxy Pool & Smart curl Parser"> |
-| Local `Fernet`-encrypted multi-account vault with live 6-digit TOTP codes, window bindings, and 1-click biometric autofill. | Paste raw vendor `curl -U ... -x ...` commands directly to parse credentials, probe exit latency, and auto-align region & timezone. |
+| <img src="docs/screenshots/en/social-vault.png" alt="Encrypted Password Vault & Live 2FA Codes"> | <img src="docs/screenshots/en/proxies.png" alt="Residential Proxy Pool & Smart curl Parser"> |
+| Local `Fernet`-encrypted credential vault with live RFC 6238 6-digit TOTP codes, window bindings, and zero-paste biometric autofill. | Paste raw vendor `curl -U ... -x ...` snippets directly to extract credentials, classify Residential ISP vs. Datacenter ASNs, and align timezone & locale. |
+
+### Workspace Capabilities at a Glance
+
+1. **Profiles & Dedicated Email Windows**: Manage isolated desktop & mobile (`Android` / `iOS`) environments across **30 built-in platforms**, including first-class **Email Windows** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `Work Mail`), multi-window tiling, isolated-world **Synchronizer**, and non-destructive shared bookmark bars.
+2. **AI Web Studio (`#/ai-web-hub`)**: Prevents **OpenAI Sentinel PoW degradation**, **Cloudflare Turnstile loops**, and **Claude region/IP bans** via zero-noise same-host hardware personas, strict `webrtc_policy='proxy'`, exit-IP drift locks, and a real-time **5-Gate Environment Check** (Proxy & Region, Residential ISP vs. Datacenter ASN, IP Drift & Multi-Account Collision, Native GPU Persona, WebRTC & Locale).
+3. **Cross-Border E-Commerce Isolation (`#/ecommerce-hub`)**: Dedicated 1-store-1-IP isolation for **Amazon, TikTok Shop, Shopify, Shopee, Temu, eBay, Etsy, and Walmart** — featuring pre-launch proxy IP preflight checks, shared-IP collision blocking, Cookie import, live seller 2FA codes, and built-in seller central bookmarks.
+4. **Web Scraper & Lead Extractor (`#/scraper-hub`)**: Real-browser multi-window rotation scraping (automatically excluding protected stores, AI chats, and private email windows) with **3 source modes** (`URLs + {1..N} pagination`, `Keyword Search` across Google/TikTok/YouTube/Reddit/X/Amazon/GitHub/Bing, `2-Level Directory Sublink Crawling`), **AI Custom Prompt Extraction**, automatic email/phone mining, **Markdown full-text + PNG screenshot archiving**, and Excel (CSV) / JSONL export.
+5. **Social Media Ops & Memory Pool (`#/social-analytics`)**: Account overview with live follower sync, visual **Post Calendar** (drag-and-drop video/image/caption scheduling), automated **Cookie Warm-up** journeys, competitor/lead radar, and a **Time-Sliced Memory Pool** that hibernates idle Chromium processes while preserving open tabs and login sessions.
 
 ---
 
@@ -70,27 +91,27 @@ A single prompt coordinates **5 isolated overseas browser environments** in para
 
 ```mermaid
 flowchart TB
-    subgraph UI["Desktop Studio Plane · Moltskin.app / Moltskin.exe"]
+    subgraph UI["Desktop Studio Plane · Multi-Language UI (EN / ZH / JA / ES / PT / FR)"]
         direction LR
-        Panel["Environment & Proxy Ledger<br/>Social Vault · 2FA · Synchronizer"]
+        Workspaces["5 Workspaces: Profiles · Social Ops<br/>AI Studio · Store Isolation · Web Scraper"]
         Viewport["60fps Binary WebSocket Live Wall<br/>1-Click Takeover · Dual AI Cursors"]
-        SideAgent["DeepSeek V4.1 / R1 Side Agent<br/>Approval / Auto / Solo · @Window Pin"]
+        SideAgent["Multi-Window AI Side Agent<br/>Approval / Auto / Solo · @Window Pin"]
     end
 
     subgraph Core["Local Security & Orchestration Daemon · FastAPI (127.0.0.1)"]
         direction LR
-        Orchestrator["Parallel Wave Executor<br/>Per-Window Persona Memory"]
+        Orchestrator["Parallel Wave Executor + Memory Pool<br/>Per-Window Persona Memory Isolation"]
         StealthCDP["Zero-Runtime.enable CDP<br/>Isolated World + Biometrics Engine"]
         ProxyBridge["Async Loopback ProxyBridge<br/>Zero CLI Credential Exposure"]
-        Vault["SQLite WAL + Fernet Vault<br/>Offline MaxMind GeoIP"]
+        Vault["SQLite WAL + Fernet Vault<br/>ASN Classifier + Offline MaxMind GeoIP"]
     end
 
     subgraph Kernel["Isolated Browser Processes · Moltskin Chromium (158.0.8127.88)"]
         direction LR
-        W1["Window #1 · TikTok US<br/>Apple M3 · US ISP · WebRTC Aligned"]
-        W2["Window #2 · X Dev<br/>Apple M1 Pro · US ISP · Unique Canvas"]
-        W3["Window #3 · Instagram<br/>Windows 11 · US ISP · Unique Audio"]
-        W4["Window #4 · YouTube SG<br/>Mac Studio · SG ISP · Asia/Singapore"]
+        W1["Window #1 · TikTok + Gmail<br/>Apple M3 · US ISP · WebRTC Proxy-Locked"]
+        W2["Window #2 · Claude Research<br/>Zero-Noise Native GPU · IP Drift Lock"]
+        W3["Window #3 · Amazon US Store<br/>1-Store-1-IP Preflight Gate · 2FA"]
+        W4["Window #4 · Scraper Scout Pool<br/>Auto-Rotated · Auto-Hibernated"]
     end
 
     UI <-->|"Bearer Token + Binary WS (127.0.0.1)"| Core
@@ -113,18 +134,18 @@ Every profile runs in its own OS process and `user_data_dir` backed by **41 surg
 | **Silence-Preserving Audio & Hardware** | `0008` `0014` `0015` `0025` `0028` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode` while keeping silent frames exact zero; coherent `hardwareConcurrency`, `deviceMemory` & storage quota jitter. |
 | **Cross-Platform Timezone, Fonts & Speech** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | Per-window `Accept-Language`, Blink ICU locale, default voice alignment, per-profile Windows ICU `TZ` override (preventing host registry timezone leaks), and cross-OS font family allowlisting. |
 | **Geolocation, WebRTC & Port-Scan Shield** | `0004` `0005` `0031` `0034` `0037` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 ICE candidate rewrite + IPv6 relay enforcement; built-in loopback port-scan protection (`--moltskin-port-scan-protection`). |
-| **CDP Stealth & Native macOS / Windows Shell** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); native macOS dual-app Dock badges and native Windows panel/workbench toolbar integration. |
+| **CDP Stealth & Native OS Shell** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); native macOS dual-app Dock badges and native Windows panel/workbench toolbar integration. |
 
-> **Engineering Scope & Host-OS Fidelity Note:** Same-host native OS profiles (`macOS Apple Silicon` on macOS, `Windows` on Windows, `Linux` on Linux) are generated by default and recommended for strict anti-fraud environments, as underlying GPU rasterization and font glyph metrics run natively on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL1/2 limits, extension lists, `WEBGL_debug_shaders` signatures, and CSS font-family visibility as a compatibility layer, without emulating a foreign OS graphics driver or TrueType rasterizer. Full verification matrix & known boundaries: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
+> **Engineering Scope & Host-OS Fidelity Note:** Same-host native OS profiles (`macOS Apple Silicon` on macOS, `Windows` on Windows, `Linux` on Linux) are generated by default and recommended for strict anti-fraud environments, as underlying GPU rasterization and font glyph metrics run natively on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL1/2 limits, extension lists, `WEBGL_debug_shaders` signatures, and CSS font-family visibility as a compatibility layer. Full verification matrix: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
 ### 2. Zero-Jump 60fps Embedded Viewport & Background Rendering
-- **Silent Background Launches**: Launching or controlling browsers never steals macOS window focus (`panel_dock_shim.m` + AppKit frontmost PID lock) and keeps `ui::Compositor` active at 60fps even when occluded (`--disable-backgrounding-occluded-windows`).
-- **Binary WebSocket Screencast Relay (`live_view.py`)**: Streams low-latency JPEG frames + real-time cursor coordinates over a multiplexed binary WebSocket into the **2×2 Live Wall** or full-screen **Interactive Takeover Modal** (with full mouse, wheel, keyboard, and CJK IME composition forwarding).
+- **Silent Background Launches**: Launching or controlling browsers never steals desktop focus (`panel_dock_shim.m` + AppKit frontmost PID lock) and keeps `ui::Compositor` active at 60fps even when occluded (`--disable-backgrounding-occluded-windows`).
+- **Binary WebSocket Screencast Relay (`live_view.py`)**: Streams low-latency JPEG frames + real-time cursor coordinates over a multiplexed binary WebSocket into the **2×2 Live Wall** or full-screen **Interactive Takeover Modal** (with full mouse, wheel, keyboard, and IME composition forwarding).
 
-### 3. Multi-Window Concurrent AI Studio (`DeepSeek V4.1 Flash` / `R1`)
+### 3. Multi-Window Concurrent AI Studio
 - **True Parallel Wave Execution**: Multi-window tool calls execute concurrently across distinct `profile_id`s via `ThreadPoolExecutor`, illuminating active windows simultaneously and driving independent native-pointer AI cursors.
-- **Three Governance Modes**: Switch seamlessly between **Approval Mode** (`审批模式` — intercepts account actions & final publish submissions), **Auto Mode** (`自动模式` — drafts autonomously, intercepts only final publish), and **Solo Mode** (`Solo模式` — full autonomous execution).
-- **Per-Window Persona Memory Isolation**: Each browser window stores its own isolated `persona`, operational `facts`, and action trail in SQLite (`agent_window_memories`), scoped cleanly via `@Window` chips with zero cross-account prompt leakage.
+- **Three Governance Modes**: Switch seamlessly between **Approval Mode** (intercepts account actions & final publish submissions), **Auto Mode** (drafts autonomously, intercepts only final publish), and **Solo Mode** (full autonomous execution).
+- **Per-Window Persona Memory Isolation**: Each browser window stores its own isolated `persona`, operational `facts`, and action trail in SQLite (`agent_window_memories`), scoped cleanly via `@Window` mentions with zero cross-account prompt leakage.
 
 ### 4. Smart Proxy Parser & Zero-Leak `ProxyBridge`
 - **Paste Raw Vendor Snippets**: Paste purchased proxy strings directly from **Decodo / Smartproxy**, Oxylabs, Bright Data, IPRoyal, or PIA — including multi-line `curl` commands:
@@ -133,14 +154,12 @@ Every profile runs in its own OS process and `user_data_dir` backed by **41 surg
   ```
 - **Credential-Safe Local `ProxyBridge`**: Upstream credentials are encrypted at rest via `Fernet` and terminated by an in-process `asyncio` `127.0.0.1` loopback tunnel — proxy passwords never appear in Chromium CLI arguments or `ps` output.
 
-### 5. Social Media Multi-Account Operations Suite
-- **Encrypted Vault, Built-In 2FA (RFC 6238 TOTP) & 1-Click Biometric Autofill** across X, TikTok, Instagram, YouTube, Reddit, Discord, Facebook, LinkedIn, Telegram, Pinterest, and Amazon.
-- **Zero-Paste Human Typing**: Types captions and replies character-by-character using biometric digraph dwell/flight cadence with **zero DOM `paste` events**.
-- **Isolated-World Synchronizer, Shared Bookmarks & Cookie Robot Warm-Up**: Mirror Master actions to Follower windows in real time, merge team bookmark bars non-destructively, and run automated cookie warm-up journeys.
+### 5. International Multi-Language Control Panel
+- Switch UI languages instantly in **Settings → Appearance & Language** between **English**, **简体中文**, **日本語**, **Español**, **Português**, and **Français**, alongside customizable light/dark themes, accent palettes, and typography. Panel language settings are strictly isolated to the control UI and never alter browser fingerprint locales (`--moltskin-locale`) or `Accept-Language` headers.
 
 ---
 
-## AI Agent & 57-Tool Stealth MCP
+## AI Agent & Stealth MCP Server
 
 Connect **Claude Code**, **OpenAI Codex**, **Cursor**, **Claude Desktop**, or **Antigravity** directly to your local Moltskin cluster via [`mcp_server.py`](moltskin/services/core/mcp_server.py) — powered by the same zero-`Runtime.enable` isolated-world CDP client and [`humanize.py`](moltskin/services/core/humanize.py) behavioral biometrics engine.
 
@@ -150,7 +169,7 @@ claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/
 ```
 
 <details>
-<summary><strong>OpenAI Codex / Cursor / Claude Desktop Configuration &amp; All 57 MCP Tools</strong></summary>
+<summary><strong>OpenAI Codex / Cursor / Claude Desktop Configuration &amp; All 57+ MCP Tools</strong></summary>
 
 #### OpenAI Codex (`~/.codex/config.toml`)
 ```toml
@@ -171,7 +190,7 @@ args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
 }
 ```
 
-#### 57 Built-In MCP Tools
+#### Built-In Stealth MCP Tools
 | Domain | Tools |
 | :--- | :--- |
 | **Profiles & Fingerprints (13)** | `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info` |
@@ -204,18 +223,18 @@ with MoltskinClient() as client:
 ## Quick Start
 
 > **Desktop Downloads (Zero External Dependencies):**
-> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and double-click to launch (with built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta)
+> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and launch (includes built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta)
 > - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
-### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized, Out-of-the-Box)
+### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized)
 1. Download [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta).
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
-3. Double-click **`Moltskin`** in Applications or Launchpad to launch the desktop studio (fully self-contained with custom Chromium 158 kernel, native Menu Bar supervisor, and built-in lossless updater).
+3. Launch **`Moltskin`** from Applications or Launchpad (switch UI language anytime under **Settings → Interface Language**).
 
-### Option 2: Windows 10 / 11 x64 Portable `.zip` (Zero-Install, Out-of-the-Box)
+### Option 2: Windows 10 / 11 x64 Portable `.zip` (Zero-Install)
 1. Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1).
-2. Extract the archive to any writable folder (ASCII path without spaces recommended; keep the internal `data\` folder when manually upgrading to preserve all profiles and Cookies).
-3. Double-click **`Moltskin.exe`** to launch the desktop studio (bundled custom Chromium 158 + portable Python 3.11, zero registry writes; if Windows SmartScreen prompts on first run, click *More info → Run anyway*).
+2. Extract to any writable folder (ASCII path without spaces recommended; keep the internal `data\` folder when upgrading manually to preserve all profiles and Cookies).
+3. Double-click **`Moltskin.exe`** to launch the desktop studio.
 
 ### Option 3: Run from Source (macOS / Windows / Linux)
 
@@ -254,14 +273,14 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
-├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, macOS/Windows bundlers & isolation shims
+├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, OS bundlers & isolation shims
 │   └── patches/              # 0001..0041 (41 C++ kernel privacy & anti-correlation patches)
 ├── moltskin/
-│   ├── services/core/        # FastAPI daemon, parallel Side Agent, 60fps live_view, ProxyBridge, stealth CDP, updater & MCP
+│   ├── services/core/        # FastAPI daemon, AI Studio, AI Web Guard, Store Isolation, Scraper, Memory Pool & MCP
 │   └── client.py             # Python SDK client
 ├── platforms/                # Host OS process, window & lock adapters (macOS / Windows / Linux)
 ├── release/                  # macOS notarized DMG packager (release/macos/) & Windows launcher (release/windows/)
-├── web/                      # Zero-build studio UI (index.html), browser start page (workbench.html) & offline fonts
+├── web/                      # Zero-build studio UI (index.html), multi-language engine (i18n.js) & start page
 └── tests/                    # API, UI, biometric stealth & real-kernel fingerprint regression tests
 ```
 
@@ -273,8 +292,6 @@ MIT License — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Disclaimer & Compliance Notice
 
-1. **For Educational & Research Reference Only**: Moltskin is developed strictly for browser privacy engineering research, multi-environment isolation testing, and legitimate QA/automation study. **It is provided for educational and technical reference purposes only.**
-2. **Geographic & Regulatory Restriction**: **Use of this project in Mainland China (excluding Hong Kong, Macau, and Taiwan) in violation of applicable laws and regulations is strictly prohibited**, as is using this software to target, scrape, or automate any website, platform, or information system operating within Mainland China. Moltskin is solely a local browser environment tool and **does not include, bundle, or provide any circumvention, VPN, or proxy service**.
-3. **Lawful Use & Limitation of Liability**: Users must strictly comply with all applicable local laws, regulations, and third-party terms of service, and must never use this project for unauthorized access, fraud, spam, abuse, or illicit activities. This software is provided `"AS IS"` without warranty of any kind; by downloading, building, or running this project, you agree to assume full legal responsibility for your actions, and the authors and contributors shall bear no liability for any misuse or resulting damages.
-
-> **中文提示**：本项目仅供浏览器内核与自动化技术学习参考，**严禁在中国大陆地区违规使用，亦严禁针对中国大陆境内平台与系统使用**；软件不提供任何跨境网络服务，使用者须自行承担全部合规与法律责任。
+1. **Educational & Engineering Research Only**: Moltskin is developed strictly for browser privacy engineering research, multi-environment QA testing, and legitimate web automation study.
+2. **Geographic & Regulatory Compliance**: Use of this software in violation of applicable local laws and regulations (including unauthorized use within Mainland China or targeting platforms/systems operating within Mainland China) is strictly prohibited. Moltskin is a local browser environment manager and **does not include, bundle, or provide any VPN, proxy, or network circumvention service**.
+3. **Lawful Use & Limitation of Liability**: Users must comply with all applicable laws, regulations, and third-party terms of service, and must never use this project for unauthorized access, fraud, abuse, or illicit activities. Provided `"AS IS"` without warranty of any kind; users assume full legal responsibility for their actions.
