@@ -22,3 +22,9 @@ release/macos/dmg-DS_Store
 
 # release artifacts
 dist/
+
+# iOS / Swift build caches
+apps/ios/**/.build/
+apps/ios/**/.swiftpm/
+apps/ios/**/xcuserdata/
+apps/ios/**/DerivedData/

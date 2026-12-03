@@ -289,6 +289,8 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
+├── apps/
+│   └── ios/                  # 原生 iOS 17+ 物理沙盒多开浏览器、隔离世界 AI 控窗与电脑远控伴侣端
 ├── chromium/                 # Chromium 158.0.8127.88 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
 │   └── patches/              # 0001..0042 共 42 项 C++ 内核级隐私与硬件自洽防关联补丁
 ├── moltskin/

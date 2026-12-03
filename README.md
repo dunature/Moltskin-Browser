@@ -287,6 +287,8 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
+├── apps/
+│   └── ios/                  # Native iOS 17+ Multi-Workspace Privacy Browser, Isolated AI Agent & Desktop Companion
 ├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, OS bundlers & isolation shims
 │   └── patches/              # 0001..0042 (42 C++ kernel privacy & anti-correlation patches)
 ├── moltskin/

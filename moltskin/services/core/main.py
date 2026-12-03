@@ -972,6 +972,24 @@ def health(panel_challenge: str | None = None):
     return result
 
 
+@app.get("/api/v1/mobile/pair-info")
+def mobile_pair_info(request: Request):
+    host_header = request.headers.get("host") or f"127.0.0.1:{config.PORT}"
+    scheme = request.url.scheme or "http"
+    base_url = f"{scheme}://{host_header}"
+    token = get_token().strip()
+    from urllib.parse import quote
+    pair_uri = f"moltskin://pair?url={quote(base_url, safe='')}&token={quote(token, safe='')}"
+    return {
+        "data": {
+            "version": __version__,
+            "base_url": base_url,
+            "token": token,
+            "pair_uri": pair_uri,
+        }
+    }
+
+
 @app.get("/api/v1/export/profiles")
 def export_profiles():
     return _profile_export()
