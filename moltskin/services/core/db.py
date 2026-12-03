@@ -404,6 +404,7 @@ CREATE TABLE IF NOT EXISTS scraper_jobs (
   scroll_rounds        INTEGER NOT NULL DEFAULT 2,
   swap_out_after       INTEGER NOT NULL DEFAULT 1 CHECK (swap_out_after IN (0,1)),
   webhook_url          TEXT NOT NULL DEFAULT '',
+  options_json         TEXT NOT NULL DEFAULT '{}',
   status               TEXT NOT NULL DEFAULT 'ready'
                          CHECK (status IN ('ready','running','paused_cooldown','completed','failed')),
   progress_done        INTEGER NOT NULL DEFAULT 0,
@@ -1018,6 +1019,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for name, ddl in additions.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE profiles ADD COLUMN {name} {ddl}")
+
+    scraper_cols = {row["name"] for row in conn.execute("PRAGMA table_info(scraper_jobs)")}
+    if scraper_cols and "options_json" not in scraper_cols:
+        conn.execute("ALTER TABLE scraper_jobs ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}'")
 
     profile_ddl_row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='profiles'"

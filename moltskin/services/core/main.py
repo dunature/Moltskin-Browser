@@ -5104,6 +5104,26 @@ def api_export_scraper_records_jsonl(job_id: str | None = None):
     )
 
 
+@app.get("/api/v1/scraper-ops/records/export.md")
+def api_export_scraper_records_markdown(job_id: str | None = None):
+    md_text = scraper_ops.export_records_markdown(job_id=job_id)
+    return Response(
+        content=md_text.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-scraper-records.md"'},
+    )
+
+
+@app.get("/api/v1/scraper-ops/screenshots/{shot_name}")
+def api_get_scraper_screenshot(shot_name: str):
+    if not re.fullmatch(r"shot_[a-f0-9]{12}\.png", shot_name or ""):
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "截图不存在"}})
+    shot_path = config.DATA_DIR / "scraper_shots" / shot_name
+    if not shot_path.is_file():
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "截图文件不存在"}})
+    return Response(content=shot_path.read_bytes(), media_type="image/png")
+
+
 # ---------------------------------------------------------------------------
 # 跨境电商多店铺工作台 API（防关联铁闸 · 只读静默巡店 · 防跟卖监控）
 # ---------------------------------------------------------------------------

@@ -752,21 +752,70 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
     assert url_cap["saved"] is True
     assert "sales@acme-hardware.io" in url_cap["emails"]
 
-    # 6. Auto-named single/batch job creation + unified 2-page plain-Chinese scraper UI
-    auto_job = api.post(
+    # 6. Auto-named single/batch job creation + pagination expansion + keyword search + AI/Markdown/Screenshot
+    paged_job = api.post(
         "/api/v1/scraper-ops/jobs",
-        json={"template_key": "kol_contact", "target_urls": "tiktok.com/@creator_alpha"},
+        json={"template_key": "list_table_items", "target_urls": "https://example.com/list?page={1..4}"},
+    ).json()["data"]
+    assert len(paged_job["target_urls"]) == 4
+    assert paged_job["target_urls"][-1] == "https://example.com/list?page=4"
+
+    kw_job = api.post(
+        "/api/v1/scraper-ops/jobs",
+        json={
+            "source_mode": "search",
+            "search_platform": "google",
+            "keywords": "portable monitor wholesale\ndesk dock supplier",
+            "template_key": "ai_prompt",
+            "ai_prompt": "提取套餐价格和合作邮箱",
+            "follow_sublinks": True,
+            "max_sublinks": 2,
+            "save_markdown": True,
+            "save_screenshot": True,
+        },
     )
-    assert auto_job.status_code == 201
-    assert "@creator_alpha" in auto_job.json()["data"]["name"]
+    assert kw_job.status_code == 201
+    kw_data = kw_job.json()["data"]
+    assert len(kw_data["target_urls"]) == 2
+    assert "google.com/search" in kw_data["target_urls"][0]
+
+    import base64
+    tiny_png = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").decode("ascii")
+    monkeypatch.setattr(cdp, "screenshot", lambda *_a, **_k: {"data_base64": tiny_png, "mime_type": "image/png"})
+    monkeypatch.setattr(
+        cdp,
+        "snapshot",
+        lambda *_a, **_k: {
+            "url": "https://supplier-demo.io/pricing",
+            "title": "Supplier Demo Pricing",
+            "text": "套餐价格：$49/mo · 商务邮箱：hi@supplier-demo.io · 支持全球一件代发。",
+            "elements": [{"href": "https://supplier-demo.io/about"}],
+        },
+    )
+    run_kw = api.post(f"/api/v1/scraper-ops/jobs/{kw_data['id']}/run", json={}).json()["data"]
+    assert run_kw["status"] == "completed"
+    assert run_kw["captured_count"] >= 2  # search page + followed sublink!
+
+    md_exp = api.get(f"/api/v1/scraper-ops/records/export.md?job_id={kw_data['id']}")
+    assert md_exp.status_code == 200
+    assert "hi@supplier-demo.io" in md_exp.text
+
+    recs_kw = api.get(f"/api/v1/scraper-ops/records?job_id={kw_data['id']}").json()["data"]
+    shot_file = recs_kw[0]["data"].get("screenshot_file")
+    assert shot_file and shot_file.startswith("shot_")
+    shot_resp = api.get(f"/api/v1/scraper-ops/screenshots/{shot_file}")
+    assert shot_resp.status_code == 200
 
     html = api.get("/").text
     for expected in (
         "[hidden] { display: none !important; }",
         'id="page-scraper-hub"',
         'id="page-scraper-results"',
-        "网页数据采集",
-        "采集结果与导出",
+        'id="sjSourceModeTabs"',
+        "按关键词搜索",
+        "抓目录子链接",
+        "AI 按要求自由提取",
+        "导出 Markdown",
     ):
         assert expected in html
     for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照", 'id="page-scraper-live"'):

@@ -19,14 +19,17 @@ Key capabilities:
 
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import json
 import os
+from pathlib import Path
 import re
 import threading
 import time
 from typing import Any
+import urllib.parse
 import urllib.request
 
 from . import cdp, config, db, memory_governor, social_ops
@@ -34,35 +37,113 @@ from . import cdp, config, db, memory_governor, social_ops
 SCRAPER_TEMPLATES: dict[str, dict[str, Any]] = {
     "kol_contact": {
         "key": "kol_contact",
-        "label": "TikTok / IG 找达人邮箱",
+        "label": "社媒达人主页与合作邮箱",
         "description": "提取达人账号、粉丝数、公开合作邮箱与主页简介，支持一键转去社媒跟进。",
         "default_fields": ["handle", "display_name", "platform", "followers", "email", "bio_summary"],
     },
     "b2b_lead_directory": {
         "key": "b2b_lead_directory",
-        "label": "独立站 / 黄页找客户联系方式",
+        "label": "企业官网 / 黄页找联系方式",
         "description": "提取海外独立站或行业名录里的公司名、公开邮箱、电话与社媒主页链接。",
         "default_fields": ["company_name", "website", "email", "phone", "social_links", "summary"],
     },
+    "ecommerce_product_reviews": {
+        "key": "ecommerce_product_reviews",
+        "label": "电商商品价格、评分与差评",
+        "description": "提取商品标题、价格、星级评分、评价数与买家高频差评。",
+        "default_fields": ["product_title", "price", "rating", "review_count", "pain_points"],
+    },
     "social_pain_points": {
         "key": "social_pain_points",
-        "label": "Reddit / X 抓评论痛点",
+        "label": "论坛 / 评论区舆情与痛点",
         "description": "提取帖子与高赞评论里的差评槽点、求推荐原话与阅读互动量。",
         "default_fields": ["topic_title", "author_handle", "pain_points", "high_intent_quotes", "views_or_votes"],
     },
-    "ecommerce_product_reviews": {
-        "key": "ecommerce_product_reviews",
-        "label": "Amazon 抓商品评价与价格",
-        "description": "提取商品标题、价格、星级评分、评价数与买家高频差评。",
-        "default_fields": ["product_title", "price", "rating", "review_count", "pain_points"],
+    "article_markdown": {
+        "key": "article_markdown",
+        "label": "文章 / 新闻正文转 Markdown",
+        "description": "提取文章标题、发布日期、正文字数与干净 Markdown 全文，适合存知识库或改写素材。",
+        "default_fields": ["title", "published_date", "word_count", "summary", "markdown_body"],
+    },
+    "list_table_items": {
+        "key": "list_table_items",
+        "label": "网页列表 / 排行榜 / 表格提取",
+        "description": "自动提取目录页、搜索结果页或表格里的条目名称、子链接与价格列表。",
+        "default_fields": ["page_title", "item_count", "items_list", "sublinks", "prices"],
+    },
+    "job_listing": {
+        "key": "job_listing",
+        "label": "招聘岗位 / 分类黄页信息",
+        "description": "提取岗位或供需标题、薪资/预算报价、发布方、地点与详情链接。",
+        "default_fields": ["role_or_title", "company_or_poster", "salary_or_budget", "location", "email", "summary"],
+    },
+    "ai_prompt": {
+        "key": "ai_prompt",
+        "label": "AI 按要求自由提取（任意网站）",
+        "description": "直接用中文描述你想从网页提取的内容，AI 自动将其整理为结构化字段。",
+        "default_fields": ["title", "ai_extracted", "email", "summary"],
     },
     "custom_schema": {
         "key": "custom_schema",
         "label": "自定义字段提取",
-        "description": "按你填写的字段名从网页正文中自动提取对应文字与数值。",
-        "default_fields": ["title", "price", "email", "summary"],
+        "description": "按你勾选或填写的字段名从网页正文中自动提取对应文字与数值。",
+        "default_fields": ["title", "price", "email", "phone", "summary"],
     },
 }
+
+SEARCH_ENGINE_BUILDERS: dict[str, tuple[str, str]] = {
+    "google": ("Google 搜索", "https://www.google.com/search?q={q}"),
+    "tiktok": ("TikTok 搜索", "https://www.tiktok.com/search?q={q}"),
+    "youtube": ("YouTube 搜索", "https://www.youtube.com/results?search_query={q}"),
+    "reddit": ("Reddit 搜索", "https://www.reddit.com/search/?q={q}"),
+    "x": ("X (Twitter) 搜索", "https://x.com/search?q={q}&f=live"),
+    "amazon": ("Amazon 商品搜索", "https://www.amazon.com/s?k={q}"),
+    "github": ("GitHub 搜索", "https://github.com/search?q={q}&type=repositories"),
+    "bing": ("Bing 搜索", "https://www.bing.com/search?q={q}"),
+}
+
+
+def expand_url_patterns(raw_urls: list[str]) -> list[str]:
+    """Expand `{1..10}` or `[1-10]` pagination placeholders into concrete URLs (max 100 per rule)."""
+    expanded: list[str] = []
+    pat = re.compile(r"\{(\d{1,4})\.\.(\d{1,4})\}|\[(\d{1,4})-(\d{1,4})\]")
+    for raw in raw_urls:
+        u = raw.strip()
+        if not u:
+            continue
+        if not u.startswith(("http://", "https://")):
+            u = "https://" + u
+        m = pat.search(u)
+        if m:
+            s_str = m.group(1) if m.group(1) is not None else m.group(3)
+            e_str = m.group(2) if m.group(2) is not None else m.group(4)
+            start_n, end_n = int(s_str), int(e_str)
+            step = 1 if end_n >= start_n else -1
+            count = 0
+            for n in range(start_n, end_n + step, step):
+                cand = pat.sub(str(n), u, count=1)
+                if cand not in expanded:
+                    expanded.append(cand)
+                count += 1
+                if count >= 100:
+                    break
+        else:
+            if u not in expanded:
+                expanded.append(u)
+    return expanded
+
+
+def build_search_urls(keywords: list[str], search_platform: str = "google") -> list[str]:
+    _, tpl = SEARCH_ENGINE_BUILDERS.get(search_platform, SEARCH_ENGINE_BUILDERS["google"])
+    urls: list[str] = []
+    for kw in keywords:
+        clean_kw = str(kw or "").strip()
+        if not clean_kw:
+            continue
+        u = tpl.format(q=urllib.parse.quote_plus(clean_kw))
+        if u not in urls:
+            urls.append(u)
+    return urls
 
 _COOLDOWN_URL_TOKENS = (
     "/captcha",
@@ -284,6 +365,56 @@ def extract_structured_record(
             "pain_points": " | ".join(pain_quotes[:3]) or summary[:180],
         }
 
+    if template_key == "article_markdown":
+        date_m = re.search(r"\b(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)\b", clean_text)
+        md_lines = [f"# {clean_title or url}", f"> 来源：{url}", ""]
+        for ln in [x.strip() for x in clean_text.splitlines() if len(x.strip()) >= 2][:80]:
+            md_lines.append(ln)
+        md_body = "\n\n".join(md_lines)[:4000]
+        return {
+            "title": clean_title[:140] or url,
+            "published_date": date_m.group(1) if date_m else "",
+            "word_count": str(len(clean_text)),
+            "email": emails[0] if emails else "",
+            "summary": summary,
+            "markdown_body": md_body,
+        }
+
+    if template_key == "list_table_items":
+        item_lines = [ln.strip() for ln in clean_text.splitlines() if 6 <= len(ln.strip()) <= 110][:12]
+        return {
+            "page_title": clean_title[:120] or url,
+            "item_count": str(max(len(item_lines), len(links))),
+            "items_list": " | ".join(item_lines[:6]),
+            "sublinks": ", ".join(links[:5]),
+            "prices": ", ".join(prices[:5]),
+            "email": ", ".join(emails[:3]),
+        }
+
+    if template_key == "job_listing":
+        loc_m = re.search(
+            r"\b(Remote|Hybrid|New York|San Francisco|London|Berlin|Singapore|Tokyo|深圳|上海|北京|杭州|广州|远程)\b",
+            clean_text,
+            re.IGNORECASE,
+        )
+        return {
+            "role_or_title": clean_title.split("|")[0].split("-")[0].strip()[:100] or summary[:80],
+            "company_or_poster": clean_title.split("|")[-1].split("-")[-1].strip()[:80] if ("|" in clean_title or "-" in clean_title) else platform,
+            "salary_or_budget": prices[0] if prices else "",
+            "location": loc_m.group(1) if loc_m else "",
+            "email": emails[0] if emails else "",
+            "summary": summary,
+        }
+
+    if template_key == "ai_prompt":
+        return {
+            "title": clean_title[:120] or url,
+            "email": ", ".join(emails[:3]),
+            "phone": ", ".join(phones[:2]),
+            "price": ", ".join(prices[:3]),
+            "summary": summary,
+        }
+
     # Custom schema extraction
     fields = [f.strip() for f in (schema_fields or []) if str(f).strip()] or ["title", "price", "email", "summary"]
     out: dict[str, Any] = {}
@@ -318,11 +449,164 @@ def extract_structured_record(
     return out
 
 
+def _extract_with_ai_best_effort(
+    ai_prompt: str,
+    url: str,
+    title: str,
+    text: str,
+    base_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Use configured LLM to extract user-requested fields, falling back cleanly if no key is set."""
+    prompt_clean = (ai_prompt or "").strip()
+    if not prompt_clean:
+        return base_data
+    try:
+        import httpx
+        from . import agent as agent_mod
+
+        target = agent_mod.resolve_model_target()
+        api_key = str(target.get("api_key") or "").strip()
+        base_url = str(target.get("base_url") or "").rstrip("/")
+        model_id = str(target.get("model") or "").strip()
+        protocol = str(target.get("protocol") or "openai")
+        if api_key and base_url and model_id:
+            sys_msg = (
+                "你是网页结构化数据提取助手。请严格根据用户的提取要求，从给定的网页标题与正文中提取信息，"
+                "仅输出一个扁平的 JSON 对象（不要 Markdown 代码块，键名用简洁中文）。"
+            )
+            user_msg = f"提取要求：{prompt_clean}\n网址：{url}\n标题：{title}\n网页正文：\n{(text or '')[:5500]}"
+            if protocol == "anthropic":
+                resp = httpx.post(
+                    f"{base_url}/messages",
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": model_id,
+                        "max_tokens": 700,
+                        "system": sys_msg,
+                        "messages": [{"role": "user", "content": user_msg}],
+                    },
+                    timeout=12.0,
+                )
+                raw_txt = resp.json()["content"][0]["text"]
+            else:
+                resp = httpx.post(
+                    f"{base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    json={
+                        "model": model_id,
+                        "temperature": 0.1,
+                        "messages": [
+                            {"role": "system", "content": sys_msg},
+                            {"role": "user", "content": user_msg},
+                        ],
+                    },
+                    timeout=12.0,
+                )
+                raw_txt = resp.json()["choices"][0]["message"]["content"]
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip(), flags=re.IGNORECASE)
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict) and parsed:
+                merged = {k: v for k, v in parsed.items() if v is not None and str(v).strip() != ""}
+                if base_data.get("email") and "邮箱" not in merged and "email" not in merged:
+                    merged["email"] = base_data["email"]
+                return merged
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Deterministic fallback when LLM key is not configured or unreachable
+    tokens = [
+        t.strip()
+        for t in re.split(r"[、，,/\s和与及]+", re.sub(r"^(请|帮我)?(提取|抓取|找出|汇总|整理)(页面(里|中|内)的?)?", "", prompt_clean))
+        if 1 <= len(t.strip()) <= 16
+    ][:6]
+    fallback = dict(base_data)
+    fallback["提取要求"] = prompt_clean[:80]
+    if tokens:
+        extra = extract_structured_record(
+            template_key="custom_schema",
+            url=url,
+            title=title,
+            text=text,
+            schema_fields=tokens,
+        )
+        for k, v in extra.items():
+            if v:
+                fallback[k] = v
+    return fallback
+
+
+def _enrich_record_with_options(
+    record_data: dict[str, Any],
+    *,
+    options: dict[str, Any],
+    profile_dir: Path | str | None,
+    url: str,
+    title: str,
+    text: str,
+) -> dict[str, Any]:
+    out = dict(record_data)
+    if options.get("ai_prompt"):
+        out = _extract_with_ai_best_effort(str(options["ai_prompt"]), url, title, text, out)
+
+    if options.get("extract_contacts", True):
+        ems = _clean_emails(text)
+        phs = [m.group(0).strip() for m in _PHONE_RE.finditer(text or "")][:3]
+        if ems and not out.get("email") and not out.get("邮箱"):
+            out["email"] = ", ".join(ems[:3])
+        if phs and not out.get("phone") and not out.get("电话"):
+            out["phone"] = ", ".join(phs[:2])
+
+    if options.get("save_markdown") and "markdown_body" not in out:
+        paras = [ln.strip() for ln in (text or "").splitlines() if len(ln.strip()) >= 2][:80]
+        out["markdown_body"] = ("\n\n".join([f"# {title or url}", f"> 来源：{url}", *paras]))[:4000]
+
+    if options.get("save_screenshot") and profile_dir is not None:
+        try:
+            shot = cdp.screenshot(profile_dir, full_page=False, image_format="png", timeout=6.0)
+            b64 = str(shot.get("data_base64") or "")
+            if b64:
+                shots_dir = config.DATA_DIR / "scraper_shots"
+                shots_dir.mkdir(parents=True, exist_ok=True)
+                shot_name = f"shot_{os.urandom(6).hex()}.png"
+                (shots_dir / shot_name).write_bytes(base64.b64decode(b64))
+                out["screenshot_file"] = shot_name
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _extract_candidate_sublinks(base_url: str, elements: list[dict[str, Any]], max_links: int = 5) -> list[str]:
+    sublinks: list[str] = []
+    skip_tokens = ("/login", "/signin", "/signup", "/register", "javascript:", "mailto:", "/cart", "/privacy", "/terms")
+    for el in (elements or []):
+        href = str(el.get("href") or "").strip()
+        if not href.startswith(("http://", "https://")):
+            continue
+        low = href.lower()
+        if href.rstrip("/") == base_url.rstrip("/") or any(tok in low for tok in skip_tokens):
+            continue
+        if any( d in low for d in ("google.com/search", "bing.com/search", "accounts.google.com")):
+            continue
+        if href not in sublinks:
+            sublinks.append(href)
+        if len(sublinks) >= max(1, min(int(max_links), 15)):
+            break
+    return sublinks
+
+
 def _hydrate_job_row(row: Any, record_count: int | None = None) -> dict[str, Any]:
     d = dict(row)
     d["schema_fields"] = json.loads(d.get("schema_fields") or "[]")
     d["target_urls"] = json.loads(d.get("target_urls") or "[]")
     d["pool_profile_ids"] = json.loads(d.get("pool_profile_ids") or "[]")
+    try:
+        d["options"] = json.loads(d.get("options_json") or "{}")
+    except json.JSONDecodeError:
+        d["options"] = {}
     d["swap_out_after"] = bool(d.get("swap_out_after", 1))
     tpl = SCRAPER_TEMPLATES.get(d.get("template_key") or "kol_contact") or SCRAPER_TEMPLATES["custom_schema"]
     d["template_label"] = tpl["label"]
@@ -359,6 +643,16 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
     if template_key not in SCRAPER_TEMPLATES:
         template_key = "custom_schema"
 
+    source_mode = str(payload.get("source_mode") or "urls").strip()
+    search_platform = str(payload.get("search_platform") or "google").strip().lower()
+    raw_keywords = payload.get("keywords")
+    if isinstance(raw_keywords, str):
+        keywords = [k.strip() for k in raw_keywords.splitlines() if k.strip()]
+    elif isinstance(raw_keywords, list):
+        keywords = [str(k).strip() for k in raw_keywords if str(k).strip()]
+    else:
+        keywords = []
+
     raw_urls = payload.get("target_urls")
     if isinstance(raw_urls, str):
         urls = [u.strip() for u in raw_urls.splitlines() if u.strip()]
@@ -366,20 +660,42 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
         urls = [str(u).strip() for u in raw_urls if str(u).strip()]
     else:
         urls = []
-    normalized_urls: list[str] = []
-    for u in urls:
-        if not u.startswith(("http://", "https://")):
-            u = "https://" + u
-        if u not in normalized_urls:
-            normalized_urls.append(u)
-    if not normalized_urls:
-        raise ValueError("请至少填写 1 个要抓取的网页链接")
+
+    if source_mode == "search":
+        if not keywords:
+            raise ValueError("请至少填写 1 个搜索关键词")
+        normalized_urls = build_search_urls(keywords, search_platform)
+    else:
+        normalized_urls = expand_url_patterns(urls)
+        if not normalized_urls:
+            raise ValueError("请至少填写 1 个要抓取的网页链接")
+
+    ai_prompt = str(payload.get("ai_prompt") or "").strip()
+    if template_key == "ai_prompt" and not ai_prompt:
+        raise ValueError("请填写你想让 AI 提取的内容要求")
+
+    options = {
+        "source_mode": source_mode,
+        "search_platform": search_platform,
+        "keywords": keywords[:30],
+        "ai_prompt": ai_prompt[:500],
+        "follow_sublinks": bool(payload.get("follow_sublinks", source_mode == "sublinks")),
+        "max_sublinks": max(1, min(int(payload.get("max_sublinks") or 5), 15)),
+        "extract_contacts": bool(payload.get("extract_contacts", True)),
+        "save_markdown": bool(payload.get("save_markdown", template_key == "article_markdown")),
+        "save_screenshot": bool(payload.get("save_screenshot", False)),
+    }
 
     name = str(payload.get("name") or "").strip()
     if not name:
-        first_short = re.sub(r"^https?://(?:www\.)?", "", normalized_urls[0]).rstrip("/")[:36]
-        suffix = f" 等 {len(normalized_urls)} 页" if len(normalized_urls) > 1 else ""
-        name = f"{SCRAPER_TEMPLATES[template_key]['label']} · {first_short}{suffix}"
+        if source_mode == "search" and keywords:
+            plat_lbl = SEARCH_ENGINE_BUILDERS.get(search_platform, SEARCH_ENGINE_BUILDERS["google"])[0]
+            kw_sfx = f" 等 {len(keywords)} 词" if len(keywords) > 1 else ""
+            name = f"{plat_lbl} · {keywords[0][:24]}{kw_sfx}"
+        else:
+            first_short = re.sub(r"^https?://(?:www\.)?", "", normalized_urls[0]).rstrip("/")[:36]
+            suffix = f" 等 {len(normalized_urls)} 页" if len(normalized_urls) > 1 else ""
+            name = f"{SCRAPER_TEMPLATES[template_key]['label']} · {first_short}{suffix}"
 
     raw_fields = payload.get("schema_fields")
     if isinstance(raw_fields, str):
@@ -428,9 +744,9 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
             INSERT INTO scraper_jobs (
               id, name, template_key, schema_fields, target_urls, pool_profile_ids,
               max_parallel_windows, rotate_every_n_urls, scroll_rounds, swap_out_after,
-              webhook_url, status, progress_done, progress_total, cooldown_reason,
+              webhook_url, options_json, status, progress_done, progress_total, cooldown_reason,
               created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, ?, '', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, ?, '', ?, ?)
             """,
             (
                 jid,
@@ -444,13 +760,14 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
                 scroll_rounds,
                 swap_after,
                 webhook_url,
+                json.dumps(options, ensure_ascii=False),
                 len(normalized_urls),
                 now_iso,
                 now_iso,
             ),
         )
         row = conn.execute("SELECT * FROM scraper_jobs WHERE id=?", (jid,)).fetchone()
-    db.log("scraper.job_create", jid, {"name": name, "template_key": template_key, "url_count": len(normalized_urls)})
+    db.log("scraper.job_create", jid, {"name": name, "template_key": template_key, "url_count": len(normalized_urls), "source_mode": source_mode})
     return _hydrate_job_row(row, 0)
 
 
@@ -610,6 +927,10 @@ def execute_scraper_job(job_id: str, *, reset_progress: bool = False) -> dict[st
         swap_after = bool(job["swap_out_after"])
         template_key = str(job["template_key"] or "kol_contact")
         webhook_url = str(job["webhook_url"] or "").strip()
+        try:
+            job_options: dict[str, Any] = json.loads(job["options_json"] or "{}") if "options_json" in job.keys() else {}
+        except Exception:  # noqa: BLE001
+            job_options = {}
 
         done_count = start_idx
         captured_count = 0
@@ -701,18 +1022,69 @@ def execute_scraper_job(job_id: str, *, reset_progress: bool = False) -> dict[st
                         elements=snap_elements,
                         schema_fields=schema_fields,
                     )
+                    record_data = _enrich_record_with_options(
+                        record_data,
+                        options=job_options,
+                        profile_dir=profile_dir,
+                        url=snap_url,
+                        title=snap_title,
+                        text=snap_text,
+                    )
                     rec = create_record_manual(
                         job_id,
                         {
-                            "source_url": target_url,
+                            "source_url": snap_url or target_url,
                             "profile_id": pid,
                             "data": record_data,
                         },
                     )
                     if webhook_url:
                         _post_webhook_best_effort(webhook_url, {"job_id": job_id, "record": rec})
-
                     captured_count += 1
+
+                    # Optional 2-level sublink follow (e.g. search results / directory -> detail pages)
+                    if job_options.get("follow_sublinks"):
+                        child_urls = _extract_candidate_sublinks(
+                            snap_url,
+                            snap_elements,
+                            int(job_options.get("max_sublinks") or 5),
+                        )
+                        for child_url in child_urls:
+                            try:
+                                cdp.navigate(profile_dir, child_url, wait_until="domcontentloaded", timeout=15.0)
+                                c_snap = cdp.snapshot(profile_dir, max_elements=120, include_text=True, requested_fields=req_fields)
+                                c_url = str(c_snap.get("url") or child_url)
+                                c_title = str(c_snap.get("title") or "")
+                                c_text = str(c_snap.get("text") or "")
+                                c_els = c_snap.get("elements") if isinstance(c_snap.get("elements"), list) else []
+                                if detect_cooldown_trigger(c_url, c_title, c_text):
+                                    break
+                                c_data = extract_structured_record(
+                                    template_key=template_key,
+                                    url=c_url,
+                                    title=c_title,
+                                    text=c_text,
+                                    elements=c_els,
+                                    schema_fields=schema_fields,
+                                )
+                                c_data = _enrich_record_with_options(
+                                    c_data,
+                                    options=job_options,
+                                    profile_dir=profile_dir,
+                                    url=c_url,
+                                    title=c_title,
+                                    text=c_text,
+                                )
+                                c_rec = create_record_manual(
+                                    job_id,
+                                    {"source_url": c_url, "profile_id": pid, "data": c_data},
+                                )
+                                if webhook_url:
+                                    _post_webhook_best_effort(webhook_url, {"job_id": job_id, "record": c_rec})
+                                captured_count += 1
+                            except Exception:  # noqa: BLE001
+                                continue
+
                     done_count += 1
                     url_cursor += 1
                     with db.session() as conn:
@@ -906,6 +1278,35 @@ def export_records_jsonl(job_id: str | None = None) -> str:
             )
         )
     return "\n".join(lines) + ("\n" if lines else "")
+
+
+def export_records_markdown(job_id: str | None = None) -> str:
+    records = list_records(job_id=job_id, limit=500)
+    if not records:
+        return "# 网页采集结果导出\n\n暂无采集记录。\n"
+    blocks = ["# 网页采集结果导出", ""]
+    for idx, r in enumerate(records, 1):
+        data = r.get("data") or {}
+        title = (
+            data.get("title")
+            or data.get("product_title")
+            or data.get("company_name")
+            or data.get("display_name")
+            or data.get("page_title")
+            or r["source_url"]
+        )
+        blocks.append(f"## {idx}. {title}")
+        blocks.append(f"- **来源链接**：{r['source_url']}")
+        blocks.append(f"- **所属任务**：{r.get('job_name') or '—'} · 抓取时间：{r['captured_at']}")
+        for k, v in data.items():
+            if k in ("markdown_body", "screenshot_file") or v is None or str(v).strip() in ("", "—"):
+                continue
+            blocks.append(f"- **{k}**：{v}")
+        if data.get("markdown_body"):
+            blocks.append("\n### 正文内容\n")
+            blocks.append(str(data["markdown_body"]))
+        blocks.append("\n---\n")
+    return "\n".join(blocks)
 
 
 _AI_ONLY_PLATFORMS = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
