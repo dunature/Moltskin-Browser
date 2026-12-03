@@ -1309,7 +1309,19 @@ def export_records_markdown(job_id: str | None = None) -> str:
     return "\n".join(blocks)
 
 
-_AI_ONLY_PLATFORMS = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
+_AI_ONLY_PLATFORMS = {
+    "chatgpt",
+    "claude",
+    "gemini",
+    "grok",
+    "perplexity",
+    "deepseek",
+    "gmail",
+    "outlook",
+    "protonmail",
+    "yahoo",
+    "email",
+}
 _NAME_BRAND_FIXES = (
     ("linkedin", "linkedin"),
     ("tiktok", "tiktok"),
@@ -1320,6 +1332,10 @@ _NAME_BRAND_FIXES = (
     ("pinterest", "pinterest"),
     ("discord", "discord"),
     ("telegram", "telegram"),
+    ("gmail", "gmail"),
+    ("outlook", "outlook"),
+    ("proton", "protonmail"),
+    ("yahoo", "yahoo"),
     ("x ·", "x"),
     ("x ", "x"),
 )
@@ -1330,7 +1346,12 @@ def _is_ai_chat_only_profile(name: str, social_platform: str | None) -> bool:
     if plats and plats.issubset(_AI_ONLY_PLATFORMS):
         return True
     low_name = str(name or "").strip().lower()
-    return "防封稳定窗" in low_name or any(low_name.startswith(k) for k in _AI_ONLY_PLATFORMS)
+    return (
+        "防封稳定窗" in low_name
+        or "邮箱窗" in low_name
+        or "企业邮箱" in low_name
+        or any(low_name.startswith(k) for k in _AI_ONLY_PLATFORMS)
+    )
 
 
 def _normalized_profile_platform(conn, profile_id: str, name: str, social_platform: str | None) -> str:

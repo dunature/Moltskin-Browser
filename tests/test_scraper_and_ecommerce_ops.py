@@ -822,6 +822,75 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
         assert forbidden not in html
 
 
+def test_email_window_platforms_credentials_and_isolation(api):
+    from moltskin.services.core import social_accounts
+
+    # 1. Domain matching & alias normalization for email providers
+    assert social_accounts.parse_platforms("gmail,hotmail,proton,yahoo,webmail") == [
+        "gmail",
+        "outlook",
+        "protonmail",
+        "yahoo",
+        "email",
+    ]
+    assert social_accounts.match_platform_for_url("https://mail.google.com/mail/u/0/#inbox") == "gmail"
+    assert social_accounts.match_platform_for_url("https://outlook.live.com/mail/0/") == "outlook"
+    assert social_accounts.match_platform_for_url("https://login.microsoftonline.com/common/oauth2") == "outlook"
+    assert social_accounts.match_platform_for_url("https://mail.proton.me/u/0/inbox") == "protonmail"
+    assert social_accounts.match_platform_for_url("https://mail.yahoo.com/d/folders/1") == "yahoo"
+    assert social_accounts.match_platform_for_url("https://exmail.qq.com/login") == "email"
+
+    # 2. Dedicated Gmail window + multi-platform window (TikTok + Outlook)
+    gmail_win = api.post(
+        "/api/v1/profiles",
+        json={
+            "name": "Gmail · 商务主邮箱",
+            "social_platform": "gmail",
+            "account_username": "ops@brand.io",
+            "account_password": "SecretMailPassword!1",
+        },
+    )
+    assert gmail_win.status_code == 201
+    gp = gmail_win.json()["data"]
+    assert gp["social_platform"] == "gmail"
+    assert gp["social_platforms"] == ["gmail"]
+
+    combo_win = api.post(
+        "/api/v1/profiles",
+        json={
+            "name": "TikTok + Outlook 运营窗",
+            "social_platform": "tiktok,outlook",
+            "social_credentials": {
+                "tiktok": {"username": "@desk_creator", "password": "TikTokPass!1"},
+                "outlook": {"username": "creator@outlook.com", "password": "OutlookPass!2"},
+            },
+        },
+    )
+    assert combo_win.status_code == 201
+    cp = combo_win.json()["data"]
+    assert cp["social_platforms"] == ["tiktok", "outlook"]
+
+    # 3. Dedicated email window is excluded from E-commerce stores AND auto-scraper pools
+    ec_dash = api.get("/api/v1/ecommerce-ops/dashboard").json()["data"]
+    ec_ids = {s["id"] for s in ec_dash["stores"]}
+    assert gp["id"] not in ec_ids
+
+    scr_dash = api.get("/api/v1/scraper-ops/dashboard").json()["data"]
+    scr_pool_ids = {p["id"] for p in scr_dash["eligible_profiles"]}
+    assert gp["id"] not in scr_pool_ids
+    assert cp["id"] in scr_pool_ids  # multi-platform social+email window remains usable for social scraping
+
+    # 4. Both index.html and workbench.html contain all 5 email vector icons & labels
+    from pathlib import Path
+    html = api.get("/").text
+    wb_html = (Path(__file__).resolve().parents[1] / "web" / "workbench.html").read_text(encoding="utf-8")
+    for expected in ('id="b-gmail"', 'id="b-outlook"', 'id="b-protonmail"', 'id="b-yahoo"', 'id="b-email"', "企业邮箱", "创建独立邮箱窗口"):
+        assert expected in html
+    for wb_expected in ("gmail:", "outlook:", "protonmail:", "yahoo:", "email:", "https://mail.google.com/"):
+        assert wb_expected in wb_html
+
+
+
 
 
 

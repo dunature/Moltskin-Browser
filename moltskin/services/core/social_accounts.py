@@ -206,6 +206,46 @@ SOCIAL_PLATFORMS: dict[str, dict[str, str]] = {
         "url": "https://chat.deepseek.com/",
         "home_url": "https://chat.deepseek.com/",
     },
+    "gmail": {
+        "id": "gmail",
+        "label": "Gmail",
+        "short": "GML",
+        "color": "#EA4335",
+        "url": "https://accounts.google.com/ServiceLogin?service=mail",
+        "home_url": "https://mail.google.com/",
+    },
+    "outlook": {
+        "id": "outlook",
+        "label": "Outlook",
+        "short": "OUT",
+        "color": "#0078D4",
+        "url": "https://outlook.live.com/owa/?nlp=1",
+        "home_url": "https://outlook.live.com/mail/",
+    },
+    "protonmail": {
+        "id": "protonmail",
+        "label": "Proton",
+        "short": "PRT",
+        "color": "#6D4AFF",
+        "url": "https://account.proton.me/mail",
+        "home_url": "https://mail.proton.me/",
+    },
+    "yahoo": {
+        "id": "yahoo",
+        "label": "Yahoo",
+        "short": "YHO",
+        "color": "#6001D2",
+        "url": "https://login.yahoo.com/",
+        "home_url": "https://mail.yahoo.com/",
+    },
+    "email": {
+        "id": "email",
+        "label": "企业邮箱",
+        "short": "MAIL",
+        "color": "#0284c7",
+        "url": "",
+        "home_url": "",
+    },
     "custom": {
         "id": "custom",
         "label": "自定义平台",
@@ -232,6 +272,12 @@ _PLATFORM_ALIASES = {
     "tg": "telegram",
     "amz": "amazon",
     "tkshop": "tiktok_shop",
+    "hotmail": "outlook",
+    "proton": "protonmail",
+    "proton_mail": "protonmail",
+    "yahoo_mail": "yahoo",
+    "mail": "email",
+    "webmail": "email",
 }
 
 PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
@@ -241,6 +287,7 @@ PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
     "instagram": ("instagram.com",),
     "facebook": ("facebook.com", "messenger.com"),
     "reddit": ("reddit.com",),
+    "gmail": ("mail.google.com", "accounts.google.com"),
     "youtube": ("youtube.com", "accounts.google.com"),
     "discord": ("discord.com",),
     "linkedin": ("linkedin.com",),
@@ -259,6 +306,10 @@ PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
     "grok": ("grok.com",),
     "perplexity": ("perplexity.ai",),
     "deepseek": ("chat.deepseek.com", "deepseek.com"),
+    "outlook": ("outlook.live.com", "outlook.office.com", "login.live.com", "login.microsoftonline.com"),
+    "protonmail": ("mail.proton.me", "account.proton.me", "proton.me"),
+    "yahoo": ("mail.yahoo.com", "login.yahoo.com"),
+    "email": ("mail.163.com", "mail.qq.com", "exmail.qq.com", "qiye.aliyun.com", "mail.zoho.com"),
 }
 
 
@@ -596,6 +647,11 @@ def auto_autofill_open_tabs(
         cur_url = str(detected.get("url") or "")
         page_key = cur_url.split("?")[0][:160]
         matched_plat = match_platform_for_url(cur_url)
+        if matched_plat == "gmail" and "gmail" not in plat_map:
+            for g_alt in ("youtube", "gemini"):
+                if g_alt in plat_map:
+                    matched_plat = g_alt
+                    break
         if matched_plat and matched_plat in plat_map:
             eff_user, eff_pass, eff_totp = plat_map[matched_plat]
         elif len(plat_map) <= 1:

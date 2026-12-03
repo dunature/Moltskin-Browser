@@ -426,11 +426,13 @@ _NON_ECOM_PRIMARY_SLUGS = (
     "x", "twitter", "tiktok", "instagram", "facebook", "reddit",
     "youtube", "discord", "linkedin", "telegram", "pinterest",
     "chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek",
+    "gmail", "outlook", "protonmail", "yahoo", "email",
 )
 _SOCIAL_NAME_PREFIXES = (
     "x ·", "twitter", "tiktok ·", "instagram", "facebook", "reddit",
     "youtube", "discord", "linkedin", "telegram", "pinterest",
     "chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek",
+    "gmail", "outlook", "proton", "yahoo", "邮箱", "企业邮箱",
 )
 
 
