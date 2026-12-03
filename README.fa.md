@@ -21,11 +21,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <strong>فارسی</strong> ·
@@ -40,7 +45,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** یک مرورگر ضدتشخیص (Anti-Detect) متن‌باز و استودیوی اتوماسیون هوش مصنوعی چندپنجره‌ای مبتنی بر هسته سفارشی **Chromium `158.0.8127.88`** (**۴۱ پچ هسته C++ قابل ممیزی**) است. تمامی پروفایل‌ها، رمزهای عبور رمزنگاری‌شده با `Fernet`، کلیدهای 2FA، کوکی‌ها و حافظه هوش مصنوعی **۱۰۰٪ به‌صورت محلی روی دستگاه شما** (`SQLite WAL`) ذخیره می‌شوند و رابط کاربری به‌طور کامل از **۱۵ زبان زنده دنیا** از جمله **فارسی (همراه با چیدمان بومی راست‌به‌چپ RTL)** پشتیبانی می‌کند.
+**Moltskin** یک مرورگر ضدتشخیص (Anti-Detect) متن‌باز و استودیوی اتوماسیون هوش مصنوعی چندپنجره‌ای مبتنی بر هسته سفارشی **Chromium `158.0.8127.88`** (**۴۱ پچ هسته C++ قابل ممیزی**) است. تمامی پروفایل‌ها، رمزهای عبور رمزنگاری‌شده با `Fernet`، کلیدهای 2FA، کوکی‌ها و حافظه هوش مصنوعی **۱۰۰٪ به‌صورت محلی روی دستگاه شما** (`SQLite WAL`) ذخیره می‌شوند و رابط کاربری به‌طور کامل از **۲۰ زبان زنده دنیا** از جمله **فارسی (همراه با چیدمان بومی راست‌به‌چپ RTL)** پشتیبانی می‌کند.
 
 ---
 

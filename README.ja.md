@@ -20,11 +20,16 @@
   <strong>日本語</strong> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** は、独自パッチ適用済みの **Chromium `158.0.8127.88`**（**41 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 15 言語 UI を標準搭載しています。
+**Moltskin** は、独自パッチ適用済みの **Chromium `158.0.8127.88`**（**41 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 20 言語 UI を標準搭載しています。
 
 ---
 

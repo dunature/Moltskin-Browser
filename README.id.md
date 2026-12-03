@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <strong>Bahasa Indonesia</strong> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** adalah browser anti-deteksi sumber terbuka dan studio otomasi AI multi-jendela berbasis **Chromium `158.0.8127.88`** kustom (**41 patch C++ yang dapat diaudit**). Semua profil, kredensial terenkripsi `Fernet`, kunci 2FA, Cookie, dan memori AI disimpan **100% secara lokal** (`SQLite WAL`), lengkap dengan antarmuka asli dalam **15 bahasa** termasuk **Bahasa Indonesia**.
+**Moltskin** adalah browser anti-deteksi sumber terbuka dan studio otomasi AI multi-jendela berbasis **Chromium `158.0.8127.88`** kustom (**41 patch C++ yang dapat diaudit**). Semua profil, kredensial terenkripsi `Fernet`, kunci 2FA, Cookie, dan memori AI disimpan **100% secara lokal** (`SQLite WAL`), lengkap dengan antarmuka asli dalam **20 bahasa** termasuk **Bahasa Indonesia**.
 
 ---
 

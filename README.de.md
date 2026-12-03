@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <strong>Deutsch</strong> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** ist ein quelloffener, lokal arbeitender Anti-Detect-Browser und ein Multi-Fenster-KI-Automatisierungsstudio auf Basis eines gepatchten **Chromium `158.0.8127.88`** (**41 überprüfbare C++-Kernel-Patches**). Alle Profile, `Fernet`-verschlüsselten Zugangsdaten, 2FA-Geheimnisse, Cookies und KI-Kontexte verbleiben **zu 100 % lokal auf Ihrem Gerät** (`SQLite WAL`) — mit vollständiger Benutzeroberfläche in **15 Sprachen**, darunter **Deutsch**.
+**Moltskin** ist ein quelloffener, lokal arbeitender Anti-Detect-Browser und ein Multi-Fenster-KI-Automatisierungsstudio auf Basis eines gepatchten **Chromium `158.0.8127.88`** (**41 überprüfbare C++-Kernel-Patches**). Alle Profile, `Fernet`-verschlüsselten Zugangsdaten, 2FA-Geheimnisse, Cookies und KI-Kontexte verbleiben **zu 100 % lokal auf Ihrem Gerät** (`SQLite WAL`) — mit vollständiger Benutzeroberfläche in **20 Sprachen**, darunter **Deutsch**.
 
 ---
 

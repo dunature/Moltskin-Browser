@@ -17,19 +17,19 @@ ZH_RE = re.compile(r"[\u4e00-\u9fff]")
 SIMP_ONLY_RE = re.compile(
     r"[们这没为进开关设浏览账态页缓唤驻软户绑检测选择删编辑复粘贴导录码钥盘执创暂无败错误试联网级统计详预规则权调]"
 )
-NON_CJK_LANGS = ("en", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar")
-ALL_NON_ZH_CN = ("zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar")
+NON_CJK_LANGS = ("en", "ko", "ru", "uk", "pt", "vi", "th", "hi", "de", "es", "fr", "it", "pl", "tr", "id", "fa", "ar")
+ALL_NON_ZH_CN = ("zh-TW", "en", "ja", "ko", "ru", "uk", "pt", "vi", "th", "hi", "de", "es", "fr", "it", "pl", "tr", "id", "fa", "ar")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required to evaluate web/i18n.js")
-def test_i18n_15langs_and_rtl_switching_cover_all_static_html_and_dynamic_patterns():
+def test_i18n_20langs_and_rtl_switching_cover_all_static_html_and_dynamic_patterns():
     i18n_path = WEB_DIR / "i18n.js"
     index_path = WEB_DIR / "index.html"
 
     # 1. JavaScript syntax check
     subprocess.run(["node", "--check", str(i18n_path)], check=True)
 
-    # 2. Verify #sUiLang includes all 15 languages and RTL CSS block exists
+    # 2. Verify #sUiLang includes all 20 languages and RTL CSS block exists
     raw_html = index_path.read_text(encoding="utf-8")
     assert ':root[dir="rtl"]' in raw_html
     m_sel = re.search(r'<select[^>]*id="sUiLang"[^>]*>([\s\S]*?)</select>', raw_html)
@@ -42,7 +42,7 @@ def test_i18n_15langs_and_rtl_switching_cover_all_static_html_and_dynamic_patter
     html_without_scripts = re.sub(r"<(script|style)\b[^>]*>[\s\S]*?</\1>", "", raw_html, flags=re.I)
 
     static_strings: set[str] = set()
-    native_lang_labels = {"简体中文", "繁體中文", "日本語", "한국어", "فارسی", "العربية"}
+    native_lang_labels = {"简体中文", "繁體中文", "日本語", "한국어", "ไทย", "हिन्दी", "فارسی", "العربية"}
 
     for m in re.finditer(r">([^<>]+)<", html_without_scripts):
         val = html.unescape(re.sub(r"\s+", " ", m.group(1)).strip())
@@ -79,7 +79,7 @@ def test_i18n_15langs_and_rtl_switching_cover_all_static_html_and_dynamic_patter
 const fs = require("fs");
 const vm = require("vm");
 const inputs = JSON.parse(fs.readFileSync(0, "utf8"));
-const langs = ["zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar"];
+const langs = ["zh-TW", "en", "ja", "ko", "ru", "uk", "pt", "vi", "th", "hi", "de", "es", "fr", "it", "pl", "tr", "id", "fa", "ar"];
 const attrs = {};
 const bodyAttrs = {};
 const sandbox = {

@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <strong>한국어</strong> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin**은 자체 패치된 **Chromium `158.0.8127.88`**(**41개의 감사 가능한 C++ 커널 패치**)을 기반으로 구축된 오픈소스 로컬 퍼스트 안티디텍트 브라우저 및 멀티 윈도우 AI 자동화 스튜디오입니다. 모든 프로필, `Fernet` 암호화 자격 증명, 2FA 시크릿, 쿠키 및 AI 메모리는 **100% 로컬 기기**(`SQLite WAL`)에 저장되며, **한국어**를 포함한 **15개 국어 네이티브 UI**를 기본 지원합니다.
+**Moltskin**은 자체 패치된 **Chromium `158.0.8127.88`**(**41개의 감사 가능한 C++ 커널 패치**)을 기반으로 구축된 오픈소스 로컬 퍼스트 안티디텍트 브라우저 및 멀티 윈도우 AI 자동화 스튜디오입니다. 모든 프로필, `Fernet` 암호화 자격 증명, 2FA 시크릿, 쿠키 및 AI 메모리는 **100% 로컬 기기**(`SQLite WAL`)에 저장되며, **한국어**를 포함한 **20개 국어 네이티브 UI**를 기본 지원합니다.
 
 ---
 

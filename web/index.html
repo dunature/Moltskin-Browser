@@ -5589,6 +5589,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                       <option value="fr">Français</option>
                       <option value="tr">Türkçe</option>
                       <option value="id">Bahasa Indonesia</option>
+                      <option value="th">ไทย</option>
+                      <option value="uk">Українська</option>
+                      <option value="hi">हिन्दी</option>
+                      <option value="pl">Polski</option>
+                      <option value="it">Italiano</option>
                       <option value="fa">فارسی</option>
                       <option value="ar">العربية</option>
                     </select>
@@ -17371,7 +17376,8 @@ function getSpeechLangTag() {
   const map = {
     "zh-CN": "zh-CN", "zh-TW": "zh-TW", en: "en-US", ja: "ja-JP", ko: "ko-KR",
     ru: "ru-RU", pt: "pt-BR", vi: "vi-VN", de: "de-DE", es: "es-ES", fr: "fr-FR",
-    tr: "tr-TR", id: "id-ID", fa: "fa-IR", ar: "ar-SA",
+    tr: "tr-TR", id: "id-ID", th: "th-TH", uk: "uk-UA", hi: "hi-IN", pl: "pl-PL", it: "it-IT",
+    fa: "fa-IR", ar: "ar-SA",
   };
   return map[uiLang] || "zh-CN";
 }

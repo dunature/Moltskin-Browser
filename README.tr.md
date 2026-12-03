@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <strong>Türkçe</strong> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**41 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **15 dilde** eksiksiz arayüz sunar.
+**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**41 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **20 dilde** eksiksiz arayüz sunar.
 
 ---
 

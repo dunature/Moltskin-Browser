@@ -21,11 +21,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -40,7 +45,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** هو متصفح مضاد للكشف (Anti-Detect) مفتوح المصدر واستوديو أتمتة بالذكاء الاصطناعي متعدد النوافذ مبني على نواة **Chromium `158.0.8127.88`** المخصصة (**41 رقعة C++ قابلة للتدقيق**). تُحفظ جميع الملفات الشخصية وكلمات المرور المشفرة بـ `Fernet` ومفاتيح 2FA وملفات تعريف الارتباط وذاكرة الذكاء الاصطناعي **محلياً بنسبة 100%** (`SQLite WAL`)، مع دعم أصلي لـ **15 لغة واجهة** بما فيها **العربية (بتخطيط كامل من اليمين إلى اليسار RTL)**.
+**Moltskin** هو متصفح مضاد للكشف (Anti-Detect) مفتوح المصدر واستوديو أتمتة بالذكاء الاصطناعي متعدد النوافذ مبني على نواة **Chromium `158.0.8127.88`** المخصصة (**41 رقعة C++ قابلة للتدقيق**). تُحفظ جميع الملفات الشخصية وكلمات المرور المشفرة بـ `Fernet` ومفاتيح 2FA وملفات تعريف الارتباط وذاكرة الذكاء الاصطناعي **محلياً بنسبة 100%** (`SQLite WAL`)، مع دعم أصلي لـ **20 لغة واجهة** بما فيها **العربية (بتخطيط كامل من اليمين إلى اليسار RTL)**.
 
 ---
 

@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** 是基於自研修補版 **Chromium `158.0.8127.88`**（內建 **41 個可稽核 C++ 源碼修補檔**）打造的開源防關聯指紋瀏覽器與多視窗 AI 自動化工作台。所有瀏覽器設定檔、`Fernet` 本機加密憑證、2FA 金鑰、Cookie 與 AI 獨立記憶均 **100% 儲存在本機**（`SQLite WAL`），原生內建 **15 種完整介面語言**（含繁體中文、簡體中文、English、日本語、한국어、Русский、Português、Tiếng Việt、Deutsch、Español、Français、Türkçe、Bahasa Indonesia）。
+**Moltskin** 是基於自研修補版 **Chromium `158.0.8127.88`**（內建 **41 個可稽核 C++ 源碼修補檔**）打造的開源防關聯指紋瀏覽器與多視窗 AI 自動化工作台。所有瀏覽器設定檔、`Fernet` 本機加密憑證、2FA 金鑰、Cookie 與 AI 獨立記憶均 **100% 儲存在本機**（`SQLite WAL`），原生內建 **20 種完整介面語言**（含繁體中文、簡體中文、English、日本語、한국어、Русский、Português、Tiếng Việt、Deutsch、Español、Français、Türkçe、Bahasa Indonesia）。
 
 ---
 

@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ru.md">Русский</a> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <strong>Tiếng Việt</strong> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** là trình duyệt antidetect mã nguồn mở và studio tự động hóa AI đa cửa sổ được xây dựng trên nhân **Chromium `158.0.8127.88`** với **41 bản vá C++ có thể kiểm chứng**. Toàn bộ hồ sơ, mật khẩu mã hóa `Fernet`, khóa 2FA, Cookie và bộ nhớ AI đều lưu **100% cục bộ trên máy** (`SQLite WAL`), hỗ trợ giao diện bản địa hóa hoàn chỉnh bằng **15 ngôn ngữ** bao gồm **Tiếng Việt**.
+**Moltskin** là trình duyệt antidetect mã nguồn mở và studio tự động hóa AI đa cửa sổ được xây dựng trên nhân **Chromium `158.0.8127.88`** với **41 bản vá C++ có thể kiểm chứng**. Toàn bộ hồ sơ, mật khẩu mã hóa `Fernet`, khóa 2FA, Cookie và bộ nhớ AI đều lưu **100% cục bộ trên máy** (`SQLite WAL`), hỗ trợ giao diện bản địa hóa hoàn chỉnh bằng **20 ngôn ngữ** bao gồm **Tiếng Việt**.
 
 ---
 

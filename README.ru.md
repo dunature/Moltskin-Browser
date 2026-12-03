@@ -20,11 +20,16 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <strong>Русский</strong> ·
+  <a href="README.uk.md">Українська</a> ·
   <a href="README.pt.md">Português</a> ·
   <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.th.md">ไทย</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
   <a href="README.de.md">Deutsch</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <a href="README.pl.md">Polski</a> ·
   <a href="README.tr.md">Türkçe</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
   <a href="README.fa.md">فارسی</a> ·
@@ -39,7 +44,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**41 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **15 языков**, включая **русский**.
+**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**41 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **20 языков**, включая **русский**.
 
 ---
 
