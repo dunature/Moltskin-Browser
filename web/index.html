@@ -1267,11 +1267,35 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 }
 .aiw-plat-plus { width: 12px; height: 12px; color: var(--dim); transition: color .12s; }
 .aiw-plat-btn:hover .aiw-plat-plus { color: var(--accent); }
-#page-ecommerce-hub .aiw-quick-bar { gap: 8px; padding: 9px 12px; }
-#page-ecommerce-hub .aiw-quick-list { gap: 5px; }
-#page-ecommerce-hub .aiw-plat-btn { gap: 4.5px; height: 31px; padding: 0 7px 0 5.5px; font-size: 12px; }
+#page-ecommerce-hub .aiw-quick-bar { gap: 8px; padding: 9px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#page-ecommerce-hub .aiw-quick-bar::-webkit-scrollbar { display: none; }
+#page-ecommerce-hub .aiw-quick-list { gap: 5px; flex-wrap: nowrap; }
+#page-ecommerce-hub .aiw-plat-btn { gap: 4.5px; height: 31px; padding: 0 7px 0 5.5px; font-size: 12px; flex: none; }
 #page-ecommerce-hub .aiw-plat-ico { width: 19px; height: 19px; border-radius: 5px; }
 #page-ecommerce-hub .aiw-plat-ico svg.brand-ico { width: 12px; height: 12px; }
+.ecom-totp-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px;
+  border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8;
+  font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer;
+  font-variant-numeric: tabular-nums; white-space: nowrap; transition: background .12s, border-color .12s;
+}
+.ecom-totp-pill:hover { background: #dbeafe; border-color: #93c5fd; }
+.ecom-totp-pill.is-expiring { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+:root[data-mode="dark"] .ecom-totp-pill { background: rgb(37 99 235 / 18%); border-color: rgb(96 165 250 / 35%); color: #93c5fd; }
+.ecom-totp-sec { font: 500 10.5px/1 var(--font); opacity: .78; }
+.pf-check-list { display: flex; flex-direction: column; gap: 7px; }
+.pf-check-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+}
+.pf-check-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.pf-check-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.pf-summary-bar {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel);
+}
+.pf-sum-k { font-size: 11px; color: var(--muted); }
+.pf-sum-v { font-size: 12.5px; font-weight: 600; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .aiw-toolbar {
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
@@ -6008,6 +6032,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <option value="ip_conflict">撞 IP / 漂移拦截</option>
             </select>
             <button class="btn icon" type="button" id="ecomRefreshBtn" title="刷新店铺状态" aria-label="刷新店铺状态"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <button class="btn" type="button" id="ecomPreflightAllBtn" title="一键实测全部店铺独享代理连通性、ASN 纯净度与环境对齐"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg><span>全店验真</span></button>
             <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
               <button class="btn small" type="button" id="ecomExportCsvBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>导出 CSV</span></button>
               <span class="sub-count" id="ecomStoresCount" style="white-space:nowrap">共 0 家店铺</span>
@@ -6016,8 +6041,8 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <div>
             <table class="grid aiw-table" aria-label="跨境店铺防关联环境列表">
               <colgroup>
-                <col style="width:32%">
-                <col style="width:22%">
+                <col style="width:34.5%">
+                <col style="width:19.5%">
                 <col>
                 <col style="width:138px">
               </colgroup>
@@ -6930,9 +6955,18 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </select>
         </div>
       </div>
-      <div class="field">
-        <label for="esProfile">创建方式</label>
-        <select class="select" id="esProfile"></select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label for="esProfile">创建方式</label>
+          <select class="select" id="esProfile"></select>
+        </div>
+        <div class="field">
+          <label for="esAccountRole">账号权限属性</label>
+          <select class="select" id="esAccountRole">
+            <option value="sub">运营子账号（日常高频）</option>
+            <option value="master">法人主账号（开窗二次确认）</option>
+          </select>
+        </div>
       </div>
       <div class="field">
         <label for="esName">店铺名称（选填，留空按平台与站点命名）</label>
@@ -6943,12 +6977,16 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <select class="select" id="esProxy"></select>
       </div>
       <div class="field">
-        <label for="esSellerUrl">卖家后台 URL（留空自动匹配官方 Seller Center）</label>
+        <label for="esSellerUrl">卖家后台 URL（留空自动匹配官方 Seller Center 并注入书签栏）</label>
         <input class="input" id="esSellerUrl" dir="ltr" placeholder="https://sellercentral.amazon.com/">
       </div>
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer;padding-top:2px">
         <span>开启防关联铁闸（禁无代理裸连、拦截同平台撞 IP 与出口漂移）</span>
         <input class="mem-switch" type="checkbox" id="esGuardEnabled" checked>
+      </label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer">
+        <span>开窗先经「安全检票落地页」（核验出口与纯净度通过后再进卖家后台）</span>
+        <input class="mem-switch" type="checkbox" id="esPreflightGate" checked>
       </label>
     </div>
     <div class="foot">
@@ -6956,6 +6994,38 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <button type="submit" class="btn primary" id="esSaveBtn">创建防关联店铺</button>
     </div>
   </form>
+</dialog>
+
+<!-- 开店前防关联与代理纯净度验真报告 -->
+<dialog class="mask" id="ecomPreflightMask" aria-labelledby="ecomPreflightTitle">
+  <div class="modal" style="width:min(520px, 95vw)">
+    <div class="head">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        <span class="vault-brand-ico" id="epfBrandIco" style="width:24px;height:24px;border-radius:6px"></span>
+        <span id="ecomPreflightTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">开店前防关联环境验真</span>
+      </div>
+      <button type="button" class="x" data-close="ecomPreflightMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span class="muted" id="epfSubMeta" style="font-size:12px">—</span>
+        <span class="ops-badge" id="epfVerdictBadge">检测中</span>
+      </div>
+      <div class="pf-summary-bar">
+        <div><div class="pf-sum-k">实测真实出口 IP</div><div class="pf-sum-v" id="epfExitIp">—</div></div>
+        <div><div class="pf-sum-k">网络纯净度 / 运营商</div><div class="pf-sum-v" id="epfIspType">—</div></div>
+        <div><div class="pf-sum-k">地区时区 · 延迟</div><div class="pf-sum-v" id="epfGeoLatency">—</div></div>
+      </div>
+      <div class="pf-check-list" id="epfChecksList"></div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" id="epfRecheckBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>重新验真</span></button>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button type="button" class="btn" data-close="ecomPreflightMask">关闭</button>
+        <button type="button" class="btn primary" id="epfOpenStoreBtn">安全打开店铺</button>
+      </div>
+    </div>
+  </div>
 </dialog>
 
 <!-- 新增爆品防跟卖与 BuyBox 价格监控 -->
@@ -7338,6 +7408,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
               <div class="field-row">
                 <input class="input" id="fTotpSecret" dir="ltr" spellcheck="false" autocomplete="off" style="flex:1" placeholder="例如 JBSWY3DPEHPK3PXP">
                 <button class="btn small" type="button" id="fPreviewTotpBtn">预览验证码</button>
+                <button class="btn small" type="button" id="fClearTotpBtn" hidden>解绑 2FA</button>
               </div>
               <span class="hint" id="fTotpHint">支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。</span>
             </div>
@@ -14378,6 +14449,7 @@ function loadActiveSocialCredInputs() {
   $("fAccountPass").placeholder = d.has_password ? "已加密保存密码（留空保持不变）" : "选填，Fernet 本地加密保存";
   $("fTotpSecret").value = d.totp_secret || "";
   $("fTotpSecret").placeholder = d.has_totp ? "已绑定 2FA 密钥（留空保持不变）" : "例如 JBSWY3DPEHPK3PXP 或 otpauth://…";
+  if ($("fClearTotpBtn")) $("fClearTotpBtn").hidden = !(d.has_totp && state.editingId);
   $("fTotpHint").textContent = d.has_totp
     ? "已配置 2FA 动态验证，可在列表或窗口起始页一键获取验证码。"
     : "支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。";
@@ -14540,6 +14612,19 @@ $("fApplyPlatformUrl").onclick = () => {
   $("fStartupUrls").value = existing.slice(0, 10).join("\n");
   renderStartupHint("f");
   toast(`已将 ${urls.length} 个平台主页添加到启动页`);
+};
+
+$("fClearTotpBtn").onclick = async () => {
+  if (!state.editingId) return;
+  try {
+    await api(`/profiles/${state.editingId}`, { method: "PATCH", body: JSON.stringify({ totp_secret: "" }) });
+    const d = getSocialCredDraft(activeCredPlatform);
+    d.has_totp = false;
+    d.totp_secret = "";
+    loadActiveSocialCredInputs();
+    await refresh({ silent: true });
+    toast("已解绑 2FA 密钥");
+  } catch (err) { toast(err.message, true); }
 };
 
 $("fPreviewTotpBtn").onclick = async () => {
@@ -20320,8 +20405,110 @@ function openLiveViewport(profileId) {
     else { badge.className = "ops-badge danger"; badge.textContent = netUsd < 0 ? "单品亏损预警" : "利润过薄慎入"; }
   }
 
+  let ecomTotpTimer = null;
+  let activePreflightPid = "";
+
+  function formatTotpSpaced(code) {
+    const s = String(code || "").trim();
+    return s.length === 6 ? `${s.slice(0, 3)} ${s.slice(3)}` : s;
+  }
+
+  function ensureEcomTotpTicker() {
+    if (ecomTotpTimer) return;
+    ecomTotpTimer = setInterval(async () => {
+      if (state.page !== "ecommerce-hub") return;
+      const pills = document.querySelectorAll("#ecomStoresRows [data-ec-copy-totp]");
+      if (!pills.length) return;
+      for (const el of pills) {
+        let rem = Number(el.dataset.remain || 0) - 1;
+        if (rem <= 0) {
+          const pid = el.dataset.ecCopyTotp;
+          const plat = el.dataset.plat || "";
+          el.dataset.remain = "30";
+          try {
+            const fresh = await api(`/profiles/${encodeURIComponent(pid)}/totp?platform=${encodeURIComponent(plat)}`);
+            if (fresh?.code) {
+              el.dataset.code = fresh.code;
+              rem = Number(fresh.remaining_seconds || 30);
+              const codeSpan = el.querySelector(".ecom-totp-val");
+              if (codeSpan) codeSpan.textContent = formatTotpSpaced(fresh.code);
+            }
+          } catch { /* ignore transient error */ }
+        }
+        el.dataset.remain = String(Math.max(0, rem));
+        el.classList.toggle("is-expiring", rem <= 5);
+        const secSpan = el.querySelector(".ecom-totp-sec");
+        if (secSpan) secSpan.textContent = `${Math.max(0, rem)}s`;
+      }
+    }, 1000);
+  }
+
+  function openEcomPreflightReport(report) {
+    if (!report) return;
+    activePreflightPid = report.profile_id || "";
+    const meta = SOCIAL_META[report.platform_slug || "amazon"] || SOCIAL_META.amazon;
+    const ico = $("epfBrandIco");
+    if (ico) {
+      ico.style.background = meta.color;
+      ico.innerHTML = brandIcon(meta.icon);
+    }
+    if ($("ecomPreflightTitle")) $("ecomPreflightTitle").textContent = `${report.store_name || report.platform} · 环境验真报告`;
+    if ($("epfSubMeta")) $("epfSubMeta").textContent = `${report.platform} · ${report.region || "US"} 站 · 实测时间 ${String(report.checked_at || "").slice(11, 19) || "刚刚"}`;
+
+    const vBadge = $("epfVerdictBadge");
+    if (vBadge) {
+      if (report.verdict === "pass") { vBadge.className = "ops-badge ok"; vBadge.textContent = "五项检票全部通过"; }
+      else if (report.verdict === "warn") { vBadge.className = "ops-badge warn"; vBadge.textContent = "检票通过（含风险提示）"; }
+      else { vBadge.className = "ops-badge danger"; vBadge.textContent = "铁闸阻断 · 禁止裸奔开店"; }
+    }
+
+    if ($("epfExitIp")) $("epfExitIp").textContent = report.exit_ip || "未连通";
+    if ($("epfIspType")) {
+      $("epfIspType").textContent = report.isp_org ? `${report.ip_type_label} · ${report.isp_org}` : (report.ip_type_label || "未识别");
+      $("epfIspType").title = $("epfIspType").textContent;
+    }
+    if ($("epfGeoLatency")) {
+      const geoPart = [report.country, report.timezone].filter(Boolean).join(" · ") || "—";
+      const msPart = report.latency_ms != null ? `${report.latency_ms}ms` : "";
+      $("epfGeoLatency").textContent = [geoPart, msPart].filter(Boolean).join(" · ");
+    }
+
+    const listEl = $("epfChecksList");
+    if (listEl) {
+      listEl.innerHTML = (report.checks || []).map((c) => {
+        const cls = c.status === "pass" ? "ok" : (c.status === "warn" ? "warn" : "danger");
+        const txt = c.status === "pass" ? "通过" : (c.status === "warn" ? "提示" : "阻断");
+        return `<div class="pf-check-row">
+          <div style="min-width:0">
+            <div class="pf-check-title">${esc(c.label)}</div>
+            <div class="pf-check-sub">${esc(c.detail)}</div>
+          </div>
+          <span class="ops-badge ${cls}" style="flex:none">${txt}</span>
+        </div>`;
+      }).join("");
+    }
+
+    const openBtn = $("epfOpenStoreBtn");
+    if (openBtn) {
+      openBtn.disabled = !report.can_open;
+      openBtn.textContent = report.can_open ? "安全打开店铺" : "请先修复阻断项";
+    }
+    openModal("ecomPreflightMask");
+  }
+
+  async function launchStoreWithRoleGuard(profileId) {
+    const st = (ecomDash?.stores || []).find((x) => x.profile_id === profileId);
+    if (st && st.account_role === "master") {
+      const ok = window.confirm(`「${st.store_name}」已标记为【法人主账号】。\n确认当前独享代理环境无误并打开窗口吗？`);
+      if (!ok) return;
+    }
+    await startProfile(profileId);
+    window.loadEcommerceHub();
+  }
+
   function renderEcommerceHub() {
     if (!ecomDash) return;
+    ensureEcomTotpTicker();
     const s = ecomDash.summary || {};
     const allStores = ecomDash.stores || [];
 
@@ -20343,7 +20530,7 @@ function openLiveViewport(profileId) {
     if (catGrid) {
       catGrid.innerHTML = catalog.map((c) => {
         const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
-        return `<button class="aiw-plat-btn" type="button" data-ec-quick-create="${esc(c.platform || c.label)}" title="一键新建 ${esc(c.label)} 防关联店铺窗口">
+        return `<button class="aiw-plat-btn" type="button" data-ec-quick-create="${esc(c.platform || c.label)}" title="一键新建 ${esc(c.label)} 防关联店铺窗口（预设检票落地页与卖家书签栏）">
           <span class="aiw-plat-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
           <span>${esc(c.label)}</span>
           ${c.count > 0 ? `<span class="aiw-plat-cnt">${c.count}</span>` : ""}
@@ -20384,24 +20571,45 @@ function openLiveViewport(profileId) {
           const runBadge = isRunning
             ? '<span class="ops-badge ok">运行中</span>'
             : (st.hibernated ? '<span class="ops-badge">已休眠</span>' : "");
+          const roleBadge = st.account_role === "master"
+            ? '<span class="ops-badge warn" title="法人主账号：打开前将二次确认防误触">主号</span>'
+            : "";
           const tzLabel = st.browser_timezone || "跟随代理时区";
-          const subLine = `${st.platform} · ${st.region || "US"} 站 · ${tzLabel}`;
+          const gateTxt = st.preflight_gate !== false ? " · 检票保护" : "";
+          const subLine = `${st.platform} · ${st.region || "US"} 站 · ${tzLabel}${gateTxt}`;
 
-          // Column 2: Seller Credentials & 2FA
+          // Column 2: Seller Credentials & Live 6-Digit 2FA Ticker + Autofill
           const hasCred = Boolean(st.cred_username || st.has_password || st.has_totp);
-          const credHtml = hasCred
-            ? `<button type="button" class="aiw-proxy-pill" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="点击管理卖家后台账号密码与 2FA 验证码">
+          let credHtml = "";
+          if (st.has_totp && st.totp_code) {
+            const rem = Number(st.totp_remaining || 30);
+            credHtml = `<div class="aiw-proxy-row">
+              <button type="button" class="ecom-totp-pill${rem <= 5 ? " is-expiring" : ""}" data-ec-copy-totp="${esc(st.profile_id)}" data-plat="${esc(slug)}" data-code="${esc(st.totp_code)}" data-remain="${rem}" title="点击复制实时 6 位 2FA 验证码${st.cred_username ? "（账号：" + esc(st.cred_username) + "）" : ""}">
+                <span class="ecom-totp-val">${esc(formatTotpSpaced(st.totp_code))}</span>
+                <span class="ecom-totp-sec">${rem}s</span>
+              </button>
+              ${isRunning ? `<button type="button" class="ops-badge accent ai-quota-btn" data-ec-autofill="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="向运行中的卖家登录页自动填入账号、密码与实时 2FA">填入</button>` : ""}
+              <button type="button" class="icon-btn" style="width:24px;height:24px" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="编辑卖家账密与 2FA 密钥" aria-label="编辑卖家账密与 2FA">${icon("edit")}</button>
+            </div>`;
+          } else if (hasCred) {
+            credHtml = `<div class="aiw-proxy-row">
+              <button type="button" class="aiw-proxy-pill" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="点击补充 2FA 密钥或修改卖家密码">
                 <span>${esc(st.cred_username || "已存卖家密码")}</span>
-                ${st.has_totp ? '<span class="ops-badge ok" style="padding:0 5px;height:17px;font-size:10.5px">2FA</span>' : ""}
                 <svg class="i" aria-hidden="true"><use href="#i-edit"/></svg>
-              </button>`
-            : `<button type="button" class="aiw-bind-proxy" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="录入卖家后台账号密码与 TOTP 2FA 密钥">
-                <svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>配置账密 / 2FA</span>
-              </button>`;
+              </button>
+              ${isRunning ? `<button type="button" class="ops-badge accent ai-quota-btn" data-ec-autofill="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="向运行中的卖家登录页自动填入账密">填入</button>` : ""}
+            </div>`;
+          } else {
+            credHtml = `<button type="button" class="aiw-bind-proxy" data-ec-cred="${esc(st.profile_id)}" data-plat="${esc(slug)}" title="录入卖家后台账号密码与 TOTP 2FA 密钥（支持行内实时跳码与自动填入）">
+              <svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>配置账密 / 2FA</span>
+            </button>`;
+          }
 
-          // Column 3: Dedicated Proxy & Anti-Association Iron Gate
+          // Column 3: Dedicated Proxy, ASN Purity & Anti-Association Iron Gate
           const note = (st.guard_notes && st.guard_notes[0]) || "";
           const guardOn = Boolean(st.store_guard_enabled);
+          const lpf = st.last_preflight || {};
+          const probeBtn = `<button type="button" class="ops-badge ai-quota-btn" data-ec-preflight="${esc(st.profile_id)}" title="实测独享代理连通延迟、ASN 住宅/机房纯净度与 5 项防关联对齐"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-bolt"/></svg><span>验真</span></button>`;
           let proxyCellHtml = "";
           if (!st.proxy_id) {
             const gateChip = guardOn
@@ -20411,26 +20619,30 @@ function openLiveViewport(profileId) {
               <button type="button" class="aiw-bind-proxy" data-ec-proxy="${esc(st.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="为该店铺绑定独享静态住宅或本土 ISP 代理">
                 <svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>绑定独享代理</span>
               </button>
-              ${gateChip}
+              ${gateChip}${probeBtn}
             </div>`;
           } else {
             const fl = flagOf(st.proxy_country);
             const cn = countryNameZh(st.proxy_country);
             const ipPart = st.proxy_exit_ip || (st.proxy_host ? `${st.proxy_host}:${st.proxy_port}` : st.proxy_name);
-            const proxyLabel = [fl, cn, ipPart].filter(Boolean).join(" · ") || st.proxy_name || "独享代理";
+            const msPart = st.proxy_latency_ms != null ? `${st.proxy_latency_ms}ms` : "";
+            const proxyLabel = [fl, cn, ipPart, msPart].filter(Boolean).join(" · ") || st.proxy_name || "独享代理";
             let gatePill = "";
             if (st.isolation_state === "ip_conflict") {
               gatePill = `<span class="ops-badge danger" title="${esc(note || "检测到与同平台其他店铺共用代理或出口 IP，已硬性阻断启动")}">撞 IP 已拦截</span>`;
             } else if (st.isolation_state === "ip_drift") {
               gatePill = `<button type="button" class="ops-badge danger ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="${esc(note || "当前出口 IP 与白名单锁定值不一致，点击解除重新校准")}">IP 漂移已锁</button>`;
             } else if (guardOn) {
-              gatePill = `<button type="button" class="ops-badge ok ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="铁闸已锁定出口 IP ${esc(st.bound_exit_ip || st.proxy_exit_ip || "")}，点击解除"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>铁闸已锁 IP</span></button>`;
+              gatePill = `<button type="button" class="ops-badge ok ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="1" title="铁闸已锁定出口 IP ${esc(st.bound_exit_ip || st.proxy_exit_ip || "")}，点击解除"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>已锁 IP</span></button>`;
             } else {
-              gatePill = `<button type="button" class="ops-badge ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="0" title="点击开启防关联铁闸并锁定当前出口 IP"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>锁定铁闸</span></button>`;
+              gatePill = `<button type="button" class="ops-badge ai-quota-btn" data-ec-guard="${esc(st.profile_id)}" data-enabled="0" title="点击开启防关联铁闸并锁定当前出口 IP"><svg class="i" style="width:10.5px;height:10.5px" aria-hidden="true"><use href="#i-lock"/></svg><span>锁 IP</span></button>`;
             }
+            const dcWarn = lpf.ip_type === "datacenter"
+              ? `<span class="ops-badge warn" title="上次验真识别为机房 ASN (${esc(lpf.isp_org || "")})，高风控平台建议使用静态住宅 ISP">机房IP</span>`
+              : "";
             proxyCellHtml = `<div class="aiw-proxy-row">
               <button type="button" class="aiw-proxy-pill" data-ec-proxy="${esc(st.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="点击更换代理：${esc(proxyLabel)}"><span>${esc(proxyLabel)}</span><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></button>
-              ${gatePill}
+              ${gatePill}${dcWarn}${probeBtn}
             </div>`;
           }
 
@@ -20442,7 +20654,7 @@ function openLiveViewport(profileId) {
                   <div style="display:flex;align-items:center;gap:5px;min-width:0">
                     ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
                     <span class="vault-site-title" title="${esc(st.store_name)}">${esc(st.store_name)}</span>
-                    ${runBadge}
+                    ${roleBadge}${runBadge}
                   </div>
                   <div class="vault-site-sub" title="${esc(subLine)}">${esc(subLine)}</div>
                 </div>
@@ -20454,7 +20666,7 @@ function openLiveViewport(profileId) {
               ${isRunning
                 ? `<button class="btn small" type="button" data-ec-stop="${esc(st.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
                 : `<button class="btn small primary" type="button" data-ec-open="${esc(st.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
-              <button class="icon-btn" type="button" data-ec-edit="${esc(st.profile_id)}" title="编辑店铺站点与入口配置" aria-label="编辑店铺配置">${icon("sliders")}</button>
+              <button class="icon-btn" type="button" data-ec-edit="${esc(st.profile_id)}" title="编辑店铺站点、主子账号与安全检票开关" aria-label="编辑店铺配置">${icon("sliders")}</button>
               <button class="icon-btn danger" type="button" data-ec-del="${esc(st.id)}" title="从店铺台账移出（保留原浏览器窗口）" aria-label="移出店铺">${icon("trash")}</button>
             </div></td>
           </tr>`;
@@ -20480,6 +20692,41 @@ function openLiveViewport(profileId) {
   $("ecomPlatFilter")?.addEventListener("change", () => window.loadEcommerceHub());
   $("ecomHealthFilter")?.addEventListener("change", renderEcommerceHub);
   $("ecomRefreshBtn")?.addEventListener("click", () => window.loadEcommerceHub());
+  $("ecomPreflightAllBtn")?.addEventListener("click", async () => {
+    const btn = $("ecomPreflightAllBtn");
+    if (btn) btn.disabled = true;
+    try {
+      toast("正在逐店实测独享代理出口、ASN 纯净度与环境对齐…");
+      const res = await api("/ecommerce-ops/stores/preflight-all", { method: "POST", body: "{}" });
+      await refresh({ silent: true });
+      await window.loadEcommerceHub();
+      toast(`已完成 ${res.checked_count} 家店铺验真：${res.pass_count} 通过 · ${res.warn_count} 提示 · ${res.block_count} 阻断`, res.block_count > 0);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+  $("epfRecheckBtn")?.addEventListener("click", async () => {
+    if (!activePreflightPid) return;
+    const btn = $("epfRecheckBtn");
+    btn.disabled = true;
+    try {
+      const rep = await api(`/ecommerce-ops/stores/${encodeURIComponent(activePreflightPid)}/preflight`, { method: "POST", body: "{}" });
+      openEcomPreflightReport(rep);
+      await refresh({ silent: true });
+      await window.loadEcommerceHub();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("epfOpenStoreBtn")?.addEventListener("click", async () => {
+    if (!activePreflightPid) return;
+    closeModal("ecomPreflightMask");
+    await launchStoreWithRoleGuard(activePreflightPid);
+  });
   $("ecomExportCsvBtn")?.addEventListener("click", () => {
     downloadAuthedFile("/api/v1/ecommerce-ops/stores/export.csv", `moltskin-ecommerce-stores-${new Date().toISOString().slice(0, 10)}.csv`, "已导出防关联店铺台账 CSV");
   });
@@ -20506,6 +20753,7 @@ function openLiveViewport(profileId) {
     $("esName").value = existing?.store_name || (prof ? prof.name : "");
     const reg = existing?.region || prof?.proxy?.country || "US";
     $("esRegion").value = Array.from($("esRegion").options).some((o) => o.value === reg) ? reg : "US";
+    if ($("esAccountRole")) $("esAccountRole").value = existing?.account_role === "master" ? "master" : "sub";
     $("esSellerUrl").value = existing?.seller_url || "";
     $("esSellerUrl").placeholder = ECOM_SELLER_URLS[plat] || "https://sellercentral.amazon.com/";
     if ($("esProxy")) {
@@ -20517,6 +20765,7 @@ function openLiveViewport(profileId) {
       $("esProxy").value = existing?.proxy_id || prof?.proxy_id || "";
     }
     if ($("esGuardEnabled")) $("esGuardEnabled").checked = existing ? Boolean(existing.store_guard_enabled) : true;
+    if ($("esPreflightGate")) $("esPreflightGate").checked = existing ? Boolean(existing.preflight_gate !== false) : true;
     if ($("ecomStoreModalTitle")) $("ecomStoreModalTitle").textContent = existing ? "编辑防关联跨境店铺" : "新建 / 绑定防关联跨境店铺";
     if ($("esSaveBtn")) $("esSaveBtn").textContent = existing ? "保存店铺配置" : (curPid ? "纳管并开启铁闸" : "创建防关联店铺");
     openModal("ecomStoreMask");
@@ -20546,9 +20795,11 @@ function openLiveViewport(profileId) {
           platform: $("esPlatform").value,
           store_name: $("esName").value.trim(),
           region: $("esRegion").value || "US",
+          account_role: $("esAccountRole")?.value || "sub",
           proxy_id: $("esProxy")?.value || "",
           seller_url: $("esSellerUrl").value.trim(),
           store_guard_enabled: Boolean($("esGuardEnabled")?.checked),
+          preflight_gate: Boolean($("esPreflightGate")?.checked),
         }),
       });
       closeModal("ecomStoreMask");
@@ -20570,7 +20821,7 @@ function openLiveViewport(profileId) {
       try {
         const created = await api("/ecommerce-ops/stores", {
           method: "POST",
-          body: JSON.stringify({ platform: plat, region: "US", store_guard_enabled: true }),
+          body: JSON.stringify({ platform: plat, region: "US", store_guard_enabled: true, preflight_gate: true }),
         });
         await refresh({ silent: true });
         await window.loadEcommerceHub();
@@ -20579,6 +20830,52 @@ function openLiveViewport(profileId) {
         toast(err.message, true);
       } finally {
         quickBtn.disabled = false;
+      }
+      return;
+    }
+
+    const copyTotpBtn = e.target.closest("[data-ec-copy-totp]");
+    if (copyTotpBtn) {
+      const code = copyTotpBtn.dataset.code || "";
+      if (code) {
+        await navigator.clipboard.writeText(code).catch(() => {});
+        toast(`已复制 6 位 2FA 验证码：${code}`);
+      }
+      return;
+    }
+
+    const autofillBtn = e.target.closest("[data-ec-autofill]");
+    if (autofillBtn) {
+      autofillBtn.disabled = true;
+      try {
+        const res = await api(`/profiles/${encodeURIComponent(autofillBtn.dataset.ecAutofill)}/autofill`, {
+          method: "POST",
+          body: JSON.stringify({ platform: autofillBtn.dataset.plat || "", submit: false }),
+        });
+        toast(`已自动填入卖家登录框（${(res.filled_fields || []).join(" / ") || "账密/2FA"}）`);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        autofillBtn.disabled = false;
+      }
+      return;
+    }
+
+    const pfBtn = e.target.closest("[data-ec-preflight]");
+    if (pfBtn) {
+      pfBtn.disabled = true;
+      try {
+        const rep = await api(`/ecommerce-ops/stores/${encodeURIComponent(pfBtn.dataset.ecPreflight)}/preflight`, {
+          method: "POST",
+          body: "{}",
+        });
+        openEcomPreflightReport(rep);
+        await refresh({ silent: true });
+        await window.loadEcommerceHub();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        pfBtn.disabled = false;
       }
       return;
     }
@@ -20615,8 +20912,7 @@ function openLiveViewport(profileId) {
 
     const openBtn = e.target.closest("[data-ec-open]");
     if (openBtn) {
-      await startProfile(openBtn.dataset.ecOpen);
-      window.loadEcommerceHub();
+      await launchStoreWithRoleGuard(openBtn.dataset.ecOpen);
       return;
     }
 

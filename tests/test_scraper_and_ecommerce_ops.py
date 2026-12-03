@@ -501,3 +501,113 @@ def test_ecommerce_quick_create_store_and_prune_false_positive_social_windows(ap
     assert st["profile_id"] not in {s["profile_id"] for s in dash_after["stores"]}
 
 
+def test_ecommerce_preflight_isp_purity_live_2fa_and_workbench_gate(api, monkeypatch):
+    from moltskin.services.core import proxy_checker
+    from moltskin.services.core.security import workbench_signature
+
+    px = _insert_proxy("px_amz_isp", "US Comcast Static", "198.51.100.88", 8080, "198.51.100.88", country="US")
+    store_res = api.post(
+        "/api/v1/ecommerce-ops/stores",
+        json={
+            "platform": "Amazon",
+            "store_name": "PrimeGear 北美主店",
+            "region": "US",
+            "account_role": "master",
+            "proxy_id": px,
+            "store_guard_enabled": True,
+            "preflight_gate": True,
+        },
+    )
+    assert store_res.status_code == 201
+    st = store_res.json()["data"]
+    pid = st["profile_id"]
+    assert st["account_role"] == "master"
+    assert st["preflight_gate"] is True
+
+    # Attach seller credentials + RFC 6238 TOTP secret
+    upd = api.patch(
+        f"/api/v1/profiles/{pid}",
+        json={"account_username": "seller@primegear.us", "totp_secret": "JBSWY3DPEHPK3PXP"},
+    )
+    assert upd.status_code == 200
+
+    dash = api.get("/api/v1/ecommerce-ops/dashboard").json()["data"]
+    row = next(s for s in dash["stores"] if s["profile_id"] == pid)
+    assert row["has_totp"] is True
+    assert len(row["totp_code"]) == 6 and row["totp_code"].isdigit()
+    assert 1 <= row["totp_remaining"] <= 30
+    assert len(row["seller_bookmarks"]) >= 3
+
+    # 1) Residential ISP preflight -> pass
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *_a, **_k: {
+            "status": "ok",
+            "exit_ip": "198.51.100.88",
+            "country": "US",
+            "region": "Virginia",
+            "city": "Ashburn",
+            "timezone": "America/New_York",
+            "locale": "en-US",
+            "latitude": 39.04,
+            "longitude": -77.49,
+            "latency_ms": 132,
+            "isp_org": "AS7922 Comcast Cable Communications, LLC",
+            "ip_type": "residential_isp",
+            "ip_type_label": "本土宽带 / ISP",
+            "error": None,
+        },
+    )
+    pf_ok = api.post(f"/api/v1/ecommerce-ops/stores/{pid}/preflight", json={}).json()["data"]
+    assert pf_ok["verdict"] == "pass"
+    assert pf_ok["can_open"] is True
+    assert pf_ok["ip_type"] == "residential_isp"
+    assert len(pf_ok["checks"]) == 5
+
+    # 2) Datacenter ASN preflight -> warn on ISP purity
+    dc_type, dc_label = proxy_checker.classify_ip_org("AS20473 The Constant Company / Vultr")
+    assert dc_type == "datacenter"
+    monkeypatch.setattr(
+        proxy_checker,
+        "check_proxy",
+        lambda *_a, **_k: {
+            "status": "ok",
+            "exit_ip": "198.51.100.88",
+            "country": "US",
+            "region": "New Jersey",
+            "city": "Newark",
+            "timezone": "America/New_York",
+            "locale": "en-US",
+            "latitude": 40.73,
+            "longitude": -74.17,
+            "latency_ms": 95,
+            "isp_org": "AS20473 The Constant Company / Vultr",
+            "ip_type": dc_type,
+            "ip_type_label": dc_label,
+            "error": None,
+        },
+    )
+    pf_dc = api.post(f"/api/v1/ecommerce-ops/stores/{pid}/preflight", json={}).json()["data"]
+    assert pf_dc["verdict"] == "warn"
+    assert pf_dc["ip_type"] == "datacenter"
+
+    # 3) Workbench Store Security Gate page + live session TOTP endpoint
+    sid = "ss_a1b2c3d4e5f6"
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at, browser_version) VALUES (?, ?, 999991, 'running', ?, '158.0')",
+            (sid, pid, db.now()),
+        )
+        conn.execute("UPDATE profiles SET status='running', last_session_id=? WHERE id=?", (sid, pid))
+    sig = workbench_signature(sid)
+    wb_html = api.get(f"/workbench/{sid}/{sig}")
+    assert wb_html.status_code == 200
+    assert "storeGateCard" in wb_html.text
+    assert "PrimeGear" in wb_html.text or "\\u5317\\u7f8e" in wb_html.text
+    wb_totp = api.get(f"/workbench/{sid}/{sig}/totp")
+    assert wb_totp.status_code == 200
+    assert len(wb_totp.json()["data"]["code"]) == 6
+
+
+

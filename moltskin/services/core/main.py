@@ -819,7 +819,15 @@ def session_workbench(session_id: str, signature: str):
     row = _active_workbench_session(session_id, signature)
     if row is None:
         return HTMLResponse(WORKBENCH_UNAVAILABLE, status_code=404, headers=headers)
-    context = json.dumps(dict(row), ensure_ascii=True).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    ctx_dict = dict(row)
+    with db.session() as conn:
+        store_gate = ecommerce_ops.build_workbench_store_gate_context(conn, str(row["id"]))
+    if store_gate is not None:
+        ctx_dict["store_gate"] = store_gate
+    (_, _, def_totp), plat_map = secret_vault.resolve_profile_credentials_map(str(row["id"]))
+    if def_totp or any(t for (_, _, t) in plat_map.values()):
+        ctx_dict["has_totp"] = 1
+    context = json.dumps(ctx_dict, ensure_ascii=True).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
     template = (config.WEB_DIR / "workbench.html").read_text(encoding="utf-8")
     return HTMLResponse(template.replace("__WORKBENCH_CONTEXT__", context), headers=headers)
 
@@ -843,12 +851,11 @@ def session_workbench_totp(session_id: str, signature: str):
     session_row = _active_workbench_session(session_id, signature)
     if session_row is None:
         return JSONResponse({"error": {"message": WORKBENCH_UNAVAILABLE}}, status_code=404, headers=headers)
-    with db.session() as conn:
-        prof = conn.execute("SELECT totp_secret FROM profiles WHERE id=?", (session_row["id"],)).fetchone()
-    if prof is None or not prof["totp_secret"]:
+    (_, _, def_totp), plat_map = secret_vault.resolve_profile_credentials_map(str(session_row["id"]))
+    raw_totp = def_totp or next((t for (_, _, t) in plat_map.values() if t), "")
+    if not raw_totp:
         return JSONResponse({"error": {"message": "未绑定 2FA 密钥"}}, status_code=404, headers=headers)
     try:
-        raw_totp = decrypt(prof["totp_secret"]) or ""
         return JSONResponse({"data": social_accounts.generate_totp(raw_totp)}, headers=headers)
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": {"message": str(exc)}}, status_code=422, headers=headers)
@@ -5131,6 +5138,25 @@ def api_configure_store_guard(profile_id: str, payload: dict[str, Any] | None = 
         return {"data": ecommerce_ops.configure_store_guard(profile_id, payload or {})}
     except KeyError as exc:
         return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/stores/{profile_id}/preflight")
+def api_preflight_ecommerce_store(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": ecommerce_ops.run_store_preflight(
+                profile_id,
+                align_environment=bool(body.get("align_environment", True)),
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@app.post("/api/v1/ecommerce-ops/stores/preflight-all")
+def api_preflight_all_ecommerce_stores():
+    return {"data": ecommerce_ops.run_all_stores_preflight()}
 
 
 @app.post("/api/v1/ecommerce-ops/stores/{profile_id}/patrol")

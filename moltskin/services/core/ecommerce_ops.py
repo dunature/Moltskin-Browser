@@ -28,10 +28,80 @@ import sqlite3
 import time
 from typing import Any
 
-from . import cdp, chromium_presets, config, db, memory_governor
+from . import bookmarks_warmup, cdp, chromium_presets, config, db, geoip, memory_governor, proxy_checker, secret_store, social_accounts
 
 ECOM_GROUP_ID = "grp_preset_ecom_stores"
 ECOM_GROUP_NAME = "电商 · 独立防关联店铺"
+
+SELLER_BOOKMARK_PRESETS: dict[str, tuple[tuple[str, str], ...]] = {
+    "amazon": (
+        ("Seller Central 卖家后台", "https://sellercentral.amazon.com/"),
+        ("Brand Registry 品牌备案", "https://brandregistry.amazon.com/"),
+        ("Amazon Ads 广告中心", "https://advertising.amazon.com/"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "tiktok_shop": (
+        ("TikTok Shop 卖家中心", "https://seller-us.tiktok.com/"),
+        ("Affiliate 达人广场", "https://seller-us.tiktok.com/affiliate"),
+        ("TikTok Ads 投流后台", "https://ads.tiktok.com/"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "shopify": (
+        ("Shopify 店铺管理后台", "https://admin.shopify.com/"),
+        ("Meta Ads 广告管理", "https://adsmanager.facebook.com/"),
+        ("Google Merchant Center", "https://merchants.google.com/"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "temu": (
+        ("Temu 跨境卖家中心", "https://seller.temu.com/"),
+        ("USPS 物流追踪", "https://tools.usps.com/go/TrackConfirmAction_input"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "shopee": (
+        ("Shopee 中国卖家中心", "https://seller.shopee.cn/"),
+        ("Shopee 站点卖家后台", "https://seller.shopee.com/"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "walmart": (
+        ("Walmart Seller Center", "https://seller.walmart.com/"),
+        ("Walmart Connect 广告", "https://advertising.walmart.com/"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "ebay": (
+        ("eBay Seller Hub", "https://www.ebay.com/sh/ovw"),
+        ("Terapeak 选品研究", "https://www.ebay.com/sh/research"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+    "etsy": (
+        ("Etsy Shop Manager", "https://www.etsy.com/your/shops/me/dashboard"),
+        ("Etsy Ads 站内推广", "https://www.etsy.com/your/shops/me/advertising"),
+        ("17TRACK 国际物流查询", "https://www.17track.net/zh-cn"),
+    ),
+}
+
+
+def get_seller_bookmarks(platform: str, seller_url: str = "") -> list[dict[str, str]]:
+    slug = _ECOM_SLUG_BY_PLATFORM.get(str(platform or "").strip().lower(), "amazon")
+    presets = list(SELLER_BOOKMARK_PRESETS.get(slug, SELLER_BOOKMARK_PRESETS["amazon"]))
+    clean_url = (seller_url or "").strip()
+    out: list[dict[str, str]] = []
+    if clean_url.startswith(("http://", "https://")):
+        out.append({"id": f"bm_{slug}_0", "title": f"{platform} 卖家后台", "url": clean_url, "folder": ""})
+    for idx, (title, url) in enumerate(presets, start=1):
+        if clean_url and url.rstrip("/") == clean_url.rstrip("/"):
+            continue
+        out.append({"id": f"bm_{slug}_{idx}", "title": title, "url": url, "folder": ""})
+    return out[:5]
+
+
+def _ensure_store_columns(conn: sqlite3.Connection) -> None:
+    cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(ecommerce_stores)").fetchall()}
+    if "preflight_gate" not in cols:
+        conn.execute("ALTER TABLE ecommerce_stores ADD COLUMN preflight_gate INTEGER NOT NULL DEFAULT 1")
+    if "account_role" not in cols:
+        conn.execute("ALTER TABLE ecommerce_stores ADD COLUMN account_role TEXT NOT NULL DEFAULT 'sub'")
+    if "last_preflight" not in cols:
+        conn.execute("ALTER TABLE ecommerce_stores ADD COLUMN last_preflight TEXT NOT NULL DEFAULT '{}'")
 
 ECOM_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "amazon", "platform": "Amazon", "label": "Amazon", "url": "https://sellercentral.amazon.com/"},
@@ -367,6 +437,7 @@ _SOCIAL_NAME_PREFIXES = (
 def ensure_discovered_stores() -> None:
     """Auto-register genuine e-commerce profiles and prune false-positive social windows."""
     with db.session() as conn:
+        _ensure_store_columns(conn)
         # Remove previously auto-discovered rows whose primary platform or name is social/AI and not explicitly guarded
         stale_rows = conn.execute(
             """
@@ -509,6 +580,13 @@ def _hydrate_store_row(row: Any) -> dict[str, Any]:
     d = dict(row)
     d["guard_notes"] = json.loads(d.get("guard_notes") or "[]")
     d["store_guard_enabled"] = bool(d.get("store_guard_enabled", 0))
+    d["preflight_gate"] = bool(d.get("preflight_gate", 1))
+    d["account_role"] = "master" if str(d.get("account_role") or "sub") == "master" else "sub"
+    try:
+        lp = json.loads(d.get("last_preflight") or "{}")
+        d["last_preflight"] = lp if isinstance(lp, dict) else {}
+    except Exception:  # noqa: BLE001
+        d["last_preflight"] = {}
     d["hibernated"] = bool(d.get("hibernated_at"))
     d["pinned_resident"] = bool(d.get("pinned_resident", 0))
     d["pending_payout"] = float(d.get("pending_payout") or 0.0)
@@ -625,6 +703,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
     profile_id = str(payload.get("profile_id") or "").strip()
 
     with db.session() as conn:
+        _ensure_store_columns(conn)
         if not profile_id:
             profile_id = _create_new_store_profile(conn, payload)
             if "store_guard_enabled" not in payload:
@@ -650,12 +729,24 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
             payload.get("platform") or (existing["platform"] if existing else prof["social_platform"]),
             store_name,
         )
+        default_seller_url = _ECOM_URL_BY_PLATFORM.get(platform.lower(), "https://sellercentral.amazon.com/")
         seller_url = str(
             payload.get("seller_url") if "seller_url" in payload else (existing["seller_url"] if existing else "")
-        ).strip()
+        ).strip() or default_seller_url
         region = str(
             payload.get("region") or (existing["region"] if existing else (prof["proxy_country"] or "US"))
         ).strip().upper()
+        preflight_gate = (
+            (1 if payload.get("preflight_gate") else 0)
+            if "preflight_gate" in payload
+            else (int(existing["preflight_gate"]) if (existing and "preflight_gate" in existing.keys()) else 1)
+        )
+        raw_role = str(
+            payload.get("account_role")
+            if "account_role" in payload
+            else (existing["account_role"] if (existing and "account_role" in existing.keys()) else "sub")
+        ).strip().lower()
+        account_role = "master" if raw_role == "master" else "sub"
 
         score = float(
             payload["account_health_score"]
@@ -733,6 +824,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 """
                 UPDATE ecommerce_stores
                    SET platform=?, store_name=?, seller_url=?, region=?,
+                       preflight_gate=?, account_role=?,
                        account_health_score=?, health_status=?, orders_today=?, gmv_today=?,
                        pending_payout=?, return_rate=?, acos=?,
                        unshipped_urgent=?, low_stock_skus=?, negative_reviews_7d=?, unread_tickets=?,
@@ -741,6 +833,7 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 """,
                 (
                     platform, store_name, seller_url, region,
+                    preflight_gate, account_role,
                     score, health_status, orders_today, gmv_today,
                     pending_payout, return_rate, acos,
                     unshipped, low_stock, neg_rev, tickets,
@@ -753,20 +846,27 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
                 """
                 INSERT INTO ecommerce_stores (
                   id, profile_id, platform, store_name, seller_url, region,
+                  preflight_gate, account_role,
                   account_health_score, health_status, orders_today, gmv_today,
                   pending_payout, return_rate, acos,
                   unshipped_urgent, low_stock_skus, negative_reviews_7d, unread_tickets,
                   guard_notes, last_patrol_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sid, profile_id, platform, store_name, seller_url, region,
+                    preflight_gate, account_role,
                     score, health_status, orders_today, gmv_today,
                     pending_payout, return_rate, acos,
                     unshipped, low_stock, neg_rev, tickets,
                     json.dumps(notes, ensure_ascii=False), now_iso, now_iso, now_iso,
                 ),
             )
+        try:
+            pdir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
+            bookmarks_warmup.sync_bookmarks_to_chromium_profile(pdir, get_seller_bookmarks(platform, seller_url))
+        except Exception:  # noqa: BLE001
+            pass
         row = conn.execute(
             """
             SELECT s.*, p.name AS profile_name, p.status AS profile_status,
@@ -780,6 +880,231 @@ def upsert_store(payload: dict[str, Any]) -> dict[str, Any]:
             (profile_id,),
         ).fetchone()
     return _hydrate_store_row(row)
+
+
+def should_open_store_gate_by_id(profile_id: str) -> bool:
+    """Return True if this profile is an e-commerce store with Pre-Flight Security Gate enabled."""
+    try:
+        with db.session() as conn:
+            _ensure_store_columns(conn)
+            row = conn.execute(
+                "SELECT preflight_gate FROM ecommerce_stores WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
+            return bool(row and int(row["preflight_gate"] or 0) == 1)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def build_workbench_store_gate_context(conn: sqlite3.Connection, profile_id: str) -> dict[str, Any] | None:
+    """Return rich Store Security Gate metadata for `web/workbench.html`, or None if not a store."""
+    try:
+        _ensure_store_columns(conn)
+        row = conn.execute(
+            """
+            SELECT s.*, p.store_guard_enabled, p.bound_exit_ip, p.webrtc_policy,
+                   p.browser_language, p.browser_timezone,
+                   px.exit_ip AS proxy_exit_ip, px.country AS proxy_country, px.timezone AS proxy_timezone
+              FROM ecommerce_stores s
+              JOIN profiles p ON p.id = s.profile_id
+              LEFT JOIN proxies px ON px.id = p.proxy_id
+             WHERE s.profile_id = ?
+            """,
+            (profile_id,),
+        ).fetchone()
+    except Exception:  # noqa: BLE001
+        return None
+    if row is None:
+        return None
+    plat = str(row["platform"] or "Amazon")
+    slug = _ECOM_SLUG_BY_PLATFORM.get(plat.lower(), "amazon")
+    default_url = _ECOM_URL_BY_PLATFORM.get(plat.lower(), "https://sellercentral.amazon.com/")
+    seller_url = str(row["seller_url"] or "").strip() or default_url
+    reg = str(row["region"] or row["proxy_country"] or "US").upper()
+    exp_country = "GB" if reg == "UK" else reg
+    return {
+        "is_store_gate": True,
+        "preflight_gate": bool(int(row["preflight_gate"] or 0)),
+        "account_role": "master" if str(row["account_role"] or "sub") == "master" else "sub",
+        "store_name": str(row["store_name"] or ""),
+        "platform": plat,
+        "platform_slug": slug,
+        "region": reg,
+        "expected_country": exp_country,
+        "seller_url": seller_url,
+        "store_guard_enabled": bool(row["store_guard_enabled"]),
+        "bound_exit_ip": str(row["bound_exit_ip"] or row["proxy_exit_ip"] or ""),
+        "webrtc_policy": str(row["webrtc_policy"] or "standard"),
+        "browser_timezone": str(row["browser_timezone"] or ""),
+        "browser_language": str(row["browser_language"] or ""),
+        "seller_bookmarks": get_seller_bookmarks(plat, seller_url),
+    }
+
+
+def run_store_preflight(profile_id: str, *, align_environment: bool = True) -> dict[str, Any]:
+    """Probe the store's dedicated proxy in real time, verify ASN/ISP purity, and audit 5 isolation gates."""
+    ensure_discovered_stores()
+    with db.session() as conn:
+        _ensure_store_columns(conn)
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if prof is None:
+            raise KeyError("店铺浏览器窗口不存在")
+        store = conn.execute("SELECT * FROM ecommerce_stores WHERE profile_id=?", (profile_id,)).fetchone()
+        if store is None:
+            raise KeyError("该窗口尚未纳管为跨境店铺")
+        proxy = (
+            conn.execute("SELECT * FROM proxies WHERE id=?", (prof["proxy_id"],)).fetchone()
+            if prof["proxy_id"]
+            else None
+        )
+
+    probe: dict[str, Any] = {}
+    if proxy is not None:
+        probe = proxy_checker.check_and_save(dict(proxy))
+
+    now_iso = db.now()
+    with db.session() as conn:
+        _ensure_store_columns(conn)
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        store = conn.execute("SELECT * FROM ecommerce_stores WHERE profile_id=?", (profile_id,)).fetchone()
+        proxy = (
+            conn.execute("SELECT * FROM proxies WHERE id=?", (prof["proxy_id"],)).fetchone()
+            if prof["proxy_id"]
+            else None
+        )
+
+        # Optionally auto-align WebRTC + timezone/language + initial IP lock on successful probe
+        if align_environment and proxy is not None and probe.get("status") in ("ok", "slow"):
+            new_tz = str(probe.get("timezone") or proxy["timezone"] or prof["browser_timezone"] or "")
+            new_lang = str(
+                geoip.locale_for_country(probe.get("country") or proxy["country"], probe.get("locale"))
+                or prof["browser_language"]
+                or "en-US"
+            )
+            new_bound = str(prof["bound_exit_ip"] or "").strip()
+            if int(prof["store_guard_enabled"] or 0) == 1 and not new_bound and probe.get("exit_ip"):
+                new_bound = str(probe["exit_ip"]).strip()
+            conn.execute(
+                """
+                UPDATE profiles
+                   SET webrtc_policy = CASE WHEN webrtc_policy = 'standard' THEN 'proxy' ELSE webrtc_policy END,
+                       browser_timezone = CASE WHEN ? != '' THEN ? ELSE browser_timezone END,
+                       browser_language = CASE WHEN ? != '' THEN ? ELSE browser_language END,
+                       bound_exit_ip = ?,
+                       updated_at = ?
+                 WHERE id = ?
+                """,
+                (new_tz, new_tz, new_lang, new_lang, new_bound, now_iso, profile_id),
+            )
+            prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+
+        code, block_msg, notes = audit_store_isolation(conn, prof, proxy)
+        exit_ip = str(probe.get("exit_ip") or (proxy["exit_ip"] if proxy else "") or "").strip()
+        country = str(probe.get("country") or (proxy["country"] if proxy else "") or "").strip().upper()
+        tz = str(probe.get("timezone") or (proxy["timezone"] if proxy else "") or "").strip()
+        latency_ms = probe.get("latency_ms") if probe else (proxy["latency_ms"] if proxy else None)
+        isp_org = str(probe.get("isp_org") or "").strip()
+        ip_type = str(probe.get("ip_type") or "unknown")
+        ip_type_label = str(probe.get("ip_type_label") or "待识别网络")
+
+        checks: list[dict[str, str]] = []
+        # 1. Proxy Connectivity
+        if proxy is None:
+            checks.append({"key": "proxy", "status": "block", "label": "独享代理通道", "detail": "尚未绑定独享代理（铁闸已禁止本机直连裸奔）"})
+        elif probe.get("status") == "failed":
+            checks.append({"key": "proxy", "status": "block", "label": "独享代理通道", "detail": f"代理连接失败：{probe.get('error') or '超时或不可达'}"})
+        else:
+            ms_txt = f"{latency_ms} ms" if latency_ms is not None else "连通正常"
+            checks.append({"key": "proxy", "status": "pass", "label": "独享代理通道", "detail": f"出口 {exit_ip}（{country or '未知地区'} · {ms_txt}）"})
+
+        # 2. Same-Platform Shared IP Isolation
+        shared_note = next((n for n in notes if "冲突" in n), "")
+        if shared_note:
+            checks.append({"key": "isolation", "status": "block", "label": "同平台防撞 IP", "detail": shared_note})
+        else:
+            checks.append({"key": "isolation", "status": "pass", "label": "同平台防撞 IP", "detail": f"当前 {store['platform']} 无其他店铺共用该代理或出口 IP"})
+
+        # 3. Bound Exit IP Whitelist
+        bound_ip = str(prof["bound_exit_ip"] or "").strip()
+        if bound_ip and exit_ip and bound_ip != exit_ip:
+            checks.append({"key": "whitelist", "status": "block", "label": "固定 IP 防跳锁", "detail": f"出口已漂移（锁定 {bound_ip} ≠ 当前 {exit_ip}）"})
+        elif bound_ip:
+            checks.append({"key": "whitelist", "status": "pass", "label": "固定 IP 防跳锁", "detail": f"出口与白名单 {bound_ip} 完全一致"})
+        else:
+            checks.append({"key": "whitelist", "status": "warn", "label": "固定 IP 防跳锁", "detail": "尚未锁定出口白名单 IP（建议开启铁闸锁定）"})
+
+        # 4. ASN / ISP Purity
+        if proxy is None or probe.get("status") == "failed":
+            checks.append({"key": "isp", "status": "warn", "label": "ASN 网络纯净度", "detail": "代理连通后自动识别本土宽带 ISP 或机房 ASN"})
+        elif ip_type == "datacenter":
+            checks.append({"key": "isp", "status": "warn", "label": "ASN 网络纯净度", "detail": f"{ip_type_label}（{isp_org}）· 跨境平台高风控站点建议使用静态住宅 ISP"})
+        elif isp_org:
+            checks.append({"key": "isp", "status": "pass", "label": "ASN 网络纯净度", "detail": f"{ip_type_label}（{isp_org}）"})
+        else:
+            checks.append({"key": "isp", "status": "pass", "label": "ASN 网络纯净度", "detail": "出口连通正常（探测源未返回 ASN 名称）"})
+
+        # 5. Timezone / Language / WebRTC Alignment
+        webrtc_ok = str(prof["webrtc_policy"] or "standard") in ("proxy", "disabled")
+        reg_code = "GB" if str(store["region"] or "US").upper() == "UK" else str(store["region"] or "US").upper()
+        region_mismatch = bool(country and reg_code and country != reg_code)
+        if not webrtc_ok:
+            checks.append({"key": "env", "status": "warn", "label": "时区 · 语言 · WebRTC", "detail": "WebRTC 尚未锁代理，存在局域网真实 IP 泄露风险"})
+        elif region_mismatch:
+            checks.append({"key": "env", "status": "warn", "label": "时区 · 语言 · WebRTC", "detail": f"代理国家 ({country}) 与登记站点 ({store['region']}) 不一致，请确认是否为跨区运营"})
+        else:
+            checks.append({
+                "key": "env",
+                "status": "pass",
+                "label": "时区 · 语言 · WebRTC",
+                "detail": f"WebRTC 已锁代理 · 时区 {prof['browser_timezone'] or tz or '自动'} · 语言 {prof['browser_language'] or 'en-US'}",
+            })
+
+        if any(c["status"] == "block" for c in checks):
+            verdict = "block"
+        elif any(c["status"] == "warn" for c in checks):
+            verdict = "warn"
+        else:
+            verdict = "pass"
+
+        report = {
+            "profile_id": profile_id,
+            "store_name": store["store_name"],
+            "platform": store["platform"],
+            "platform_slug": _ECOM_SLUG_BY_PLATFORM.get(str(store["platform"] or "").lower(), "amazon"),
+            "region": store["region"],
+            "checked_at": now_iso,
+            "verdict": verdict,
+            "can_open": code is None and (proxy is not None or not bool(prof["store_guard_enabled"])),
+            "blocking_alert": block_msg,
+            "exit_ip": exit_ip,
+            "country": country,
+            "timezone": str(prof["browser_timezone"] or tz or ""),
+            "latency_ms": latency_ms,
+            "isp_org": isp_org,
+            "ip_type": ip_type,
+            "ip_type_label": ip_type_label,
+            "checks": checks,
+        }
+        conn.execute(
+            "UPDATE ecommerce_stores SET last_preflight=?, guard_notes=?, last_patrol_at=?, updated_at=? WHERE profile_id=?",
+            (json.dumps(report, ensure_ascii=False), json.dumps(notes, ensure_ascii=False), now_iso, now_iso, profile_id),
+        )
+    db.log("ecommerce.preflight", profile_id, {"verdict": verdict, "exit_ip": exit_ip, "ip_type": ip_type})
+    return report
+
+
+def run_all_stores_preflight() -> dict[str, Any]:
+    ensure_discovered_stores()
+    with db.session() as conn:
+        pids = [str(r["profile_id"]) for r in conn.execute("SELECT profile_id FROM ecommerce_stores ORDER BY created_at ASC").fetchall()]
+    results = [run_store_preflight(pid, align_environment=True) for pid in pids]
+    return {
+        "checked_count": len(results),
+        "pass_count": sum(1 for r in results if r["verdict"] == "pass"),
+        "warn_count": sum(1 for r in results if r["verdict"] == "warn"),
+        "block_count": sum(1 for r in results if r["verdict"] == "block"),
+        "results": results,
+    }
 
 
 def delete_store(store_id: str) -> bool:
@@ -1533,7 +1858,8 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
                    p.webrtc_policy, p.browser_language, p.browser_timezone,
                    px.name AS proxy_name, px.host AS proxy_host, px.port AS proxy_port,
                    px.protocol AS proxy_protocol, px.exit_ip AS proxy_exit_ip,
-                   px.country AS proxy_country, px.status AS proxy_status
+                   px.country AS proxy_country, px.status AS proxy_status,
+                   px.latency_ms AS proxy_latency_ms
               FROM ecommerce_stores s
               JOIN profiles p ON p.id = s.profile_id
               LEFT JOIN proxies px ON px.id = p.proxy_id
@@ -1605,17 +1931,34 @@ def get_ecommerce_dashboard(platform: str = "all") -> dict[str, Any]:
             d["isolation_state"] = iso_state
             d["platform_slug"] = _ECOM_SLUG_BY_PLATFORM.get(str(r["platform"] or "").lower(), "amazon")
 
-            # Resolve real seller credentials & 2FA status
+            # Resolve real seller credentials & live 6-digit 2FA status
             cred_user = str(r["account_username"] or "").strip()
             has_pw = bool(r["account_password"])
-            has_2fa = bool(r["totp_secret"])
+            raw_totp_enc = str(r["totp_secret"] or "")
             for vr in vault_by_pid.get(str(r["profile_id"]), []):
                 cred_user = cred_user or str(vr["username"] or "").strip()
                 has_pw = has_pw or bool(vr["password_enc"])
-                has_2fa = has_2fa or bool(vr["totp_secret_enc"])
+                if not raw_totp_enc and vr["totp_secret_enc"]:
+                    raw_totp_enc = str(vr["totp_secret_enc"])
+            has_2fa = bool(raw_totp_enc)
+            totp_code = ""
+            totp_remaining = 0
+            if raw_totp_enc:
+                try:
+                    raw_totp = secret_store.decrypt(raw_totp_enc) or ""
+                    if raw_totp:
+                        gen = social_accounts.generate_totp(raw_totp)
+                        totp_code = str(gen.get("code") or "")
+                        totp_remaining = int(gen.get("remaining_seconds") or 0)
+                except Exception:  # noqa: BLE001
+                    totp_code = ""
+                    totp_remaining = 0
             d["cred_username"] = cred_user
             d["has_password"] = has_pw
             d["has_totp"] = has_2fa
+            d["totp_code"] = totp_code
+            d["totp_remaining"] = totp_remaining
+            d["seller_bookmarks"] = get_seller_bookmarks(str(r["platform"] or "Amazon"), str(r["seller_url"] or ""))
             d.pop("account_password", None)
             d.pop("totp_secret", None)
             stores.append(d)

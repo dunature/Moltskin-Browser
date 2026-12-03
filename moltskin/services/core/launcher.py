@@ -461,7 +461,13 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
     try:
         front_pid = capture_frontmost_pid() if (background and not headless) else 0
         process_env = chromium.launch_environment(effective_timezone)
-        open_workbench = (
+        store_gate_active = (
+            not headless
+            and not restored_hib_urls
+            and config.OPEN_MANAGER
+            and ecommerce_ops.should_open_store_gate_by_id(profile_id)
+        )
+        open_workbench = store_gate_active or (
             not headless
             and not restored_hib_urls
             and config.OPEN_MANAGER
@@ -502,7 +508,11 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             webrtc_policy=webrtc_policy,
             webrtc_public_ip=webrtc_public_ip,
             restore_last_session=profile["startup_page"] == "restore",
-            startup_urls=effective_custom_urls if (effective_custom_urls and not deferred_startup_urls) else (),
+            startup_urls=(
+                ()
+                if store_gate_active
+                else (effective_custom_urls if (effective_custom_urls and not deferred_startup_urls) else ())
+            ),
             extension_dirs=extensions.paths_for(planned_ext_ids, engine="chromium"),
             dock_badge=str(window_seq),
             port_scan_protection=bool(db.get_setting("port_scan_protection", True)),

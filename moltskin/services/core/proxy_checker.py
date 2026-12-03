@@ -102,6 +102,26 @@ def _str_field(val: Any) -> str | None:
     return None
 
 
+_DATACENTER_KEYWORDS: tuple[str, ...] = (
+    "amazon", "aws", "digitalocean", "vultr", "choopa", "linode", "akamai connected cloud",
+    "hetzner", "ovh", "contabo", "google cloud", "google llc", "microsoft", "azure",
+    "alibaba", "aliyun", "tencent", "oracle", "datacamp", "m247", "tzulo", "psychz",
+    "sharktech", "zenlayer", "cogent", "leaseweb", "hostinger", "kamatera", "upcloud",
+    "constant company", "velia.net", "melbicom", "latitude.sh", "equinix",
+)
+
+
+def classify_ip_org(org: str | None) -> tuple[str, str]:
+    """Classify ASN / ISP organization string into `(ip_type, ip_type_label)`."""
+    clean = (org or "").strip()
+    if not clean:
+        return ("unknown", "待识别网络类型")
+    low = clean.lower()
+    if any(kw in low for kw in _DATACENTER_KEYWORDS):
+        return ("datacenter", "云服务器 / 机房 IP")
+    return ("residential_isp", "本土宽带 / ISP")
+
+
 def _parse_probe_response(response: httpx.Response) -> dict[str, Any]:
     text = response.text.strip()
     if not text:
@@ -156,6 +176,14 @@ def _parse_probe_response(response: httpx.Response) -> dict[str, Any]:
             if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
                 coords = geoip.parse_loc_pair(f"{lat},{lon}")
 
+        asn_obj = payload.get("asn") if isinstance(payload.get("asn"), dict) else {}
+        isp_org = (
+            _str_field(payload.get("org"))
+            or _str_field(payload.get("isp"))
+            or _str_field(payload.get("as"))
+            or _str_field(asn_obj.get("name"))
+        )
+
         return {
             "exit_ip": exit_ip,
             "country": country.upper() if country and len(country) == 2 else country,
@@ -163,9 +191,10 @@ def _parse_probe_response(response: httpx.Response) -> dict[str, Any]:
             "city": city,
             "timezone": timezone,
             "coords": coords,
+            "isp_org": isp_org,
         }
     exit_ip = str(ip_address(text.splitlines()[0].strip()))
-    return {"exit_ip": exit_ip, "country": None, "region": None, "city": None, "timezone": None, "coords": None}
+    return {"exit_ip": exit_ip, "country": None, "region": None, "city": None, "timezone": None, "coords": None, "isp_org": None}
 
 
 def _probe_urls_for_channel(channel: str | None) -> list[str]:
@@ -202,6 +231,8 @@ def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int) -> dict[str,
     locale = geoip.locale_for_country(country) or None
     latitude = coords[0] if coords is not None else None
     longitude = coords[1] if coords is not None else None
+    isp_org = parsed.get("isp_org")
+    ip_type, ip_type_label = classify_ip_org(isp_org)
 
     return {
         "status": "slow" if latency_ms > 3000 else "ok",
@@ -214,6 +245,9 @@ def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int) -> dict[str,
         "latitude": latitude,
         "longitude": longitude,
         "latency_ms": latency_ms,
+        "isp_org": isp_org,
+        "ip_type": ip_type,
+        "ip_type_label": ip_type_label,
         "error": None,
     }
 
