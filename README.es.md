@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <strong>Español</strong> ·
   <a href="README.fr.md">Français</a> ·
   <a href="README.tr.md">Türkçe</a> ·
-  <a href="README.id.md">Bahasa Indonesia</a>
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -37,7 +39,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** es un navegador antidetección de código abierto y estudio de automatización IA multi-ventana basado en **Chromium `158.0.8127.88`** con **41 parches C++ auditables**. Todos los perfiles, contraseñas cifradas con `Fernet`, claves 2FA, Cookies y memorias IA permanecen **100 % en su equipo local** (`SQLite WAL`), con interfaz integrada en **13 idiomas** (**English, Español, Português, Français, 简体中文, 日本語**).
+**Moltskin** es un navegador antidetección de código abierto y estudio de automatización IA multi-ventana basado en **Chromium `158.0.8127.88`** con **41 parches C++ auditables**. Todos los perfiles, contraseñas cifradas con `Fernet`, claves 2FA, Cookies y memorias IA permanecen **100 % en su equipo local** (`SQLite WAL`), con interfaz integrada en **15 idiomas** (**English, Español, Português, Français, 简体中文, 日本語**).
 
 ---
 

@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
   <a href="README.tr.md">Türkçe</a> ·
-  <a href="README.id.md">Bahasa Indonesia</a>
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p>

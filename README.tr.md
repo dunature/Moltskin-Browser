@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
   <strong>Türkçe</strong> ·
-  <a href="README.id.md">Bahasa Indonesia</a>
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -37,7 +39,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**41 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **13 dilde** eksiksiz arayüz sunar.
+**Moltskin**, özel yamalı **Chromium `158.0.8127.88`** (**41 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **15 dilde** eksiksiz arayüz sunar.
 
 ---
 

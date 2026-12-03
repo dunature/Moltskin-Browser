@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
   <a href="README.tr.md">Türkçe</a> ·
-  <a href="README.id.md">Bahasa Indonesia</a>
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -37,7 +39,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**41 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **13 языков**, включая **русский**.
+**Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `158.0.8127.88`** (**41 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **15 языков**, включая **русский**.
 
 ---
 

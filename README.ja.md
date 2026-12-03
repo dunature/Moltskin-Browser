@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
   <a href="README.tr.md">Türkçe</a> ·
-  <a href="README.id.md">Bahasa Indonesia</a>
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -37,7 +39,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** は、独自パッチ適用済みの **Chromium `158.0.8127.88`**（**41 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 13 言語 UI を標準搭載しています。
+**Moltskin** は、独自パッチ適用済みの **Chromium `158.0.8127.88`**（**41 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 15 言語 UI を標準搭載しています。
 
 ---
 

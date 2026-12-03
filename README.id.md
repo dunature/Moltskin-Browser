@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p>
+<p dir="ltr">
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
@@ -26,7 +26,9 @@
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
   <a href="README.tr.md">Türkçe</a> ·
-  <strong>Bahasa Indonesia</strong>
+  <strong>Bahasa Indonesia</strong> ·
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -37,7 +39,7 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** adalah browser anti-deteksi sumber terbuka dan studio otomasi AI multi-jendela berbasis **Chromium `158.0.8127.88`** kustom (**41 patch C++ yang dapat diaudit**). Semua profil, kredensial terenkripsi `Fernet`, kunci 2FA, Cookie, dan memori AI disimpan **100% secara lokal** (`SQLite WAL`), lengkap dengan antarmuka asli dalam **13 bahasa** termasuk **Bahasa Indonesia**.
+**Moltskin** adalah browser anti-deteksi sumber terbuka dan studio otomasi AI multi-jendela berbasis **Chromium `158.0.8127.88`** kustom (**41 patch C++ yang dapat diaudit**). Semua profil, kredensial terenkripsi `Fernet`, kunci 2FA, Cookie, dan memori AI disimpan **100% secara lokal** (`SQLite WAL`), lengkap dengan antarmuka asli dalam **15 bahasa** termasuk **Bahasa Indonesia**.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Regression tests ensuring 100% UI localization coverage across all 13 supported languages."""
+"""Regression tests ensuring 100% UI localization coverage & RTL/LTR switching across all 15 languages."""
 
 from __future__ import annotations
 
@@ -17,20 +17,21 @@ ZH_RE = re.compile(r"[\u4e00-\u9fff]")
 SIMP_ONLY_RE = re.compile(
     r"[们这没为进开关设浏览账态页缓唤驻软户绑检测选择删编辑复粘贴导录码钥盘执创暂无败错误试联网级统计详预规则权调]"
 )
-NON_CJK_LANGS = ("en", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id")
-ALL_NON_ZH_CN = ("zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id")
+NON_CJK_LANGS = ("en", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar")
+ALL_NON_ZH_CN = ("zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required to evaluate web/i18n.js")
-def test_i18n_13langs_cover_all_static_html_and_dynamic_patterns():
+def test_i18n_15langs_and_rtl_switching_cover_all_static_html_and_dynamic_patterns():
     i18n_path = WEB_DIR / "i18n.js"
     index_path = WEB_DIR / "index.html"
 
     # 1. JavaScript syntax check
     subprocess.run(["node", "--check", str(i18n_path)], check=True)
 
-    # 2. Verify #sUiLang includes all 13 languages
+    # 2. Verify #sUiLang includes all 15 languages and RTL CSS block exists
     raw_html = index_path.read_text(encoding="utf-8")
+    assert ':root[dir="rtl"]' in raw_html
     m_sel = re.search(r'<select[^>]*id="sUiLang"[^>]*>([\s\S]*?)</select>', raw_html)
     assert m_sel is not None
     opt_vals = re.findall(r'<option\s+value="([^"]+)"', m_sel.group(1))
@@ -41,7 +42,7 @@ def test_i18n_13langs_cover_all_static_html_and_dynamic_patterns():
     html_without_scripts = re.sub(r"<(script|style)\b[^>]*>[\s\S]*?</\1>", "", raw_html, flags=re.I)
 
     static_strings: set[str] = set()
-    native_lang_labels = {"简体中文", "繁體中文", "日本語", "한국어"}
+    native_lang_labels = {"简体中文", "繁體中文", "日本語", "한국어", "فارسی", "العربية"}
 
     for m in re.finditer(r">([^<>]+)<", html_without_scripts):
         val = html.unescape(re.sub(r"\s+", " ", m.group(1)).strip())
@@ -78,12 +79,25 @@ def test_i18n_13langs_cover_all_static_html_and_dynamic_patterns():
 const fs = require("fs");
 const vm = require("vm");
 const inputs = JSON.parse(fs.readFileSync(0, "utf8"));
-const langs = ["zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id"];
+const langs = ["zh-TW", "en", "ja", "ko", "ru", "pt", "vi", "de", "es", "fr", "tr", "id", "fa", "ar"];
+const attrs = {};
+const bodyAttrs = {};
 const sandbox = {
   window: { addEventListener(){}, dispatchEvent(){} },
   document: {
     readyState: "loading",
-    documentElement: { lang: "en", setAttribute(){}, removeAttribute(){} },
+    documentElement: {
+      lang: "en",
+      getAttribute(k){ return attrs[k] || null; },
+      setAttribute(k, v){ attrs[k] = String(v); },
+      removeAttribute(k){ delete attrs[k]; },
+    },
+    body: {
+      getAttribute(k){ return bodyAttrs[k] || null; },
+      setAttribute(k, v){ bodyAttrs[k] = String(v); },
+      querySelectorAll(){ return []; },
+    },
+    createTreeWalker(){ return { nextNode(){ return null; } }; },
     addEventListener(){},
     querySelector(){ return null; },
     querySelectorAll(){ return []; },
@@ -101,12 +115,20 @@ sandbox.window.document = sandbox.document;
 sandbox.window.localStorage = sandbox.localStorage;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
-const t = sandbox.window.MoltskinI18n.t;
+const i18n = sandbox.window.MoltskinI18n;
+
+// Test RTL / LTR direction toggling
+const dirTrace = {};
+for (const lg of ["en", "fa", "zh-CN", "ar", "ja"]) {
+  i18n.setLang(lg);
+  dirTrace[lg] = { htmlDir: attrs.dir, bodyDir: bodyAttrs.dir, isRtl: i18n.isRtl() };
+}
+
 const out = {};
 for (const lang of langs) {
-  out[lang] = inputs.map((s) => [s, t(s, lang)]);
+  out[lang] = inputs.map((s) => [s, i18n.t(s, lang)]);
 }
-process.stdout.write(JSON.stringify(out));
+process.stdout.write(JSON.stringify({ dirTrace, out }));
 """
     proc = subprocess.run(
         ["node", "-e", node_script, str(i18n_path)],
@@ -115,7 +137,15 @@ process.stdout.write(JSON.stringify(out));
         capture_output=True,
         check=True,
     )
-    results = json.loads(proc.stdout)
+    payload = json.loads(proc.stdout)
+    dir_trace = payload["dirTrace"]
+    results = payload["out"]
+
+    assert dir_trace["en"] == {"htmlDir": "ltr", "bodyDir": "ltr", "isRtl": False}
+    assert dir_trace["fa"] == {"htmlDir": "rtl", "bodyDir": "rtl", "isRtl": True}
+    assert dir_trace["zh-CN"] == {"htmlDir": "ltr", "bodyDir": "ltr", "isRtl": False}
+    assert dir_trace["ar"] == {"htmlDir": "rtl", "bodyDir": "rtl", "isRtl": True}
+    assert dir_trace["ja"] == {"htmlDir": "ltr", "bodyDir": "ltr", "isRtl": False}
 
     for lang in NON_CJK_LANGS:
         leaks = [(src, tr) for src, tr in results[lang] if ZH_RE.search(tr)]
