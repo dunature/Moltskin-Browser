@@ -1535,6 +1535,7 @@ input[type="checkbox"].mem-switch:focus-visible { outline: 2px solid var(--accen
   flex: none; color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
 }
 .mem-row-ico svg.brand-ico { width: 14px; height: 14px; }
+.mem-row-time { font-size: 11.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; margin-right: 4px; }
 .mem-wake-btn { gap: 4px; font-weight: 550; }
 .mem-wake-btn .i { width: 11.5px; height: 11.5px; color: var(--muted); transition: color .12s; }
 .mem-wake-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
@@ -5961,15 +5962,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         <div class="mem-dual-grid">
           <section class="panel">
             <div class="panel-head">
-              <span>当前驻留运行窗口 <span class="panel-count" id="memResidentBadge">0</span></span>
-              <span class="mem-panel-sub">常驻锁定与同屏操控中豁免</span>
+              <span>驻留窗口 <span class="panel-count" id="memResidentBadge">0</span></span>
+              <span class="mem-panel-sub" id="memResidentMeta">常驻与操控中豁免</span>
             </div>
             <div class="panel-body" id="memResidentList"></div>
           </section>
           <section class="panel">
             <div class="panel-head">
-              <span>已休眠省内存窗口 <span class="panel-count" id="memHibernatedBadge">0</span></span>
-              <span class="mem-panel-sub">唤醒自动恢复网页与 Cookie</span>
+              <span>已休眠窗口 <span class="panel-count" id="memHibernatedBadge">0</span></span>
+              <span class="mem-panel-sub" id="memHibernatedMeta">唤醒自动恢复会话</span>
             </div>
             <div class="panel-body" id="memHibernatedList"></div>
           </section>
@@ -18869,6 +18870,11 @@ function openLiveViewport(profileId) {
 
     $("memResidentBadge").textContent = String(data.resident_count);
     $("memHibernatedBadge").textContent = String(data.hibernated_count);
+    if ($("memHibernatedMeta")) {
+      $("memHibernatedMeta").textContent = data.hibernated_count > 0
+        ? `共省约 ${data.estimated_saved_mb.toLocaleString("zh-CN")} MB`
+        : "唤醒自动恢复会话";
+    }
 
     $("memResidentList").innerHTML = data.resident_windows.length
       ? data.resident_windows.map((w) => {
@@ -18886,18 +18892,18 @@ function openLiveViewport(profileId) {
                 <span class="nm">${esc(w.name)}</span>
                 ${badge}
               </div>
-              <div class="sub">PID ${w.pid || "—"} · 占用 <strong>${w.memory_mb} MB</strong>${w.account_username ? ` · ${esc(w.account_username)}` : ""}</div>
+              <div class="sub">PID ${w.pid || "—"} · <strong>${w.memory_mb} MB</strong>${w.account_username ? ` · ${esc(w.account_username)}` : ""}</div>
             </div>
             <div class="mini-row-actions">
-              <button class="btn small" type="button" data-mem-pin="${esc(w.profile_id)}">${w.pinned_resident ? "取消常驻" : "常驻锁定"}</button>
-              <button class="btn small" type="button" data-mem-hib="${esc(w.profile_id)}">休眠省内存</button>
+              <button class="btn small" type="button" data-mem-pin="${esc(w.profile_id)}">${w.pinned_resident ? "取消常驻" : "常驻"}</button>
+              <button class="btn small" type="button" data-mem-hib="${esc(w.profile_id)}">休眠</button>
             </div>
           </div>`;
         }).join("")
       : `<div class="panel-empty-clean">
           <span class="empty-badge"><svg class="i"><use href="#i-window"/></svg></span>
           <strong>当前无驻留浏览器进程</strong>
-          <span>物理内存占用 0 MB，排期任务到点将按时间片静默唤醒并在完成后自动换出</span>
+          <span>排期任务到点将按时间片静默唤醒并在完成后自动换出</span>
           <button class="btn small" type="button" data-mem-goto-win="1" style="margin-top:8px">查看浏览器窗口</button>
         </div>`;
 
@@ -18905,9 +18911,9 @@ function openLiveViewport(profileId) {
       ? data.hibernated_windows.map((h) => {
           const brand = resolveMemRowBrand(h.profile_id, h.name);
           const tabPreview = (h.tabs || []).map((t) => t.title || t.url).filter(Boolean).slice(0, 2).join(" · ");
-          const subText = h.tabs_count > 0
-            ? `已存 ${h.tabs_count} 个标签页${tabPreview ? ` · ${esc(tabPreview)}` : ""} · ${esc(relTime(h.hibernated_at))}`
-            : `Cookie 与登录会话已落盘 · ${esc(relTime(h.hibernated_at))}`;
+          const tabSub = h.tabs_count > 0
+            ? `<div class="sub">${h.tabs_count} 个标签页${tabPreview ? ` · ${esc(tabPreview)}` : ""}</div>`
+            : "";
           const seq = profileSeq(h.profile_id);
           return `<div class="mini-row">
             <span class="mem-row-ico" style="background:${brand.color}">${brandIcon(brand.icon)}</span>
@@ -18915,19 +18921,19 @@ function openLiveViewport(profileId) {
               <div class="nm-line">
                 ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
                 <span class="nm">${esc(h.name)}</span>
-                <span class="ops-badge ok">省约 ${h.saved_mb} MB</span>
               </div>
-              <div class="sub">${subText}</div>
+              ${tabSub}
             </div>
             <div class="mini-row-actions">
-              <button class="btn small mem-wake-btn" type="button" data-mem-wake="${esc(h.profile_id)}"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>唤醒恢复</button>
+              <span class="mem-row-time">${esc(relTime(h.hibernated_at))}</span>
+              <button class="btn small mem-wake-btn" type="button" data-mem-wake="${esc(h.profile_id)}">唤醒</button>
             </div>
           </div>`;
         }).join("")
       : `<div class="panel-empty-clean">
           <span class="empty-badge"><svg class="i"><use href="#i-layers"/></svg></span>
-          <strong>暂无休眠中的窗口</strong>
-          <span>闲置超时或点击「休眠省内存」的窗口会在此保留全部打开标签页与登录态</span>
+          <strong>暂无休眠窗口</strong>
+          <span>闲置超期或手动休眠的窗口会在此保留标签页与登录态</span>
         </div>`;
   };
 
