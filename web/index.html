@@ -5840,7 +5840,7 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="socialExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出报表</button>
-          <button class="btn primary" type="button" id="socialRecordMetricBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>录入/校准数据</button>
+          <button class="btn primary" type="button" id="socialInspectAllBtn" title="从当前已打开的社媒窗口自动读取粉丝数"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>同步粉丝数</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
@@ -6943,42 +6943,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
     <div class="foot">
       <button type="button" class="btn" data-close="calBatchMediaMask">取消</button>
       <button type="submit" class="btn primary" id="cbmSubmitBtn">一键错峰排入月历</button>
-    </div>
-  </form>
-</dialog>
-
-<!-- 录入 / 校准账号运营指标 -->
-<dialog class="mask" id="socialSnapshotMask" aria-labelledby="socialSnapTitle">
-  <form class="modal" id="socialSnapshotForm" style="max-width:560px">
-    <div class="head">
-      <span id="socialSnapTitle">录入 / 校准账号运营数据</span>
-      <button type="button" class="x" data-close="socialSnapshotMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="body">
-      <div class="field full">
-        <label for="snapProfileId">关联浏览器环境</label>
-        <select class="select" id="snapProfileId" required></select>
-      </div>
-      <div class="field">
-        <label for="snapFollowers">当前粉丝数</label>
-        <input class="input" type="number" id="snapFollowers" min="0" value="0">
-      </div>
-      <div class="field">
-        <label for="snapPosts">累计发帖数</label>
-        <input class="input" id="snapPosts" type="number" min="0" value="0">
-      </div>
-      <div class="field">
-        <label for="snapLikes7d">近 7 天获赞</label>
-        <input class="input" type="number" id="snapLikes7d" min="0" value="0">
-      </div>
-      <div class="field">
-        <label for="snapComments7d">近 7 天评论数</label>
-        <input class="input" type="number" id="snapComments7d" min="0" value="0">
-      </div>
-    </div>
-    <div class="foot">
-      <button type="button" class="btn" data-close="socialSnapshotMask">取消</button>
-      <button type="submit" class="btn primary">保存数据</button>
     </div>
   </form>
 </dialog>
@@ -19543,7 +19507,9 @@ function openLiveViewport(profileId) {
             </td>
             <td style="text-align:right;white-space:nowrap">
               <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">加排期</button>
-              <button class="btn small" type="button" data-sa-edit="${esc(a.profile_id)}">校准数据</button>
+              ${a.status === "running"
+                ? `<button class="btn small" type="button" data-sa-stop="${esc(a.profile_id)}">关闭</button>`
+                : `<button class="btn small primary" type="button" data-sa-open="${esc(a.profile_id)}">打开</button>`}
             </td>
           </tr>`;
         }).join("")
@@ -19613,56 +19579,12 @@ function openLiveViewport(profileId) {
 
   $("socialInspectAllBtn")?.addEventListener("click", async () => {
     try {
-      toast("正在扫描全部社媒窗口的代理出口、登录态与限流指标…");
+      toast("正在从已打开的社媒窗口同步最新粉丝数…");
       const res = await api("/social-ops/accounts/inspect-all", {
         method: "POST",
         body: JSON.stringify({ auto_launch_slice: false }),
       });
-      toast(`已完成 ${res.inspected_count} 个账号环境体检`);
-      window.loadSocialAnalytics();
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  function openSnapshotModal(prefillProfileId = "") {
-    $("snapProfileId").innerHTML = profileOptionsHtml();
-    if (prefillProfileId) $("snapProfileId").value = prefillProfileId;
-    const cur = (cachedAnalytics?.accounts || []).find((x) => x.profile_id === $("snapProfileId").value);
-    $("snapFollowers").value = cur?.followers ?? 0;
-    $("snapPosts").value = cur?.posts_count ?? 0;
-    $("snapLikes7d").value = cur?.likes_7d ?? 0;
-    $("snapComments7d").value = cur?.comments_7d ?? 0;
-    openModal("socialSnapshotMask");
-  }
-
-  $("socialRecordMetricBtn")?.addEventListener("click", () => openSnapshotModal());
-  $("snapProfileId")?.addEventListener("change", () => {
-    const cur = (cachedAnalytics?.accounts || []).find((x) => x.profile_id === $("snapProfileId").value);
-    if (cur) {
-      $("snapFollowers").value = cur.followers ?? 0;
-      $("snapPosts").value = cur.posts_count ?? 0;
-      $("snapLikes7d").value = cur.likes_7d ?? 0;
-      $("snapComments7d").value = cur.comments_7d ?? 0;
-    }
-  });
-
-  $("socialSnapshotForm")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const pid = $("snapProfileId").value;
-    if (!pid) return;
-    try {
-      await api(`/social-ops/accounts/${pid}/snapshot`, {
-        method: "POST",
-        body: JSON.stringify({
-          followers: Number($("snapFollowers").value) || 0,
-          posts_count: Number($("snapPosts").value) || 0,
-          likes_7d: Number($("snapLikes7d").value) || 0,
-          comments_7d: Number($("snapComments7d").value) || 0,
-        }),
-      });
-      closeModal("socialSnapshotMask");
-      toast("账号运营数据已更新");
+      toast(`已同步 ${res.inspected_count} 个社媒账号状态`);
       window.loadSocialAnalytics();
     } catch (err) {
       toast(err.message, true);
@@ -19670,17 +19592,27 @@ function openLiveViewport(profileId) {
   });
 
   $("socialAnalyticsRows")?.addEventListener("click", async (e) => {
+    const openBtn = e.target.closest("[data-sa-open]");
+    if (openBtn) {
+      await startProfile(openBtn.dataset.saOpen);
+      window.loadSocialAnalytics();
+      return;
+    }
+    const stopBtn = e.target.closest("[data-sa-stop]");
+    if (stopBtn) {
+      await stopProfile(stopBtn.dataset.saStop);
+      window.loadSocialAnalytics();
+      return;
+    }
     const ins = e.target.closest("[data-sa-inspect]");
     if (ins) {
       try {
         await api(`/social-ops/accounts/${ins.dataset.saInspect}/inspect`, { method: "POST", body: "{}" });
-        toast("已完成该账号健康体检");
+        toast("已同步该账号粉丝数");
         window.loadSocialAnalytics();
       } catch (err) { toast(err.message, true); }
       return;
     }
-    const ed = e.target.closest("[data-sa-edit]");
-    if (ed) return openSnapshotModal(ed.dataset.saEdit);
     const postBtn = e.target.closest("[data-sa-post]");
     if (postBtn) {
       openCalendarTaskModal({
