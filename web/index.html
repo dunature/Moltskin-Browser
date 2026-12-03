@@ -5432,11 +5432,13 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                   <div class="pref-ctrl">
                     <select class="select ui-lang-select" id="sUiLang" aria-label="界面语言" style="width:156px" translate="no">
                       <option value="zh-CN">简体中文</option>
+                      <option value="zh-TW">繁體中文</option>
                       <option value="en">English</option>
                       <option value="ja">日本語</option>
+                      <option value="ko">한국어</option>
                       <option value="es">Español</option>
-                      <option value="pt">Português</option>
                       <option value="fr">Français</option>
+                      <option value="pt">Português</option>
                     </select>
                   </div>
                 </div>
@@ -17209,7 +17211,7 @@ function setAgentStreaming(busy) {
 
 function getSpeechLangTag() {
   const uiLang = (window.MoltskinI18n && window.MoltskinI18n.getLang && window.MoltskinI18n.getLang()) || "zh-CN";
-  const map = { "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", es: "es-ES", pt: "pt-BR", fr: "fr-FR" };
+  const map = { "zh-CN": "zh-CN", "zh-TW": "zh-TW", en: "en-US", ja: "ja-JP", ko: "ko-KR", es: "es-ES", pt: "pt-BR", fr: "fr-FR" };
   return map[uiLang] || "zh-CN";
 }
 
@@ -19578,7 +19580,7 @@ function openLiveViewport(profileId) {
         </div>
         <div class="quota-card">
           <div class="quota-top"><span class="quota-label">矩阵总粉丝规模</span><span class="quota-meta">净变化 ${s.followers_delta >= 0 ? "+" : ""}${fmtCompact(s.followers_delta || 0)}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_followers || 0)}</strong><span class="quota-limit">Followers</span></div></div>
+          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_followers || 0)}</strong><span class="quota-limit">粉丝</span></div></div>
           <div class="quota-track" aria-hidden="true"><span style="width:${s.total_followers ? 100 : 0}%"></span></div>
         </div>`;
       renderAnalyticsTable();

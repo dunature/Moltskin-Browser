@@ -1,4 +1,4 @@
-"""Regression tests ensuring 100% English UI translation coverage in web/i18n.js."""
+"""Regression tests ensuring 100% UI localization coverage across en, ja, ko, zh-TW, es, and fr."""
 
 from __future__ import annotations
 
@@ -14,22 +14,32 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = ROOT / "web"
 ZH_RE = re.compile(r"[\u4e00-\u9fff]")
+SIMP_ONLY_RE = re.compile(
+    r"[们这没为进开关设浏览账态页缓唤驻软户绑检测选择删编辑复粘贴导录码钥盘执创暂无败错误试联网级统计详预规则权调]"
+)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required to evaluate web/i18n.js")
-def test_i18n_english_mode_covers_all_static_html_and_dynamic_patterns():
+def test_i18n_multilang_covers_all_static_html_and_dynamic_patterns():
     i18n_path = WEB_DIR / "i18n.js"
     index_path = WEB_DIR / "index.html"
 
     # 1. JavaScript syntax check
     subprocess.run(["node", "--check", str(i18n_path)], check=True)
 
-    # 2. Extract static HTML text nodes and translatable attributes from web/index.html
+    # 2. Verify #sUiLang includes all required languages
     raw_html = index_path.read_text(encoding="utf-8")
+    m_sel = re.search(r'<select[^>]*id="sUiLang"[^>]*>([\s\S]*?)</select>', raw_html)
+    assert m_sel is not None
+    opt_vals = re.findall(r'<option\s+value="([^"]+)"', m_sel.group(1))
+    for required_lang in ("zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr"):
+        assert required_lang in opt_vals, f"Missing {required_lang} in #sUiLang"
+
+    # 3. Extract static HTML text nodes and translatable attributes from web/index.html
     html_without_scripts = re.sub(r"<(script|style)\b[^>]*>[\s\S]*?</\1>", "", raw_html, flags=re.I)
 
     static_strings: set[str] = set()
-    native_lang_labels = {"简体中文", "日本語"}
+    native_lang_labels = {"简体中文", "繁體中文", "日本語", "한국어"}
 
     for m in re.finditer(r">([^<>]+)<", html_without_scripts):
         val = html.unescape(re.sub(r"\s+", " ", m.group(1)).strip())
@@ -41,7 +51,6 @@ def test_i18n_english_mode_covers_all_static_html_and_dynamic_patterns():
         if val and ZH_RE.search(val):
             static_strings.add(val)
 
-    # Key dynamic runtime expressions across pages & modals
     dynamic_samples = [
         "系统网络 · 日本(JP) · 103.76.86.13",
         "系统网络（当前出口：103.76.86.13 · 日本(JP) · Asia/Tokyo）",
@@ -54,6 +63,7 @@ def test_i18n_english_mode_covers_all_static_html_and_dynamic_patterns():
         "40% 负载",
         "唤醒",
         "休眠",
+        "粉丝",
         "https://用户名:密码@主机:端口",
         "socks5://主机:端口",
         "主机:端口:用户名:密码",
@@ -75,10 +85,10 @@ const sandbox = {
     querySelector(){ return null; },
     querySelectorAll(){ return []; },
   },
-  localStorage: { getItem(k){ return k === "moltskin_ui_lang" ? "en" : null; }, setItem(){} },
+  localStorage: { getItem(){ return "en"; }, setItem(){} },
   CustomEvent: function(n, o){ this.type = n; this.detail = o && o.detail; },
   NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
-  requestAnimationFrame(){},
+  queueMicrotask,
   fetch: async () => ({ ok: false }),
   setTimeout,
   Intl,
@@ -89,13 +99,11 @@ sandbox.window.localStorage = sandbox.localStorage;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
 const t = sandbox.window.MoltskinI18n.t;
-const zh = /[\\u4e00-\\u9fff]/;
-const untranslated = [];
-for (const s of inputs) {
-  const out = t(s);
-  if (zh.test(out)) untranslated.push({ src: s, out });
+const out = {};
+for (const lang of ["en", "ja", "ko", "zh-TW", "es", "fr"]) {
+  out[lang] = inputs.map((s) => [s, t(s, lang)]);
 }
-process.stdout.write(JSON.stringify(untranslated));
+process.stdout.write(JSON.stringify(out));
 """
     proc = subprocess.run(
         ["node", "-e", node_script, str(i18n_path)],
@@ -104,5 +112,14 @@ process.stdout.write(JSON.stringify(untranslated));
         capture_output=True,
         check=True,
     )
-    untranslated = json.loads(proc.stdout)
-    assert untranslated == [], f"Untranslated Chinese strings in English mode: {untranslated[:10]}"
+    results = json.loads(proc.stdout)
+
+    for lang in ("en", "ko", "es", "fr"):
+        leaks = [(src, tr) for src, tr in results[lang] if ZH_RE.search(tr)]
+        assert leaks == [], f"[{lang}] Untranslated CJK strings: {leaks[:10]}"
+
+    ja_leaks = [(src, tr) for src, tr in results["ja"] if SIMP_ONLY_RE.search(tr)]
+    assert ja_leaks == [], f"[ja] Residual Simplified Chinese chars: {ja_leaks[:10]}"
+
+    tw_leaks = [(src, tr) for src, tr in results["zh-TW"] if SIMP_ONLY_RE.search(tr)]
+    assert tw_leaks == [], f"[zh-TW] Residual Simplified Chinese chars: {tw_leaks[:10]}"
