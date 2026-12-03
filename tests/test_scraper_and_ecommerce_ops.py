@@ -752,18 +752,24 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
     assert url_cap["saved"] is True
     assert "sales@acme-hardware.io" in url_cap["emails"]
 
-    # 6. Dashboard HTML renders all 3 plain-Chinese scraper pages with zero obscure jargon
+    # 6. Auto-named single/batch job creation + unified 2-page plain-Chinese scraper UI
+    auto_job = api.post(
+        "/api/v1/scraper-ops/jobs",
+        json={"template_key": "kol_contact", "target_urls": "tiktok.com/@creator_alpha"},
+    )
+    assert auto_job.status_code == 201
+    assert "@creator_alpha" in auto_job.json()["data"]["name"]
+
     html = api.get("/").text
     for expected in (
+        "[hidden] { display: none !important; }",
         'id="page-scraper-hub"',
-        'id="page-scraper-live"',
         'id="page-scraper-results"',
-        "批量采集任务",
-        "单页即时抓取",
+        "网页数据采集",
         "采集结果与导出",
     ):
         assert expected in html
-    for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照", "粘贴网页文字提取邮箱与线索"):
+    for forbidden in ("零 Runtime.enable", "无痕隔离域", "运行波次", "轮转数据采集工作台", "提取网页快照", 'id="page-scraper-live"'):
         assert forbidden not in html
 
 

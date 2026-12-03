@@ -355,10 +355,6 @@ def list_jobs() -> list[dict[str, Any]]:
 
 
 def create_job(payload: dict[str, Any]) -> dict[str, Any]:
-    name = str(payload.get("name") or "").strip()
-    if not name:
-        raise ValueError("请填写采集任务名称")
-
     template_key = str(payload.get("template_key") or "kol_contact").strip()
     if template_key not in SCRAPER_TEMPLATES:
         template_key = "custom_schema"
@@ -377,7 +373,13 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
         if u not in normalized_urls:
             normalized_urls.append(u)
     if not normalized_urls:
-        raise ValueError("请至少填写 1 个目标采集 URL")
+        raise ValueError("请至少填写 1 个要抓取的网页链接")
+
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        first_short = re.sub(r"^https?://(?:www\.)?", "", normalized_urls[0]).rstrip("/")[:36]
+        suffix = f" 等 {len(normalized_urls)} 页" if len(normalized_urls) > 1 else ""
+        name = f"{SCRAPER_TEMPLATES[template_key]['label']} · {first_short}{suffix}"
 
     raw_fields = payload.get("schema_fields")
     if isinstance(raw_fields, str):
@@ -406,11 +408,12 @@ def create_job(payload: dict[str, Any]) -> dict[str, Any]:
                 )
             pool_ids = [r["id"] for r in valid_rows]
         else:
-            # Automatically pick up to 4 non-store-guarded profiles
+            # Automatically pick up to 4 non-store, non-AI-chat profiles
             auto_rows = conn.execute(
-                "SELECT id FROM profiles WHERE COALESCE(store_guard_enabled, 0) = 0 ORDER BY created_at ASC LIMIT 4"
+                "SELECT id, name, social_platform FROM profiles WHERE COALESCE(store_guard_enabled, 0) = 0 ORDER BY created_at ASC"
             ).fetchall()
-            pool_ids = [r["id"] for r in auto_rows]
+            filtered = [r["id"] for r in auto_rows if not _is_ai_chat_only_profile(r["name"], r["social_platform"])]
+            pool_ids = (filtered or [r["id"] for r in auto_rows])[:4]
 
         jid = _new_id("scr")
         now_iso = db.now()
