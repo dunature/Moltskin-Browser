@@ -10,17 +10,25 @@ from .extensions import router as extensions_router
 from .groups import router as groups_router
 from .jobs import router as jobs_router
 from .memory_pool import router as memory_pool_router
+from .page_control import router as page_control_router
 from .proxies import router as proxies_router
 from .schedules import router as schedules_router
 from .scraper_ops import router as scraper_ops_router
 from .sessions_logs import router as sessions_logs_router
+from .side_agent import router as side_agent_router
 from .social_ops import router as social_ops_router
+from .social_suite import router as social_suite_router
+from .vault import router as vault_router
 
 ALL_ROUTERS = (
     groups_router,
     proxies_router,
     sessions_logs_router,
     cookies_router,
+    page_control_router,
+    social_suite_router,
+    side_agent_router,
+    vault_router,
     extensions_router,
     jobs_router,
     schedules_router,
@@ -42,9 +50,13 @@ __all__ = [
     "groups_router",
     "jobs_router",
     "memory_pool_router",
+    "page_control_router",
     "proxies_router",
     "schedules_router",
     "scraper_ops_router",
     "sessions_logs_router",
+    "side_agent_router",
     "social_ops_router",
+    "social_suite_router",
+    "vault_router",
 ]

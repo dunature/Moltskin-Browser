@@ -10,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel, Field
 
-from ..core import db, geoip, launcher, proxy_checker, proxy_parser
+from ..core import db, geoip, launcher, proxy_checker, proxy_parser, social_accounts
 from ..core.proxy_settings import chromium_proxy_server, normalize_host
 from ..core.secret_store import decrypt, encrypt
 from .common import new_id
@@ -494,3 +494,55 @@ def check_proxies(payload: dict[str, Any]):
         return {"data": []}
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return {"data": list(pool.map(run, ids))}
+
+
+@router.get("/api/v1/proxies/conflicts")
+def list_proxy_conflicts():
+    """Detect same-platform profiles sharing a proxy or identical exit IP (anti-association guard)."""
+    with db.session() as conn:
+        proxy_rows = conn.execute("SELECT id, name, exit_ip FROM proxies").fetchall()
+        proxies = {r["id"]: {"id": r["id"], "name": r["name"], "exit_ip": (r["exit_ip"] or "").strip()} for r in proxy_rows}
+        profiles = conn.execute(
+            "SELECT id, name, proxy_id, social_platform FROM profiles WHERE COALESCE(proxy_id, '') != ''"
+        ).fetchall()
+
+    # Group by (platform, ip_or_proxy_key)
+    buckets: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for p in profiles:
+        pid = p["proxy_id"]
+        if pid not in proxies:
+            continue
+        raw_plats = [
+            social_accounts.normalize_platform(x)
+            for x in str(p["social_platform"] or "").split(",")
+            if x.strip()
+        ]
+        plats = [x for x in raw_plats if x and x != "custom"]
+        if not plats:
+            continue
+        exit_ip = proxies[pid]["exit_ip"]
+        net_key = f"ip:{exit_ip}" if exit_ip else f"proxy:{pid}"
+        for plat in plats:
+            buckets.setdefault((plat, net_key), []).append(
+                {"id": p["id"], "name": p["name"], "proxy_id": pid, "exit_ip": exit_ip}
+            )
+
+    conflicts: list[dict[str, Any]] = []
+    by_proxy: dict[str, list[dict[str, Any]]] = {}
+    for (plat, net_key), members in buckets.items():
+        if len(members) < 2:
+            continue
+        proxy_ids = sorted({m["proxy_id"] for m in members})
+        exit_ip = members[0]["exit_ip"]
+        item = {
+            "platform": plat,
+            "platform_label": social_accounts.SOCIAL_PLATFORMS.get(plat, {}).get("label", plat),
+            "net_key": net_key,
+            "exit_ip": exit_ip,
+            "proxy_ids": proxy_ids,
+            "profiles": [{"id": m["id"], "name": m["name"], "proxy_id": m["proxy_id"]} for m in members],
+        }
+        conflicts.append(item)
+        for px_id in proxy_ids:
+            by_proxy.setdefault(px_id, []).append(item)
+    return {"data": {"conflicts": conflicts, "by_proxy": by_proxy}}
