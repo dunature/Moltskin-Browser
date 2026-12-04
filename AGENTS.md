@@ -321,3 +321,77 @@ PY
 - 不把生成的 Chromium 二进制提交进仓库。
 - 大改动后运行单元测试和原生回归，并在最终回复中报告真实结果。
 - Windows 编译按 `WINDOWS_AGENT_GUIDE.md` 执行，源码改动并回 `main`，不新建平台分支。
+- 绝不暂存或提交本地未跟踪的 `HANDOFF.md`、`.env`、`chromium/.rebase.lock` 或 `data/`。
+
+## 8. 标准发版、可复核原生验收与 Chromium 上游升级 SOP
+
+### 8.1 当前内核与补丁基线
+
+- 当前锁定上游：**Chromium Stable**（见 `chromium/upstream.json`，由 `chromium/verify_upstream.py` 校验 Gitiles 官方 tag 与 40 位 commit）。
+- 补丁结构：**10 个正交 C++ 子系统补丁**（`chromium/patches/0001-*.patch` .. `0010-*.patch`，原 42 个增量补丁合并，每个上游文件最多被 1 个补丁修改）。
+- 职责边界（文档与发布说明必须诚实准确，不得夸大）：
+  - `0010-cdp-and-automation-stealth.patch` 仅在 C++ 层关闭 `AutomationControlled`（`navigator.webdriver`）与自动化提示栏；
+  - 免 `Runtime.enable` 隔离世界 CDP 调度与拟人鼠标/击键/滚动位于 Python 控制层（`moltskin/services/core/cdp.py`），不是独立 C++ 输入栈；
+  - GitHub Actions CI（`.github/workflows/ci.yml`）只跑 Ubuntu 离线门禁（Ruff `E9,F`、`compileall`、离线单测），**不包含**三端 Chromium 编译；原生编译与 101 项真机验收在本机执行并通过证据包公开。
+
+### 8.2 发新版前必做检查（版本口径对齐）
+
+在运行打包脚本前，必须先确认以下位置口径一致并提交推送至 `main`（确保 `repo_dirty=false`）：
+
+1. `moltskin/__init__.py`：`__version__ = "X.Y.Z-beta"`
+2. `NOTICE`：补丁数与 Chromium 版本号
+3. `README.md`、`README.zh-CN.md` 及全部 18 份多语言 `README.<lang>.md`：
+   - **禁止**在 GitHub Release 实际上传安装包之前提前放出会返回 404 的下载链接；
+   - 诚实区分已发布预编译包版本与源码版本（例如 Windows 预编译包若仍为旧版，必须如实标注）；
+   - 未正式发包的移动端（iOS/Android）不写入 README。
+4. `chromium/README.md`、`chromium/fingerprint-coverage.md`、`chromium/UPSTREAM_SLA.md`：若升级了 Chromium 版本或补丁，必须同步更新。
+5. 运行离线门禁并确保通过：
+   ```bash
+   uv tool run ruff check --select E9,F chromium moltskin tests
+   uv run python -m compileall -q chromium moltskin tests
+   MOLTSKIN_CHROMIUM_BINARY=/nonexistent uv run pytest -q
+   ```
+
+### 8.3 macOS 一键发版与可复核证据包（推荐）
+
+只要本地 `out/Moltskin/Chromium.app` 已是当前 `chromium/upstream.json` 版本，**无需重新编译 Chromium**，直接执行：
+
+```bash
+# 本地干跑校验（构建 + 签名公证 + 101 项真机验收 + 生成证据包，不上传 GitHub）
+./release/macos/publish_release.sh --dry-run
+
+# 正式发布到 GitHub Releases（若已打包过可加 --skip-build 跳过重打 DMG）
+./release/macos/publish_release.sh
+```
+
+该脚本自动串行执行以下不可手工跳过的证据链：
+1. 校验 Git 工作区干净（无已跟踪未提交改动）并跑 Ruff + `compileall`；
+2. 运行 `./release/macos/build_dmg.sh` 生成 Developer ID 签名并经 Apple 公证盖章的 `.dmg` 与 `.sha256`；
+3. 运行 `spctl --assess` 校验 Gatekeeper 签名；
+4. 直接对 **`dist/Moltskin.app/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Chromium`**（即 DMG 内同一份二进制，而非其他本地缓存）运行 `chromium/run_native_acceptance.py`，强制校验：
+   - `version == chromium/upstream.json`
+   - 原生 C++ 能力探针 `>= 31`
+   - `failed == 0`、`skipped == 0`、`passed >= 100`
+   - 任何一项不满足均直接判 **`FAIL`** 并中止发布，禁止手工改为 PASS；
+5. 自动归档原始证据包 `moltskin-evidence-v<VERSION>-macos-arm64.tar.gz`（含 `build-manifest.json`、`junit.xml`、`pytest.log`、`acceptance-report.json`、`acceptance-report.md`）并连同 `.dmg`、`.sha256` 一并上传至 GitHub Release；
+6. 自动 `curl -sIL` 验证公网下载链接返回 `HTTP 200`（杜绝 404）。
+
+### 8.4 Chromium 上游版本升级流程
+
+- 巡检最新 Stable 版本（零费用、免 Key）：
+  ```bash
+  uv run python chromium/rebase_upstream.py check --channel stable --json
+  ```
+- 半自动隔离 Rebase（POSIX 文件锁防重入 + 单补丁临时分支 + 可选 `--ai-fix` 冲突文件白名单）：
+  ```bash
+  uv run python chromium/rebase_upstream.py rebase \
+    --chromium-dir "$HOME/chromium-baseline/src" \
+    --target-version <新版本> --target-ref <commit> --ai-fix
+  ```
+- 导出补丁并创建 Draft PR（**绝不直推 `main`**）：
+  ```bash
+  uv run python chromium/rebase_upstream.py export \
+    --chromium-dir "$HOME/chromium-baseline/src" \
+    --base-commit <commit> --target-version <新版本> --draft-pr
+  ```
+- 本机定时巡检脚本：`./chromium/schedule_rebase.sh` 与 `chromium/com.moltskin.chromium-rebase.plist.template`（API Key 仅放 gitignored `.env`，绝不入库）。
