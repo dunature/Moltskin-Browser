@@ -7,8 +7,8 @@
 ### Native Anti-Detect Fingerprint Browser · Local-First Multi-Window AI Studio
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
+  <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -39,7 +39,7 @@
 <p>
   <a href="#quick-start">Quick Start &amp; Downloads</a> ·
   <a href="#five-specialized-workspaces">Workspaces</a> ·
-  <a href="#five-engineering-pillars">42 C++ Patches</a> ·
+  <a href="#five-engineering-pillars">10 Orthogonal C++ Patches</a> ·
   <a href="#ai-agent--stealth-mcp-server">MCP &amp; Python SDK</a> ·
   <a href="docs/API.md">API Reference</a>
 </p>
@@ -52,15 +52,15 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
 
-**Moltskin** is a local-first, open-source multi-profile browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**42 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in 20-language control panel (including bidirectional Arabic/Persian RTL).
+**Moltskin** is a local-first, open-source multi-profile browser and multi-window AI automation studio built on a custom-patched **Chromium `159.0.8154.59`** engine (**10 orthogonal auditable C++ patches (consolidated from 42)**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in 20-language control panel (including bidirectional Arabic/Persian RTL).
 
-> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta. Its 42-patch Chromium engine and proxy/isolation checks are designed to improve **cross-API fingerprint consistency and environment hygiene**, not to guarantee immunity from third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md) and [SECURITY.md](SECURITY.md) for verified scope and security boundaries.
+> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta. Its 10-patch orthogonal Chromium engine and proxy/isolation checks are designed to improve **cross-API fingerprint consistency and environment hygiene**, not to guarantee immunity from third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md) for verified scope, upstream Chromium security SLA, and security boundaries.
 
 | Platform | Status | Engine / Packaging |
 | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta** | 42-patch Chromium `158.0.8127.88` · Developer ID signed & notarized `.dmg` |
-| **Windows (`x64`)** | **Beta** | 42-patch Chromium `158.0.8127.88` · `Moltskin.exe` + Portable `.zip` / Inno Setup `.exe` (unsigned) |
-| **Linux (`x86_64`)** | **Beta (Source)** | 42-patch Chromium `158.0.8127.88` · build via `chromium/build_linux.py` |
+| **macOS (`arm64`)** | **Beta** | 10-patch orthogonal Chromium `159.0.8154.59` · Developer ID signed & notarized `.dmg` |
+| **Windows (`x64`)** | **Beta** | 10-patch orthogonal Chromium `159.0.8154.59` · `Moltskin.exe` + Portable `.zip` / Inno Setup `.exe` (unsigned) |
+| **Linux (`x86_64`)** | **Beta (Source)** | 10-patch orthogonal Chromium `159.0.8154.59` · build via `chromium/build_linux.py` |
 | **iOS / Android** | **Early Alpha** | Native mobile clients in `apps/ios/` & `apps/android/` (not yet packaged for release; distinct from desktop C++ Chromium) |
 
 ---
@@ -79,7 +79,7 @@ A single natural-language prompt coordinates **multiple isolated browser environ
 
 | Capability | Stock Playwright / Chrome MCP | Cloud Anti-Detect SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
-| **Browser Engine** | Unpatched stock Chromium | Opaque closed-source binary | **Open-source `158.0.8127.88` + 42 auditable C++ patches** |
+| **Browser Engine** | Unpatched stock Chromium | Opaque closed-source binary | **Open-source `159.0.8154.59` + 10 orthogonal auditable C++ patches (consolidated from 42)** |
 | **Data Sovereignty** | Plaintext scripts / env vars | Cloud-synced profile & Cookie vaults | **100% Local-First SQLite (WAL) + local `Fernet` encryption** |
 | **Anti-Bot & CDP Stealth** | Enables `Runtime.enable` & `webdriver` | External WebDriver / scannable ports | **Zero-`Runtime.enable` isolated-world CDP + Blink root stealth** |
 | **Input Biometrics** | `0ms` teleport clicks & `paste` events | Rigid macro replay | **Fitts's Law minimum-jerk arcs, Gaussian hitboxes & digraph typing** |
@@ -129,7 +129,7 @@ flowchart TB
         Vault["SQLite WAL + Fernet Vault<br/>ASN Classifier + Offline MaxMind GeoIP"]
     end
 
-    subgraph Kernel["Isolated Browser Processes · Moltskin Chromium (158.0.8127.88)"]
+    subgraph Kernel["Isolated Browser Processes · Moltskin Chromium (159.0.8154.59)"]
         direction LR
         W1["Window #1 · TikTok + Gmail<br/>Apple M3 · US ISP · WebRTC Proxy-Locked"]
         W2["Window #2 · Claude Research<br/>Zero-Noise Native GPU · IP Drift Lock"]
@@ -148,7 +148,7 @@ flowchart TB
 
 ### 1. Chromium C++ Kernel Architecture (`0001`–`0042`)
 
-Every profile runs in its own OS process and `user_data_dir` backed by **42 surgical C++ patches** compiled directly into Chromium `158.0.8127.88`:
+Every profile runs in its own OS process and `user_data_dir` backed by **10 orthogonal C++ subsystem patches (consolidated from 42)** compiled directly into Chromium `159.0.8154.59`:
 
 | Patch Domain | Patch IDs | Root-Level Mechanism |
 | :--- | :--- | :--- |
@@ -246,11 +246,11 @@ with MoltskinClient() as client:
 ## Quick Start
 
 > **Desktop Downloads (Zero External Dependencies):**
-> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and launch (includes built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta)
+> - **macOS Apple Silicon (Apple-Notarized `.dmg`):** Download [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg), drag **`Moltskin`** into **`Applications`**, and launch (includes built-in lossless updater) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.12.0-beta)
 > - **Windows 10 / 11 x64 (Portable Bundle `.zip`):** Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extract, and double-click **`Moltskin.exe`** (bundled custom Chromium 158 + portable Python, zero registry writes) · [Release Notes](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### Option 1: macOS Apple Silicon Desktop `.dmg` (Apple-Notarized)
-1. Download [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta).
+1. Download [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) from [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.12.0-beta).
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
 3. Launch **`Moltskin`** from Applications or Launchpad (switch UI language anytime under **Settings → Interface Language**).
 
@@ -298,8 +298,8 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 Moltskin/
 ├── apps/
 │   └── ios/                  # Native iOS 17+ Multi-Workspace Privacy Browser, Isolated AI Agent & Desktop Companion
-├── chromium/                 # Pinned Chromium 158.0.8127.88 build scripts, OS bundlers & isolation shims
-│   └── patches/              # 0001..0042 (42 C++ kernel privacy & anti-correlation patches)
+├── chromium/                 # Pinned Chromium 159.0.8154.59 build scripts, OS bundlers & isolation shims
+│   └── patches/              # 0001..0010 (10 orthogonal C++ subsystem patches, consolidated from 42)
 ├── moltskin/
 │   ├── services/core/        # FastAPI daemon, AI Studio, AI Web Guard, Store Isolation, Scraper, Memory Pool & MCP
 │   └── client.py             # Python SDK client

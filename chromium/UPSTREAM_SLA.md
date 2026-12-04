@@ -43,6 +43,6 @@ To make single-maintainer / small-team upstream tracking sustainable without clo
 
 Use [`chromium/schedule_rebase.sh`](schedule_rebase.sh) manually or install [`chromium/com.moltskin.chromium-rebase.plist.template`](com.moltskin.chromium-rebase.plist.template) into `~/Library/LaunchAgents/` for weekly automated checks. Keep API keys exclusively in the gitignored `.env` file.
 
-## 4. Patch Consolidation Roadmap (42 → ~10 Orthogonal Patches)
+## 4. Orthogonal Patch Architecture (Consolidated 42 → 10 Subsystem Patches)
 
-The current 42 patches (~7,800 lines total) accumulated chronologically, causing several Chromium files (Canvas, Audio, WebGL, Fonts, WebRTC) to be touched by 3–4 sequential patches. During the next major milestone upgrade with a live Chromium checkout, we plan to squash them into ~10 orthogonal subsystem patches (`01-canvas` through `10-windows`) so each upstream file is touched by at most one patch, cutting rebase conflict rates by more than half.
+During the `158.0.8127.88 → 159.0.8154.59` milestone upgrade (PR #1), the original 42 chronological patches (~7,800 lines) were consolidated into **10 orthogonal subsystem patches** (`0001-moltskin-switches-and-flags.patch` through `0010-cdp-and-automation-stealth.patch`, ~5,786 lines across 93 Chromium files) so each upstream file is touched by at most one patch, significantly reducing future rebase conflict rates.

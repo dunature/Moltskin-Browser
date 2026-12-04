@@ -7,8 +7,8 @@
 ### 自研 Chromium 158 防关联指纹浏览器 · 内置多窗口 AI 并发编排中控
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.11.0--beta-2563eb?style=flat-square" alt="v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/内核-Chromium_158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/版本-v0.12.0--beta-2563eb?style=flat-square" alt="v0.12.0-beta"></a>
+  <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
@@ -51,13 +51,13 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 产品全景 — 自研多环境隔离浏览器与多窗口 AI 实时编排中控">
 </p>
 
-> **当前阶段与适用边界（Beta）**：Moltskin 处于早期 Beta 迭代阶段，适合技术研究、二次开发、内部 QA 与测试账号试点；暂不建议在未经独立安全审计与备份演练前直接托付高价值主号。42 个 C++ 补丁聚焦于**跨接口指纹一致性与环境隔离控制**，不对第三方平台内部风控作结果保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md) 与 [SECURITY.md](SECURITY.md)。
+> **当前阶段与适用边界（Beta）**：Moltskin 处于早期 Beta 迭代阶段，适合技术研究、二次开发、内部 QA 与测试账号试点；暂不建议在未经独立安全审计与备份演练前直接托付高价值主号。10 个正交 C++ 子系统补丁（由原 42 个增量补丁合并）聚焦于**跨接口指纹一致性与环境隔离控制**，不对第三方平台内部风控作结果保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
 
 | 平台 | 当前成熟度 | 内核与分发形态 |
 | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta** | 42 补丁自研 Chromium `158.0.8127.88` · Developer ID 签名公证 `.dmg` |
-| **Windows (`x64`)** | **Beta** | 42 补丁自研 Chromium `158.0.8127.88` · `Moltskin.exe` + 便携 `.zip` / Inno Setup `.exe`（暂未做商业代码签名） |
-| **Linux (`x86_64`)** | **Beta（源码）** | 42 补丁自研 Chromium `158.0.8127.88` · 通过 `chromium/build_linux.py` 编译 |
+| **macOS (`arm64`)** | **Beta** | 10 个正交补丁自研 Chromium `159.0.8154.59` · Developer ID 签名公证 `.dmg` |
+| **Windows (`x64`)** | **Beta** | 10 个正交补丁自研 Chromium `159.0.8154.59` · `Moltskin.exe` + 便携 `.zip` / Inno Setup `.exe`（暂未做商业代码签名） |
+| **Linux (`x86_64`)** | **Beta（源码）** | 10 个正交补丁自研 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 编译 |
 | **iOS / Android** | **Early Alpha** | 原生移动端工程（`apps/ios/`、`apps/android/`），暂不发正式安装包，架构独立于桌面端 C++ 内核 |
 
 ---
@@ -76,7 +76,7 @@
 
 | 核心维度 | 普通 Playwright / Chrome MCP | 闭源云端指纹浏览器 SaaS | **Moltskin (`v0.11`)** |
 | :--- | :--- | :--- | :--- |
-| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `158.0.8127.88` + 42 项可审计 C++ 补丁** |
+| **底层浏览器内核** | 原生裸 Chromium，多号同指纹易关联 | 闭源黑盒二进制，无法审计 | **开源锁定 `159.0.8154.59` + 10 项正交可审计 C++ 补丁（原 42 项合并）** |
 | **账号与密钥主权** | 明文脚本或环境变量 | 账密、Cookie 同步至厂商云端 | **100% 本地优先 SQLite (WAL) + 本机 `Fernet` 加密** |
 | **协议层反检测隐身** | 开启 `Runtime.enable`，暴露 `webdriver` | 外部 WebDriver / 端口易被扫描 | **C++ 根级剥离自动化特征 + 硬性封禁 `Runtime.enable` 隔离域操控** |
 | **输入行为生物特征** | `0ms` 瞬移点击、触发剪贴板 `paste` 风控 | 简单机械录制回放 | **费茨定律最小急动度手腕弧线、高斯落点、双字母组零粘贴敲字** |
@@ -128,7 +128,7 @@ flowchart TB
         Vault["SQLite WAL + Fernet 密钥库<br/>离线 MaxMind GeoIP 库"]
     end
 
-    subgraph Kernel["进程级隔离指纹实例层 · Moltskin Chromium (158.0.8127.88)"]
+    subgraph Kernel["进程级隔离指纹实例层 · Moltskin Chromium (159.0.8154.59)"]
         direction LR
         W1["#1 TikTok 美区主号<br/>Apple M3 · 美东 ISP · WebRTC 对齐"]
         W2["#2 X 开发者官号<br/>Apple M1 Pro · 美东 ISP · 独立 Canvas 微噪"]
@@ -147,7 +147,7 @@ flowchart TB
 
 ### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0042`）
 
-每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `158.0.8127.88` 源码树的 **42 项 C++ 补丁**提供底层硬件自洽与防关联隔离：
+每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `159.0.8154.59` 源码树的 **10 项正交 C++ 子系统补丁（原 42 项合并）**提供底层硬件自洽与防关联隔离：
 
 | 补丁能力域 | 补丁编号 | C++ 根级实现机制 |
 | :--- | :--- | :--- |
@@ -248,11 +248,11 @@ with MoltskinClient() as client:
 ## 快速开始
 
 > **桌面安装包下载（零外部环境依赖，开箱即用）：**
-> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta)
+> - **macOS Apple Silicon（Apple 官方签名公证 `.dmg`）**：下载 [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg)，拖入 `Applications` 双击即用，内置设置页一键无损更新 · [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.12.0-beta)
 > - **Windows 10 / 11 x64（便携绿色一体包 `.zip`）**：下载 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip)，解压后双击 **`Moltskin.exe`** 直开（内置自研内核与便携运行环境，不写注册表）· [查看发布说明](https://github.com/yushui2022/Moltskin/releases/tag/v0.9.0-beta.2-windows.1)
 
 ### 方式一：macOS Apple Silicon 独立客户端 `.dmg`（Apple 官方公证签名，拖拽即装）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.11.0-beta) 下载 [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg)。
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin/releases/tag/v0.12.0-beta) 下载 [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg)。
 2. 双击打开镜像，将 **`Moltskin`** 拖入右侧 **`Applications`** 文件夹。
 3. 在「应用程序」或启动台中双击 **`Moltskin`** 即可直接进入工作台（内置自研内核、独立运行环境、右上角菜单栏常驻管家，以及设置页一键无损版本升级）。
 
@@ -300,7 +300,7 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 Moltskin/
 ├── apps/
 │   └── ios/                  # 原生 iOS 17+ 物理沙盒多开浏览器、隔离世界 AI 控窗与电脑远控伴侣端
-├── chromium/                 # Chromium 158.0.8127.88 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
+├── chromium/                 # Chromium 159.0.8154.59 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
 │   └── patches/              # 0001..0042 共 42 项 C++ 内核级隐私与硬件自洽防关联补丁
 ├── moltskin/
 │   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP、更新器与 MCP

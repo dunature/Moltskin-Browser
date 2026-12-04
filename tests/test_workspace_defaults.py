@@ -10,6 +10,7 @@ import pytest
 
 from moltskin.services.core import db, main, recycle, workspace_defaults
 from moltskin.services.core.secret_store import encrypt
+from moltskin.services.routers import social_suite
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def test_seeded_workspace_starts_without_authenticator_credentials(seeded_worksp
         ).fetchone()[0]
     assert populated == 0
     with pytest.raises(HTTPException) as unconfigured:
-        main.get_profile_totp(seeded_workspace[0])
+        social_suite.get_profile_totp(seeded_workspace[0])
     assert unconfigured.value.status_code == 404
     assert unconfigured.value.detail["code"] == "NO_TOTP_SECRET"
 

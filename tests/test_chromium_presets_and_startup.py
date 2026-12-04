@@ -232,7 +232,7 @@ def test_all_chromium_patches_parse_and_preserve_header_dependencies():
 
     patches_dir = Path(__file__).resolve().parents[1] / "chromium" / "patches"
     patches = sorted(patches_dir.glob("*.patch"))
-    assert len(patches) >= 33
+    assert len(patches) >= 10
 
     created_headers: set[str] = set()
     deleted_headers: set[str] = set()

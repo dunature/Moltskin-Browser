@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -31,7 +32,10 @@ def test_mobile_pair_info_requires_auth_and_returns_valid_moltskin_uri():
     assert qs["url"][0].startswith("http")
 
 
-@pytest.mark.skipif(shutil.which("swift") is None, reason="Swift toolchain not installed")
+@pytest.mark.skipif(
+    sys.platform != "darwin" or shutil.which("swift") is None,
+    reason="Apple Swift/CryptoKit toolchain requires macOS",
+)
 def test_python_and_swift_fernet_tokens_are_mutually_compatible():
     from cryptography.fernet import Fernet
 

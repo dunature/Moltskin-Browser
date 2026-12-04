@@ -783,6 +783,11 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
     tiny_png = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").decode("ascii")
     monkeypatch.setattr(cdp, "screenshot", lambda *_a, **_k: {"data_base64": tiny_png, "mime_type": "image/png"})
     monkeypatch.setattr(
+        launcher,
+        "launch",
+        lambda pid, **_k: {"profile_id": pid, "session_id": f"sess_{pid}", "state": "running"},
+    )
+    monkeypatch.setattr(
         cdp,
         "snapshot",
         lambda *_a, **_k: {

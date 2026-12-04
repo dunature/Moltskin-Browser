@@ -128,11 +128,14 @@ def test_export_patch_contains_all_targets(tmp_path):
 
 
 def test_committed_patch_is_lf_and_covers_all_targets():
-    patch = windows_support.PATCH_PATH.read_text(encoding="utf-8")
-    assert "\r\n" not in patch
+    patches_dir = windows_support.PATCH_PATH.parent
+    patch_files = sorted(patches_dir.glob("*.patch"))
+    assert patch_files, f"No committed patches found in {patches_dir}"
+    combined = "\n".join(p.read_text(encoding="utf-8") for p in patch_files)
+    assert "\r\n" not in combined
     for relative in SOURCES:
-        assert f"a/{relative}" in patch
-    assert patch.count("BUILDFLAG(IS_WIN)") >= 4
+        assert f"a/{relative}" in combined
+    assert combined.count("BUILDFLAG(IS_WIN)") >= 4
 
 
 def test_export_patch_requires_clean_baseline(tmp_path):
