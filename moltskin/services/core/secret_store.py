@@ -1,12 +1,27 @@
-"""Encrypt proxy passwords at rest.
+"""Encrypt proxy passwords, vault secrets, and 2FA seeds at rest.
 
-The master key lives beside the database with mode 0600. A platform keychain
-adapter can replace this file later without changing the database format.
+Supports OS-backed master key protection while preserving 100% backward
+compatibility with existing ``data/proxy.key`` installations:
+
+- macOS: stores newly generated master keys in macOS Keychain via ``security``
+  and writes only a non-secret ``proxy.key.ref`` pointer inside ``DATA_DIR``.
+- Windows: protects newly generated master keys with Win32 DPAPI
+  (``CryptProtectData`` / ``CryptUnprotectData``, current-user scope) inside
+  ``proxy.key.dpapi`` so copying ``DATA_DIR`` to another host cannot decrypt it.
+- Linux / headless / CI / ``MOLTSKIN_KEY_BACKEND=file``: falls back cleanly to
+  ``data/proxy.key`` with POSIX mode ``0600``.
 """
 
 from __future__ import annotations
 
+import base64
+import ctypes
+from ctypes import wintypes
+import hashlib
 import os
+from pathlib import Path
+import subprocess
+import sys
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -14,24 +29,188 @@ from . import config
 
 PREFIX = "enc:v1:"
 KEY_NAME = "proxy.key"
+KEYCHAIN_REF_NAME = "proxy.key.ref"
+DPAPI_NAME = "proxy.key.dpapi"
+KEYCHAIN_SERVICE = "org.moltskin.master-key"
+DPAPI_PREFIX = "dpapi:v1:"
 
 
-def key_path():
+def key_path() -> Path:
     return config.DATA_DIR / KEY_NAME
+
+
+def keychain_ref_path() -> Path:
+    return config.DATA_DIR / KEYCHAIN_REF_NAME
+
+
+def dpapi_key_path() -> Path:
+    return config.DATA_DIR / DPAPI_NAME
+
+
+def _backend_preference() -> str:
+    return os.environ.get("MOLTSKIN_KEY_BACKEND", "auto").strip().lower()
+
+
+def _keychain_account_for(data_dir: Path) -> str:
+    digest = hashlib.sha256(str(data_dir.resolve()).encode("utf-8")).hexdigest()[:16]
+    return f"moltskin-{digest}"
+
+
+def _is_temp_dir(path: Path) -> bool:
+    s = str(path.resolve()).lower()
+    return any(tok in s for tok in ("/tmp/", "/var/folders/", "\\temp\\", "pytest"))
+
+
+def _macos_keychain_read(account: str) -> bytes | None:
+    if sys.platform != "darwin":
+        return None
+    proc = subprocess.run(
+        ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout.strip().encode("ascii")
+    return raw or None
+
+
+def _macos_keychain_write(account: str, key: bytes) -> bool:
+    if sys.platform != "darwin":
+        return False
+    proc = subprocess.run(
+        [
+            "security",
+            "add-generic-password",
+            "-U",
+            "-s",
+            KEYCHAIN_SERVICE,
+            "-a",
+            account,
+            "-w",
+            key.decode("ascii"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+class _DataBlob(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _win_dpapi_protect(plaintext: bytes) -> bytes | None:
+    if sys.platform != "win32":
+        return None
+    try:
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        buf = ctypes.create_string_buffer(plaintext)
+        in_blob = _DataBlob(len(plaintext), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        out_blob = _DataBlob()
+        # CRYPTPROTECT_UI_FORBIDDEN = 0x1
+        if not crypt32.CryptProtectData(
+            ctypes.byref(in_blob), None, None, None, None, 0x1, ctypes.byref(out_blob)
+        ):
+            return None
+        try:
+            return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+        finally:
+            kernel32.LocalFree(out_blob.pbData)
+    except (AttributeError, OSError):
+        return None
+
+
+def _win_dpapi_unprotect(ciphertext: bytes) -> bytes | None:
+    if sys.platform != "win32":
+        return None
+    try:
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        buf = ctypes.create_string_buffer(ciphertext)
+        in_blob = _DataBlob(len(ciphertext), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        out_blob = _DataBlob()
+        if not crypt32.CryptUnprotectData(
+            ctypes.byref(in_blob), None, None, None, None, 0x1, ctypes.byref(out_blob)
+        ):
+            return None
+        try:
+            return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+        finally:
+            kernel32.LocalFree(out_blob.pbData)
+    except (AttributeError, OSError):
+        return None
+
+
+def key_storage_mode() -> str:
+    """Report which key protection backend is currently backing ``DATA_DIR``."""
+    if keychain_ref_path().is_file():
+        return "macos-keychain"
+    if dpapi_key_path().is_file():
+        return "windows-dpapi"
+    return "file-0600"
 
 
 def _master_key() -> bytes:
     config.ensure_dirs()
-    path = key_path()
-    try:
-        key = path.read_bytes().strip()
-    except FileNotFoundError:
-        key = Fernet.generate_key()
-        path.write_bytes(key)
-        path.chmod(0o600)
+    pref = _backend_preference()
+    plain_path = key_path()
+    ref_path = keychain_ref_path()
+    dpapi_path = dpapi_key_path()
+
+    # 1. Existing OS-backed Keychain reference (macOS)
+    if ref_path.is_file() and pref != "file":
+        ref_text = ref_path.read_text(encoding="ascii").strip()
+        account = ref_text.removeprefix("keychain:") or _keychain_account_for(config.DATA_DIR)
+        loaded = _macos_keychain_read(account)
+        if loaded:
+            return loaded
+
+    # 2. Existing OS-backed DPAPI blob (Windows)
+    if dpapi_path.is_file() and pref != "file":
+        raw_text = dpapi_path.read_text(encoding="ascii").strip()
+        if raw_text.startswith(DPAPI_PREFIX):
+            blob = base64.b64decode(raw_text[len(DPAPI_PREFIX):])
+            loaded = _win_dpapi_unprotect(blob)
+            if loaded:
+                return loaded.strip()
+
+    # 3. Existing legacy plaintext 0600 key file (backward-compatible)
+    if plain_path.is_file():
+        key = plain_path.read_bytes().strip()
+        if not key:
+            raise ValueError("代理密钥文件为空")
         return key
-    if not key:
-        raise ValueError("代理密钥文件为空")
+
+    # 4. Provision a new master key (prefer OS backend unless forced to file or temp dir in auto mode)
+    key = Fernet.generate_key()
+    allow_os = pref in {"os", "keychain", "dpapi"} or (pref == "auto" and not _is_temp_dir(config.DATA_DIR))
+
+    if allow_os and sys.platform == "darwin":
+        account = _keychain_account_for(config.DATA_DIR)
+        if _macos_keychain_write(account, key):
+            ref_path.write_text(f"keychain:{account}\n", encoding="ascii")
+            try:
+                ref_path.chmod(0o600)
+            except OSError:
+                pass
+            return key
+
+    if allow_os and sys.platform == "win32":
+        protected = _win_dpapi_protect(key)
+        if protected is not None:
+            encoded = DPAPI_PREFIX + base64.b64encode(protected).decode("ascii") + "\n"
+            dpapi_path.write_text(encoded, encoding="ascii")
+            return key
+
+    plain_path.write_bytes(key)
+    try:
+        plain_path.chmod(0o600)
+    except OSError:
+        pass
     return key
 
 
@@ -69,9 +248,9 @@ def decrypt(value: str | None, key: bytes | None = None) -> str | None:
 
 
 def ensure_key_file_mode() -> None:
-    path = key_path()
-    if path.exists():
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+    for path in (key_path(), keychain_ref_path()):
+        if path.exists():
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass

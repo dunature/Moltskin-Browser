@@ -1,37 +1,45 @@
 # Contributing to Moltskin
 
-Thanks for helping. Moltskin is a local-first multi-profile browser manager built on
-[Camoufox](https://github.com/daijro/camoufox).
+Thanks for contributing! Moltskin is a local-first multi-profile browser workspace built around a pinned, custom-patched Chromium engine (`chromium/patches/0001`–`0042`), a local FastAPI control service (`moltskin/`), a zero-build web panel (`web/`), and early-alpha native mobile clients (`apps/ios/`, `apps/android/`).
 
 ## Development setup
 
 ```bash
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/camoufox fetch
-.venv/bin/uvicorn moltskin.services.core.main:app --host 127.0.0.1 --port 8765
+uv run uvicorn moltskin.services.core.main:app --host 127.0.0.1 --port 8765
 ```
 
-Open <http://127.0.0.1:8765>. API docs: <http://127.0.0.1:8765/docs>.
+Open <http://127.0.0.1:8765>. Interactive API docs: <http://127.0.0.1:8765/docs>.
 
-## Tests
+To build the custom Chromium engine from source, see:
+- macOS / Linux: [chromium/README.md](chromium/README.md) & [chromium/build_linux.py](chromium/build_linux.py)
+- Windows x64: [WINDOWS_AGENT_GUIDE.md](WINDOWS_AGENT_GUIDE.md) & [chromium/build_windows.py](chromium/build_windows.py)
+
+## Tests & lint gates (required before every PR)
 
 ```bash
-.venv/bin/python moltskin/tests/test_m0.py
-.venv/bin/python moltskin/tests/test_m0.py --headful
+# Lint gate (must match .github/workflows/ci.yml)
+uv tool run ruff check --select E9,F chromium moltskin tests
+
+# Core Python test suite
+uv run pytest -q
 ```
+
+If you touch mobile packages:
+- iOS (`apps/ios/MoltskinKit`): `cd apps/ios/MoltskinKit && swift test`
+- Android (`apps/android/core`): `cd apps/android && ./gradlew :core:test`
 
 ## Pull requests
 
-- Keep changes scoped. One concern per PR.
-- Do not modify the `camoufox/` upstream clone in this repository.
-- Add or update tests when behaviour changes.
-- Update `README.md` / `README.zh-CN.md` when user-facing behaviour changes.
-- Run `ruff check --select E9,F services` before submitting.
+- Keep changes scoped to one concern per PR.
+- Add or update unit/integration tests whenever behavior changes.
+- Keep `README.md`, `README.zh-CN.md`, and `chromium/fingerprint-coverage.md` accurate — describe technical mechanisms and verified scope rather than making unverified outcome guarantees.
+- Never commit build outputs (`dist/`, `out/`, `*.exe`, `*.apk`), local profile data (`data/`), proxy credentials, or API keys.
 
 ## Code style
 
-- Python 3.10+ typing, `from __future__ import annotations`.
-- No new dependencies without a reason.
-- UI: plain HTML/CSS/JS, no build step, no framework.
-- Never log proxy passwords, cookies, or API tokens.
+- Python 3.10+ typing with `from __future__ import annotations`.
+- Keep runtime dependencies minimal and cross-platform (`platforms/macos.py`, `platforms/windows.py`, `platforms/posix.py`).
+- Desktop panel UI (`web/`): plain HTML/CSS/JS, zero build step.
+- Never log proxy passwords, vault secrets, cookies, or API tokens.

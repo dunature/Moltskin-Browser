@@ -17,7 +17,7 @@ import os
 import sqlite3
 from typing import Any
 
-from . import chromium_presets, config, db, geoip, proxy_checker, secret_store, social_accounts, vault as secret_vault
+from . import chromium_presets, config, db, proxy_checker, secret_store, social_accounts, vault as secret_vault
 
 AI_WEB_GROUP_ID = "grp_preset_ai_web"
 AI_WEB_GROUP_NAME = "AI · 防封稳定环境"

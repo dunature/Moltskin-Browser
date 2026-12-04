@@ -52,7 +52,16 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview — Native Anti-Detect Browser & Multi-Window AI Studio">
 </p>
 
-**Moltskin** is a local-first, open-source anti-detect browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**42 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in multi-language control panel (**English, 简体中文, 日本語, Español, Português, Français**).
+**Moltskin** is a local-first, open-source multi-profile browser and multi-window AI automation studio built on a custom-patched **Chromium `158.0.8127.88`** engine (**42 auditable C++ patches**). All browser profiles, `Fernet`-encrypted credentials, 2FA secrets, Cookies, and per-window AI memories stay **100% on your local machine** (`SQLite WAL`) — with a built-in 20-language control panel (including bidirectional Arabic/Persian RTL).
+
+> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta. Its 42-patch Chromium engine and proxy/isolation checks are designed to improve **cross-API fingerprint consistency and environment hygiene**, not to guarantee immunity from third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md) and [SECURITY.md](SECURITY.md) for verified scope and security boundaries.
+
+| Platform | Status | Engine / Packaging |
+| :--- | :--- | :--- |
+| **macOS (`arm64`)** | **Beta** | 42-patch Chromium `158.0.8127.88` · Developer ID signed & notarized `.dmg` |
+| **Windows (`x64`)** | **Beta** | 42-patch Chromium `158.0.8127.88` · `Moltskin.exe` + Portable `.zip` / Inno Setup `.exe` (unsigned) |
+| **Linux (`x86_64`)** | **Beta (Source)** | 42-patch Chromium `158.0.8127.88` · build via `chromium/build_linux.py` |
+| **iOS / Android** | **Early Alpha** | Native mobile clients in `apps/ios/` & `apps/android/` (not yet packaged for release; distinct from desktop C++ Chromium) |
 
 ---
 
@@ -81,10 +90,10 @@ A single natural-language prompt coordinates **multiple isolated browser environ
 
 ## Five Specialized Workspaces
 
-| 30 Built-In Platforms & Multi-Account Auto-Login | AI Anti-Ban Studio & 5-Gate Live Environment Check |
+| 30 Built-In Platforms & Multi-Account Auto-Login | AI Web Environment Studio & 5-Gate Diagnostics |
 | :---: | :---: |
-| <img src="docs/screenshots/en/create-profile.png" alt="30 Built-In Social, Store, AI & Email Platforms"> | <img src="docs/screenshots/en/ai-web-hub.png" alt="AI Anti-Ban Windows & 5-Gate Environment Check"> |
-| Bind **Social, E-Commerce, AI & Email** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `Work Mail`) on a single profile with domain-matched credentials & live 2FA autofill. | Dedicated hardened windows for **Claude, ChatGPT, Gemini, Grok, Perplexity & DeepSeek** with native GPU personas, exit-IP drift locks, and 1-click 5-gate diagnostics. |
+| <img src="docs/screenshots/en/create-profile.png" alt="30 Built-In Social, Store, AI & Email Platforms"> | <img src="docs/screenshots/en/ai-web-hub.png" alt="AI Web Environment Studio & 5-Gate Diagnostics"> |
+| Bind **Social, E-Commerce, AI & Email** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `Work Mail`) on a single profile with domain-matched credentials & live 2FA autofill. | Dedicated isolated windows for **Claude, ChatGPT, Gemini, Grok, Perplexity & DeepSeek** with same-host GPU personas, exit-IP drift locks, and 1-click 5-gate diagnostics. |
 
 | Local `Fernet` Password Vault & Live 2FA Codes | Residential Proxy Pool & 1-Click `curl` Parser |
 | :---: | :---: |
@@ -94,7 +103,7 @@ A single natural-language prompt coordinates **multiple isolated browser environ
 ### Workspace Capabilities at a Glance
 
 1. **Profiles & Dedicated Email Windows**: Manage isolated desktop & mobile (`Android` / `iOS`) environments across **30 built-in platforms**, including first-class **Email Windows** (`Gmail`, `Outlook`, `Proton`, `Yahoo`, `Work Mail`), multi-window tiling, isolated-world **Synchronizer**, and non-destructive shared bookmark bars.
-2. **AI Web Studio (`#/ai-web-hub`)**: Prevents **OpenAI Sentinel PoW degradation**, **Cloudflare Turnstile loops**, and **Claude region/IP bans** via zero-noise same-host hardware personas, strict `webrtc_policy='proxy'`, exit-IP drift locks, and a real-time **5-Gate Environment Check** (Proxy & Region, Residential ISP vs. Datacenter ASN, IP Drift & Multi-Account Collision, Native GPU Persona, WebRTC & Locale).
+2. **AI Web Studio (`#/ai-web-hub`)**: Dedicated isolated profiles for **Claude, ChatGPT, Gemini, Grok, Perplexity & DeepSeek** combining same-host hardware personas, strict `webrtc_policy='proxy'`, exit-IP drift locks, and a **5-Gate Environment Check** (Proxy & Region, Residential ISP vs. Datacenter ASN, IP Drift & Multi-Account Collision, Native GPU Persona, WebRTC & Locale) to reduce observable environment anomalies.
 3. **Cross-Border E-Commerce Isolation (`#/ecommerce-hub`)**: Dedicated 1-store-1-IP isolation for **Amazon, TikTok Shop, Shopify, Shopee, Temu, eBay, Etsy, and Walmart** — featuring pre-launch proxy IP preflight checks, shared-IP collision blocking, Cookie import, live seller 2FA codes, and built-in seller central bookmarks.
 4. **Web Scraper & Lead Extractor (`#/scraper-hub`)**: Real-browser multi-window rotation scraping (automatically excluding protected stores, AI chats, and private email windows) with **3 source modes** (`URLs + {1..N} pagination`, `Keyword Search` across Google/TikTok/YouTube/Reddit/X/Amazon/GitHub/Bing, `2-Level Directory Sublink Crawling`), **AI Custom Prompt Extraction**, automatic email/phone mining, **Markdown full-text + PNG screenshot archiving**, and Excel (CSV) / JSONL export.
 5. **Social Media Ops & Memory Pool (`#/social-analytics`)**: Account overview with live follower sync, visual **Post Calendar** (drag-and-drop video/image/caption scheduling), automated **Cookie Warm-up** journeys, competitor/lead radar, and a **Time-Sliced Memory Pool** that hibernates idle Chromium processes while preserving open tabs and login sessions.

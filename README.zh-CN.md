@@ -48,8 +48,17 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin v0.9 产品全景 — 自研防关联指纹浏览器与多窗口 AI 实时编排中控">
+  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 产品全景 — 自研多环境隔离浏览器与多窗口 AI 实时编排中控">
 </p>
+
+> **当前阶段与适用边界（Beta）**：Moltskin 处于早期 Beta 迭代阶段，适合技术研究、二次开发、内部 QA 与测试账号试点；暂不建议在未经独立安全审计与备份演练前直接托付高价值主号。42 个 C++ 补丁聚焦于**跨接口指纹一致性与环境隔离控制**，不对第三方平台内部风控作结果保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md) 与 [SECURITY.md](SECURITY.md)。
+
+| 平台 | 当前成熟度 | 内核与分发形态 |
+| :--- | :--- | :--- |
+| **macOS (`arm64`)** | **Beta** | 42 补丁自研 Chromium `158.0.8127.88` · Developer ID 签名公证 `.dmg` |
+| **Windows (`x64`)** | **Beta** | 42 补丁自研 Chromium `158.0.8127.88` · `Moltskin.exe` + 便携 `.zip` / Inno Setup `.exe`（暂未做商业代码签名） |
+| **Linux (`x86_64`)** | **Beta（源码）** | 42 补丁自研 Chromium `158.0.8127.88` · 通过 `chromium/build_linux.py` 编译 |
+| **iOS / Android** | **Early Alpha** | 原生移动端工程（`apps/ios/`、`apps/android/`），暂不发正式安装包，架构独立于桌面端 C++ 内核 |
 
 ---
 
@@ -79,7 +88,7 @@
 ## 五大业务工作空间
 
 1. **基础环境与独立邮箱窗口**：内置 **30 个主流平台**（覆盖海外社媒、跨境电商、AI 网页及 **Gmail / Outlook / Proton / Yahoo / 企业邮箱**），支持一窗多平台独立账密与实时 6 位 2FA 动态码自动匹配填入。
-2. **AI 网页防封与防降智工作台（`#/ai-web-hub`）**：专为 **Claude、ChatGPT、Gemini、Grok、Perplexity、DeepSeek** 打造同宿主零噪点真机 GPU 画像、WebRTC 强制走代理、固定出口 IP 防跳锁，以及一键 **五项环境检测**（代理地区、住宅宽带 vs 机房 IP 识别、防跳 IP、真机画像、WebRTC 防泄露）。
+2. **AI 网页环境一致性工作台（`#/ai-web-hub`）**：面向 **Claude、ChatGPT、Gemini、Grok、Perplexity、DeepSeek** 提供同宿主零噪点真机 GPU 画像、WebRTC 强制走代理、固定出口 IP 漂移锁，以及一键 **五项环境自检**（代理地区、住宅宽带 vs 机房 IP 识别、出口 IP 漂移、真机画像、WebRTC 防泄露），降低可观测环境异常。
 3. **跨境电商店铺防关联（`#/ecommerce-hub`）**：覆盖 **Amazon、TikTok Shop、Shopify、Shopee、Temu、eBay、Etsy、Walmart**，支持一店一固定 IP、打开前先测代理 IP、导入 Cookie 免登录与卖家书签栏。
 4. **网页数据采集工作台（`#/scraper-hub`）**：支持按网址（含 `{1..N}` 自动翻页）、按关键词搜索（8 大平台）、抓目录子链接 3 种来源模式，内置 **AI 按要求自由提取**、自动挖邮箱/电话、Markdown 全文与网页截图归档。
 5. **社媒运营与时间片内存池（`#/social-analytics`）**：支持账号粉丝自动同步、定时发帖日历、自动养号、竞品与询盘监听，以及空闲窗口自动保存标签页与 Cookie 休眠释放内存。

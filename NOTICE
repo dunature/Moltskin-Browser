@@ -3,7 +3,7 @@ Copyright (c) 2026 Orlando Liu and Moltskin contributors
 Licensed under the MIT License (see LICENSE).
 
 Browser Engine:
-Moltskin Chromium (custom C++ patch set 0001..0041 applied to upstream Chromium)
+Moltskin Chromium (custom C++ patch set 0001..0042 applied to upstream Chromium)
   https://www.chromium.org/
   BSD-3-Clause License and third-party licenses bundled in Chromium's
   `about:credits` (`chrome://credits`).
