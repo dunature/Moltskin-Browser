@@ -1,0 +1,290 @@
+"""社媒运营管理壳子与 7/14 天阶梯养号剧本库 API 路由。"""
+
+from __future__ import annotations
+
+import base64
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from ..core import db, launcher, social_ops
+
+router = APIRouter(tags=["social-ops"])
+
+
+@router.get("/api/v1/social-ops/calendar")
+def api_list_calendar_tasks(
+    domain: str = "social",
+    month: str | None = None,
+    profile_id: str | None = None,
+    status: str | None = None,
+):
+    return {
+        "data": social_ops.list_calendar_tasks(
+            domain=domain, month=month, profile_id=profile_id, status=status
+        )
+    }
+
+
+@router.post("/api/v1/social-ops/calendar", status_code=201)
+def api_create_calendar_task(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_calendar_task(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/calendar/batch", status_code=201)
+def api_batch_create_calendar_tasks(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.batch_create_calendar_tasks(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/media", status_code=201)
+async def api_upload_social_media(request: Request, filename: str = ""):
+    ctype = (request.headers.get("content-type") or "").lower()
+    try:
+        if "application/json" in ctype:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("请求体须为 JSON 对象")
+            file_path = str(body.get("file_path") or "").strip()
+            if file_path:
+                return {"data": social_ops.ingest_local_media_file(file_path)}
+            b64 = str(body.get("data_base64") or "").strip()
+            fname = str(body.get("filename") or filename or "media.mp4").strip()
+            if not b64:
+                raise ValueError("请提供 file_path 或 data_base64")
+            raw_bytes = base64.b64decode(b64)
+            return {"data": social_ops.save_media_bytes(fname, raw_bytes)}
+        fname = (filename or request.headers.get("x-filename") or "upload.mp4").strip()
+        raw_bytes = await request.body()
+        return {"data": social_ops.save_media_bytes(fname, raw_bytes)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_MEDIA", "message": str(exc)}})
+
+
+@router.get("/api/v1/social-ops/media/{asset_id}")
+def api_get_social_media_asset(asset_id: str):
+    try:
+        target, mime = social_ops.get_media_file_path(asset_id)
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    return FileResponse(target, media_type=mime)
+
+
+@router.patch("/api/v1/social-ops/calendar/{task_id}")
+def api_update_calendar_task(task_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.update_calendar_task(task_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.delete("/api/v1/social-ops/calendar/{task_id}")
+def api_delete_calendar_task(task_id: str):
+    ok = social_ops.delete_calendar_task(task_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "任务不存在"}})
+    return {"data": {"deleted": True, "id": task_id}}
+
+
+@router.post("/api/v1/social-ops/calendar/{task_id}/run")
+def api_run_calendar_task(task_id: str):
+    try:
+        return {"data": social_ops.execute_calendar_task(task_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.get("/api/v1/social-ops/analytics")
+def api_get_social_analytics(platform: str = "all"):
+    launcher.reap_stale()
+    return {"data": social_ops.get_analytics_dashboard(platform_filter=platform)}
+
+
+@router.get("/api/v1/social-ops/analytics/export.csv")
+def api_export_social_analytics_csv():
+    csv_text = "\ufeff" + social_ops.export_analytics_csv()
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-social-analytics.csv"'},
+    )
+
+
+@router.post("/api/v1/social-ops/accounts/{profile_id}/snapshot", status_code=201)
+def api_record_account_snapshot(profile_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.record_account_snapshot(profile_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/accounts/{profile_id}/inspect")
+def api_inspect_social_account(profile_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.inspect_profile_health_and_metrics(
+                profile_id, auto_launch_slice=bool(body.get("auto_launch_slice", False))
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/accounts/inspect-all")
+def api_inspect_all_social_accounts(payload: dict[str, Any] | None = None):
+    body = payload or {}
+    auto_slice = bool(body.get("auto_launch_slice", False))
+    with db.session() as conn:
+        rows = conn.execute("SELECT id FROM profiles ORDER BY created_at ASC").fetchall()
+    inspected: list[dict[str, Any]] = []
+    for r in rows:
+        try:
+            inspected.append(
+                social_ops.inspect_profile_health_and_metrics(r["id"], auto_launch_slice=auto_slice)
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    return {"data": {"inspected_count": len(inspected), "snapshots": inspected}}
+
+
+@router.get("/api/v1/social-ops/competitors")
+def api_list_competitors(platform: str = "all"):
+    return {"data": social_ops.list_competitors(platform=platform)}
+
+
+@router.post("/api/v1/social-ops/competitors", status_code=201)
+def api_create_competitor(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_competitor(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.delete("/api/v1/social-ops/competitors/{comp_id}")
+def api_delete_competitor(comp_id: str):
+    ok = social_ops.delete_competitor(comp_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "竞品记录不存在"}})
+    return {"data": {"deleted": True, "id": comp_id}}
+
+
+@router.get("/api/v1/social-ops/signals")
+def api_list_signals(sentiment: str = "all", status: str = "all"):
+    return {"data": social_ops.list_signals(sentiment=sentiment, status=status)}
+
+
+@router.post("/api/v1/social-ops/signals", status_code=201)
+def api_create_signal(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.create_signal(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.patch("/api/v1/social-ops/signals/{sig_id}")
+def api_update_signal(sig_id: str, payload: dict[str, Any]):
+    try:
+        return {
+            "data": social_ops.update_signal_status(
+                sig_id,
+                str(payload.get("status") or "followed_up"),
+                payload.get("ai_suggested_reply"),
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.get("/api/v1/social-ops/warmup")
+def api_list_social_warmup():
+    return {"data": social_ops.list_warmup_plans()}
+
+
+@router.post("/api/v1/social-ops/warmup", status_code=201)
+def api_enroll_social_warmup(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.enroll_warmup_plan(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/warmup/templates", status_code=201)
+def api_create_custom_warmup_template(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.save_custom_warmup_template(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.put("/api/v1/social-ops/warmup/templates/{tpl_key}")
+def api_update_custom_warmup_template(tpl_key: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.save_custom_warmup_template(payload, tpl_key=tpl_key)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.delete("/api/v1/social-ops/warmup/templates/{tpl_key}")
+def api_delete_custom_warmup_template(tpl_key: str):
+    try:
+        ok = social_ops.delete_custom_warmup_template(tpl_key)
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "自定义模版不存在"}})
+    return {"data": {"deleted": True, "key": tpl_key}}
+
+
+@router.patch("/api/v1/social-ops/warmup/{plan_id}")
+def api_update_social_warmup(plan_id: str, payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.update_warmup_plan(plan_id, payload)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/warmup/{plan_id}/advance")
+def api_advance_social_warmup(plan_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.advance_warmup_day(
+                plan_id, auto_launch_slice=bool(body.get("auto_launch_slice", False))
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.post("/api/v1/social-ops/warmup/{plan_id}/schedule-week", status_code=201)
+def api_schedule_warmup_week(plan_id: str, payload: dict[str, Any] | None = None):
+    body = payload or {}
+    try:
+        return {
+            "data": social_ops.generate_warmup_calendar_tasks(
+                plan_id, days_ahead=int(body.get("days_ahead") or 5)
+            )
+        }
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+
+
+@router.delete("/api/v1/social-ops/warmup/{plan_id}")
+def api_delete_social_warmup(plan_id: str):
+    ok = social_ops.delete_warmup_plan(plan_id)
+    if not ok:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "养号计划不存在"}})
+    return {"data": {"deleted": True, "id": plan_id}}
