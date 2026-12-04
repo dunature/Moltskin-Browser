@@ -280,6 +280,9 @@ def build_bundle(
         _copy_python(Path(python_dir), destination / "python")
     if launcher is not None:
         shutil.copy2(Path(launcher), destination / "Moltskin.exe")
+    icon = root / "release" / "windows" / "moltskin.ico"
+    if icon.is_file():
+        shutil.copy2(icon, destination / "moltskin.ico")
     (destination / "VERSION").write_text(f"{version}\n", encoding="ascii", newline="\r\n")
     write_launchers(destination)
     size = sum(path.stat().st_size for path in destination.rglob("*") if path.is_file())

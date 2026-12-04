@@ -1,14 +1,16 @@
-// Moltskin.exe - Windows launcher for the packaged control panel.
+// Moltskin.exe - Native Windows x64 launcher for the packaged control panel.
 //
 // Double-clicking this file starts the bundled portable Python, which serves
 // the local API and opens the Chromium app window for the control panel. It is
 // the Windows equivalent of the macOS Moltskin.app entry point.
 //
-// Build (from a Developer Command Prompt):
-//   cl /nologo /O2 /EHsc /DUNICODE /D_UNICODE launcher.cpp /link /SUBSYSTEM:WINDOWS
+// Build (from a Developer Command Prompt for VS 2022 x64):
+//   rc /nologo launcher.rc
+//   cl /nologo /O2 /EHsc /DUNICODE /D_UNICODE launcher.cpp launcher.res ^
+//      /Fe:Moltskin.exe /link /SUBSYSTEM:WINDOWS
 //
 // The resulting Moltskin.exe expects this portable layout next to itself:
-//   Chromium\chrome.exe
+//   Browser\chrome.exe
 //   python\pythonw.exe
 //   chromium\open_panel.py
 //   moltskin\ platforms\ web\
@@ -40,11 +42,26 @@ void Fail(const std::wstring& message) {
   MessageBoxW(nullptr, message.c_str(), L"Moltskin", MB_OK | MB_ICONERROR);
 }
 
+void WriteAclSentinel(const std::wstring& sentinel) {
+  HANDLE h = CreateFileW(sentinel.c_str(), GENERIC_WRITE, 0, nullptr,
+                         CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    const char tag[] = "ok\n";
+    DWORD written = 0;
+    WriteFile(h, tag, sizeof(tag) - 1, &written, nullptr);
+    CloseHandle(h);
+  }
+}
+
 // Chromium's AppContainer sandbox needs read/execute access to Browser\, but a
-// portable folder extracted from a ZIP only grants the current user. Chrome's
-// installer adds this ACE itself; do the same on first launch. Failure is not
-// fatal (the folder may be read-only or already granted).
-void GrantSandboxAccess(const std::wstring& root) {
+// portable folder extracted from a ZIP only grants the current user. Run icacls
+// once on first launch and cache a hidden sentinel so subsequent launches are
+// instantaneous.
+void GrantSandboxAccessOnce(const std::wstring& root) {
+  const std::wstring sentinel = root + L"\\Browser\\.moltskin-acl-ok";
+  if (FileExists(sentinel)) {
+    return;
+  }
   wchar_t system_dir[MAX_PATH] = {};
   if (GetSystemDirectoryW(system_dir, MAX_PATH) == 0) {
     return;
@@ -62,13 +79,18 @@ void GrantSandboxAccess(const std::wstring& root) {
     return;
   }
   WaitForSingleObject(process.hProcess, 30000);
+  DWORD exit_code = 1;
+  GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
+  if (exit_code == 0) {
+    WriteAclSentinel(sentinel);
+  }
 }
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmd_line, int) {
   wchar_t module_path[MAX_PATH * 4] = {};
   const DWORD length = GetModuleFileNameW(nullptr, module_path, ARRAYSIZE(module_path));
   if (length == 0 || length == ARRAYSIZE(module_path)) {
@@ -103,14 +125,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   SetDefaultEnv(L"MOLTSKIN_DATA_DIR", root + L"\\data");
   SetDefaultEnv(L"MOLTSKIN_ROOT", root);
 
-  GrantSandboxAccess(root);
+  GrantSandboxAccessOnce(root);
 
   std::wstring command = L"\"" + pythonw + L"\" \"" + script + L"\" --show-errors";
+  if (cmd_line != nullptr && cmd_line[0] != L'\0') {
+    command += L" ";
+    command += cmd_line;
+  }
+
   STARTUPINFOW startup = {};
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process = {};
-  if (!CreateProcessW(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr,
-                      root.c_str(), &startup, &process)) {
+  if (!CreateProcessW(nullptr, &command[0], nullptr, nullptr, FALSE,
+                      CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process)) {
     Fail(L"Could not start the control panel (error " +
          std::to_wstring(GetLastError()) + L").");
     return 1;

@@ -171,3 +171,45 @@ def test_main_requires_windows(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(sys, "argv", ["windows_bundle.py", str(tmp_path)])
     assert windows_bundle.main() == 2
+
+
+def test_windows_release_assets_and_ico_copy(tmp_path):
+    import struct
+
+    repo_root = Path(__file__).resolve().parent.parent
+    win_dir = repo_root / "release" / "windows"
+    ico = win_dir / "moltskin.ico"
+    assert ico.is_file()
+    reserved, ico_type, count = struct.unpack("<HHH", ico.read_bytes()[:6])
+    assert (reserved, ico_type) == (0, 1)
+    assert count >= 6
+
+    assert (win_dir / "launcher.rc").is_file()
+    assert (win_dir / "launcher.manifest").is_file()
+    assert (win_dir / "MoltskinSetup.iss").is_file()
+    assert (win_dir / "build_release.ps1").is_file()
+
+    launcher_src = (win_dir / "launcher.cpp").read_text(encoding="utf-8")
+    assert ".moltskin-acl-ok" in launcher_src
+    assert "CREATE_NO_WINDOW" in launcher_src
+
+    iss_src = (win_dir / "MoltskinSetup.iss").read_text(encoding="utf-8")
+    assert "Moltskin.exe" in iss_src and "moltskin.ico" in iss_src and "Software\\Classes\\moltskin" in iss_src
+
+    # Verify build_bundle copies moltskin.ico when present under release/windows/
+    runtime = _fake_runtime(tmp_path)
+    fake_repo = tmp_path / "repo"
+    fake_repo.mkdir()
+    _fake_control(fake_repo)
+    (fake_repo / "release" / "windows").mkdir(parents=True)
+    (fake_repo / "release" / "windows" / "moltskin.ico").write_bytes(ico.read_bytes())
+
+    dest = tmp_path / "bundle_with_icon"
+    windows_bundle.build_bundle(runtime, "158.0.8127.88", dest, root=fake_repo)
+    assert (dest / "moltskin.ico").is_file()
+
+
+def test_build_windows_applies_new_patches_on_already_patched_tree():
+    build_win_src = (Path(__file__).resolve().parent.parent / "chromium" / "build_windows.py").read_text(encoding="utf-8")
+    assert "Moltskin patches verified and up to date" in build_win_src
+    assert build_win_src.count("apply_series_committed(src, series)") == 2

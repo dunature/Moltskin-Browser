@@ -166,7 +166,12 @@ def build(checkout: Path, *, jobs: int, prepared: bool) -> None:
                 "this checkout has commits on top of the pinned revision but no Windows support; "
                 "reset it to the pinned commit and rerun"
             )
-        print("Moltskin patches are already committed; skipping sync and patch application.", flush=True)
+        series = sorted(
+            patch for patch in (MODULE / "patches").glob("*.patch")
+            if patch.name != windows_support.PATCH_PATH.name
+        )
+        apply_series_committed(src, series)
+        print("Moltskin patches verified and up to date; skipping gclient sync.", flush=True)
 
     output = src / OUTPUT
     write_args(output)
