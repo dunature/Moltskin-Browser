@@ -7,8 +7,8 @@
 ### 自研 Chromium 158 防關聯指紋瀏覽器 · 本機優先多視窗 AI 並行中控
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
+  <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** 是基於自研修補版 **Chromium `158.0.8127.88`**（內建 **42 個可稽核 C++ 源碼修補檔**）打造的開源防關聯指紋瀏覽器與多視窗 AI 自動化工作台。所有瀏覽器設定檔、`Fernet` 本機加密憑證、2FA 金鑰、Cookie 與 AI 獨立記憶均 **100% 儲存在本機**（`SQLite WAL`），原生內建 **20 種完整介面語言**（含繁體中文、簡體中文、English、日本語、한국어、Русский、Português、Tiếng Việt、Deutsch、Español、Français、Türkçe、Bahasa Indonesia）。
+**Moltskin** 是基於自研修補版 **Chromium `159.0.8154.59`**（內建 **10 個可稽核 C++ 源碼修補檔**）打造的開源防關聯指紋瀏覽器與多視窗 AI 自動化工作台。所有瀏覽器設定檔、`Fernet` 本機加密憑證、2FA 金鑰、Cookie 與 AI 獨立記憶均 **100% 儲存在本機**（`SQLite WAL`），原生內建 **20 種完整介面語言**（含繁體中文、簡體中文、English、日本語、한국어、Русский、Português、Tiếng Việt、Deutsch、Español、Français、Türkçe、Bahasa Indonesia）。
 
 ---
 
 ## 核心特性（v0.11）
 
-1. **42 項 Chromium C++ 核心修補（`0001`–`0042`）**：零 `Runtime.enable` 隔離世界無痕 CDP 控制、Blink 底層移除 `navigator.webdriver`、邊緣感知 Canvas 微噪聲、靜音保護 Audio 微噪聲、WebRTC 強制走代理出口，以及跨平台獨立時區與字體隔離。
+1. **10 項 Chromium C++ 核心修補（`0001`–`0010`）**：零 `Runtime.enable` 隔離世界無痕 CDP 控制、Blink 底層移除 `navigator.webdriver`、邊緣感知 Canvas 微噪聲、靜音保護 Audio 微噪聲、WebRTC 強制走代理出口，以及跨平台獨立時區與字體隔離。
 2. **30 種內建平台與獨立信箱視窗**：完整涵蓋社群矩陣、跨境電商、AI 平台與 **Gmail / Outlook / Proton / Yahoo / 企業信箱** 專用視窗，支援多網域加密帳密與即時 6 位數 2FA 自動擬人填入。
 3. **AI 網頁工作台（防封鎖、防降智與 5 門禁即時檢測）**：為 **Claude、ChatGPT、Gemini、Grok、Perplexity、DeepSeek** 提供宿主原生 GPU 指紋、固定出口 IP 防飄移鎖定及住宅 ISP / 機房 ASN 即時檢測。
 4. **跨境電商店鋪隔離與網頁擷取工作台**：Amazon / Shopify / TikTok Shop / Shopee 等一店一固定 IP 開店前安全檢測，搭配支援關鍵字搜尋、自動翻頁、子連結深挖與 AI 結構化擷取的多視窗輪替爬蟲。
@@ -60,7 +60,7 @@
 
 ## 快速開始
 
-- **macOS Apple Silicon（Apple 公證簽章 `.dmg`）**：下載 [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg)，拖入 `Applications` 啟動，於「設定 → 外觀與語言」切換為 **繁體中文**。
+- **macOS Apple Silicon（Apple 公證簽章 `.dmg`）**：下載 [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg)，拖入 `Applications` 啟動，於「設定 → 外觀與語言」切換為 **繁體中文**。
 - **Windows 10 / 11 x64（免安裝 `.zip`）**：下載 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) 解壓後執行 `Moltskin.exe`。
 - **原始碼啟動與完整架構 / MCP 文件**：請參閱英文主文件 [README.md](README.md) 與 [docs/API.md](docs/API.md)。
 

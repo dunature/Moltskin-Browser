@@ -55,8 +55,8 @@
 
 | 平台 | 当前成熟度 | 内核与分发形态 |
 | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta** | 10 个正交补丁自研 Chromium `159.0.8154.59` · Developer ID 签名公证 `.dmg` |
-| **Windows (`x64`)** | **Beta** | 10 个正交补丁自研 Chromium `159.0.8154.59` · `Moltskin.exe` + 便携 `.zip` / Inno Setup `.exe`（暂未做商业代码签名） |
+| **macOS (`arm64`)** | **Beta（`v0.12.0-beta`）** | 10 个正交补丁自研 Chromium `159.0.8154.59` · Developer ID 签名公证 `.dmg` |
+| **Windows (`x64`)** | **Beta（预编译 `v0.9.0-beta.2` / 源码 `159`）** | 预编译 `.zip` 仍为旧版 `v0.9.0-beta.2`（暂未签名）；源码分支已同步 Chromium `159.0.8154.59` 构建脚本与 Inno Setup 安装器（待重新编译发布） |
 | **Linux (`x86_64`)** | **Beta（源码）** | 10 个正交补丁自研 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 编译 |
 | **iOS / Android** | **Early Alpha** | 原生移动端工程（`apps/ios/`、`apps/android/`），暂不发正式安装包，架构独立于桌面端 C++ 内核 |
 
@@ -145,18 +145,22 @@ flowchart TB
 
 ## 五大核心工程支柱
 
-### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0042`）
+### 1. 自研 Chromium C++ 内核矩阵（`0001`–`0010`）
 
-每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `159.0.8154.59` 源码树的 **10 项正交 C++ 子系统补丁（原 42 项合并）**提供底层硬件自洽与防关联隔离：
+每个浏览器环境均运行在独立的系统进程与 `user_data_dir` 中，由编译进 Chromium `159.0.8154.59` 源码树的 **10 项正交 C++ 子系统补丁（由原 42 项增量补丁合并）** 提供底层硬件自洽与防关联隔离：
 
 | 补丁能力域 | 补丁编号 | C++ 根级实现机制 |
 | :--- | :--- | :--- |
-| **真机规格平台画像与移动仿真** | `0006` `0011` `0027` `0033` `0038` `0039` | 严格校准桌面真机核数与缩放规格，完整构造 `Sec-CH-UA` 高熵头并剥离 `HeadlessChrome`；支持 Android / iOS 触控视口、插件列表与移动语音库仿真。 |
-| **边缘感知 Canvas 与 WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（纯色块保持原样）；同步 WebGPU 适配器信息与动态 D3D11 HLSL 调试源码。 |
-| **保静音 Audio 微噪与硬件防关联** | `0008` `0014` `0015` `0025` `0028` | 覆盖 `OfflineAudioContext`、`decodeAudioData` 与 `AnalyserNode` 的确定性微扰（静音帧严格保持精确零值）；CPU 核数、内存档位与磁盘配额微抖动一致。 |
-| **双端独立时区、字体过滤与语音对齐** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | 按窗口同步 `Accept-Language`、Blink ICU 区域与默认语音（含 Windows ICU 进程级 `TZ` 独立时区接管，杜绝读取系统注册表时区）；跨系统字体白名单过滤。 |
-| **经纬度微抖动、WebRTC 与亚像素防关联** | `0004` `0005` `0031` `0034` `0037` `0042` | 按代理出口注入经纬度微抖动；WebRTC 虚拟代理 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()` 并管控 IPv6 中继；原生 `float32` 亚像素 `ClientRects`/`TextMetrics` 微扰、跨进程 `ServiceWorker` 网络特征对齐与本地端口扫描防护。 |
-| **无痕反爬隐身与 macOS / Windows 原生外壳** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Blink 根级关闭 `AutomationControlled`（主线程与 Worker `webdriver` 为 `false`）；原生支持 macOS 双应用分离角标与 Windows 原生面板/工作台工具栏。 |
+| **核心开关与共享头文件** | `0001` | 统一管理 Moltskin 启动参数、渲染进程透传以及 `chrome/`、`content/`、`blink/` 共享的 `moltskin_*.h` 头文件。 |
+| **原生系统外壳与工作台工具栏** | `0002` | 原生支持 macOS 双应用分离角标、面板快捷链接与 Windows/macOS 原生工作台工具栏。 |
+| **边缘感知 Canvas 与 ClientRects** | `0003` | 仅对文字、路径、渐变抗锯齿边缘施加确定性单通道 `±1` 微扰（2D/Offscreen/Blob 全链路一致，纯色块保持原样）；原生 `float32` 亚像素 `ClientRects`/`TextMetrics` 微扰。 |
+| **保静音 Audio 微噪** | `0004` | 覆盖 `OfflineAudioContext`、`decodeAudioData`、`AnalyserNode` 与输出声道数的确定性微扰（静音帧严格保持精确零值）。 |
+| **WebGL1/2 与 WebGPU 参数自洽** | `0005` | 同步 WebGL1/2 限制参数、扩展白名单、WebGPU `adapter.info` 以及动态 D3D11 HLSL `WEBGL_debug_shaders` 调试源码。 |
+| **跨系统字体过滤与 WebFont 白名单** | `0006` | 在 Blink 与浏览器字体访问管理器层实施跨系统本地字体与 CSS/WebFont 白名单过滤。 |
+| **经纬度微抖动、WebRTC 与端口扫描防护** | `0007` | 按代理出口注入经纬度微抖动；WebRTC 虚拟代理 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()` 并管控 IPv6 中继；媒体采集策略与本地回环端口扫描防护。 |
+| **Navigator、UA-CH、屏幕与移动仿真** | `0008` | 严格校准桌面真机核数与缩放规格，完整构造 `Sec-CH-UA` 高熵头并剥离 `HeadlessChrome`，对齐硬件/内存/配额微抖动，支持 Android/iOS 触控视口与插件仿真。 |
+| **跨平台语言、时区与语音对齐** | `0009` | 按窗口同步 `Accept-Language`、Blink/ICU 区域、Windows ICU 进程级 `TZ` 独立时区接管（杜绝读取宿主注册表时区）与默认 `SpeechSynthesis` 语音对齐。 |
+| **CDP 隐身与自动化特征消除** | `0010` | Blink/Content 根级关闭 `AutomationControlled`（主线程与 Worker `navigator.webdriver === false`）并消除自动化提示栏特征。 |
 
 > **同宿主原生画像与跨系统边界说明**：默认与推荐方案为**同宿主原生系统画像**（macOS 宿主使用 Apple Silicon 原生画像、Windows 宿主使用 Windows 原生画像），此时 GPU 底层光栅化、原生着色器后端与系统字形度量完全自洽。跨系统预设属于接口层兼容模拟（对齐 UA-CH、WebGL 参数/扩展白名单、动态着色器符号与 CSS 字体族列表），不改变宿主底层图形驱动像素输出与共用字体文件度量。逐项实测范围与已知边界见：[chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
 
@@ -301,7 +305,7 @@ Moltskin/
 ├── apps/
 │   └── ios/                  # 原生 iOS 17+ 物理沙盒多开浏览器、隔离世界 AI 控窗与电脑远控伴侣端
 ├── chromium/                 # Chromium 159.0.8154.59 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
-│   └── patches/              # 0001..0042 共 42 项 C++ 内核级隐私与硬件自洽防关联补丁
+│   └── patches/              # 0001..0010 共 10 项正交 C++ 子系统补丁（由原 42 项增量补丁合并）
 ├── moltskin/
 │   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP、更新器与 MCP
 │   └── client.py             # Python SDK 客户端

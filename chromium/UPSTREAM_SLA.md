@@ -4,13 +4,13 @@ Custom Chromium forks carry a real long-term security risk if upstream CVE fixes
 
 ## 1. Tracked Release Channel
 
-Moltskin tracks **Chromium Extended Stable / Stable** (pinned with both version and verified 40-char Gitiles commit hash in [`chromium/upstream.json`](upstream.json) and verified by [`chromium/verify_upstream.py`](verify_upstream.py)):
+Moltskin currently tracks **Chromium Stable** (pinned with both version and verified 40-char Gitiles commit hash in [`chromium/upstream.json`](upstream.json) — currently `159.0.8154.59`, while Extended Stable is on `156.0.8078.129` — and verified by [`chromium/verify_upstream.py`](verify_upstream.py)):
 
-- **Security minor updates (same milestone, e.g. `M.0.YYYY.Z1 -> M.0.YYYY.Z2`)**:
-  - Published roughly every 2 weeks by Google with security backports and minimal Blink/Content API churn.
-  - Because minor security releases rarely alter patched call sites, Moltskin's patch set applies cleanly or via automatic 3-way merge (`git apply --3way`).
-- **Major milestone upgrades (Extended Stable cycle, ~every 8 weeks)**:
-  - Rebase all Moltskin patches onto the new Extended Stable milestone, run native fingerprint/compatibility tests, and publish updated desktop binaries.
+- **Security minor updates (same milestone, e.g. `159.0.8154.59 -> 159.0.8154.Z`)**:
+  - Published roughly every 1–2 weeks by Google with security backports and minimal Blink/Content API churn.
+  - Because minor security releases rarely alter patched call sites, Moltskin's 10 orthogonal patches apply cleanly or via automatic 3-way merge (`git apply --3way`).
+- **Major milestone upgrades (Stable cycle, every 4–8 weeks)**:
+  - Rebase all 10 orthogonal patches onto the new Stable milestone, run native macOS/Windows/Linux builds & fingerprint verification, and publish updated desktop binaries.
 
 ## 2. Target Security Follow-up SLA
 

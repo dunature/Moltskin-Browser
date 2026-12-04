@@ -7,8 +7,8 @@
 ### ネイティブアンチディテクト指紋ブラウザ · ローカルファースト複数ウィンドウ AI スタジオ
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
+  <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** は、独自パッチ適用済みの **Chromium `158.0.8127.88`**（**42 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 20 言語 UI を標準搭載しています。
+**Moltskin** は、独自パッチ適用済みの **Chromium `159.0.8154.59`**（**10 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 20 言語 UI を標準搭載しています。
 
 ---
 
 ## 主な特徴（v0.11）
 
-1. **42 項目の Chromium C++ カーネルパッチ（`0001`–`0042`）**：`Runtime.enable` を一切使用しないステルス CDP、Blink ルートでの `navigator.webdriver` 除去、エッジ認識型 Canvas 微細ノイズ、無音維持 Audio 微細ノイズ、WebRTC プロキシ出口強制、Windows/macOS 独立タイムゾーン＆フォント制御。
+1. **10 項目の Chromium C++ カーネルパッチ（`0001`–`0010`）**：`Runtime.enable` を一切使用しないステルス CDP、Blink ルートでの `navigator.webdriver` 除去、エッジ認識型 Canvas 微細ノイズ、無音維持 Audio 微細ノイズ、WebRTC プロキシ出口強制、Windows/macOS 独立タイムゾーン＆フォント制御。
 2. **30 種類の内蔵プラットフォーム & 専用メールウィンドウ**：SNS（X, TikTok, Instagram, YouTube, Reddit, Discord, LinkedIn 等）、EC、AI に加え、**Gmail・Outlook・Proton・Yahoo・法人メール**に対応。ドメイン別の暗号化ログイン＆リアルタイム 6 桁 2FA 自動入力をサポート。
 3. **AI Web スタジオ（BAN 防止・劣化防止 & 5 項目リアルタイム検証）**：**Claude, ChatGPT, Gemini, Grok, Perplexity, DeepSeek** 向けにホスト同一ネイティブ GPU 指紋、出口 IP ドリフトロック、住宅 ISP / データセンター ASN 判定を含む 5 項目環境チェックを提供。
 4. **越境 EC 店舗分離 & Web スクレイピングスタジオ**：Amazon / Shopify / TikTok Shop 等の 1 店舗 1 固定 IP 分離と起動前 IP 検証、さらにキーワード検索・ページネーション・AI カスタム抽出・Markdown/スクリーンショット保存を備えたマルチウィンドウ回転スクレイパーを搭載。
@@ -60,7 +60,7 @@
 
 ## クイックスタート
 
-- **macOS Apple Silicon（Apple 公証済み `.dmg`）**：[`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg) をダウンロードし、`Applications` にドラッグして起動（設定 → 表示言語から **日本語** に切替可能）。
+- **macOS Apple Silicon（Apple 公証済み `.dmg`）**：[`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) をダウンロードし、`Applications` にドラッグして起動（設定 → 表示言語から **日本語** に切替可能）。
 - **Windows 10 / 11 x64（ポータブル `.zip`）**：[`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) を展開し、`Moltskin.exe` を起動。
 - **ソースから起動 / 詳細なアーキテクチャ・MCP リファレンス**：デフォルトの英語版 [README.md](README.md) および [docs/API.md](docs/API.md) をご参照ください。
 

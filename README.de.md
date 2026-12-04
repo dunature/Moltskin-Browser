@@ -7,8 +7,8 @@
 ### Nativer Anti-Detect-Browser · Local-First Multi-Fenster-KI-Studio
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.11.0--beta-2563eb?style=flat-square" alt="Release v0.11.0-beta"></a>
-  <img src="https://img.shields.io/badge/Chromium-158.0.8127.88_(42_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 158.0.8127.88">
+  <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
+  <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
@@ -44,13 +44,13 @@
   <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
-**Moltskin** ist ein quelloffener, lokal arbeitender Anti-Detect-Browser und ein Multi-Fenster-KI-Automatisierungsstudio auf Basis eines gepatchten **Chromium `158.0.8127.88`** (**42 überprüfbare C++-Kernel-Patches**). Alle Profile, `Fernet`-verschlüsselten Zugangsdaten, 2FA-Geheimnisse, Cookies und KI-Kontexte verbleiben **zu 100 % lokal auf Ihrem Gerät** (`SQLite WAL`) — mit vollständiger Benutzeroberfläche in **20 Sprachen**, darunter **Deutsch**.
+**Moltskin** ist ein quelloffener, lokal arbeitender Anti-Detect-Browser und ein Multi-Fenster-KI-Automatisierungsstudio auf Basis eines gepatchten **Chromium `159.0.8154.59`** (**10 überprüfbare C++-Kernel-Patches**). Alle Profile, `Fernet`-verschlüsselten Zugangsdaten, 2FA-Geheimnisse, Cookies und KI-Kontexte verbleiben **zu 100 % lokal auf Ihrem Gerät** (`SQLite WAL`) — mit vollständiger Benutzeroberfläche in **20 Sprachen**, darunter **Deutsch**.
 
 ---
 
 ## Hauptfunktionen (v0.11)
 
-1. **42 Chromium-C++-Kernel-Patches (`0001`–`0042`)**: Unsichtbare Isolated-World-CDP-Steuerung ohne `Runtime.enable`, native Entfernung von `navigator.webdriver`, deterministisches Canvas- & Audio-Mikrorauschen, erzwungene WebRTC-Proxy-Routen sowie Zeitzonen- und Schriftarten-Isolierung.
+1. **10 Chromium-C++-Kernel-Patches (`0001`–`0010`)**: Unsichtbare Isolated-World-CDP-Steuerung ohne `Runtime.enable`, native Entfernung von `navigator.webdriver`, deterministisches Canvas- & Audio-Mikrorauschen, erzwungene WebRTC-Proxy-Routen sowie Zeitzonen- und Schriftarten-Isolierung.
 2. **30 integrierte Plattformen & dedizierte E-Mail-Profile**: Volle Unterstützung für Social Media, E-Commerce, KI sowie **Gmail, Outlook, Proton, Yahoo und geschäftliche E-Mails** inklusive biometrischem Autofill ohne `paste`-Events und Live-6-Stellen-2FA-Codes.
 3. **KI-Web-Studio (Sperr- & Degradationsschutz + 5-Stufen-Live-Prüfung)**: Authentische Host-GPU-Profile für **Claude, ChatGPT, Gemini, Grok, Perplexity und DeepSeek** mit IP-Drift-Sperre und Wohn-ISP-/Rechenzentrums-ASN-Prüfung.
 4. **E-Commerce-Shop-Isolierung & Web-Scraping-Studio**: Striktes 1-Shop-1-IP-Prinzip (Amazon, Shopify, TikTok Shop, Shopee, eBay, Etsy) plus rotierender Multi-Profil-Scraper mit Keyword-Suche, Auto-Paginierung, KI-Extraktion und CSV/JSONL/Markdown-Export.
@@ -60,7 +60,7 @@
 
 ## Schnellstart
 
-- **macOS Apple Silicon (von Apple notarisiertes `.dmg`)**: [`Moltskin-0.11.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.11.0-beta/Moltskin-0.11.0-beta-macOS-arm64.dmg) herunterladen, in `Applications` ziehen und unter Einstellungen → Sprache **Deutsch** wählen.
+- **macOS Apple Silicon (von Apple notarisiertes `.dmg`)**: [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) herunterladen, in `Applications` ziehen und unter Einstellungen → Sprache **Deutsch** wählen.
 - **Windows 10 / 11 x64 (portables `.zip`)**: [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) entpacken und `Moltskin.exe` starten.
 - **Quellcode-Start & vollständige Architektur-/MCP-Dokumentation**: Siehe [README.md](README.md) und [docs/API.md](docs/API.md).
 

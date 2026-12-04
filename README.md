@@ -58,8 +58,8 @@
 
 | Platform | Status | Engine / Packaging |
 | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta** | 10-patch orthogonal Chromium `159.0.8154.59` · Developer ID signed & notarized `.dmg` |
-| **Windows (`x64`)** | **Beta** | 10-patch orthogonal Chromium `159.0.8154.59` · `Moltskin.exe` + Portable `.zip` / Inno Setup `.exe` (unsigned) |
+| **macOS (`arm64`)** | **Beta (`v0.12.0-beta`)** | 10-patch orthogonal Chromium `159.0.8154.59` · Developer ID signed & notarized `.dmg` |
+| **Windows (`x64`)** | **Beta (Prebuilt `v0.9.0-beta.2` / Source `159`)** | Prebuilt `.zip` is still `v0.9.0-beta.2` (unsigned, legacy kernel); source branch synced to Chromium `159.0.8154.59` (`build_windows.py` + Inno Setup) |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch orthogonal Chromium `159.0.8154.59` · build via `chromium/build_linux.py` |
 | **iOS / Android** | **Early Alpha** | Native mobile clients in `apps/ios/` & `apps/android/` (not yet packaged for release; distinct from desktop C++ Chromium) |
 
@@ -146,18 +146,22 @@ flowchart TB
 
 ## Five Engineering Pillars
 
-### 1. Chromium C++ Kernel Architecture (`0001`–`0042`)
+### 1. Chromium C++ Kernel Architecture (`0001`–`0010`)
 
-Every profile runs in its own OS process and `user_data_dir` backed by **10 orthogonal C++ subsystem patches (consolidated from 42)** compiled directly into Chromium `159.0.8154.59`:
+Every profile runs in its own OS process and `user_data_dir` backed by **10 orthogonal C++ subsystem patches (consolidated from 42 chronological patches)** compiled directly into Chromium `159.0.8154.59`:
 
 | Patch Domain | Patch IDs | Root-Level Mechanism |
 | :--- | :--- | :--- |
-| **Platform, UA-CH & Mobile Emulation** | `0006` `0011` `0027` `0033` `0038` `0039` | Spec-verified desktop presets, full `Sec-CH-UA` high-entropy metadata without `kUACHOverrideBlank`, headless stealth, plus Android / iOS touch, viewport, plugins & speech voice emulation. |
-| **Edge-Aware Canvas & WebGL/WebGPU** | `0007` `0012` `0013` `0020` `0022` `0024` `0029` | Deterministic `±1` pixel noise strictly on anti-aliased edges/glyphs (preserving solid fills byte-for-byte); WebGPU `adapter.info` alignment & dynamic symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` simulation. |
-| **Silence-Preserving Audio & Hardware** | `0008` `0014` `0015` `0025` `0028` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, and `AnalyserNode` while keeping silent frames exact zero; coherent `hardwareConcurrency`, `deviceMemory` & storage quota jitter. |
-| **Cross-Platform Timezone, Fonts & Speech** | `0001` `0016` `0017` `0019` `0021` `0026` `0035` `0036` `0041` | Per-window `Accept-Language`, Blink ICU locale, default voice alignment, per-profile Windows ICU `TZ` override (preventing host registry timezone leaks), and cross-OS font family allowlisting. |
-| **Geolocation, WebRTC & Port-Scan Shield** | `0004` `0005` `0031` `0034` `0037` `0042` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP & `getStats()` + IPv6 relay enforcement; native `float32` fractional `ClientRects`/`TextMetrics` perturbation, cross-process `ServiceWorker` `NetworkInformation` parity & loopback port-scan protection. |
-| **CDP Stealth & Native OS Shell** | `0002` `0003` `0009` `0023` `0030` `0032` `0040` | Strips `AutomationControlled` at Blink root (`navigator.webdriver === false` in Window & Workers); native macOS dual-app Dock badges and native Windows panel/workbench toolbar integration. |
+| **Core Switches & Shared Flags** | `0001` | Centralizes Moltskin command-line flags, renderer process propagation, and shared `moltskin_*.h` headers across `chrome/`, `content/`, and `blink/`. |
+| **Native OS Shell & Workbench UI** | `0002` | Native macOS dual-app Dock badges, panel shortcut URL handling, and Windows/macOS workbench toolbar integration. |
+| **Edge-Aware Canvas & ClientRects** | `0003` | Deterministic `±1` pixel noise strictly on anti-aliased edges/glyphs across 2D/Offscreen/Blob paths (preserving solid fills byte-for-byte) plus `float32` fractional `ClientRects`/`TextMetrics` perturbation. |
+| **Silence-Preserving Audio** | `0004` | Sub-audible deterministic perturbation across `OfflineAudioContext`, `decodeAudioData`, `AnalyserNode`, and destination channel counts while keeping silent frames exact zero. |
+| **WebGL1/2 & WebGPU Parity** | `0005` | Aligns WebGL1/2 parameters, extension lists, WebGPU `adapter.info`, and dynamic symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` signatures. |
+| **Font Enumeration & WebFont Filter** | `0006` | Cross-OS local font access and CSS/WebFont family allowlisting in Blink and browser font access manager. |
+| **Geolocation, WebRTC & Port-Scan Shield** | `0007` | Deterministic GeoIP coordinate micro-jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP & `getStats()` + IPv6 relay enforcement; media capture policy & loopback port-scan protection. |
+| **Navigator, UA-CH, Screen & Mobile** | `0008` | Spec-verified desktop presets, full `Sec-CH-UA` high-entropy metadata without `HeadlessChrome`, coherent `hardwareConcurrency`/`deviceMemory`/quota jitter, plus Android/iOS touch, viewport, and plugins emulation. |
+| **Cross-Platform Locale, Timezone & Speech** | `0009` | Per-window `Accept-Language`, Blink/ICU locale, per-profile Windows ICU `TZ` override (preventing host registry timezone leaks), and default `SpeechSynthesis` voice alignment. |
+| **CDP & Automation Stealth** | `0010` | Strips `AutomationControlled` at Blink/content root (`navigator.webdriver === false` in Window & Workers) and suppresses automation infobars/flags. |
 
 > **Engineering Scope & Host-OS Fidelity Note:** Same-host native OS profiles (`macOS Apple Silicon` on macOS, `Windows` on Windows, `Linux` on Linux) are generated by default and recommended for strict anti-fraud environments, as underlying GPU rasterization and font glyph metrics run natively on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL1/2 limits, extension lists, `WEBGL_debug_shaders` signatures, and CSS font-family visibility as a compatibility layer. Full verification matrix: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 

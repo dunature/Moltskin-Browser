@@ -16,7 +16,7 @@
     <array>
         <string>/bin/bash</string>
         <string>__REPO_ROOT__/chromium/schedule_rebase.sh</string>
-        <string>--channel=extended</string>
+        <string>--channel=stable</string>
         <string>--ai-fix</string>
         <string>--draft-pr</string>
     </array>

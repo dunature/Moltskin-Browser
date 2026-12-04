@@ -27,7 +27,7 @@ if [[ -f "${REPO_ROOT}/.env" ]]; then
   set +a
 fi
 
-CHANNEL="${MOLTSKIN_REBASE_CHANNEL:-extended}"
+CHANNEL="${MOLTSKIN_REBASE_CHANNEL:-stable}"
 AI_FIX_FLAG=""
 DRAFT_PR_FLAG=""
 
