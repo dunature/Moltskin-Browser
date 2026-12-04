@@ -12,7 +12,11 @@
       "description": "Latest Chromium Stable milestone with current security backports and 10 orthogonal Moltskin C++ patches.",
       "description_zh": "最新 Chromium Stable 里程碑，含最新安全修复与 10 组正交 Moltskin C++ 补丁（默认主力内核）。",
       "downloads": {
-        "macos_arm64": { "url": "", "sha256": "", "size_mb": 215 },
+        "macos_arm64": {
+          "url": "https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz",
+          "sha256": "2de391a9fbe45a28ccc126bab90faa8c915bd0fa88f7a250bb6d1be2ff96a856",
+          "size_mb": 187
+        },
         "windows_x64": { "url": "", "sha256": "", "size_mb": 195 },
         "linux_x86_64": { "url": "", "sha256": "", "size_mb": 210 }
       }
@@ -28,7 +32,11 @@
       "description": "Previous Stable milestone for smooth rollout and natural N-1 browser version distribution across existing profiles.",
       "description_zh": "上一代 Stable 里程碑，适合老环境平滑延续与自然版本分布。",
       "downloads": {
-        "macos_arm64": { "url": "", "sha256": "", "size_mb": 212 },
+        "macos_arm64": {
+          "url": "https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz",
+          "sha256": "71d7a3b7e35829690f5003c862c3eb39e7f215afac8df10a36cd8fd95e365473",
+          "size_mb": 184
+        },
         "windows_x64": { "url": "", "sha256": "", "size_mb": 192 },
         "linux_x86_64": { "url": "", "sha256": "", "size_mb": 208 }
       }
