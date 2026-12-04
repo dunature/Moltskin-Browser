@@ -5835,16 +5835,22 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
 
           <div class="panel" style="grid-column: 1 / -1">
-            <div class="panel-head st-panel-head" style="flex-wrap:wrap">
-              <span>浏览器内核版本管理（Chromium Kernels）</span>
+            <div class="panel-head st-panel-head" style="flex-wrap:wrap;gap:10px">
               <div style="display:flex;align-items:center;gap:8px">
-                <span class="mono muted" id="kernelsDirHint" style="font-size:11px">data/kernels/</span>
-                <button class="btn small" type="button" id="refreshKernelsBtn">刷新内核列表</button>
+                <span>浏览器内核管理</span>
+                <span class="badge" style="font-size:11px;font-weight:500">Chromium Kernels</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="mono muted" id="kernelsDirHint" title="内核存储目录" style="font-size:11px;padding:2px 8px;border-radius:6px;background:var(--surface-2,var(--bg));border:1px solid var(--border);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">data/kernels/</span>
+                <button class="btn small" type="button" id="refreshKernelsBtn" style="display:inline-flex;align-items:center;gap:5px">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                  <span>刷新</span>
+                </button>
               </div>
             </div>
             <div class="panel-body">
-              <div class="hint" style="margin-bottom:10px">默认安装包内置最新 Stable 内核；可按需安装上一代 Stable (N-1) 与企业扩展稳定版 Extended Stable (ES)，下载后均自动校验 SHA-256 与 Moltskin 补丁能力，安装完成即可在创建/编辑环境时下拉选用。</div>
-              <div id="kernelsList" style="display:grid;gap:8px"></div>
+              <div class="hint" style="margin-bottom:12px">默认安装包内置最新 Stable 内核；可按需安装上一代 Stable (N-1) 与企业扩展稳定版 Extended Stable (ES)。下载包均自动校验 SHA-256 与 Moltskin 补丁能力，装完即可在创建或编辑环境时下拉切换。</div>
+              <div id="kernelsList" style="display:grid;gap:10px"></div>
             </div>
           </div>
 
@@ -13602,7 +13608,8 @@ function renderKernelsList(data) {
   const box = $("kernelsList");
   if (!box) return;
   if ($("kernelsDirHint") && data?.kernels_dir) {
-    $("kernelsDirHint").textContent = data.kernels_dir;
+    $("kernelsDirHint").textContent = "data/kernels/";
+    $("kernelsDirHint").title = data.kernels_dir;
   }
   const items = Array.isArray(data?.kernels) ? data.kernels : [];
   if (!items.length) {
@@ -13616,6 +13623,14 @@ function renderKernelsList(data) {
     if (busy) hasBusy = true;
     const label = (window.__moltskinLang === "en" ? k.channel_label : k.channel_label_zh) || k.channel_label;
     const desc = (window.__moltskinLang === "en" ? k.description : k.description_zh) || k.description || "";
+
+    // Left major-version visual anchor badge
+    const iconBg = k.installed
+      ? "rgba(22,163,74,.10);color:#15803d;border-color:rgba(22,163,74,.24)"
+      : k.download_available
+        ? "rgba(37,99,235,.09);color:#2563eb;border-color:rgba(37,99,235,.22)"
+        : "var(--surface-2,var(--bg));color:var(--muted);border-color:var(--border)";
+
     let statusBadge = "";
     if (k.is_default) {
       statusBadge = `<span class="agent-pill ok">默认内置</span>`;
@@ -13628,40 +13643,68 @@ function renderKernelsList(data) {
     } else if (task && task.state === "failed") {
       statusBadge = `<span class="agent-pill err">安装失败</span>`;
     } else if (k.download_available) {
-      statusBadge = `<span class="agent-pill">可按需下载 · ~${k.download_size_mb || 200} MB</span>`;
+      statusBadge = `<span class="agent-pill" style="background:rgba(37,99,235,.07);color:#2563eb;border-color:rgba(37,99,235,.18)">可下载 · ${k.download_size_mb || 185} MB</span>`;
     } else {
-      statusBadge = `<span class="agent-pill">独立内核包待发布</span>`;
+      statusBadge = `<span class="agent-pill">待编译发布</span>`;
     }
 
     let actionHtml = "";
-    if (!k.installed && k.download_available && !busy) {
-      actionHtml = `<button class="btn small primary" type="button" onclick="installKernelVersion('${esc(k.version)}')">下载安装</button>`;
+    if (k.is_default) {
+      actionHtml = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;color:#15803d;padding:5px 10px;border-radius:8px;background:rgba(22,163,74,.08)">✓ 当前主力</span>`;
+    } else if (!k.installed && k.download_available && !busy) {
+      actionHtml = `<button class="btn small primary" type="button" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px" onclick="installKernelVersion('${esc(k.version)}')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>下载安装</span>
+      </button>`;
     } else if (k.can_uninstall && !busy) {
       const dis = k.running_count > 0 ? "disabled title='请先关闭使用该内核的窗口'" : "";
       actionHtml = `<button class="btn small" type="button" ${dis} onclick="uninstallKernelVersion('${esc(k.version)}')">卸载</button>`;
+    } else if (busy) {
+      actionHtml = `<button class="btn small" type="button" disabled>处理中…</button>`;
+    } else if (!k.installed) {
+      actionHtml = `<button class="btn small" type="button" disabled style="opacity:.55">敬请期待</button>`;
+    }
+
+    let progressBar = "";
+    if (busy) {
+      const pct = Math.max(4, Math.min(100, Number(task.progress_pct || 0)));
+      const dlMb = task.downloaded_bytes ? `${(task.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB` : "";
+      const totMb = task.total_bytes ? ` / ${(task.total_bytes / (1024 * 1024)).toFixed(1)} MB` : "";
+      progressBar = `
+        <div style="margin-top:8px">
+          <div style="height:5px;border-radius:99px;background:var(--border);overflow:hidden">
+            <div style="height:100%;width:${pct}%;background:#2563eb;border-radius:99px;transition:width .25s ease"></div>
+          </div>
+          ${dlMb ? `<div class="mono muted" style="font-size:11px;margin-top:4px">${dlMb}${totMb}</div>` : ""}
+        </div>`;
     }
 
     const errLine = (task && task.state === "failed" && task.error)
-      ? `<div style="font-size:11.5px;color:var(--danger);margin-top:4px">${esc(task.error)}</div>`
+      ? `<div style="font-size:11.5px;color:var(--danger);margin-top:5px">${esc(task.error)}</div>`
       : "";
     const metaParts = [];
     if (k.capabilities_count > 0) metaParts.push(`${k.capabilities_count} 项原生能力`);
     if (k.profiles_count > 0) metaParts.push(`${k.profiles_count} 个环境使用`);
-    const metaLine = metaParts.length ? `<span class="muted" style="font-size:11.5px">${metaParts.join(" · ")}</span>` : "";
+    if (k.commit) metaParts.push(`commit ${k.commit.slice(0, 8)}`);
+    const metaLine = metaParts.length ? `<span class="mono muted" style="font-size:11px">${metaParts.join(" · ")}</span>` : "";
 
     return `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,var(--bg))">
-        <div style="min-width:0;flex:1">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <strong class="mono" style="font-size:13px">Chromium ${esc(k.version)}</strong>
-            <span class="badge" style="font-size:11px">${esc(label)}</span>
-            ${statusBadge}
-            ${metaLine}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface,var(--panel-bg,#fff));transition:border-color .15s ease" onmouseenter="this.style.borderColor='var(--accent,#2563eb)'" onmouseleave="this.style.borderColor='var(--border)'">
+        <div style="display:flex;align-items:center;gap:13px;min-width:0;flex:1">
+          <div class="mono" style="flex:none;width:44px;height:44px;border-radius:11px;border:1px solid;background:${iconBg};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:-.02em">${esc(String(k.major || ""))}</div>
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong class="mono" style="font-size:13.5px;letter-spacing:-.01em">Chromium ${esc(k.version)}</strong>
+              <span class="badge" style="font-size:11px;font-weight:500">${esc(label)}</span>
+              ${statusBadge}
+              ${metaLine}
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:4px;line-height:1.45">${esc(desc)}</div>
+            ${progressBar}
+            ${errLine}
           </div>
-          <div class="muted" style="font-size:12px;margin-top:3px">${esc(desc)}</div>
-          ${errLine}
         </div>
-        <div style="flex:none;display:flex;gap:6px">${actionHtml}</div>
+        <div style="flex:none;display:flex;align-items:center;gap:6px">${actionHtml}</div>
       </div>`;
   }).join("");
 
