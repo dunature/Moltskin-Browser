@@ -47,12 +47,16 @@
       "channel": "extended_stable",
       "channel_label": "Extended Stable (ES)",
       "channel_label_zh": "企业扩展稳定版 (ES)",
-      "commit": "",
+      "commit": "1a2e4e6fe632976b81792a677a258fff32de7c05",
       "recommended": false,
       "description": "Google Extended Stable (8-week cycle with bi-weekly CVE security fixes) matching enterprise desktop fleets.",
       "description_zh": "Google 官方 8 周长周期扩展稳定版（持续合入高危 CVE 安全修复），贴合企业办公终端分布。",
       "downloads": {
-        "macos_arm64": { "url": "", "sha256": "", "size_mb": 210 },
+        "macos_arm64": {
+          "url": "https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz",
+          "sha256": "754c06d8c9acfdfc57b15a79e02d03ee0f29a1f45f7afc3ce9e27c2f4f9d4491",
+          "size_mb": 178
+        },
         "windows_x64": { "url": "", "sha256": "", "size_mb": 190 },
         "linux_x86_64": { "url": "", "sha256": "", "size_mb": 205 }
       }
