@@ -9,6 +9,7 @@ from .ecommerce_ops import router as ecommerce_ops_router
 from .extensions import router as extensions_router
 from .groups import router as groups_router
 from .jobs import router as jobs_router
+from .kernels import router as kernels_router
 from .memory_pool import router as memory_pool_router
 from .page_control import router as page_control_router
 from .proxies import router as proxies_router
@@ -33,6 +34,7 @@ ALL_ROUTERS = (
     vault_router,
     extensions_router,
     jobs_router,
+    kernels_router,
     schedules_router,
     backup_sync_router,
     memory_pool_router,
@@ -51,6 +53,7 @@ __all__ = [
     "extensions_router",
     "groups_router",
     "jobs_router",
+    "kernels_router",
     "memory_pool_router",
     "page_control_router",
     "proxies_router",

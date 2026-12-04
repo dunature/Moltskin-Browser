@@ -106,10 +106,38 @@ def build_catalog() -> tuple[dict[str, InstalledBuild], str | None, str | None]:
     except (OSError, subprocess.SubprocessError):
         problem = "无法执行默认 Moltskin Chromium，请检查开发包路径和执行权限。"
 
+    scan_roots: list[Path] = []
     directory = os.environ.get("MOLTSKIN_CHROMIUM_BUILDS_DIR")
     if directory:
-        root = Path(directory).expanduser().resolve()
-        for candidate in sorted(root.glob(host_platform.chromium_catalog_glob())):
+        scan_roots.append(Path(directory).expanduser().resolve())
+    try:
+        from moltskin.services.core import config as _core_config
+
+        managed_kernels = (_core_config.DATA_DIR / "kernels").resolve()
+        if managed_kernels.is_dir() and managed_kernels not in scan_roots:
+            scan_roots.append(managed_kernels)
+    except Exception:  # noqa: BLE001
+        pass
+
+    glob_pattern = host_platform.chromium_catalog_glob()
+    extra_globs = [glob_pattern, f"*/{glob_pattern}"]
+    if getattr(host_platform, "family", "") == "macos":
+        extra_globs.extend([
+            "*/Moltskin Browser.app/Contents/MacOS/Chromium",
+            "Moltskin Browser.app/Contents/MacOS/Chromium",
+            "Chromium.app/Contents/MacOS/Chromium",
+        ])
+    elif getattr(host_platform, "family", "") == "windows":
+        extra_globs.extend(["*/*/chrome.exe", "chrome.exe"])
+    else:
+        extra_globs.extend(["*/*/chrome", "chrome"])
+    for root in scan_roots:
+        if not root.is_dir():
+            continue
+        candidates: list[Path] = []
+        for pat in extra_globs:
+            candidates.extend(root.glob(pat))
+        for candidate in sorted(set(candidates)):
             try:
                 binary = candidate.resolve(strict=True)
                 if not binary.is_relative_to(root) or not binary.is_file():

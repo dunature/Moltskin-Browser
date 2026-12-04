@@ -5836,6 +5836,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 
           <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-head st-panel-head" style="flex-wrap:wrap">
+              <span>浏览器内核版本管理（Chromium Kernels）</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="mono muted" id="kernelsDirHint" style="font-size:11px">data/kernels/</span>
+                <button class="btn small" type="button" id="refreshKernelsBtn">刷新内核列表</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="hint" style="margin-bottom:10px">默认安装包内置最新 Stable 内核；可按需安装上一代 Stable (N-1) 与企业扩展稳定版 Extended Stable (ES)，下载后均自动校验 SHA-256 与 Moltskin 补丁能力，安装完成即可在创建/编辑环境时下拉选用。</div>
+              <div id="kernelsList" style="display:grid;gap:8px"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="grid-column: 1 / -1">
+            <div class="panel-head st-panel-head" style="flex-wrap:wrap">
               <span>AI 中控模型与 API 接口</span>
               <span class="agent-pill warn" id="sAgentKeyBadge" style="font-weight:500;white-space:nowrap">未配置密钥</span>
             </div>
@@ -13576,9 +13590,126 @@ async function loadSettings() {
     syncSettingSwitches();
     renderEngine(engine);
     loadUpdateStatus();
+    loadKernels();
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+let kernelsPollTimer = null;
+
+function renderKernelsList(data) {
+  const box = $("kernelsList");
+  if (!box) return;
+  if ($("kernelsDirHint") && data?.kernels_dir) {
+    $("kernelsDirHint").textContent = data.kernels_dir;
+  }
+  const items = Array.isArray(data?.kernels) ? data.kernels : [];
+  if (!items.length) {
+    box.innerHTML = `<div class="muted" style="font-size:12px">暂无可用内核信息</div>`;
+    return;
+  }
+  let hasBusy = false;
+  box.innerHTML = items.map(k => {
+    const task = k.task || null;
+    const busy = task && ["downloading", "verifying", "extracting"].includes(task.state);
+    if (busy) hasBusy = true;
+    const label = (window.__moltskinLang === "en" ? k.channel_label : k.channel_label_zh) || k.channel_label;
+    const desc = (window.__moltskinLang === "en" ? k.description : k.description_zh) || k.description || "";
+    let statusBadge = "";
+    if (k.is_default) {
+      statusBadge = `<span class="agent-pill ok">默认内置</span>`;
+    } else if (k.installed) {
+      const sz = k.installed_size_mb > 0 ? ` · ${k.installed_size_mb} MB` : "";
+      statusBadge = `<span class="agent-pill ok">已安装${sz}</span>`;
+    } else if (busy) {
+      const stateMap = { downloading: `下载中 ${task.progress_pct || 0}%`, verifying: "校验 SHA-256…", extracting: "安全解压验证…" };
+      statusBadge = `<span class="agent-pill warn">${escapeHtml(stateMap[task.state] || task.state)}</span>`;
+    } else if (task && task.state === "failed") {
+      statusBadge = `<span class="agent-pill err">安装失败</span>`;
+    } else if (k.download_available) {
+      statusBadge = `<span class="agent-pill">可按需下载 · ~${k.download_size_mb || 200} MB</span>`;
+    } else {
+      statusBadge = `<span class="agent-pill">独立内核包待发布</span>`;
+    }
+
+    let actionHtml = "";
+    if (!k.installed && k.download_available && !busy) {
+      actionHtml = `<button class="btn small primary" type="button" onclick="installKernelVersion('${escapeHtml(k.version)}')">下载安装</button>`;
+    } else if (k.can_uninstall && !busy) {
+      const dis = k.running_count > 0 ? "disabled title='请先关闭使用该内核的窗口'" : "";
+      actionHtml = `<button class="btn small" type="button" ${dis} onclick="uninstallKernelVersion('${escapeHtml(k.version)}')">卸载</button>`;
+    }
+
+    const errLine = (task && task.state === "failed" && task.error)
+      ? `<div style="font-size:11.5px;color:var(--danger);margin-top:4px">${escapeHtml(task.error)}</div>`
+      : "";
+    const metaParts = [];
+    if (k.capabilities_count > 0) metaParts.push(`${k.capabilities_count} 项原生能力`);
+    if (k.profiles_count > 0) metaParts.push(`${k.profiles_count} 个环境使用`);
+    const metaLine = metaParts.length ? `<span class="muted" style="font-size:11.5px">${metaParts.join(" · ")}</span>` : "";
+
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,var(--bg))">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong class="mono" style="font-size:13px">Chromium ${escapeHtml(k.version)}</strong>
+            <span class="badge" style="font-size:11px">${escapeHtml(label)}</span>
+            ${statusBadge}
+            ${metaLine}
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:3px">${escapeHtml(desc)}</div>
+          ${errLine}
+        </div>
+        <div style="flex:none;display:flex;gap:6px">${actionHtml}</div>
+      </div>`;
+  }).join("");
+
+  if (kernelsPollTimer) {
+    clearTimeout(kernelsPollTimer);
+    kernelsPollTimer = null;
+  }
+  if (hasBusy) {
+    kernelsPollTimer = setTimeout(() => loadKernels(true), 1200);
+  }
+}
+
+async function loadKernels(silent = false) {
+  try {
+    const data = await api("/kernels");
+    renderKernelsList(data);
+    if (silent) {
+      const engine = await api("/engine");
+      renderEngine(engine);
+    }
+  } catch (err) {
+    if (!silent) toast(err.message, true);
+  }
+}
+
+async function installKernelVersion(version) {
+  try {
+    await api("/kernels/install", { method: "POST", body: JSON.stringify({ version }) });
+    toast(`开始下载安装 Chromium ${version}`);
+    loadKernels(true);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function uninstallKernelVersion(version) {
+  if (!confirm(`确认卸载扩展内核 Chromium ${version}？不会删除任何浏览器环境数据。`)) return;
+  try {
+    await api(`/kernels/${encodeURIComponent(version)}`, { method: "DELETE" });
+    toast(`已卸载 Chromium ${version}`);
+    await loadKernels(true);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+if ($("refreshKernelsBtn")) {
+  $("refreshKernelsBtn").addEventListener("click", () => loadKernels(false));
 }
 
 let updatePollTimer = null;
