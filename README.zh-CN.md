@@ -58,7 +58,6 @@
 | **macOS (`arm64`)** | **Beta（`v0.12.0-beta`）** | 10 个正交补丁自研 Chromium `159.0.8154.59` · Developer ID 签名公证 `.dmg` |
 | **Windows (`x64`)** | **Beta（预编译 `v0.9.0-beta.2` / 源码 `159`）** | 预编译 `.zip` 仍为旧版 `v0.9.0-beta.2`（暂未签名）；源码分支已同步 Chromium `159.0.8154.59` 构建脚本与 Inno Setup 安装器（待重新编译发布） |
 | **Linux (`x86_64`)** | **Beta（源码）** | 10 个正交补丁自研 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 编译 |
-| **iOS / Android** | **Early Alpha** | 原生移动端工程（`apps/ios/`、`apps/android/`），暂不发正式安装包，架构独立于桌面端 C++ 内核 |
 
 ---
 
@@ -302,12 +301,11 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
-├── apps/
-│   └── ios/                  # 原生 iOS 17+ 物理沙盒多开浏览器、隔离世界 AI 控窗与电脑远控伴侣端
 ├── chromium/                 # Chromium 159.0.8154.59 跨平台构建脚本、macOS/Windows 打包与进程隔离组件
 │   └── patches/              # 0001..0010 共 10 项正交 C++ 子系统补丁（由原 42 项增量补丁合并）
 ├── moltskin/
 │   ├── services/core/        # FastAPI 核心服务、并发 AI 中控、60fps 实时投屏桥、本地代理桥、无痕 CDP、更新器与 MCP
+│   ├── services/routers/     # 18 个模块化业务域 FastAPI APIRouter
 │   └── client.py             # Python SDK 客户端
 ├── platforms/                # 跨平台进程、窗口与目录锁适配层（macOS / Windows / Linux）
 ├── release/                  # macOS 签名公证 DMG（release/macos/）与 Windows 原生启动器（release/windows/）

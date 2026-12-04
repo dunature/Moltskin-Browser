@@ -61,7 +61,6 @@
 | **macOS (`arm64`)** | **Beta (`v0.12.0-beta`)** | 10-patch orthogonal Chromium `159.0.8154.59` · Developer ID signed & notarized `.dmg` |
 | **Windows (`x64`)** | **Beta (Prebuilt `v0.9.0-beta.2` / Source `159`)** | Prebuilt `.zip` is still `v0.9.0-beta.2` (unsigned, legacy kernel); source branch synced to Chromium `159.0.8154.59` (`build_windows.py` + Inno Setup) |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch orthogonal Chromium `159.0.8154.59` · build via `chromium/build_linux.py` |
-| **iOS / Android** | **Early Alpha** | Native mobile clients in `apps/ios/` & `apps/android/` (not yet packaged for release; distinct from desktop C++ Chromium) |
 
 ---
 
@@ -300,12 +299,11 @@ MOLTSKIN_TEST_NATIVE_BROWSERS=1 .venv/bin/pytest
 
 ```text
 Moltskin/
-├── apps/
-│   └── ios/                  # Native iOS 17+ Multi-Workspace Privacy Browser, Isolated AI Agent & Desktop Companion
 ├── chromium/                 # Pinned Chromium 159.0.8154.59 build scripts, OS bundlers & isolation shims
 │   └── patches/              # 0001..0010 (10 orthogonal C++ subsystem patches, consolidated from 42)
 ├── moltskin/
 │   ├── services/core/        # FastAPI daemon, AI Studio, AI Web Guard, Store Isolation, Scraper, Memory Pool & MCP
+│   ├── services/routers/     # 18 modular FastAPI domain APIRouters
 │   └── client.py             # Python SDK client
 ├── platforms/                # Host OS process, window & lock adapters (macOS / Windows / Linux)
 ├── release/                  # macOS notarized DMG packager (release/macos/) & Windows launcher (release/windows/)
