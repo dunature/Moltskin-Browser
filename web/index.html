@@ -13624,7 +13624,7 @@ function renderKernelsList(data) {
       statusBadge = `<span class="agent-pill ok">已安装${sz}</span>`;
     } else if (busy) {
       const stateMap = { downloading: `下载中 ${task.progress_pct || 0}%`, verifying: "校验 SHA-256…", extracting: "安全解压验证…" };
-      statusBadge = `<span class="agent-pill warn">${escapeHtml(stateMap[task.state] || task.state)}</span>`;
+      statusBadge = `<span class="agent-pill warn">${esc(stateMap[task.state] || task.state)}</span>`;
     } else if (task && task.state === "failed") {
       statusBadge = `<span class="agent-pill err">安装失败</span>`;
     } else if (k.download_available) {
@@ -13635,14 +13635,14 @@ function renderKernelsList(data) {
 
     let actionHtml = "";
     if (!k.installed && k.download_available && !busy) {
-      actionHtml = `<button class="btn small primary" type="button" onclick="installKernelVersion('${escapeHtml(k.version)}')">下载安装</button>`;
+      actionHtml = `<button class="btn small primary" type="button" onclick="installKernelVersion('${esc(k.version)}')">下载安装</button>`;
     } else if (k.can_uninstall && !busy) {
       const dis = k.running_count > 0 ? "disabled title='请先关闭使用该内核的窗口'" : "";
-      actionHtml = `<button class="btn small" type="button" ${dis} onclick="uninstallKernelVersion('${escapeHtml(k.version)}')">卸载</button>`;
+      actionHtml = `<button class="btn small" type="button" ${dis} onclick="uninstallKernelVersion('${esc(k.version)}')">卸载</button>`;
     }
 
     const errLine = (task && task.state === "failed" && task.error)
-      ? `<div style="font-size:11.5px;color:var(--danger);margin-top:4px">${escapeHtml(task.error)}</div>`
+      ? `<div style="font-size:11.5px;color:var(--danger);margin-top:4px">${esc(task.error)}</div>`
       : "";
     const metaParts = [];
     if (k.capabilities_count > 0) metaParts.push(`${k.capabilities_count} 项原生能力`);
@@ -13653,12 +13653,12 @@ function renderKernelsList(data) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,var(--bg))">
         <div style="min-width:0;flex:1">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <strong class="mono" style="font-size:13px">Chromium ${escapeHtml(k.version)}</strong>
-            <span class="badge" style="font-size:11px">${escapeHtml(label)}</span>
+            <strong class="mono" style="font-size:13px">Chromium ${esc(k.version)}</strong>
+            <span class="badge" style="font-size:11px">${esc(label)}</span>
             ${statusBadge}
             ${metaLine}
           </div>
-          <div class="muted" style="font-size:12px;margin-top:3px">${escapeHtml(desc)}</div>
+          <div class="muted" style="font-size:12px;margin-top:3px">${esc(desc)}</div>
           ${errLine}
         </div>
         <div style="flex:none;display:flex;gap:6px">${actionHtml}</div>
