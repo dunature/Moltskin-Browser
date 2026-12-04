@@ -19,6 +19,9 @@ release/macos/dmg-DS_Store
 
 # logs / local artifacts
 *.log
+.env
+.env.local
+chromium/.rebase.lock
 
 # release artifacts
 dist/

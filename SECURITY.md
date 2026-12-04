@@ -16,6 +16,7 @@ Please report security issues privately to the maintainers before opening a publ
   - Existing installations that already have a plaintext `data/proxy.key` continue to work seamlessly (backward-compatible), and headless Linux or restricted CI environments fall back to `data/proxy.key` (`0600`). You can explicitly force `MOLTSKIN_KEY_BACKEND=file` or `os` as needed.
 - **Proxy credential isolation**: Proxy passwords are kept in the local proxy bridge rather than passed directly on the Chromium command line.
 - **Archive & extension safety**: Backup restore and extension extraction check for path traversal, symlinks, and archive size limits.
+- **Chromium upstream security maintenance**: Moltskin pins its Chromium base version and verified commit hash in `chromium/upstream.json` and defines its public security-update SLA (72h target for actively exploited 0-days, 7d for routine security minors, 8-week Extended Stable milestones) plus its semi-automated local rebase workflow (`chromium/rebase_upstream.py`) in [`chromium/UPSTREAM_SLA.md`](chromium/UPSTREAM_SLA.md).
 - **Honest limitations**:
   - Live browser profile directories (`data/profiles/`) still contain active Chromium session state and cookies. Use OS full-disk encryption (FileVault / BitLocker / LUKS) and treat `data/` as sensitive.
   - Moltskin is a local-first tool and has not yet undergone an independent third-party security audit. Do not entrust high-value production accounts to it without performing your own review and backup drills.
