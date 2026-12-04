@@ -71,7 +71,13 @@ from . import (
 )
 from .proxy_settings import chromium_proxy_server, normalize_host
 from .secret_store import decrypt, encrypt
-from .security import get_token, workbench_signature
+from .security import (
+    get_token,
+    is_allowed_host,
+    is_allowed_origin,
+    verify_token_constant_time,
+    workbench_signature,
+)
 
 # ---------------------------------------------------------------------------
 # 模型
@@ -705,20 +711,49 @@ app = FastAPI(title="Moltskin", version=__version__, lifespan=lifespan)
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
-    if path.startswith("/api/v1") and path != "/api/v1/health":
-        expected_tok = get_token()
-        auth = request.headers.get("authorization", "")
-        query_tok = (
-            request.query_params.get("token", "")
-            if request.method in ("GET", "HEAD") and path.startswith("/api/v1/social-ops/media/")
-            else ""
+    expected_tok = get_token()
+    auth = request.headers.get("authorization", "")
+    query_tok = (
+        request.query_params.get("token", "")
+        if request.method in ("GET", "HEAD") and path.startswith("/api/v1/social-ops/media/")
+        else ""
+    )
+    has_valid_auth = (
+        verify_token_constant_time(auth, f"Bearer {expected_tok}")
+        or verify_token_constant_time(query_tok, expected_tok)
+    )
+
+    # 1. Anti-DNS-Rebinding Host header validation
+    host_header = request.headers.get("host", "")
+    if not is_allowed_host(host_header, authenticated_api=path.startswith("/api/v1") and has_valid_auth):
+        return JSONResponse(
+            status_code=403,
+            content={"error": {"code": "HOST_NOT_ALLOWED", "message": "非法的 Host 请求头"}},
         )
-        if auth != f"Bearer {expected_tok}" and query_tok != expected_tok:
+
+    # 2. Cross-origin protection for browser-initiated requests
+    origin_header = request.headers.get("origin", "")
+    if origin_header and not is_allowed_origin(origin_header):
+        return JSONResponse(
+            status_code=403,
+            content={"error": {"code": "ORIGIN_NOT_ALLOWED", "message": "禁止跨站 Origin 访问本地服务"}},
+        )
+
+    # 3. Constant-time Bearer token gate for /api/v1/*
+    if path.startswith("/api/v1") and path != "/api/v1/health":
+        if not has_valid_auth:
             return JSONResponse(
                 status_code=401,
                 content={"error": {"code": "UNAUTHORIZED", "message": "token 无效"}},
             )
-    return await call_next(request)
+
+    response = await call_next(request)
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if path == "/" or path.startswith("/api/v1"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 @app.exception_handler(HTTPException)

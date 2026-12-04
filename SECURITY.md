@@ -8,7 +8,7 @@ Please report security issues privately to the maintainers before opening a publ
 
 ## Current security model & boundaries
 
-- **Loopback-only API by default**: The FastAPI service binds to `127.0.0.1:8765`. Do not expose port `8765` directly to the public internet without an authenticated TLS reverse proxy.
+- **Loopback-only API & Anti-DNS-Rebinding**: The FastAPI service binds to `127.0.0.1:8765`. HTTP middleware enforces a strict `Host` allowlist (`127.0.0.1`, `localhost`, `::1`, or explicit `MOLTSKIN_ALLOWED_HOSTS`, plus private LAN IP literals only on Bearer-authenticated `/api/v1/*` requests), blocks cross-site `Origin` headers, verifies Bearer tokens in constant time (`hmac.compare_digest`), and sets `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
 - **Filesystem permissions**: `data/api.token` is created with mode `0600` and `data/` with mode `0700` on POSIX hosts.
 - **Credentials at rest (Fernet + OS Keychain / DPAPI)**:
   - Proxy passwords, vault passwords, and 2FA TOTP secrets are encrypted at rest with Fernet (`AES-128-CBC + HMAC-SHA256`, prefix `enc:v1:`) in `moltskin/services/core/secret_store.py`.
