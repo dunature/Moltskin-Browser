@@ -134,7 +134,7 @@ index 36cc5f5ab5..4792e6ee0b 100644
    TRACE_EVENT0("fonts", "FontCache::GetFontPlatformData");
  
 +  if (IsMoltskinFontFilterEnabled() &&
-+      creation_params.CreationType() == kCreateFontByFamily &&
++      creation_params.CreationType() == FontFaceCreationType::kFamily &&
 +      alternate_font_name != AlternateFontName::kLastResort &&
 +      !IsMoltskinFontAllowed(creation_params.Family())) {
 +    return nullptr;
