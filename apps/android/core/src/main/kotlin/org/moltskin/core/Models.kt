@@ -44,6 +44,12 @@ enum class WebRTCLeakPolicy {
 }
 
 @Serializable
+enum class BrowserEngineMode {
+    SYSTEM_WEBVIEW_SANDBOX,
+    MOLTSKIN_CPP_CHROMIUM,
+}
+
+@Serializable
 data class BrowserTabItem(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "Sandbox",
@@ -61,6 +67,7 @@ data class WorkspaceProfile(
     val preferredLanguage: String = "en-US",
     val timezoneId: String = "America/New_York",
     val webrtcPolicy: WebRTCLeakPolicy = WebRTCLeakPolicy.PROXY_ONLY,
+    val engineMode: BrowserEngineMode = BrowserEngineMode.SYSTEM_WEBVIEW_SANDBOX,
     val preflightIPGateEnabled: Boolean = true,
     val antiDetectCanvasWebGLNoise: Boolean = true,
     val hardwareConcurrency: Int = 8,

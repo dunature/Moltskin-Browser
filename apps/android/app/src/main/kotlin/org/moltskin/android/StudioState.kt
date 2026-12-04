@@ -76,6 +76,8 @@ class StudioState(private val appContext: Context) {
     var isSyncingDesktop by mutableStateOf(false)
     var isCheckingProxies by mutableStateOf(false)
     var webViewDebuggingEnabled by mutableStateOf(true)
+    var preferCppChromiumEngine by mutableStateOf(false)
+    var cppEngineStatus by mutableStateOf(ChromiumEngineManager.detectStatus(appContext))
     var pendingApproval by mutableStateOf<PendingAgentApproval?>(null)
 
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
@@ -182,7 +184,20 @@ class StudioState(private val appContext: Context) {
             }
         }
         applyWorkspaceProxyToWebView(boundProxy)
+        cppEngineStatus = ChromiumEngineManager.detectStatus(appContext)
+        val useCpp = preferCppChromiumEngine || ws.engineMode == org.moltskin.core.BrowserEngineMode.MOLTSKIN_CPP_CHROMIUM
+        val pkg = cppEngineStatus.installedPackage
+        if (useCpp && !pkg.isNullOrBlank()) {
+            val port = if (boundProxy != null) proxyBridge.startIfNeeded().also { proxyBridge.setUpstream(boundProxy) } else null
+            if (ChromiumEngineManager.launchWorkspaceInCppEngine(appContext, pkg, ws, port)) {
+                return
+            }
+        }
         presentedWorkspaceId = ws.id
+    }
+
+    fun refreshCppEngineStatus() {
+        cppEngineStatus = ChromiumEngineManager.detectStatus(appContext)
     }
 
     private fun applyWorkspaceProxyToWebView(proxy: ProxyConfigItem?) {

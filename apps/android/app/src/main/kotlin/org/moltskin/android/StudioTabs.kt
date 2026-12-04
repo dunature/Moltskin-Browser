@@ -544,6 +544,36 @@ fun VaultAndStudioTab(
                     HorizontalDivider(color = Color(0xFFF1F5F9))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
+                            Text("42 补丁自研 C++ Chromium 内核", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            val st = state.cppEngineStatus
+                            val desc = when {
+                                st.isInstalled -> "已安装 ${st.installedPackage} (${st.installedVersion})"
+                                st.hasBundledAsset -> "已内置 ${st.bundledAssetName}，点击一键安装"
+                                else -> "待在 Linux 编译机运行 chromium/build_android.py"
+                            }
+                            Text(desc, fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                        if (state.cppEngineStatus.isInstalled) {
+                            Switch(
+                                checked = state.preferCppChromiumEngine,
+                                onCheckedChange = { state.preferCppChromiumEngine = it },
+                            )
+                        } else if (state.cppEngineStatus.hasBundledAsset) {
+                            OutlinedButton(onClick = {
+                                val asset = state.cppEngineStatus.bundledAssetName ?: return@OutlinedButton
+                                scope.launch { ChromiumEngineManager.installBundledEngineApk(context, asset) }
+                            }) {
+                                Text("Install", fontSize = 12.sp)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { state.refreshCppEngineStatus() }) {
+                                Text("Refresh", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(state.tr(L10nKey.GITHUB_UPDATE_CHECK), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(state.githubUpdateStatus ?: "v${BuildConfig.VERSION_NAME} · ${BuildConfig.GITHUB_REPO}", fontSize = 11.sp, color = Color(0xFF64748B))
                         }
