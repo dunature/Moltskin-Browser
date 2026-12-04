@@ -1,0 +1,359 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Moltskin Rebase Bot <rebase-bot@moltskin.local>
+Date: Fri, 4 Dec 2026 13:06:00 +0800
+Subject: [PATCH] Moltskin browser UI, workbench toolbar, panel shortcut & macOS branding
+
+Rebased to Chromium 159.0.8154.59 (feb46ee808abee961e9321277b70b55697d3f8ad).
+---
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 5e507eb268..d2296f5181 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -6,9 +6,11 @@
+ 
+ #include <AvailabilityVersions.h>
+ 
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/i18n/rtl.h"
+ #include "base/mac/mac_util.h"
++#include "base/strings/sys_string_conversions.h"
+ #include "build/branding_buildflags.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/browser_features.h"
+@@ -616,6 +618,31 @@
+                       const std::u16string& product_name,
+                       bool is_pwa,
+                       bool is_rtl) {
++  std::u16string effective_product_name = product_name;
++  if (!is_pwa && !product_name.empty()) {
++    NSBundle* bundle = NSBundle.mainBundle;
++    NSString* bundle_name =
++        [bundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
++    if (![bundle_name isKindOfClass:[NSString class]] ||
++        bundle_name.length == 0) {
++      bundle_name = [bundle objectForInfoDictionaryKey:@"CFBundleName"];
++    }
++    if ([bundle_name isKindOfClass:[NSString class]] &&
++        bundle_name.length > 0 &&
++        ![bundle_name isEqualToString:@"Chromium"]) {
++      effective_product_name = base::SysNSStringToUTF16(bundle_name);
++    }
++  }
++  if (nsapp) {
++    const auto* cmd = base::CommandLine::ForCurrentProcess();
++    if (cmd->HasSwitch("moltskin-dock-badge")) {
++      std::string badge = cmd->GetSwitchValueASCII("moltskin-dock-badge");
++      if (!badge.empty() && badge.size() <= 16) {
++        nsapp.dockTile.badgeLabel = base::SysUTF8ToNSString(badge);
++        [nsapp.dockTile display];
++      }
++    }
++  }
+   AcceleratorsCocoa::CreateForPWA(is_pwa);
+ 
+   NSMenu* main_menu = [[NSMenu alloc] initWithTitle:@""];
+@@ -631,7 +658,8 @@
+            &BuildWindowMenu,
+            &BuildHelpMenu,
+        }) {
+-    auto item = builder(nsapp, app_delegate, product_name, is_pwa, is_rtl);
++    auto item =
++        builder(nsapp, app_delegate, effective_product_name, is_pwa, is_rtl);
+     if (item) {
+       [main_menu addItem:item];
+     }
+diff --git a/chrome/browser/ui/navigator/BUILD.gn b/chrome/browser/ui/navigator/BUILD.gn
+index 29e1385322..7192183ee8 100644
+--- a/chrome/browser/ui/navigator/BUILD.gn
++++ b/chrome/browser/ui/navigator/BUILD.gn
+@@ -96,6 +96,7 @@ source_set("impl") {
+       "//chrome/browser/ui/browser_ui_controller",
+       "//chrome/browser/ui/browser_window",
+       "//chrome/browser/ui/location_bar",
++      "//chrome/browser/ui/startup",
+       "//chrome/browser/ui/tabs:features",
+       "//chrome/browser/ui/tabs:tab_strip",
+       "//chrome/browser/ui/waap:window_creation",
+diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
+index 3dd21b8a25..5e1090a172 100644
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -41,6 +41,7 @@
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params_utils.h"
+ #include "chrome/browser/ui/singleton_tabs.h"
++#include "chrome/browser/ui/startup/url_util.h"
+ #include "chrome/browser/ui/status_bubble.h"
+ #include "chrome/browser/ui/tabs/split_tab_metrics.h"
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+@@ -677,6 +678,13 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+   TRACE_EVENT1("navigation", "chrome::Navigate", "disposition",
+                params->disposition);
+   CHECK(params);
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++  // Resolve before target selection so the tab displays the HTTP origin and
++  // the panel is loaded as an ordinary web document.
++  if (!params->is_renderer_initiated && !params->initiator_origin) {
++    startup::ResolveMoltskinPanelURL(&params->url);
++  }
++#endif
+   BrowserWindowInterface* source_browser = params->browser;
+   if (source_browser) {
+     params->initiating_profile = source_browser->GetProfile();
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+index 94d977bdfc..ac733fbeb9 100644
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -70,6 +70,7 @@
+ #include "chrome/browser/startup/startup_launch_manager.h"  // nogncheck
+ #include "chrome/browser/ui/startup/startup_launch_infobar_manager_impl.h"  // nogncheck
+ #endif
++#include "third_party/blink/public/common/moltskin_switches.h"
+ 
+ namespace {
+ bool ShouldShowBadFlagsSecurityWarnings() {
+@@ -94,8 +95,11 @@ bool ShouldShowBadFlagsSecurityWarnings() {
+ // This is a separate function to avoid accidentally reading the switch from
+ // `startup_command_line`.
+ bool IsAutomationEnabled() {
+-  return base::CommandLine::ForCurrentProcess()->HasSwitch(
+-      switches::kEnableAutomation);
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  if (cmd->HasSwitch(blink::switches::kMoltskinHideWebdriver)) {
++    return false;
++  }
++  return cmd->HasSwitch(switches::kEnableAutomation);
+ }
+ 
+ // This is a separate function to avoid accidentally reading the switch from
+diff --git a/chrome/browser/ui/startup/url_util.cc b/chrome/browser/ui/startup/url_util.cc
+index 1ea5da44b9..91de3ab8d0 100644
+--- a/chrome/browser/ui/startup/url_util.cc
++++ b/chrome/browser/ui/startup/url_util.cc
+@@ -4,7 +4,10 @@
+ 
+ #include "chrome/browser/ui/startup/url_util.h"
+ 
++#include "base/command_line.h"
+ #include "base/logging.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
+ #include "build/build_config.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/common/webui_url_constants.h"
+@@ -25,6 +28,8 @@ namespace startup {
+ 
+ namespace {
+ 
++constexpr char kMoltskinPanelURL[] = "chrome://moltskin/";
++
+ // Returns true if `url` is invalid or uses a nested scheme
+ // (filesystem: or blob:) that could be used to launder privileged origins.
+ bool IsNestedOrInvalid(const GURL& url) {
+@@ -33,6 +38,22 @@ bool IsNestedOrInvalid(const GURL& url) {
+ 
+ }  // namespace
+ 
++void ResolveMoltskinPanelURL(GURL* url) {
++  if (!url->is_valid() || url->spec() != kMoltskinPanelURL) {
++    return;
++  }
++  unsigned port = 8765;
++  const auto* command_line = base::CommandLine::ForCurrentProcess();
++  if (command_line->HasSwitch("moltskin-panel-port")) {
++    const auto value = command_line->GetSwitchValueASCII("moltskin-panel-port");
++    if (!base::ContainsOnlyChars(value, "0123456789") ||
++        !base::StringToUint(value, &port) || port == 0 || port > 65535) {
++      return;
++    }
++  }
++  *url = GURL("http://127.0.0.1:" + base::NumberToString(port) + "/");
++}
++
+ bool ValidateLaunchUrlWebSafe(const GURL& url) {
+   if (IsNestedOrInvalid(url)) {
+     return false;
+@@ -51,6 +72,12 @@ bool ValidateLaunchUrlWebUnsafe(const GURL& url) {
+     return false;
+   }
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++  // Only the exact panel shortcut may be passed by a native launcher.
++  if (url.spec() == kMoltskinPanelURL) {
++    return true;
++  }
++#endif
+   bool url_points_to_an_approved_settings_page = false;
+ #if BUILDFLAG(IS_CHROMEOS)
+   // In ChromeOS, allow any settings page to be specified on the command line.
+diff --git a/chrome/browser/ui/startup/url_util.h b/chrome/browser/ui/startup/url_util.h
+index c6e0c8202e..7fbdf4221b 100644
+--- a/chrome/browser/ui/startup/url_util.h
++++ b/chrome/browser/ui/startup/url_util.h
+@@ -9,6 +9,9 @@ class GURL;
+ 
+ namespace startup {
+ 
++// Resolve the desktop panel shortcut before a browser-initiated navigation.
++void ResolveMoltskinPanelURL(GURL* url);
++
+ // Validates a URL passed during startup or external system events
+ // (Command-Line, macOS Intents, Android JNI Intents).
+ //
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index 211453abc0..defd94d25a 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -291,12 +291,14 @@ source_set("impl") {
+     "//chrome/browser/ui/customize_chrome",
+     "//chrome/browser/ui/extensions",
+     "//chrome/browser/ui/hats",
++    "//chrome/browser/ui/navigator",
+     "//chrome/browser/ui/omnibox",
+     "//chrome/browser/ui/profiles",
+     "//chrome/browser/ui/safety_hub",
+     "//chrome/browser/ui/side_panel",
+     "//chrome/browser/ui/side_panel:side_panel_views_dependent",
+     "//chrome/browser/ui/signin",
++    "//chrome/browser/ui/startup",
+     "//chrome/browser/ui/tabs:tab_enums",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/tabs:tab_strip_model_observer",
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 92f0a46aa4..b0a2ad495c 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -20,6 +20,7 @@
+ #include "base/notimplemented.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/trace_event/trace_event.h"
++#include "third_party/blink/public/common/moltskin_switches.h"
+ #include "build/build_config.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/actor/ui/actor_ui_metrics.h"
+@@ -58,9 +59,12 @@
+ #include "chrome/browser/ui/global_error/global_error_service_factory.h"
+ #include "chrome/browser/ui/intent_picker_tab_helper.h"
+ #include "chrome/browser/ui/layout_constants.h"
++#include "chrome/browser/ui/navigator/browser_navigator.h"
++#include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/omnibox/omnibox_view.h"
+ #include "chrome/browser/ui/page_action/page_action_properties_provider.h"
+ #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
++#include "chrome/browser/ui/startup/url_util.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_prefs.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+@@ -154,6 +158,7 @@
+ #include "ui/gfx/image/canvas_image_source.h"
+ #include "ui/gfx/paint_vector_icon.h"
+ #include "ui/gfx/scoped_canvas.h"
++#include "ui/gfx/vector_icon_types.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/actions/action_view_controller.h"
+ #include "ui/views/background.h"
+@@ -189,6 +194,88 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++const gfx::VectorIcon& MoltskinToolbarIcon() {
++  // Crisp orbital globe + meridian browser environment icon (distinct from the
++  // Control Panel chameleon mark).
++  using enum gfx::CommandType;
++  static constexpr gfx::PathElement kPath[] = {
++      CANVAS_DIMENSIONS, 192,
++      PATH_MODE_CLEAR,
++      // Outer ring
++      MOVE_TO, 96, 18,
++      CUBIC_TO, 139, 18, 174, 53, 174, 96,
++      CUBIC_TO, 174, 139, 139, 174, 96, 174,
++      CUBIC_TO, 53, 174, 18, 139, 18, 96,
++      CUBIC_TO, 18, 53, 53, 18, 96, 18, CLOSE,
++      MOVE_TO, 96, 32,
++      CUBIC_TO, 61, 32, 32, 61, 32, 96,
++      CUBIC_TO, 32, 131, 61, 160, 96, 160,
++      CUBIC_TO, 131, 160, 160, 131, 160, 96,
++      CUBIC_TO, 160, 61, 131, 32, 96, 32, CLOSE,
++      // Horizontal equator bar
++      NEW_PATH,
++      MOVE_TO, 28, 89, LINE_TO, 164, 89, LINE_TO, 164, 103, LINE_TO, 28, 103, CLOSE,
++      // Vertical meridian ellipse
++      NEW_PATH,
++      MOVE_TO, 96, 22,
++      CUBIC_TO, 121, 42, 132, 68, 132, 96,
++      CUBIC_TO, 132, 124, 121, 150, 96, 170,
++      CUBIC_TO, 71, 150, 60, 124, 60, 96,
++      CUBIC_TO, 60, 68, 71, 42, 96, 22, CLOSE,
++      MOVE_TO, 96, 40,
++      CUBIC_TO, 80, 56, 74, 75, 74, 96,
++      CUBIC_TO, 74, 117, 80, 136, 96, 152,
++      CUBIC_TO, 112, 136, 118, 117, 118, 96,
++      CUBIC_TO, 118, 75, 112, 56, 96, 40, CLOSE,
++  };
++  static constexpr gfx::VectorIconRep kRep[] = {{kPath}};
++  static constexpr gfx::VectorIcon kIcon(kRep, 1, "moltskin_toolbar");
++  return kIcon;
++}
++
++void OpenMoltskinWorkbench(BrowserWindowInterface* browser) {
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  GURL target(command_line->GetSwitchValueASCII(
++      blink::switches::kMoltskinWorkbenchURL));
++  const bool has_workbench_target =
++      target.is_valid() && target.SchemeIs("http");
++
++  GURL panel;
++  if (!has_workbench_target) {
++    panel = GURL("chrome://moltskin/");
++    startup::ResolveMoltskinPanelURL(&panel);
++    if (!panel.SchemeIs("http")) {
++      return;
++    }
++    target = panel.Resolve("#/home");
++  }
++
++  NavigateParams params(browser, target, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
++  params.user_gesture = true;
++  params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  // Reuse the matching workbench or dashboard tab when it is already open.
++  // Other pages served by the same loopback host are ordinary working tabs.
++  TabStripModel* tabs = browser->GetTabStripModel();
++  for (int i = 0; i < tabs->count(); ++i) {
++    content::WebContents* tab = tabs->GetWebContentsAt(i);
++    if (tab->GetVisibleURL().EqualsIgnoringRef(target) && !tab->IsCrashed()) {
++      tabs->ActivateTabAt(i);
++      return;
++    }
++    if (!has_workbench_target &&
++        tab->GetVisibleURL().EqualsIgnoringRef(panel)) {
++      tabs->ActivateTabAt(i);
++      params.disposition = WindowOpenDisposition::kCurrentTab;
++      params.source_contents = tab;
++      break;
++    }
++  }
++  Navigate(&params);
++}
++#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++
+ // Gets the display mode for a given browser.
+ ToolbarView::DisplayMode GetDisplayMode(BrowserWindowInterface* browser) {
+   // Checked in this order because even tabbed PWAs use the CUSTOM_TAB
+@@ -597,6 +684,14 @@ void ToolbarView::Init() {
+     UpdateGlicButtonVisibility();
+   }
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++  auto* moltskin_button = AddChildView(std::make_unique<ToolbarButton>(
++      base::BindRepeating(&OpenMoltskinWorkbench, browser_)));
++  moltskin_button->SetVectorIcon(MoltskinToolbarIcon());
++  moltskin_button->SetTooltipText(u"Moltskin");
++  moltskin_button->GetViewAccessibility().SetName(u"Moltskin");
++#endif
++
+   if (!features::IsWebUIAvatarButtonEnabled()) {
+     avatar_ = AddChildView(std::make_unique<AvatarToolbarButton>(browser_));
+     bool show_avatar_toolbar_button =
