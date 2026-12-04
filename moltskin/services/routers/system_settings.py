@@ -1,0 +1,520 @@
+"""System health, stats, engine capabilities, settings, mobile pairing & profile import/export routes."""
+
+from __future__ import annotations
+
+from contextlib import ExitStack
+import hmac
+import json
+import re
+import sqlite3
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field, ValidationError, model_validator
+
+from chromium import native as chromium_native
+from moltskin import __version__
+from platforms import current as host_platform
+
+from ..core import agent as side_agent
+from ..core import config, db, launcher
+from ..core.proxy_settings import chromium_proxy_server
+from ..core.security import get_token
+
+router = APIRouter()
+
+PROFILE_FORMAT_VERSION = 17
+
+
+class ImportRequest(BaseModel):
+    version: int = PROFILE_FORMAT_VERSION
+    profiles: list[Any] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_file(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return {"profiles": value}
+        if not isinstance(value, dict):
+            raise HTTPException(422, detail={"code": "INVALID_PROFILE_FILE", "message": "配置文件应包含环境列表。"})
+        envelopes = [value]
+        if value.get("profiles") is None and isinstance(value.get("data"), dict):
+            envelopes.append(value["data"])
+        for envelope in envelopes:
+            version = envelope.get("version", PROFILE_FORMAT_VERSION)
+            if type(version) is not int:
+                raise HTTPException(
+                    422,
+                    detail={
+                        "code": "INVALID_PROFILE_FORMAT_VERSION",
+                        "message": "配置文件的 version 必须是整数。",
+                    },
+                )
+            if not 1 <= version <= PROFILE_FORMAT_VERSION:
+                raise HTTPException(
+                    422,
+                    detail={
+                        "code": "UNSUPPORTED_PROFILE_FORMAT_VERSION",
+                        "message": f"此配置文件的格式版本为 {version}，当前支持 1 至 {PROFILE_FORMAT_VERSION}。此次未导入任何环境。",
+                    },
+                )
+        data = envelopes[-1]
+        if "profiles" in data and not isinstance(data["profiles"], list):
+            raise HTTPException(422, detail={"code": "INVALID_PROFILE_FILE", "message": "配置文件中的 profiles 必须是列表。"})
+        return data
+
+
+class ProfileSelection(BaseModel):
+    ids: list[str] = Field(min_length=1)
+
+
+@router.get("/api/v1/health")
+def health(panel_challenge: str | None = None):
+    result = {"status": "ok", "version": __version__}
+    if panel_challenge and re.fullmatch(r"[0-9a-f]{32}", panel_challenge):
+        message = b"moltskin-panel-v1\x00" + panel_challenge.encode("ascii")
+        result["panel_proof"] = hmac.digest(get_token().strip().encode(), message, "sha256").hex()
+    return result
+
+
+@router.get("/api/v1/mobile/pair-info")
+def mobile_pair_info(request: Request):
+    host_header = request.headers.get("host") or f"127.0.0.1:{config.PORT}"
+    scheme = request.url.scheme or "http"
+    base_url = f"{scheme}://{host_header}"
+    token = get_token().strip()
+    pair_uri = f"moltskin://pair?url={quote(base_url, safe='')}&token={quote(token, safe='')}"
+    return {
+        "data": {
+            "version": __version__,
+            "base_url": base_url,
+            "token": token,
+            "pair_uri": pair_uri,
+        }
+    }
+
+
+@router.get("/api/v1/export/profiles")
+def export_profiles():
+    return _profile_export()
+
+
+@router.post("/api/v1/export/profiles")
+def export_selected_profiles(selection: ProfileSelection):
+    return _profile_export(selection.ids)
+
+
+def _profile_export(ids: list[str] | None = None):
+    query = """
+        SELECT p.*, g.name AS group_name, px.name AS proxy_name,
+               px.protocol, px.host, px.port, px.username
+        FROM profiles p
+        LEFT JOIN groups g ON g.id = p.group_id
+        LEFT JOIN proxies px ON px.id = p.proxy_id
+    """
+    params: tuple[Any, ...] = ()
+    if ids is not None:
+        query += " WHERE p.id IN (SELECT value FROM json_each(?))"
+        params = (json.dumps(ids),)
+    with db.session() as conn:
+        rows = conn.execute(query + " ORDER BY p.created_at, p.id", params).fetchall()
+    if ids is not None:
+        missing = sorted(set(ids) - {row["id"] for row in rows})
+        if missing:
+            raise HTTPException(
+                409,
+                detail={
+                    "code": "PROFILE_SELECTION_CHANGED",
+                    "missing_ids": missing,
+                    "message": f"选中的环境有 {len(missing)} 个已不存在，请刷新后重新选择",
+                },
+            )
+    items = []
+    for row in rows:
+        fingerprint = json.loads(row["fingerprint"] or "{}")
+        items.append(
+            {
+                "name": row["name"],
+                "engine": row["engine"],
+                "chromium_version": row["chromium_version"],
+                "chromium_user_agent": row["chromium_user_agent"],
+                "preview_platform": row["preview_platform"],
+                "preview_platform_version": row["preview_platform_version"],
+                "preview_architecture": row["preview_architecture"],
+                "local_fonts": row["local_fonts"],
+                "media_capture": row["media_capture"],
+                "geolocation": row["geolocation"],
+                "geolocation_latitude": row["geolocation_latitude"],
+                "geolocation_longitude": row["geolocation_longitude"],
+                "geolocation_accuracy": float(row["geolocation_accuracy"] or 0),
+                "webrtc_policy": row["webrtc_policy"],
+                "hardware_reporting": row["hardware_reporting"],
+                "canvas_readback": row["canvas_readback"],
+                "webgl_debug_info": row["webgl_debug_info"],
+                "chromium_js_heap_mb": row["chromium_js_heap_mb"],
+                "chromium_mute_audio": bool(row["chromium_mute_audio"]),
+                "chromium_renderer_limit": row["chromium_renderer_limit"],
+                "chromium_hardware_concurrency": row["chromium_hardware_concurrency"],
+                "chromium_device_memory": row["chromium_device_memory"],
+                "browser_language": row["browser_language"],
+                "browser_timezone": row["browser_timezone"],
+                "browser_window_size": row["browser_window_size"],
+                "chromium_screen": row["chromium_screen"],
+                "chromium_platform": row["chromium_platform"],
+                "chromium_webgl": row["chromium_webgl"],
+                "chromium_canvas_noise": bool(row["chromium_canvas_noise"]),
+                "chromium_audio_noise": bool(row["chromium_audio_noise"]),
+                "startup_page": row["startup_page"],
+                "startup_urls": json.loads(row["startup_urls"] or "[]"),
+                "block_images": bool(row["block_images"]),
+                "group": row["group_name"],
+                "tags": json.loads(row["tags"] or "[]"),
+                "remark": row["remark"],
+                "os": row["os"],
+                "headless": bool(row["headless"]),
+                "fingerprint": fingerprint,
+                "proxy": {
+                    "name": row["proxy_name"],
+                    "protocol": row["protocol"],
+                    "host": row["host"],
+                    "port": row["port"],
+                    "username": row["username"],
+                }
+                if row["proxy_name"] is not None
+                else None,
+            }
+        )
+    version = 1
+    if any(
+        item["geolocation"] in ("auto", "custom")
+        or item["geolocation_latitude"] is not None
+        or item["geolocation_longitude"] is not None
+        or item["geolocation_accuracy"]
+        or item["webrtc_policy"] != "standard"
+        or item["startup_page"] in ("restore", "custom")
+        or item["startup_urls"]
+        for item in items
+    ):
+        version = 17
+    elif any(item["chromium_hardware_concurrency"] or item["chromium_device_memory"] for item in items):
+        version = 16
+    elif any(item["chromium_audio_noise"] for item in items):
+        version = 15
+    elif any(item["chromium_canvas_noise"] for item in items):
+        version = 14
+    elif any(item["chromium_webgl"] for item in items):
+        version = 13
+    elif any(item["chromium_platform"] for item in items):
+        version = 12
+    elif any(item["chromium_screen"] for item in items):
+        version = 11
+    elif any(item["hardware_reporting"] == "limited" for item in items):
+        version = 10
+    elif any(item["canvas_readback"] == "blocked" or item["webgl_debug_info"] == "blocked" for item in items):
+        version = 9
+    elif any(item["proxy"] for item in items):
+        version = 8
+    elif any(
+        item["preview_platform"] or item["preview_platform_version"] or item["preview_architecture"]
+        for item in items
+    ):
+        version = 7
+    elif any(item["chromium_user_agent"] for item in items):
+        version = 6
+    elif any(
+        item["chromium_mute_audio"]
+        or item["chromium_renderer_limit"]
+        or item["chromium_js_heap_mb"]
+        or item["chromium_version"]
+        for item in items
+    ):
+        version = 5
+    elif any(item["browser_language"] or item["browser_timezone"] or item["browser_window_size"] for item in items):
+        version = 4
+    elif any(item["geolocation"] == "blocked" for item in items):
+        version = 3
+    elif any(item["media_capture"] == "blocked" for item in items):
+        version = 2
+    payload = {"version": version, "exported_at": db.now(), "profiles": items}
+    body = json.dumps(payload, ensure_ascii=False, indent=2)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="moltskin-profiles.json"'},
+    )
+
+
+def _read_import_profile(raw: Any):
+    from ..core import main as _main
+
+    item = _main.ImportedProfile.model_validate(raw)
+    item.name = item.name.strip()
+    if not item.name:
+        raise ValueError("名称为空")
+    if item.startup_page == "custom" and not item.startup_urls:
+        raise ValueError("自定义启动页模式请至少填写一个网址")
+    _main._check_engine_options(item.engine, item.local_fonts, item.fingerprint, item)
+    if item.proxy:
+        chromium_proxy_server({**item.proxy.model_dump(), "password": item.proxy.password})
+    elif item.proxy_id:
+        raise ValueError("导入 Chromium 代理需要包含代理的协议、主机和端口")
+    if "os" in item.model_fields_set and item.os != "native":
+        raise ValueError("Chromium 使用本机操作系统")
+    item.os = "native"
+    return item
+
+
+def _store_import_profile(item: Any) -> str:
+    from ..core import main as _main
+
+    ts = db.now()
+    profile_id = _main.new_id("pf")
+    user_data_dir = config.PROFILES_DIR / profile_id
+    with ExitStack() as cleanup:
+        with db.session() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            name = db.available_profile_name(conn, item.name)
+
+            group_id = None
+            group_name = (item.group or "").strip()
+            if group_name:
+                group = conn.execute("SELECT id FROM groups WHERE name=?", (group_name,)).fetchone()
+                if group:
+                    group_id = group["id"]
+                else:
+                    group_id = _main.new_id("grp")
+                    conn.execute(
+                        "INSERT INTO groups(id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                        (group_id, group_name, ts, ts),
+                    )
+
+            proxy_id = None
+            proxy = item.proxy
+            if proxy is not None:
+                match = conn.execute(
+                    "SELECT id FROM proxies WHERE protocol=? AND host=? AND port=? AND COALESCE(username,'')=? "
+                    "ORDER BY (name=?) DESC, id LIMIT 1",
+                    (proxy.protocol, proxy.host, proxy.port, proxy.username or "", proxy.name or proxy.host),
+                ).fetchone()
+                if match:
+                    proxy_id = match["id"]
+                else:
+                    proxy_id = _main.new_id("px")
+                    conn.execute(
+                        "INSERT INTO proxies(id, name, protocol, host, port, username, password, status, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, '', 'unchecked', ?, ?)",
+                        (proxy_id, proxy.name or proxy.host, proxy.protocol, proxy.host, proxy.port, proxy.username, ts, ts),
+                    )
+
+            if proxy_id:
+                _main._check_chromium_proxy(conn, proxy_id)
+            conn.execute(
+                "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, fingerprint, "
+                "user_data_dir, headless, status, created_at, updated_at, engine, chromium_version, local_fonts, media_capture, "
+                "geolocation, geolocation_latitude, geolocation_longitude, geolocation_accuracy, webrtc_policy, "
+                "startup_page, startup_urls, block_images, chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit, "
+                "chromium_hardware_concurrency, chromium_device_memory, "
+                "browser_language, browser_timezone, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
+                "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    profile_id,
+                    name,
+                    group_id,
+                    proxy_id,
+                    json.dumps(item.tags, ensure_ascii=False),
+                    item.remark,
+                    "native",
+                    json.dumps(item.fingerprint, ensure_ascii=False),
+                    str(user_data_dir),
+                    int(item.headless),
+                    ts,
+                    ts,
+                    "chromium",
+                    item.chromium_version,
+                    item.local_fonts,
+                    item.media_capture,
+                    item.geolocation,
+                    item.geolocation_latitude,
+                    item.geolocation_longitude,
+                    float(item.geolocation_accuracy or 0),
+                    item.webrtc_policy,
+                    item.startup_page,
+                    json.dumps(item.startup_urls, ensure_ascii=False),
+                    int(item.block_images),
+                    item.chromium_js_heap_mb,
+                    int(item.chromium_mute_audio),
+                    item.chromium_renderer_limit,
+                    item.chromium_hardware_concurrency,
+                    item.chromium_device_memory,
+                    item.browser_language,
+                    item.browser_timezone,
+                    item.browser_window_size,
+                    item.chromium_screen,
+                    item.chromium_platform,
+                    item.chromium_webgl,
+                    int(item.chromium_canvas_noise),
+                    int(item.chromium_audio_noise),
+                    item.chromium_user_agent,
+                    item.preview_platform,
+                    item.preview_platform_version,
+                    item.preview_architecture,
+                    item.canvas_readback,
+                    item.webgl_debug_info,
+                    item.hardware_reporting,
+                ),
+            )
+            user_data_dir.mkdir(mode=0o700)
+            cleanup.callback(user_data_dir.rmdir)
+        cleanup.pop_all()
+    return name
+
+
+@router.post("/api/v1/import/profiles")
+def import_profiles(payload: ImportRequest):
+    if not payload.profiles:
+        raise HTTPException(422, detail={"code": "NOTHING_TO_IMPORT", "message": "没有可导入的环境"})
+    created = 0
+    renamed = []
+    skipped = []
+    for index, raw in enumerate(payload.profiles, start=1):
+        try:
+            item = _read_import_profile(raw)
+            name = _store_import_profile(item)
+        except ValidationError as exc:
+            fields = [".".join(map(str, err["loc"])) or "环境" for err in exc.errors()]
+            reason = f"格式不正确的字段：{'、'.join(fields)}"
+        except HTTPException as exc:
+            reason = exc.detail["message"]
+        except ValueError as exc:
+            reason = str(exc)
+        except (OSError, sqlite3.Error) as exc:
+            reason = f"无法保存环境：{exc}"
+        else:
+            created += 1
+            if name != item.name:
+                renamed.append({"from": item.name, "to": name})
+            continue
+        label = raw.get("name") if isinstance(raw, dict) else None
+        skipped.append({"row": index, "name": label if isinstance(label, str) else "", "reason": reason})
+
+    db.log("profiles.import", None, {"created": created, "renamed": len(renamed), "skipped": len(skipped)})
+    return {"data": {"created": created, "renamed": renamed, "skipped": skipped}}
+
+
+@router.get("/api/v1/stats")
+def stats():
+    launcher.reap_stale()
+    today_start = db.today_start_utc()
+    with db.session() as conn:
+        total = conn.execute("SELECT COUNT(*) AS n FROM profiles").fetchone()["n"]
+        running = conn.execute("SELECT COUNT(*) AS n FROM profiles WHERE status='running'").fetchone()["n"]
+        crashed = conn.execute("SELECT COUNT(*) AS n FROM profiles WHERE status='crashed'").fetchone()["n"]
+        today_opened = db.count_launches_since(conn, today_start)
+        opened = conn.execute("SELECT COUNT(*) AS n FROM profiles WHERE last_opened_at IS NOT NULL").fetchone()["n"]
+        proxy_rows = conn.execute("SELECT status, COUNT(*) AS n FROM proxies GROUP BY status").fetchall()
+        groups = conn.execute("SELECT COUNT(*) AS n FROM groups").fetchone()["n"]
+        tags = conn.execute("SELECT COUNT(DISTINCT value) AS n FROM profiles, json_each(profiles.tags)").fetchone()["n"]
+    proxy_stats = {"ok": 0, "slow": 0, "failed": 0, "unchecked": 0}
+    for row in proxy_rows:
+        if row["status"] in proxy_stats:
+            proxy_stats[row["status"]] = row["n"]
+    proxy_total = sum(proxy_stats.values())
+    return {
+        "data": {
+            "profiles_total": total,
+            "profiles_running": running,
+            "profiles_crashed": crashed,
+            "profiles_opened": opened,
+            "today_opened": today_opened,
+            "max_concurrent": db.get_setting("max_concurrent", 10),
+            "profile_limit": db.get_setting("profile_limit", 200),
+            "daily_open_limit": db.get_setting("daily_open_limit", 20000),
+            "groups_total": groups,
+            "tags_total": tags,
+            "proxies_total": proxy_total,
+            "proxies_ok": proxy_stats["ok"] + proxy_stats["slow"],
+            "proxies_failed": proxy_stats["failed"],
+        }
+    }
+
+
+def _host_os_label() -> str:
+    return host_platform.host_os_label()
+
+
+def _chromium_policy_support(capabilities: frozenset[str]) -> dict[str, bool]:
+    return {
+        "supports_media_capture_policy": chromium_native.MEDIA_CAPTURE_CAPABILITY in capabilities,
+        "supports_geolocation_policy": chromium_native.GEOLOCATION_CAPABILITY in capabilities,
+        "supports_geolocation_spoof_policy": chromium_native.GEOLOCATION_SPOOF_CAPABILITY in capabilities,
+        "supports_webrtc_ip_policy": chromium_native.WEBRTC_IP_CAPABILITY in capabilities,
+        "supports_webgl_debug_info_policy": chromium_native.WEBGL_DEBUG_INFO_CAPABILITY in capabilities,
+        "supports_hardware_reporting_policy": chromium_native.HARDWARE_REPORTING_CAPABILITY in capabilities,
+        "supports_canvas_readback_policy": chromium_native.CANVAS_READBACK_CAPABILITY in capabilities,
+        "supports_canvas_noise_policy": chromium_native.CANVAS_NOISE_CAPABILITY in capabilities,
+        "supports_audio_noise_policy": chromium_native.AUDIO_NOISE_CAPABILITY in capabilities,
+    }
+
+
+@router.get("/api/v1/engine")
+def engine():
+    """Report installed Moltskin Chromium builds and supported capabilities."""
+    builds, chromium_version, problem = chromium_native.build_catalog()
+    installed_versions = [
+        {"version": build.version, **_chromium_policy_support(build.capabilities)}
+        for build in builds.values()
+    ]
+    default_capabilities = builds[chromium_version].capabilities if chromium_version else frozenset()
+    return {
+        "data": {
+            "dashboard_startup_available": config.OPEN_MANAGER,
+            "chromium": {
+                "available": bool(builds),
+                "version": chromium_version,
+                "message": problem,
+                "installed_versions": installed_versions,
+                "supports_custom_user_agent": True,
+                "supports_session_workbench": True,
+                "preview_platforms": config.PREVIEW_PLATFORMS,
+                "preview_architectures": config.PREVIEW_ARCHITECTURES,
+                "chromium_js_heap_limits": config.CHROMIUM_JS_HEAP_LIMITS,
+                "chromium_renderer_limits": config.CHROMIUM_RENDERER_LIMITS,
+                "chromium_hardware_concurrency_values": config.CHROMIUM_HARDWARE_CONCURRENCY_VALUES,
+                "chromium_device_memory_values": config.CHROMIUM_DEVICE_MEMORY_VALUES,
+                "browser_languages": config.CHROMIUM_BROWSER_LANGUAGES,
+                "host_os": _host_os_label(),
+                "host_arch": host_platform.host_arch(),
+                "browser_timezones": config.CHROMIUM_BROWSER_TIMEZONES,
+                "browser_window_sizes": config.CHROMIUM_BROWSER_WINDOW_SIZES,
+                "chromium_screen_presets": config.CHROMIUM_SCREEN_PRESETS,
+                "chromium_platform_presets": config.CHROMIUM_PLATFORM_PRESETS,
+                "chromium_webgl_presets": config.CHROMIUM_WEBGL_PRESETS,
+                **_chromium_policy_support(default_capabilities),
+            },
+        }
+    }
+
+
+@router.get("/api/v1/settings")
+def get_settings():
+    with db.session() as conn:
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    data = {
+        row["key"]: json.loads(row["value"])
+        for row in rows
+        if row["key"] != side_agent.SETTING_API_KEY and not row["key"].startswith("agent_")
+    }
+    data["data_dir"] = str(config.DATA_DIR)
+    return {"data": data}
+
+
+@router.put("/api/v1/settings")
+def put_settings(payload: dict[str, Any]):
+    allowed = set(config.DEFAULTS)
+    for key, value in payload.items():
+        if key in allowed:
+            db.set_setting(key, value)
+    return get_settings()

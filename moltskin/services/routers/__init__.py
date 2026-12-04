@@ -18,9 +18,11 @@ from .sessions_logs import router as sessions_logs_router
 from .side_agent import router as side_agent_router
 from .social_ops import router as social_ops_router
 from .social_suite import router as social_suite_router
+from .system_settings import router as system_settings_router
 from .vault import router as vault_router
 
 ALL_ROUTERS = (
+    system_settings_router,
     groups_router,
     proxies_router,
     sessions_logs_router,
@@ -58,5 +60,6 @@ __all__ = [
     "side_agent_router",
     "social_ops_router",
     "social_suite_router",
+    "system_settings_router",
     "vault_router",
 ]
