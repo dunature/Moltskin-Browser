@@ -9,6 +9,9 @@ struct MoltskinIOSApp: App {
         WindowGroup {
             RootStudioView(store: store)
                 .environment(\.layoutDirection, store.language.isRTL ? .rightToLeft : .leftToRight)
+                .preferredColorScheme(
+                    store.appearanceMode == 1 ? .light : (store.appearanceMode == 2 ? .dark : nil)
+                )
                 .onOpenURL { url in
                     store.handleIncomingURL(url)
                 }

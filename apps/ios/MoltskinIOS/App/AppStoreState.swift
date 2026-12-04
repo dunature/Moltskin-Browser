@@ -23,6 +23,7 @@ final class AppStoreState {
     var remoteProfiles: [DesktopRemoteProfile] = []
     var remoteMemoryPool: DesktopMemoryPoolStatus?
     var language: AppLanguage = .zhCN
+    var appearanceMode: Int = 0 // 0 = System, 1 = Light, 2 = Dark
 
     var activeSessions: [UUID: IsolatedWebSession] = [:]
     var selectedTab: Int = 0
@@ -260,6 +261,25 @@ final class AppStoreState {
         save()
     }
 
+    func updateWorkspace(_ updated: WorkspaceProfile) {
+        if let idx = workspaces.firstIndex(where: { $0.id == updated.id }) {
+            workspaces[idx] = updated
+            if let sess = activeSessions[updated.id] {
+                sess.rebuildWebView(workspace: updated, proxy: proxy(for: updated))
+            }
+            save()
+        }
+    }
+
+    func duplicateWorkspace(_ source: WorkspaceProfile) {
+        var copy = source
+        copy.id = UUID()
+        copy.dataStoreIdentifier = UUID()
+        copy.name = "\(source.name) Copy"
+        workspaces.insert(copy, at: 0)
+        save()
+    }
+
     func deleteWorkspace(_ id: UUID) async {
         if let sess = activeSessions.removeValue(forKey: id) {
             await sess.clearContainerStorage()
@@ -286,6 +306,17 @@ final class AppStoreState {
         workspaces[idx].activeTabID = tabID
         save()
         activeSessions[workspaceID]?.load(urlString: tab.urlString)
+    }
+
+    func closeTab(in workspaceID: UUID, tabID: UUID) {
+        guard let idx = workspaces.firstIndex(where: { $0.id == workspaceID }),
+              workspaces[idx].tabs.count > 1 else { return }
+        workspaces[idx].tabs.removeAll { $0.id == tabID }
+        if workspaces[idx].activeTabID == tabID, let next = workspaces[idx].tabs.first {
+            workspaces[idx].activeTabID = next.id
+            activeSessions[workspaceID]?.load(urlString: next.urlString)
+        }
+        save()
     }
 
     func syncCurrentTabMetadata(workspaceID: UUID, url: String, title: String) {
