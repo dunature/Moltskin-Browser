@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Moltskin</string>
-    <string name="accessibility_service_label">Moltskin AI Agent (High-Privilege)</string>
-    <string name="accessibility_service_desc">Optional cross-app UI inspection and gesture automation for Moltskin GitHub High-Privilege Edition.</string>
-</resources>

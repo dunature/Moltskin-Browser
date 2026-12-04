@@ -8,9 +8,8 @@ import json
 import re
 import sqlite3
 from typing import Any
-from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
@@ -77,23 +76,6 @@ def health(panel_challenge: str | None = None):
         message = b"moltskin-panel-v1\x00" + panel_challenge.encode("ascii")
         result["panel_proof"] = hmac.digest(get_token().strip().encode(), message, "sha256").hex()
     return result
-
-
-@router.get("/api/v1/mobile/pair-info")
-def mobile_pair_info(request: Request):
-    host_header = request.headers.get("host") or f"127.0.0.1:{config.PORT}"
-    scheme = request.url.scheme or "http"
-    base_url = f"{scheme}://{host_header}"
-    token = get_token().strip()
-    pair_uri = f"moltskin://pair?url={quote(base_url, safe='')}&token={quote(token, safe='')}"
-    return {
-        "data": {
-            "version": __version__,
-            "base_url": base_url,
-            "token": token,
-            "pair_uri": pair_uri,
-        }
-    }
 
 
 @router.get("/api/v1/export/profiles")

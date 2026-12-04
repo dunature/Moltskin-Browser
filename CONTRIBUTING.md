@@ -1,6 +1,6 @@
 # Contributing to Moltskin
 
-Thanks for contributing! Moltskin is a local-first multi-profile browser workspace built around a pinned, custom-patched Chromium engine (`chromium/patches/0001`–`0042`), a local FastAPI control service (`moltskin/`), a zero-build web panel (`web/`), and early-alpha native mobile clients (`apps/ios/`, `apps/android/`).
+Thanks for contributing! Moltskin is a local-first desktop multi-profile browser workspace built around a pinned, custom-patched Chromium engine (`chromium/patches/0001`–`0010`), a local FastAPI control service (`moltskin/`), and a zero-build web panel (`web/`).
 
 ## Development setup
 
@@ -25,10 +25,6 @@ uv tool run ruff check --select E9,F chromium moltskin tests
 # Core Python test suite
 uv run pytest -q
 ```
-
-If you touch mobile packages:
-- iOS (`apps/ios/MoltskinKit`): `cd apps/ios/MoltskinKit && swift test`
-- Android (`apps/android/core`): `cd apps/android && ./gradlew :core:test`
 
 ## Pull requests
 

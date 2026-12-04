@@ -62,7 +62,7 @@ def test_lan_ip_allowed_only_for_authenticated_api_unless_explicitly_whitelisted
 
     # Authenticated mobile companion API call on LAN IP is allowed
     r_api = client.get(
-        "/api/v1/mobile/pair-info",
+        "/api/v1/stats",
         headers={"Host": "192.168.1.25:8765", "Authorization": f"Bearer {token}"},
     )
     assert r_api.status_code == 200
