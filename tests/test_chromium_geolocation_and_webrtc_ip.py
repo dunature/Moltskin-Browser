@@ -182,7 +182,7 @@ def test_native_chromium_0031_geolocation_spoof_and_webrtc_public_ip():
                     f"--user-data-dir={user_data}",
                     "--no-first-run",
                     "--no-default-browser-check",
-                    "--headless",
+                    "--headless=new",
                     "--remote-debugging-port=0",
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     "--webrtc-ip-handling-policy=disable_non_proxied_udp",
