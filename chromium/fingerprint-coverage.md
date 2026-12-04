@@ -1,6 +1,6 @@
 # Moltskin Chromium 指纹能力对照
 
-核对版本为 Chromium `158.0.8127.88`，主要实测平台为 macOS arm64。Ubuntu x86-64 已另行验证双环境隔离，以及 Canvas 2D 和 WebGL 读取限制。Chromium 环境可按窗口选择运行平台、架构、屏幕尺寸、像素比和 WebGL 显卡型号，不再固定报告本机操作系统或 GPU。Canvas 2D 与 WebGL 像素噪声、AudioContext 指纹噪声可按环境开启，面板还可以分别限制 Canvas 2D 读取、WebGL 显卡调试信息、本机字体枚举、音视频采集和网站定位。Camoufox 环境支持自己的指纹预设，两个内核走不同的启动路径。[锁定版本](upstream.json) · [Chromium 启动器](../moltskin/services/core/chromium.py) · [Camoufox 启动器](../moltskin/services/core/runner.py)
+当前锁定版本为 Chromium `159.0.8154.59`（10 个正交 C++ 子系统补丁 `0001..0010`，由原 42 个增量补丁合并），最新真机编译与 31 项原生能力探针验证平台为 macOS `arm64`（历史 `158.0.8127.88` 曾在 Ubuntu `x86-64` 另行验证双环境隔离及 Canvas 2D / WebGL 读取限制；Windows / Linux 的 `159` 真机编译待补验）。Chromium 环境可按窗口选择运行平台、架构、屏幕尺寸、像素比和 WebGL 显卡型号，不再固定报告本机操作系统或 GPU。Canvas 2D 与 WebGL 像素噪声、AudioContext 指纹噪声可按环境开启，面板还可以分别限制 Canvas 2D 读取、WebGL 显卡调试信息、本机字体枚举、音视频采集和网站定位。[锁定版本](upstream.json) · [上游安全 SLA](UPSTREAM_SLA.md) · [Chromium 启动器](../moltskin/services/core/chromium.py)
 
 ## 面板预览与正常窗口
 
@@ -33,18 +33,20 @@
 
 实机回归分别覆盖了[字体与排版](../tests/test_chromium_font_rendering.py)、[图形与离线音频](../tests/test_chromium_graphics_audio.py)、[媒体采集](../tests/test_chromium_media_capture.py)和[定位](../tests/test_chromium_geolocation.py)。
 
-## 对照 Camoufox 的 Stealth patches
+## 自动化隐身与反检测边界
+
+> 注：Moltskin 当前仅维护自研 Chromium 内核（早期对照过的 Camoufox 引擎已移除）；下表按能力项逐条标明哪些由 C++ 内核补丁实现、哪些位于 Python CDP 控制层，以及尚未验收的边界。
 
 | 清单项 | 自编 Chromium 的情况 |
 |---|---|
-| Page Agent 主世界隔离、frame 执行上下文泄漏 | 页面级控制与 MCP 工具通过 `127.0.0.1` 私有 `DevToolsActivePort` 连接，禁止 `Runtime.enable` / `Debugger.enable` / `Console.enable`；DOM 快照运行在 `Page.createIsolatedWorld` 隔离世界，点击/输入通过 `Input` 域派发 `isTrusted=true` 原生事件，不触发 `Error.stack`、`HTMLElement.id`、`console.table` 等 getter 探针。[MCP 页面控制回归](../tests/test_mcp_page_control.py) |
-| `navigator.webdriver` | 已加入 Moltskin 内核补丁和启动参数 `--moltskin-hide-webdriver`（含 `0030-cdp-stealth` 根级关闭 `AutomationControlled` 与自动化提示条）。即使开启 `--remote-debugging-port=0` 或通过 Playwright/CDP 启动，主线程与 Worker 读取均为 `false`。[实机回归](../tests/test_chromium_webdriver.py) · [CDP 隐身回归](../tests/test_mcp_page_control.py) |
-| Firefox 无头模式的指针类型修复 | 原条目针对 Camoufox 的 Firefox 问题。Moltskin Chromium 尚无有头与无头指针行为的专项对照。[原始 Issue](https://github.com/daijro/camoufox/issues/26) |
-| 撤销 anti-zoom / meta viewport 补丁 | 原条目涉及 Camoufox 历史补丁。当前 Chromium 补丁集没有对应变更，缩放与视口兼容性未单独验收。 |
+| Page Agent 主世界隔离、frame 执行上下文泄漏 | **Python 控制层实现**（`moltskin/services/core/cdp.py`）：页面级控制与 MCP 工具通过 `127.0.0.1` 私有 `DevToolsActivePort` 连接，避免调用 `Runtime.enable` / `Debugger.enable` / `Console.enable`；DOM 快照运行在 `Page.createIsolatedWorld` 隔离世界，点击/输入通过 CDP `Input` 域派发事件。[MCP 页面控制回归](../tests/test_mcp_page_control.py) |
+| `navigator.webdriver` 与自动化提示栏 | **C++ 内核补丁实现**（`0010-cdp-and-automation-stealth.patch`，92 行，2 个文件）配合 `--moltskin-hide-webdriver` 在 Blink/Content 层关闭 `AutomationControlled` 与自动化提示条，不是另一套底层输入栈。即使开启 `--remote-debugging-port=0` 或通过 Playwright/CDP 启动，主线程与 Worker 读取均为 `false`。[实机回归](../tests/test_chromium_webdriver.py) · [CDP 控制回归](../tests/test_mcp_page_control.py) |
+| 无头模式指针类型一致性 | Moltskin Chromium 尚无有头与无头指针行为的专项对照。 |
+| 缩放与 meta viewport 兼容性 | 当前 Chromium 补丁集没有对应变更，缩放与视口兼容性未单独验收。 |
 | 非默认屏幕与窗口尺寸 | 两个环境可分别选择启动时的窗口外框尺寸，见[双窗口实机回归](../tests/test_chromium_region.py)；Chromium 窗口还可单独设置虚拟屏幕尺寸、色深和像素比，见[屏幕回归](../tests/test_chromium_screen.py)。 |
 | 重新启用 Firefox Fission | Chromium 使用 Site Isolation。Mac 测试中，同源 iframe 与父页面共用渲染目标，跨站 iframe 出现独立的渲染目标。该结果覆盖本次两个本地站点的测试场景。[Chromium Site Isolation](https://www.chromium.org/Home/chromium-security/site-isolation/) · [渲染目标说明](https://developer.chrome.com/docs/extensions/reference/api/debugger#frames) |
 | 重新启用 PDF.js | Chromium 内置查看器使用 PDFium。Mac 实测可打开本地双页 PDF，查看器正确显示总页数 2。[Chromium PDF 组件](https://raw.githubusercontent.com/chromium/chromium/main/pdf/README.md) |
 | 其他可能暴露信息的配置属性 | 原条目没有列出属性名及预期行为，无法逐项判定。 |
-| 拟人鼠标移动 | Chromium 启动路径没有这项功能。Camoufox 启动器会向自己的内核传入 `humanize` 设置。 |
+| 拟人鼠标移动 / 击键 / 滚动 | 位于 Python 控制层的 CDP 调度实现（`moltskin/services/core/cdp.py` 与 `social_accounts.py`），**不在** Chromium C++ 内核中，也不是另一套底层输入栈。 |
 
 PDF 与跨站 iframe 验收使用正常启用沙箱的本机无头 Chromium。Linux 产物、有头模式以及不同 GPU 或音频硬件仍需分别验收。[PDF 与站点隔离回归](../tests/test_chromium_platform.py) · [平台设置回归](../tests/test_chromium_platform_settings.py)
