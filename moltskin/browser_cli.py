@@ -268,8 +268,13 @@ class MoltskinBrowserSession:
 
         pid = str(matched["id"])
         st = self.client.status(pid)
-        if not st.get("running"):
-            self.client.launch(pid)
+        is_running = bool(st.get("running")) or str(st.get("status") or "").lower() in ("running", "starting")
+        if not is_running:
+            try:
+                self.client.launch(pid)
+            except BrowserCLIError as exc:
+                if exc.code != "PROFILE_LOCKED":
+                    raise
         self.active_profile_id = pid
         self.active_target_id = ""
         self._refs.clear()
