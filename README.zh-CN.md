@@ -128,7 +128,8 @@ flowchart TB
 
 - **Python CDP 控制层（`moltskin/services/core/cdp.py`）**：通过各环境的本地 `DevToolsActivePort` 连接，避免调用 `Runtime.enable`、`Debugger.enable` 和 `Console.enable`；DOM 快照在 `Page.createIsolatedWorld` 中执行，鼠标移动、滚动和逐字按键通过 CDP `Input` 域派发 Chromium 原生 `isTrusted: true` 事件（轨迹插值与按键延时实现于 Python 层 `humanize.py` 以保持 C++ 补丁面精简，同时全部网络请求均走真 Chromium 159 原生 BoringSSL / HTTP/2 / HTTP/3 QUIC TLS 栈）。
 - **本地认证桥 `ProxyBridge` 与系统密钥保护（`secret_store.py`）**：代理密码、凭证库密码与 TOTP 密钥均使用 `Fernet` 加密落盘，主密钥在 macOS 上默认托管于 **Keychain**、在 Windows 上默认托管于 **DPAPI**（`MOLTSKIN_KEY_BACKEND=auto`）。运行时通过进程内 `127.0.0.1` 回环桥完成上游代理认证，代理密码不出现在 Chromium 命令行参数中。
-- **本地 API 安全边界（`security.py`）**：强制校验回环 `Host` 白名单（防御 DNS Rebinding）、拦截跨站 `Origin`、使用 `hmac.compare_digest` 比对 Bearer Token，并附带 `X-Frame-Options: DENY` 与 `Cache-Control: no-store`。
+- **本地 API 安全边界与严格 CSP（`security.py`、`main.py`）**：强制校验回环 `Host` 白名单（防御 DNS Rebinding）、拦截跨站 `Origin`、使用 `hmac.compare_digest` 比对 Bearer Token（按本地桌面服务常规边界对同系统用户进程可见）；主控台 `/` 已完成零内联脚本模块化拆分并启用 `Content-Security-Policy: script-src 'self'`、`X-Frame-Options: DENY` 与 `Cache-Control: no-store`。
+- **AI 中控数据流边界说明**：「本地优先」指环境配置、Cookie、凭证库与浏览器执行均在本地完成；当你为可选的 AI 中控配置**云端 LLM 接口**（DeepSeek / OpenAI / Claude）时，对话上下文与网页快照会发送至你指定的模型服务商。系统已内置三重防护：① 禁止向云端模型返回明文 6 位 TOTP 动态码；② `autofill_login` 强制校验当前页面域名白名单防止钓鱼页误填；③ System Prompt 明确将网页内容限定为不可信数据以防御 Prompt Injection。如需 100% 离线推理，可将接口指向本机 `127.0.0.1` 的 Ollama / LM Studio。
 - **后台实时视口中继（`live_view.py`）**：通过本地二进制 WebSocket 转发页面帧和鼠标/滚轮/键盘/输入法事件，可在控制台内查看或接管多个窗口，减少频繁切换外部窗口的干扰。
 
 <p align="center">

@@ -241,10 +241,10 @@ function renderKernelsList(data) {
       const stateMap = { downloading: `下载中 ${task.progress_pct || 0}%`, verifying: "校验中…", extracting: "解压中…" };
       actionHtml = `<span class="km-state">${esc(stateMap[task.state] || "处理中…")}</span>`;
     } else if (!k.installed && k.download_available) {
-      actionHtml = `<button class="btn small primary" type="button" onclick="installKernelVersion('${esc(k.version)}')">下载安装</button>`;
+      actionHtml = `<button class="btn small primary" type="button" data-kernel-install="${esc(k.version)}">下载安装</button>`;
     } else if (k.can_uninstall) {
       const dis = k.running_count > 0 ? "disabled title='请先关闭使用该内核的窗口'" : "";
-      actionHtml = `<span class="km-state ok">已安装</span><button class="btn small" type="button" ${dis} onclick="uninstallKernelVersion('${esc(k.version)}')">卸载</button>`;
+      actionHtml = `<span class="km-state ok">已安装</span><button class="btn small" type="button" ${dis} data-kernel-uninstall="${esc(k.version)}">卸载</button>`;
     } else if (k.installed) {
       actionHtml = `<span class="km-state ok">已安装</span>`;
     } else {
@@ -345,7 +345,7 @@ function renderAgentSkillsList(data) {
     const dotClass = a.installed ? "ok" : "";
     const statusText = a.installed
       ? `<span class="km-state ok">已接入</span>`
-      : `<button class="btn small" type="button" onclick="installAgentSkills(['${esc(a.id)}'])">安装</button>`;
+      : `<button class="btn small" type="button" data-agent-skill-install="${esc(a.id)}">安装</button>`;
     const hint = a.detected ? "已检测到本机配置目录" : "未检测到配置目录（点击安装会自动创建）";
     return `
       <div class="km-row">
@@ -363,6 +363,17 @@ function renderAgentSkillsList(data) {
       </div>`;
   }).join("");
 }
+
+document.addEventListener("click", (ev) => {
+  const target = ev.target && ev.target.closest ? ev.target : null;
+  if (!target) return;
+  const instK = target.closest("[data-kernel-install]");
+  if (instK) { installKernelVersion(instK.dataset.kernelInstall); return; }
+  const uninstK = target.closest("[data-kernel-uninstall]");
+  if (uninstK) { uninstallKernelVersion(uninstK.dataset.kernelUninstall); return; }
+  const instA = target.closest("[data-agent-skill-install]");
+  if (instA) { installAgentSkills([instA.dataset.agentSkillInstall]); }
+});
 
 async function loadAgentSkills(silent = true) {
   try {

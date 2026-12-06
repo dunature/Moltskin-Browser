@@ -672,10 +672,26 @@ async def cookie_import_error_handler(request: Request, exc: cookie_store.Cookie
     return JSONResponse(status_code=422, content={"error": {"code": "INVALID_COOKIES", "message": str(exc)}})
 
 
+PANEL_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "object-src 'none'"
+)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
-    return HTMLResponse(html.replace("__MOLTSKIN_TOKEN__", get_token()), headers={"Cache-Control": "no-store"})
+    return HTMLResponse(
+        html.replace("__MOLTSKIN_TOKEN__", get_token()),
+        headers={"Cache-Control": "no-store", "Content-Security-Policy": PANEL_CSP},
+    )
 
 
 @app.post("/api/v1/system/prepare-quit")

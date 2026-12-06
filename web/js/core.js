@@ -1,3 +1,5 @@
+const TOKEN = document.querySelector('meta[name="moltskin-token"]')?.content || "";
+window.__MOLTSKIN_API_TOKEN__ = TOKEN;
 const $ = (id) => document.getElementById(id);
 
 $("skipContent").onclick = (event) => {
