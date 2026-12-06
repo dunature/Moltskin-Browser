@@ -901,6 +901,69 @@ def test_email_window_platforms_credentials_and_isolation(api):
         assert wb_expected in wb_html
 
 
+def test_scraper_multi_platform_site_cli_hub_endpoints_and_ui(api, monkeypatch):
+    from moltskin import site_cli
+
+    # 1. Directory endpoint returns 12 platforms, 41 actions, and enriched Chinese metadata
+    dir_resp = api.get("/api/v1/scraper-ops/site-cli/directory")
+    assert dir_resp.status_code == 200
+    dir_data = dir_resp.json()["data"]
+    assert dir_data["platforms_count"] == 12
+    assert dir_data["actions_count"] == 41
+    yt_site = next(s for s in dir_data["sites"] if s["platform"] == "youtube")
+    assert any(m["key"] == "channel" and m["label"] == "频道作品与粉丝" for m in yt_site["actions_meta"])
+
+    # 2. Run endpoint executes site_cli action and returns cli_command + markdown_preview
+    monkeypatch.setattr(
+        site_cli,
+        "run_site_action",
+        lambda _sess, platform, action, **kw: {
+            "platform": platform,
+            "action": action,
+            "query": kw.get("query", ""),
+            "mode": "isolated_browser",
+            "elapsed_ms": 185,
+            "profile": "YouTube · 频道主号",
+            "url": "https://www.youtube.com/@JeffSu/videos",
+            "title": "Jeff Su - YouTube",
+            "profile_meta": {"name": "Jeff Su", "subscribers": "1.28M subscribers", "videos": "290 videos"},
+            "count": 2,
+            "items": [
+                {"title": "Master AI Agents in 15 Minutes", "url": "https://www.youtube.com/watch?v=abc1", "views": "320K views"},
+                {"title": "Prompt Engineering Workflow", "url": "https://www.youtube.com/watch?v=abc2", "views": "190K views"},
+            ],
+        },
+    )
+    run_resp = api.post(
+        "/api/v1/scraper-ops/site-cli/run",
+        json={"platform": "youtube", "action": "channel", "query": "@JeffSu", "limit": 8},
+    )
+    assert run_resp.status_code == 200
+    run_data = run_resp.json()["data"]
+    assert run_data["elapsed_ms"] == 185
+    assert 'moltskin-browser site youtube channel "@JeffSu"' in run_data["cli_command"]
+    assert "Master AI Agents in 15 Minutes" in run_data["markdown_preview"]
+
+    # 3. Save-records endpoint persists creator meta + items into scraper_records for CSV/MD export
+    save_resp = api.post("/api/v1/scraper-ops/site-cli/save-records", json=run_data)
+    assert save_resp.status_code == 201
+    save_data = save_resp.json()["data"]
+    assert save_data["saved_count"] == 3  # 1 profile_meta + 2 video items
+    assert "YouTube" in save_data["job_name"]
+
+    csv_exp = api.get(f"/api/v1/scraper-ops/records/export.csv?job_id={save_data['job_id']}")
+    assert csv_exp.status_code == 200
+    assert "Master AI Agents in 15 Minutes" in csv_exp.text
+
+    # 4. Panel shell + modular workspaces.js expose #page-scraper-cli without breaking CSP
+    html = api.get("/").text
+    ws_js = api.get("/js/workspaces.js").text
+    for expected in ('id="page-scraper-cli"', 'id="scliPlatformGrid"', 'id="scliRunBtn"', "多平台 CLI 采集"):
+        assert expected in html
+    assert "loadScraperCliHub" in ws_js
+    assert "onclick=" not in html
+
+
 
 
 

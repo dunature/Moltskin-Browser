@@ -1615,3 +1615,417 @@ def get_scraper_dashboard(job_id: str | None = None) -> dict[str, Any]:
         "jobs": jobs,
         "records": records,
     }
+
+
+# ---------------------------------------------------------------------------
+# Multi-Platform CLI Acquisition Hub (12 Platforms · 41 Actions)
+# ---------------------------------------------------------------------------
+
+SITE_CLI_ACTION_LABELS: dict[str, str] = {
+    "search": "关键词搜索",
+    "trending": "全站趋势热榜",
+    "hot": "热门榜单",
+    "top": "首页热榜",
+    "channel": "频道作品与粉丝",
+    "user": "UP主主页与投稿",
+    "profile": "达人主页与粉丝",
+    "video": "视频详情与数据",
+    "transcript": "视频字幕提取",
+    "comments": "高赞评论提取",
+    "product": "商品详情与评分",
+    "note": "笔记正文与评论",
+    "post": "帖子详情",
+    "thread": "推文串与回复",
+    "repo": "仓库详情与星标",
+    "jobs": "职位搜索",
+}
+
+SITE_CLI_PLACEHOLDERS: dict[tuple[str, str], str] = {
+    ("youtube", "search"): "输入搜索词，例如 AI agent 或跨境选品",
+    ("youtube", "channel"): "输入频道 @handle 或主页链接，例如 @JeffSu",
+    ("youtube", "video"): "输入 YouTube 视频 ID 或完整链接，例如 FwOTs4UxQS4",
+    ("youtube", "transcript"): "输入 YouTube 视频 ID 或链接提取双语/原文字幕，例如 FwOTs4UxQS4",
+    ("youtube", "comments"): "输入 YouTube 视频 ID 或链接提取评论，例如 FwOTs4UxQS4",
+    ("x", "search"): "输入推文搜索词，例如 fingerprint browser",
+    ("x", "profile"): "输入 X 用户名或主页链接，例如 @elonmusk",
+    ("x", "thread"): "输入推文完整链接，例如 https://x.com/user/status/...",
+    ("tiktok", "search"): "输入 TikTok 搜索词，例如 desk setup",
+    ("tiktok", "profile"): "输入 TikTok 达人 @handle 或主页链接，例如 @tiktok",
+    ("instagram", "profile"): "输入 Instagram 账号 @handle 或链接，例如 @instagram",
+    ("instagram", "post"): "输入 Instagram 帖子 / Reel 链接",
+    ("instagram", "search"): "输入探索话题词（不含 #），例如 minimalistdesk",
+    ("linkedin", "search"): "输入内容关键词，例如 AI Automation",
+    ("linkedin", "jobs"): "输入职位关键词，例如 AI Engineer",
+    ("linkedin", "profile"): "输入 LinkedIn 个人或公司主页完整 URL",
+    ("bilibili", "search"): "输入 B 站搜索词，例如 独立开发",
+    ("bilibili", "user"): "输入 UP 主 UID 或空间链接，例如 946974",
+    ("bilibili", "video"): "输入 BV 号或视频链接，例如 BV1ypkyzWEus",
+    ("bilibili", "comments"): "输入 BV 号或视频链接提取热评，例如 BV1ypkyzWEus",
+    ("douyin", "search"): "输入抖音搜索词，例如 数码测评",
+    ("douyin", "profile"): "输入抖音达人主页完整链接 https://www.douyin.com/user/...",
+    ("douyin", "video"): "输入抖音视频链接或视频 ID",
+    ("xhs", "search"): "输入小红书种草关键词，例如 桌面好物",
+    ("xhs", "profile"): "输入小红书博主主页链接 https://www.xiaohongshu.com/user/profile/...",
+    ("xhs", "note"): "输入小红书笔记完整链接（含 xsec_token 更佳）",
+    ("amazon", "search"): "输入 Amazon 选品关键词，例如 usb c hub",
+    ("amazon", "product"): "输入 10 位 ASIN 或商品链接，例如 B09B8V1LZ3",
+    ("reddit", "search"): "输入 Reddit 讨论关键词，例如 local llm",
+    ("reddit", "hot"): "输入 Subreddit 名称（可留空看全站 r/popular），例如 LocalLLaMA",
+    ("github", "repo"): "输入 owner/repo 或链接，例如 yushui2022/Moltskin-Browser",
+    ("github", "search"): "输入开源项目关键词，例如 fingerprint browser",
+    ("hn", "search"): "输入 Hacker News 搜索词，例如 chromium",
+}
+
+_NO_QUERY_ACTIONS = {"trending", "top"}
+
+
+def _action_requires_query(platform: str, action: str) -> bool:
+    if action in _NO_QUERY_ACTIONS:
+        return False
+    if action == "hot" and platform != "reddit":
+        return False
+    if action == "hot" and platform == "reddit":
+        return False  # reddit hot defaults to r/popular when empty
+    return True
+
+
+def build_equivalent_cli_command(
+    platform: str,
+    action: str,
+    *,
+    query: str = "",
+    profile: str = "",
+    limit: int = 8,
+    fmt: str = "table",
+) -> str:
+    parts = ["moltskin-browser", "site", platform, action]
+    q = (query or "").strip()
+    if q:
+        escaped_q = q.replace('"', '\\"')
+        parts.append(f'"{escaped_q}"' if (" " in q or "@" in q or "/" in q) else escaped_q)
+    if profile:
+        escaped_p = profile.replace('"', '\\"')
+        parts.extend(["--profile", f'"{escaped_p}"'])
+    if int(limit or 8) != 8:
+        parts.extend(["--limit", str(int(limit))])
+    if fmt and fmt != "json":
+        parts.extend(["--format", fmt])
+    return " ".join(parts)
+
+
+class _DirectSiteSession:
+    """In-process session adapter for ``site_cli.run_site_action`` (zero loopback HTTP)."""
+
+    def __init__(self, *, swap_out_after: bool = False):
+        self.swap_out_after = swap_out_after
+        self.profile_id = ""
+        self.profile_name = ""
+        self.profile_dir: Path | None = None
+        self.active_target_id = ""
+        self._launched_here = False
+        self._pinned_resident = False
+        self._lease_held = False
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        dash = get_scraper_dashboard()
+        return list(dash.get("eligible_profiles") or [])
+
+    def use_profile(
+        self,
+        name_or_id: str,
+        *,
+        create: bool = True,
+        kernel: str = "",
+        proxy: str = "",
+    ) -> dict[str, Any]:
+        from . import launcher, main as _main
+
+        target = (name_or_id or "").strip()
+        row = None
+        with db.session() as conn:
+            row = conn.execute(
+                "SELECT * FROM profiles WHERE id=? OR name=? ORDER BY created_at ASC LIMIT 1",
+                (target, target),
+            ).fetchone()
+
+        if row is not None and int(row["store_guard_enabled"] or 0) == 1:
+            raise ValueError(f"窗口「{row['name']}」已开启电商店铺防关联保护，禁止用于数据采集")
+
+        if row is None:
+            if not create:
+                raise KeyError(f"未找到指纹窗口：{target}")
+            created_resp = _main.create_profile(_main.NewProfile(name=target, engine="chromium"))
+            created_data = created_resp["data"] if isinstance(created_resp, dict) and "data" in created_resp else created_resp
+            pid = str(created_data["id"])
+            with db.session() as conn:
+                row = conn.execute("SELECT * FROM profiles WHERE id=?", (pid,)).fetchone()
+
+        assert row is not None
+        prof = dict(row)
+        pid = str(prof["id"])
+        self.profile_id = pid
+        self.profile_name = str(prof["name"])
+        self._pinned_resident = bool(int(prof.get("pinned_resident") or 0))
+
+        with db.session() as conn:
+            active_sess = conn.execute(
+                "SELECT id FROM sessions WHERE profile_id=? AND state IN ('starting','running') LIMIT 1",
+                (pid,),
+            ).fetchone()
+        was_running = active_sess is not None or str(prof.get("status") or "") == "running"
+
+        memory_governor.acquire_lease(pid, f"site_cli:{pid}")
+        self._lease_held = True
+        if not was_running:
+            memory_governor.ensure_capacity_for_launch(pid, force_evict_idle=True)
+            launcher.launch(pid, actor="scraper_site_cli", background=True)
+            self._launched_here = True
+            time.sleep(0.45)
+
+        self.profile_dir = config.stored_profile_directory(pid, prof["user_data_dir"])
+        return {"id": pid, "name": self.profile_name, "reused_running": was_running}
+
+    def open_or_reuse_tab(self, url: str, *, wait: bool = False, timeout: float = 20.0) -> dict[str, Any]:
+        from ...browser_cli import _normalize_url_match
+
+        assert self.profile_dir is not None
+        pages = cdp.list_pages(self.profile_dir)
+        reused: dict[str, Any] | None = None
+        blank_tab: dict[str, Any] | None = None
+        for t in pages:
+            t_url = str(t.get("url") or "")
+            if _normalize_url_match(t_url, url):
+                reused = t
+                break
+            if t_url in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/") and blank_tab is None:
+                blank_tab = t
+
+        wait_mode = "load" if wait else "none"
+        if reused is not None:
+            tid = str(reused.get("target_id") or "")
+            reused_url = str(reused.get("url") or "")
+            self.active_target_id = tid
+            if reused_url.rstrip("/") != url.rstrip("/"):
+                nav = cdp.navigate(self.profile_dir, url, target_id=tid, wait_until=wait_mode, timeout=timeout)
+                return {**nav, "reused": True, "navigated": True, "previous_url": reused_url}
+            return {
+                "target_id": tid,
+                "url": reused_url or url,
+                "title": reused.get("title", ""),
+                "reused": True,
+                "navigated": False,
+                "previous_url": "",
+            }
+
+        if blank_tab is not None:
+            tid = str(blank_tab.get("target_id") or "")
+            self.active_target_id = tid
+            nav = cdp.navigate(self.profile_dir, url, target_id=tid, wait_until=wait_mode, timeout=timeout)
+            return {**nav, "reused": False, "navigated": True, "previous_url": "about:blank"}
+
+        created = cdp.new_page(self.profile_dir, url="about:blank")
+        tid = str(created.get("target_id") or "")
+        self.active_target_id = tid
+        nav = cdp.navigate(self.profile_dir, url, target_id=tid, wait_until=wait_mode, timeout=timeout)
+        return {**nav, "reused": False, "navigated": True, "previous_url": "about:blank"}
+
+    def js(self, expression: str, *, isolated: bool = True, await_promise: bool = True) -> dict[str, Any]:
+        assert self.profile_dir is not None
+        return cdp.evaluate(
+            self.profile_dir,
+            expression,
+            target_id=self.active_target_id,
+            isolated=isolated,
+            await_promise=await_promise,
+        )
+
+    def close(self) -> None:
+        if self._lease_held and self.profile_id:
+            memory_governor.release_lease(self.profile_id)
+            self._lease_held = False
+        if self.swap_out_after and self.profile_id and (self._launched_here or not self._pinned_resident):
+            try:
+                memory_governor.hibernate_profile(self.profile_id, reason="site_cli_swap", force=False)
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def get_site_cli_directory() -> dict[str, Any]:
+    """Return enriched 12-platform directory + eligible browser profiles for the Web UI."""
+    from ... import site_cli
+
+    raw = site_cli.list_site_directory()
+    dash = get_scraper_dashboard()
+    enriched_sites: list[dict[str, Any]] = []
+    for item in raw.get("builtin_sites") or []:
+        p = item["platform"]
+        default_prof = site_cli.SITE_SPECS.get(p, {}).get("default_profile", f"cli-{p}")
+        actions_meta = []
+        for act in item.get("actions") or []:
+            actions_meta.append(
+                {
+                    "key": act,
+                    "label": SITE_CLI_ACTION_LABELS.get(act, act),
+                    "requires_query": _action_requires_query(p, act),
+                    "placeholder": SITE_CLI_PLACEHOLDERS.get(
+                        (p, act),
+                        "无需输入参数，直接点击立即采集即可" if not _action_requires_query(p, act) else "输入关键词、账号 @handle 或目标链接",
+                    ),
+                }
+            )
+        enriched_sites.append({**item, "default_profile": default_prof, "actions_meta": actions_meta})
+
+    return {
+        "platforms_count": raw["platforms_count"],
+        "actions_count": raw["actions_count"],
+        "sites": enriched_sites,
+        "external_official_clis": raw.get("external_official_clis") or [],
+        "eligible_profiles": dash.get("eligible_profiles") or [],
+    }
+
+
+def execute_site_cli_action(payload: dict[str, Any]) -> dict[str, Any]:
+    """Run a ``site_cli`` platform action from the Scraper Web UI and return structured + MD output."""
+    from ... import site_cli
+
+    platform = site_cli.resolve_platform(str(payload.get("platform") or ""))
+    action = str(payload.get("action") or "").strip().lower()
+    query = str(payload.get("query") or "").strip()
+    profile = str(payload.get("profile") or "").strip()
+    limit = max(1, min(30, int(payload.get("limit") or 8)))
+    wait_seconds = max(3.0, min(30.0, float(payload.get("wait_seconds") or 12.0)))
+    swap_out_after = bool(payload.get("swap_out_after", False))
+
+    sess = _DirectSiteSession(swap_out_after=swap_out_after)
+    try:
+        res = site_cli.run_site_action(
+            sess,
+            platform,
+            action,
+            query=query,
+            profile=profile,
+            limit=limit,
+            wait_seconds=wait_seconds,
+        )
+    finally:
+        sess.close()
+
+    res["cli_command"] = build_equivalent_cli_command(
+        platform,
+        action,
+        query=query,
+        profile=profile,
+        limit=limit,
+        fmt="table",
+    )
+    res["markdown_preview"] = site_cli.format_site_output(res, "md")
+    res["hibernated_after"] = bool(swap_out_after and sess.profile_id)
+    return res
+
+
+def save_site_cli_result_to_records(payload: dict[str, Any]) -> dict[str, Any]:
+    """Persist ``site_cli`` items/profile/details into ``scraper_records`` for CSV/MD/Social export."""
+    from ... import site_cli
+
+    platform = site_cli.resolve_platform(str(payload.get("platform") or ""))
+    spec = site_cli.SITE_SPECS.get(platform)
+    if not spec:
+        raise ValueError(f"未知平台：{platform}")
+
+    action = str(payload.get("action") or "").strip().lower()
+    query = str(payload.get("query") or "").strip()
+    source_url = str(payload.get("url") or "").strip() or site_cli.build_site_url(platform, action or spec["actions"][0], query)
+    profile_id = str(payload.get("profile_id") or "").strip() or None
+    job_name = f"CLI 多平台采集 · {spec['label']}"
+    tpl_key = "kol_contact" if action in ("profile", "channel", "user") else (
+        "ecommerce_product_reviews" if platform == "amazon" else "list_table_items"
+    )
+
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT id FROM scraper_jobs WHERE name=? ORDER BY created_at DESC LIMIT 1",
+            (job_name,),
+        ).fetchone()
+
+    if row is not None:
+        job_id = str(row["id"])
+    else:
+        created_job = create_job(
+            {
+                "name": job_name,
+                "template_key": tpl_key,
+                "target_urls": [source_url],
+                "pool_profile_ids": [profile_id] if profile_id else [],
+                "swap_out_after": False,
+            }
+        )
+        job_id = str(created_job["id"])
+
+    saved_ids: list[str] = []
+    items = payload.get("items") if isinstance(payload.get("items"), list) else []
+    profile_meta = payload.get("profile_meta") if isinstance(payload.get("profile_meta"), dict) else {}
+
+    if profile_meta and any(profile_meta.values()):
+        rec = create_record_manual(
+            job_id,
+            {
+                "source_url": source_url,
+                "profile_id": profile_id,
+                "data": {
+                    "platform": platform,
+                    "action": action,
+                    "handle": query or profile_meta.get("handle") or profile_meta.get("name") or "",
+                    "display_name": profile_meta.get("name") or payload.get("title") or "",
+                    "followers": profile_meta.get("followers") or profile_meta.get("subscribers") or "",
+                    "works_count": profile_meta.get("videos") or profile_meta.get("posts") or profile_meta.get("notes") or "",
+                    "bio_summary": profile_meta.get("bio") or profile_meta.get("description") or "",
+                },
+            },
+        )
+        saved_ids.append(rec["id"])
+
+    for item in items[:50]:
+        if not isinstance(item, dict):
+            continue
+        item_url = str(item.get("url") or source_url).strip() or source_url
+        clean_data = {
+            "platform": platform,
+            "action": action,
+            "query": query,
+            **{k: v for k, v in item.items() if v not in (None, "")},
+        }
+        rec = create_record_manual(
+            job_id,
+            {"source_url": item_url, "profile_id": profile_id, "data": clean_data},
+        )
+        saved_ids.append(rec["id"])
+
+    if not saved_ids:
+        fallback_data: dict[str, Any] = {
+            "platform": platform,
+            "action": action,
+            "query": query,
+            "title": str(payload.get("title") or ""),
+        }
+        for key in ("product", "video", "note", "transcript_text"):
+            if payload.get(key):
+                fallback_data[key] = payload[key]
+        rec = create_record_manual(
+            job_id,
+            {"source_url": source_url, "profile_id": profile_id, "data": fallback_data},
+        )
+        saved_ids.append(rec["id"])
+
+    with db.session() as conn:
+        total_cnt = conn.execute("SELECT COUNT(*) AS c FROM scraper_records WHERE job_id=?", (job_id,)).fetchone()["c"]
+        conn.execute(
+            "UPDATE scraper_jobs SET status='completed', progress_done=?, progress_total=?, updated_at=? WHERE id=?",
+            (total_cnt, max(1, total_cnt), db.now(), job_id),
+        )
+
+    return {
+        "job_id": job_id,
+        "job_name": job_name,
+        "saved_count": len(saved_ids),
+        "record_ids": saved_ids,
+    }

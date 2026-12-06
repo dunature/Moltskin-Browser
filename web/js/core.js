@@ -476,6 +476,7 @@ function go(page) {
   if (page === "social-radar" && typeof window.loadSocialRadar === "function") window.loadSocialRadar();
   if (["ecommerce-hub", "ecommerce-preflight", "ecommerce-migration", "ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page) && typeof window.loadEcommerceHub === "function") window.loadEcommerceHub();
   if (["scraper-hub", "scraper-results"].includes(page) && typeof window.loadScraperHub === "function") window.loadScraperHub();
+  if (page === "scraper-cli" && typeof window.loadScraperCliHub === "function") window.loadScraperCliHub();
   if (page === "ai-web-hub" && typeof window.loadAiWebHub === "function") window.loadAiWebHub();
   if (location.hash !== "#/" + page) history.replaceState(null, "", "#/" + page);
   if (fromDrawer) {
