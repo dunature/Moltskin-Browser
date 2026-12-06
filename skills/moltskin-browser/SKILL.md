@@ -9,19 +9,22 @@ Use `moltskin-browser` whenever a task needs **isolated browser profiles**, **se
 
 ## Quick Check & Built-In 12-Platform CLI (`site`)
 
-For 12 high-frequency platforms (**YouTube, X, TikTok, Instagram, LinkedIn, Bilibili, Douyin, Xiaohongshu, Amazon, Reddit, GitHub, Hacker News** — 36 vertical actions), prefer `moltskin-browser site` first — it uses sub-second direct APIs where available or fast isolated-world extraction on Moltskin profiles, saving ~90% tokens compared to multi-turn raw DOM snapshots. Add `--format table` or `--format md` for human-readable output:
+For 12 high-frequency platforms (**YouTube, X, TikTok, Instagram, LinkedIn, Bilibili, Douyin, Xiaohongshu, Amazon, Reddit, GitHub, Hacker News** — 41 vertical creator/content/search commands), prefer `moltskin-browser site` first — it uses sub-second direct APIs where available or fast isolated-world extraction on Moltskin profiles, saving ~90% tokens compared to multi-turn raw DOM snapshots. Add `--format table` or `--format md` for human-readable output:
 
 ```bash
-# List all 12 built-in platform CLIs + detected host official CLIs (e.g. douyin-open-cli, gh)
+# List all 12 built-in platform CLIs (41 actions) + detected host official CLIs (e.g. douyin-open-cli, gh)
 moltskin-browser site list --format md
 
-# One-line structured platform queries & vertical commands
+# Creator profile (followers + recent works) & content intelligence
+moltskin-browser site youtube channel "@JeffSu" --limit 5 --format table
 moltskin-browser site youtube search "AI agent" --limit 5
 moltskin-browser site youtube transcript "https://www.youtube.com/watch?v=FwOTs4UxQS4"
 moltskin-browser site youtube comments "https://www.youtube.com/watch?v=FwOTs4UxQS4" --limit 8
 moltskin-browser site bilibili hot --limit 8 --format table
+moltskin-browser site bilibili user 946974 --format table
 moltskin-browser site bilibili video BV1xx411c7mD
 moltskin-browser site douyin hot --limit 8
+moltskin-browser site douyin profile "https://www.douyin.com/user/..."
 moltskin-browser site ig profile "@instagram" --limit 6
 moltskin-browser site linkedin jobs "AI Engineer" --limit 8
 moltskin-browser site amazon search "usb c hub" --limit 8
@@ -29,7 +32,9 @@ moltskin-browser site amazon product B09B8V1LZ3
 moltskin-browser site x search "moltskin" --limit 8
 moltskin-browser site x profile "@elonmusk" --limit 5
 moltskin-browser site x thread "https://x.com/user/status/123456"
-moltskin-browser site tiktok profile "@tiktok" --limit 6
+moltskin-browser site tiktok profile "@tiktok" --limit 6 --format table
+moltskin-browser site tiktok video "https://www.tiktok.com/@tiktok/video/..."
+moltskin-browser site xhs user "https://www.xiaohongshu.com/user/profile/..."
 moltskin-browser site xhs search "效率工具" --limit 8
 moltskin-browser site xhs note "https://www.xiaohongshu.com/explore/..."
 moltskin-browser site github repo yushui2022/Moltskin-Browser

@@ -54,12 +54,12 @@ PLATFORM_ALIASES: dict[str, str] = {
 SITE_SPECS: dict[str, dict[str, Any]] = {
     "youtube": {
         "label": "YouTube",
-        "actions": ("search", "trending", "transcript", "comments"),
+        "actions": ("search", "trending", "channel", "transcript", "comments"),
         "default_profile": "YouTube · 频道主号",
         "examples": [
+            'moltskin-browser site youtube channel "@JeffSu" --limit 5 --format table',
             'moltskin-browser site youtube search "AI agent" --limit 5',
             'moltskin-browser site youtube transcript "https://www.youtube.com/watch?v=FwOTs4UxQS4"',
-            'moltskin-browser site youtube comments "https://www.youtube.com/watch?v=FwOTs4UxQS4" --limit 8',
         ],
     },
     "x": {
@@ -74,11 +74,12 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "tiktok": {
         "label": "TikTok",
-        "actions": ("search", "feed", "profile"),
+        "actions": ("search", "feed", "profile", "video"),
         "default_profile": "TikTok · 短视频主号",
         "examples": [
+            'moltskin-browser site tiktok profile "@tiktok" --limit 6 --format table',
+            'moltskin-browser site tiktok video "https://www.tiktok.com/@tiktok/video/..."',
             'moltskin-browser site tiktok search "ai tools" --limit 8',
-            'moltskin-browser site tiktok profile "@tiktok" --limit 6',
         ],
     },
     "instagram": {
@@ -103,30 +104,31 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "bilibili": {
         "label": "Bilibili (B站)",
-        "actions": ("hot", "search", "video", "comments"),
+        "actions": ("hot", "search", "user", "video", "comments"),
         "default_profile": "cli-bilibili",
         "examples": [
             'moltskin-browser site bilibili hot --limit 8 --format table',
-            'moltskin-browser site bili search "Claude Code" --limit 8',
+            'moltskin-browser site bili user 946974',
             'moltskin-browser site bili video BV1xx411c7mD',
         ],
     },
     "douyin": {
         "label": "抖音 (Douyin)",
-        "actions": ("hot", "search", "profile"),
+        "actions": ("hot", "search", "profile", "video"),
         "default_profile": "cli-douyin",
         "examples": [
             'moltskin-browser site douyin hot --limit 8',
-            'moltskin-browser site dy search "AI Agent" --limit 8',
             'moltskin-browser site dy profile "https://www.douyin.com/user/..."',
+            'moltskin-browser site dy video "https://www.douyin.com/video/..."',
         ],
     },
     "xhs": {
         "label": "小红书 (Xiaohongshu)",
-        "actions": ("search", "explore", "note"),
+        "actions": ("search", "explore", "user", "note"),
         "default_profile": "小红书主号",
         "examples": [
             'moltskin-browser site xhs search "效率工具" --limit 8',
+            'moltskin-browser site xhs user "https://www.xiaohongshu.com/user/profile/..."',
             'moltskin-browser site xhs note "https://www.xiaohongshu.com/explore/..."',
         ],
     },
@@ -265,6 +267,35 @@ def _try_direct_fast_path(
                     "items": items,
                 }
 
+        if p == "bilibili" and a == "user":
+            uid_m = re.search(r"(\d{4,})", q)
+            if uid_m:
+                uid = uid_m.group(1)
+                card = _http_get_json(
+                    f"https://api.bilibili.com/x/web-interface/card?mid={uid}",
+                    headers={"Referer": "https://space.bilibili.com/"},
+                )
+                cd = card.get("data") or {}
+                c = cd.get("card") or {}
+                if c.get("mid"):
+                    return {
+                        "platform": "bilibili",
+                        "action": "user",
+                        "query": uid,
+                        "mode": "fast_api",
+                        "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                        "profile_meta": {
+                            "uid": str(c.get("mid")),
+                            "name": c.get("name") or "",
+                            "bio": (c.get("sign") or "").strip(),
+                            "followers": cd.get("follower") or c.get("fans") or 0,
+                            "following": c.get("attention") or 0,
+                            "likes": cd.get("like_num") or 0,
+                            "videos": cd.get("archive_count") or 0,
+                            "url": f"https://space.bilibili.com/{uid}",
+                        },
+                    }
+
         if p == "bilibili" and a == "video":
             bvid = _extract_bvid(q)
             data = _http_get_json(
@@ -389,6 +420,11 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.youtube.com/results?search_query={enc}"
         if a == "trending":
             return "https://www.youtube.com/feed/trending"
+        if a == "channel":
+            if q.startswith("http"):
+                return q.rstrip("/") + ("/videos" if "/videos" not in q else "")
+            handle = q if q.startswith("@") else f"@{q}"
+            return f"https://www.youtube.com/{handle}/videos"
         if a in ("transcript", "comments"):
             return _normalize_yt_url(q)
     elif p == "amazon":
@@ -412,6 +448,8 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return "https://www.tiktok.com/"
         if a == "profile":
             return f"https://www.tiktok.com/@{_normalize_handle(q)}"
+        if a == "video":
+            return q if q.startswith("http") else f"https://www.tiktok.com/video/{q}"
     elif p == "instagram":
         if a == "profile":
             return f"https://www.instagram.com/{_normalize_handle(q)}/"
@@ -432,6 +470,9 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return "https://www.bilibili.com/v/popular/all"
         if a == "search":
             return f"https://search.bilibili.com/all?keyword={enc}"
+        if a == "user":
+            uid_m = re.search(r"(\d{4,})", q)
+            return q if q.startswith("http") else f"https://space.bilibili.com/{uid_m.group(1) if uid_m else q}/video"
         if a in ("video", "comments"):
             bvid = _extract_bvid(q)
             return q if q.startswith("http") else f"https://www.bilibili.com/video/{bvid}"
@@ -442,11 +483,15 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.douyin.com/search/{quote(q)}"
         if a == "profile":
             return q if q.startswith("http") else f"https://www.douyin.com/user/{q.strip('/')}"
+        if a == "video":
+            return q if q.startswith("http") else f"https://www.douyin.com/video/{q.strip('/')}"
     elif p == "xhs":
         if a == "search":
             return f"https://www.xiaohongshu.com/search_result?keyword={enc}"
         if a == "explore":
             return "https://www.xiaohongshu.com/explore"
+        if a == "user":
+            return q if q.startswith("http") else f"https://www.xiaohongshu.com/user/profile/{q.strip('/')}"
         if a == "note":
             return q if q.startswith("http") else f"https://www.xiaohongshu.com/explore/{q}"
     elif p == "reddit":
@@ -540,6 +585,33 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     if (text) out.push({{ author, text, likes }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "youtube" and a == "channel":
+        return f"""(() => {{
+  const lim = {lim};
+  const name = (document.querySelector('yt-dynamic-text-view-model h1, #channel-name #text, ytd-channel-name #text')?.textContent || '').trim();
+  const metaParts = Array.from(document.querySelectorAll('yt-content-metadata-view-model span.yt-core-attributed-string, #subscriber-count, #videos-count'))
+    .map(el => el.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean);
+  const bio = (document.querySelector('yt-description-preview-view-model, #description-container')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
+  const out = [];
+  for (const el of document.querySelectorAll('ytd-rich-item-renderer, ytd-grid-video-renderer')) {{
+    if (out.length >= lim) break;
+    const a = el.querySelector('a#video-title-link, a#video-title');
+    if (!a) continue;
+    const title = (a.getAttribute('title') || a.textContent || '').trim();
+    const href = a.href || '';
+    if (!title || !href) continue;
+    const meta = Array.from(el.querySelectorAll('#metadata-line span')).map(s => s.textContent.trim()).filter(Boolean).join(' · ');
+    const dur = (el.querySelector('ytd-thumbnail-overlay-time-status-renderer #text, badge-shape')?.textContent || '').trim();
+    out.push({{ title, duration: dur, meta, url: href }});
+  }}
+  return {{
+    url: location.href,
+    title: document.title,
+    profile_meta: name ? {{ name, stats: metaParts.slice(0, 4), bio }} : null,
+    items: out,
+  }};
 }})()"""
 
     if p == "youtube":
@@ -659,6 +731,36 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   return {{ url: location.href, title: document.title, items: out }};
 }})()"""
 
+    if p == "douyin" and a == "profile":
+        return f"""(() => {{
+  const lim = {lim};
+  const name = (document.querySelector('h1, [data-e2e="user-info"] h1')?.textContent || '').trim();
+  const stats = Array.from(document.querySelectorAll('[data-e2e="user-info-follow"], [data-e2e="user-info-fans"], [data-e2e="user-info-like"], [data-e2e="user-info"] div[class*="count"]'))
+    .map(el => el.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  const bio = (document.querySelector('[data-e2e="user-info"] span[class*="desc"], [data-e2e="user-bio"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('a[href*="/video/"], a[href*="/note/"]')) {{
+    if (out.length >= lim) break;
+    if (!a.href || seen.has(a.href)) continue;
+    seen.add(a.href);
+    const title = (a.getAttribute('title') || a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    if (title) out.push({{ title, url: a.href }});
+  }}
+  const loginWall = Boolean(document.querySelector('#login-pannel, .login-guide-container'));
+  return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: name ? {{ name, stats, bio }} : null, items: out }};
+}})()"""
+
+    if p == "douyin" and a == "video":
+        return """(() => {
+  const title = (document.querySelector('h1, [data-e2e="video-desc"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 260);
+  const author = (document.querySelector('[data-e2e="video-author-name"], a[href*="/user/"]')?.textContent || '').trim();
+  const likes = (document.querySelector('[data-e2e="video-player-digg"]')?.textContent || '').trim();
+  const comments = (document.querySelector('[data-e2e="feed-comment-icon"]')?.textContent || '').trim();
+  const collects = (document.querySelector('[data-e2e="video-player-collect"]')?.textContent || '').trim();
+  return { url: location.href, title: title || document.title, video: title ? { title, author, likes, comments, collects, url: location.href } : null };
+})()"""
+
     if p == "douyin":
         return f"""(() => {{
   const lim = {lim};
@@ -773,6 +875,17 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   return {{ url: location.href, title: document.title, profile_meta: {{ name, subtitle, bio, followers, likes }}, items: out }};
 }})()"""
 
+    if p == "tiktok" and a == "video":
+        return """(() => {
+  const author = (document.querySelector('[data-e2e="browse-username"], [data-e2e="video-author-uniqueid"]')?.textContent || '').trim();
+  const desc = (document.querySelector('[data-e2e="browse-video-desc"], [data-e2e="video-desc"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 300);
+  const likes = (document.querySelector('[data-e2e="like-count"], [data-e2e="browse-like-count"]')?.textContent || '').trim();
+  const comments = (document.querySelector('[data-e2e="comment-count"], [data-e2e="browse-comment-count"]')?.textContent || '').trim();
+  const shares = (document.querySelector('[data-e2e="share-count"]')?.textContent || '').trim();
+  const bookmarks = (document.querySelector('[data-e2e="undefined-count"]')?.textContent || '').trim();
+  return { url: location.href, title: desc || document.title, video: (author || desc) ? { author, desc, likes, comments, shares, bookmarks, url: location.href } : null };
+})()"""
+
     if p == "tiktok":
         return f"""(() => {{
   const lim = {lim};
@@ -789,6 +902,24 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     out.push({{ author: m ? '@' + m[1] : '', title: desc, url: href }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "xhs" and a == "user":
+        return f"""(() => {{
+  const lim = {lim};
+  const name = (document.querySelector('.user-name, .nickname')?.textContent || '').trim();
+  const bio = (document.querySelector('.user-desc')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
+  const stats = Array.from(document.querySelectorAll('.user-interactions > div, .data-info .count')).map(el => el.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  const out = [];
+  for (const el of document.querySelectorAll('section.note-item')) {{
+    if (out.length >= lim) break;
+    const title = (el.querySelector('.title, a.title span')?.textContent || '').trim();
+    const likes = (el.querySelector('.like-wrapper .count, .count')?.textContent || '').trim();
+    const a = el.querySelector('a[href*="/explore/"], a.cover');
+    if (title || a?.href) out.push({{ title: title.slice(0, 160), likes, url: a?.href || '' }});
+  }}
+  const loginWall = Boolean(document.querySelector('.login-modal, .login-container'));
+  return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: name ? {{ name, stats, bio }} : null, items: out }};
 }})()"""
 
     if p == "xhs" and a == "note":
@@ -941,19 +1072,33 @@ def format_site_output(payload: dict[str, Any], fmt: str = "json") -> str:
     if payload.get("elapsed_ms") is not None:
         header += f" ({payload['elapsed_ms']}ms · {payload.get('mode', '')})"
 
+    # Compact terminal table (also prints profile_meta header if present)
+    pm = payload.get("profile_meta")
+    meta_lines: list[str] = []
+    if isinstance(pm, dict) and pm:
+        nm = pm.get("name") or ""
+        stats_raw = pm.get("stats")
+        if isinstance(stats_raw, list) and stats_raw:
+            stat_str = " · ".join(str(x) for x in stats_raw)
+        else:
+            stat_str = " · ".join(f"{k}: {pm[k]}" for k in ("followers", "following", "likes", "videos") if pm.get(k) not in ("", None, 0))
+        if nm or stat_str:
+            meta_lines.append(f"Creator: {nm}" + (f" ({stat_str})" if stat_str else ""))
+        if pm.get("bio"):
+            meta_lines.append(f"Bio: {str(pm['bio'])[:140]}")
+
     items = payload.get("items")
     if isinstance(items, list) and items:
         cols = [k for k in ("title", "repo", "author", "price", "views", "points", "stars", "likes", "duration", "meta", "url") if any(k in it and it[k] not in ("", None) for it in items)]
         if not cols:
             cols = list(items[0].keys())[:5]
         if mode == "md":
-            lines = [f"### {header}", "", "| # | " + " | ".join(cols) + " |", "| ---: | " + " | ".join([":---"] * len(cols)) + " |"]
+            lines = [f"### {header}", *meta_lines, "", "| # | " + " | ".join(cols) + " |", "| ---: | " + " | ".join([":---"] * len(cols)) + " |"]
             for idx, it in enumerate(items, 1):
                 vals = [str(it.get(c, "")).replace("|", "\\|").replace("\n", " ")[:90] for c in cols]
                 lines.append(f"| {idx} | " + " | ".join(vals) + " |")
             return "\n".join(lines)
-        # Compact terminal table
-        lines = [header, "-" * min(96, max(40, len(header) + 8))]
+        lines = [header, *meta_lines, "-" * min(96, max(40, len(header) + 8))]
         for idx, it in enumerate(items, 1):
             primary = str(it.get("title") or it.get("repo") or it.get("text") or "").replace("\n", " ")[:76]
             extras = [str(it.get(k)) for k in ("author", "price", "views", "points", "stars", "duration", "meta") if it.get(k) not in ("", None)]
@@ -963,6 +1108,8 @@ def format_site_output(payload: dict[str, Any], fmt: str = "json") -> str:
             if it.get("url"):
                 lines.append(f"    {it['url']}")
         return "\n".join(lines)
+    if meta_lines:
+        return "\n".join([header, "-" * min(96, max(40, len(header) + 8)), *meta_lines])
 
     return f"{header}\n" + json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -988,7 +1135,7 @@ def run_site_action(
     spec = SITE_SPECS[p]
     if a not in spec["actions"]:
         raise ValueError(f"Unsupported action '{action}' for {p}. Available: {', '.join(spec['actions'])}")
-    requires_query = a in ("search", "transcript", "comments", "product", "thread", "profile", "note", "repo", "video", "jobs", "post")
+    requires_query = a in ("search", "transcript", "comments", "product", "thread", "profile", "note", "repo", "video", "jobs", "post", "channel", "user")
     if requires_query and not (query or "").strip():
         raise ValueError(f"'{a}' on {p} requires a target query / URL / handle.")
 
@@ -1037,8 +1184,13 @@ def run_site_action(
                     or extracted.get("has_transcript")
                     or extracted.get("product")
                     or extracted.get("note")
+                    or extracted.get("video")
                     or extracted.get("login_required")
-                    or (extracted.get("profile_meta") and any(extracted["profile_meta"].values()))
+                    or (
+                        a != "channel"
+                        and extracted.get("profile_meta")
+                        and any(extracted["profile_meta"].values())
+                    )
                 )
                 if done:
                     break
