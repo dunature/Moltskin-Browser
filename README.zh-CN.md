@@ -57,7 +57,7 @@
 **Moltskin** 是一款本地优先的开源多环境桌面浏览器，由两部分核心组成：**① 基于 Chromium `159.0.8154.59` 的 10 组可审计正交 C++ 子系统补丁**（由原 42 个增量补丁合并）；**② 运行在 `127.0.0.1` 的本地 `FastAPI` 控制服务**（`SQLite WAL` 持久化、系统密钥库加密、Python CDP 控制层与 MCP / Python SDK）。
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
+  <img src="docs/screenshots/product-showcase-agents.jpg" width="100%" alt="Moltskin 桌面控制台：Antigravity 外部 Agent 接管标识、2x2 实时视口与多窗口 AI 审批拦截">
 </p>
 
 > **当前阶段与适用边界（Beta）**：Moltskin 处于 Beta 迭代阶段，适合浏览器隐私研究、多环境 QA、二次开发与测试账号试点，**尚未经过独立第三方安全审计**。内核补丁与环境自检聚焦于**跨接口指纹一致性与进程/存储隔离**，不对第三方平台风控结果作保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
@@ -159,9 +159,32 @@ flowchart TB
 
 ---
 
-## MCP 服务与 Python SDK
+## 接入外部 AI Agent（`Antigravity` · `Claude` · `GPT / Codex` · `Cursor`）、MCP 与 Python SDK
 
-外部 Coding Agent（**Claude Code、OpenAI Codex、Cursor、Claude Desktop**）可通过 [`mcp_server.py`](moltskin/services/core/mcp_server.py) 接入本地 Moltskin 服务：
+Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，以及**控制台内置多窗口 AI 中控**（自由切换 **Claude**、**OpenAI GPT**、**DeepSeek** 或任意 OpenAI-compatible 网关）：
+
+### 1. 一键安装 Skill 与批处理 CLI（`moltskin-browser`，推荐）
+
+通过 [`moltskin-browser`](moltskin/browser_cli.py) 与 [`skills/moltskin-browser/SKILL.md`](skills/moltskin-browser/SKILL.md)，让 **Google Antigravity**、**Claude Code**、**OpenAI Codex（GPT）**、**Cursor** 直接操控你的隔离指纹窗口与独立登录态：
+
+- **界面一键安装**：打开控制台 **设置 → 外部 AI Agent 接入**，一键安装 `~/.local/bin/moltskin-browser` 并自动写入 Antigravity、Claude Code、Codex（GPT）与 Cursor 的 Skill 目录。
+- **或命令行安装**：
+  ```bash
+  uv run python -m moltskin.browser_cli install-skills
+  ```
+- **高省 Token 批量操控**：单次 heredoc 即可串行完成开窗复用、紧凑 `@N` / `loc=` DOM 快照、默认隔离世界防检测（`isolated=True` + 拟人节律）与 `wait_for_human()` 人工接管（2FA/登录），与内置 AI 中控互不冲突：
+  ```bash
+  moltskin-browser run <<'EOF'
+  use_profile("YouTube · 频道主号")
+  open_or_reuse_tab("https://www.youtube.com")
+  log(snapshot_text(max_elements=8))
+  EOF
+  ```
+- **控制台实时 Agent 接管标识**：自动识别调用方身份（Antigravity / Claude / Codex / Cursor），在运行中的窗口名称旁实时显示对应官方图标与接管状态。
+
+### 2. MCP 服务（`mcp_server.py`）
+
+也可通过标准 MCP 协议将 **Google Antigravity、Claude Code、OpenAI Codex（GPT）、Cursor、Claude Desktop** 接入 [`mcp_server.py`](moltskin/services/core/mcp_server.py)：
 
 ```bash
 # Claude Code 一行接入（自动读取本地运行端口与 api.token）

@@ -57,7 +57,7 @@
 **Moltskin** is a local-first, open-source multi-profile desktop browser built on a patched **Chromium `159.0.8154.59`** engine (**10 orthogonal C++ subsystem patches**, consolidated from 42 chronological patches) paired with a local `FastAPI` control daemon (`127.0.0.1`), `SQLite WAL` storage, OS-backed credential encryption, and an optional MCP / Python SDK automation layer.
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
+  <img src="docs/screenshots/product-showcase-agents.jpg" width="100%" alt="Moltskin desktop control panel with live Antigravity agent badges, 2x2 embedded viewport, and multi-window AI approval gate">
 </p>
 
 > **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta and best suited for browser privacy research, multi-environment QA, secondary development, and test-account pilots. It has **not** undergone an independent third-party security audit. Its Chromium patches and environment checks target **cross-API fingerprint consistency and process/storage isolation**, not guaranteed outcomes against third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
@@ -159,9 +159,32 @@ Beyond core profile and kernel management, the local panel includes modular work
 
 ---
 
-## MCP Server & Python SDK
+## External AI Agents (`Antigravity` · `Claude Code` · `Codex / GPT` · `Cursor`), MCP & Python SDK
 
-Connect external coding agents (**Claude Code**, **OpenAI Codex**, **Cursor**, **Claude Desktop**) to your local Moltskin daemon via [`mcp_server.py`](moltskin/services/core/mcp_server.py):
+Moltskin works seamlessly with both **external coding agents** and **built-in multi-window AI models (Claude, GPT, DeepSeek, or any OpenAI-compatible API)**:
+
+### 1. One-Click Skill & Batch CLI (`moltskin-browser`) — Recommended
+
+Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude Code**, **OpenAI Codex (GPT)**, or **Cursor** via [`moltskin-browser`](moltskin/browser_cli.py) and [`skills/moltskin-browser/SKILL.md`](skills/moltskin-browser/SKILL.md):
+
+- **One-click install in Desktop UI**: Open **Settings → External AI Agent Integration** to install `~/.local/bin/moltskin-browser` and register the `moltskin-browser` skill for Antigravity, Claude Code, Codex (GPT), and Cursor.
+- **Or install via CLI**:
+  ```bash
+  uv run python -m moltskin.browser_cli install-skills
+  ```
+- **Token-efficient batch execution**: Run multi-step navigation, compact `@N` / `loc=` snapshots, stealth-default interactions (`isolated=True` world + humanized pacing), and `wait_for_human()` 2FA handoffs in a single heredoc without conflicting with Moltskin's built-in AI Control Center:
+  ```bash
+  moltskin-browser run <<'EOF'
+  use_profile("YouTube · Channel")
+  open_or_reuse_tab("https://www.youtube.com")
+  log(snapshot_text(max_elements=8))
+  EOF
+  ```
+- **Live Agent Badges in Console**: Calls automatically identify the active agent (`Antigravity`, `Claude`, `Codex`, `Cursor`) and display its live icon badge beside each managed window in the Moltskin dashboard.
+
+### 2. MCP Server (`mcp_server.py`)
+
+You can also connect **Google Antigravity**, **Claude Code**, **OpenAI Codex (GPT)**, **Cursor**, or **Claude Desktop** over MCP via [`mcp_server.py`](moltskin/services/core/mcp_server.py):
 
 ```bash
 # Claude Code (auto-discovers running Moltskin port & api.token)
