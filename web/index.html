@@ -4349,6 +4349,89 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-stop-btn .i { width: 13px; height: 13px; }
 .agent-mode-hint { display: none; }
 
+/* ---------- Composer refinements ---------- */
+.agent-composer { position: relative; border-radius: 16px; background: #ffffff; border-color: #e3e6ec; }
+.agent-pin-add { border-style: solid; border-color: #e6e8ee; background: #ffffff; color: #64748b; height: 23px; border-radius: 999px; padding: 0 9px 0 7px; }
+.agent-pin-add:hover { border-color: #cfd5df; background: #f8fafc; color: #0f172a; }
+.agent-composer textarea { padding: 8px 14px 6px; font-size: 13.5px; }
+.agent-composer textarea::placeholder { color: #a1abb9; }
+.agent-composer-bar { padding: 4px 10px 9px 8px; gap: 6px; }
+.agent-model-select { font-weight: 560; color: #334155; }
+.agent-bar-sep { height: 14px; background: #e8ebf0; }
+.agent-modes { background: #f3f5f8; border-color: transparent; }
+.agent-modes button { color: #6b7686; }
+.agent-voice-btn { background: transparent; color: #64748b; box-shadow: none; }
+.agent-voice-btn:hover { background: #f1f4f8; color: #0f172a; transform: none; }
+.agent-voice-btn.recording { background: #fee2e2; color: #dc2626; }
+.agent-send-btn { width: 30px; height: 30px; background: #eef1f5; color: #a3adbb; }
+.agent-composer.has-text .agent-send-btn, .agent-send-btn:hover {
+  background: var(--accent); color: #ffffff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.agent-composer.has-text .agent-send-btn:hover { background: var(--accent-strong); transform: translateY(-0.5px); }
+
+/* ---------- Winter season theme ---------- */
+:root[data-season="winter"] .agent-composer {
+  border-color: #dbe5f1;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='70'%3E%3Cg fill='#7fb0e8'%3E%3Ccircle cx='19.7' cy='67.7' r='0.84' fill-opacity='0.28'/%3E%3Ccircle cx='48.8' cy='58.6' r='0.39' fill-opacity='0.48'/%3E%3Ccircle cx='0.4' cy='54.4' r='0.4' fill-opacity='0.29'/%3E%3Ccircle cx='32.1' cy='20.3' r='0.44' fill-opacity='0.35'/%3E%3Ccircle cx='64.8' cy='6.5' r='0.78' fill-opacity='0.43'/%3E%3Ccircle cx='143.6' cy='69.7' r='0.99' fill-opacity='0.38'/%3E%3Ccircle cx='4.6' cy='68.5' r='0.58' fill-opacity='0.62'/%3E%3Ccircle cx='6.9' cy='43.6' r='0.83' fill-opacity='0.42'/%3E%3Ccircle cx='50.8' cy='69.5' r='0.39' fill-opacity='0.34'/%3E%3Ccircle cx='75.0' cy='54.8' r='0.59' fill-opacity='0.51'/%3E%3Ccircle cx='36.1' cy='62.0' r='0.95' fill-opacity='0.56'/%3E%3Ccircle cx='11.8' cy='44.2' r='0.74' fill-opacity='0.64'/%3E%3Ccircle cx='85.0' cy='62.6' r='1.09' fill-opacity='0.3'/%3E%3Ccircle cx='31.2' cy='27.6' r='0.46' fill-opacity='0.47'/%3E%3Ccircle cx='0.4' cy='36.1' r='0.92' fill-opacity='0.51'/%3E%3Ccircle cx='118.1' cy='61.3' r='0.87' fill-opacity='0.52'/%3E%3Ccircle cx='56.2' cy='53.0' r='0.98' fill-opacity='0.68'/%3E%3Ccircle cx='39.1' cy='36.5' r='0.4' fill-opacity='0.57'/%3E%3Ccircle cx='68.5' cy='0.9' r='0.97' fill-opacity='0.38'/%3E%3Ccircle cx='27.0' cy='36.1' r='0.37' fill-opacity='0.46'/%3E%3Ccircle cx='6.1' cy='68.5' r='0.39' fill-opacity='0.6'/%3E%3Ccircle cx='3.8' cy='64.3' r='0.64' fill-opacity='0.64'/%3E%3Ccircle cx='1.6' cy='53.4' r='0.76' fill-opacity='0.65'/%3E%3Ccircle cx='104.8' cy='16.2' r='0.56' fill-opacity='0.44'/%3E%3Ccircle cx='23.7' cy='13.9' r='1.07' fill-opacity='0.32'/%3E%3Ccircle cx='6.6' cy='65.0' r='0.53' fill-opacity='0.47'/%3E%3Ccircle cx='57.9' cy='63.7' r='0.35' fill-opacity='0.44'/%3E%3Ccircle cx='25.0' cy='44.8' r='1.06' fill-opacity='0.56'/%3E%3Ccircle cx='45.5' cy='40.6' r='0.86' fill-opacity='0.27'/%3E%3Ccircle cx='124.0' cy='25.2' r='1.01' fill-opacity='0.61'/%3E%3Ccircle cx='27.8' cy='56.6' r='0.43' fill-opacity='0.54'/%3E%3Ccircle cx='1.0' cy='69.5' r='0.51' fill-opacity='0.32'/%3E%3Ccircle cx='21.5' cy='69.7' r='0.35' fill-opacity='0.32'/%3E%3Ccircle cx='2.4' cy='58.7' r='0.37' fill-opacity='0.64'/%3E%3Ccircle cx='62.4' cy='67.7' r='0.54' fill-opacity='0.41'/%3E%3Ccircle cx='24.3' cy='68.4' r='0.99' fill-opacity='0.7'/%3E%3Ccircle cx='37.9' cy='51.1' r='0.41' fill-opacity='0.3'/%3E%3Ccircle cx='21.8' cy='63.6' r='0.97' fill-opacity='0.32'/%3E%3Ccircle cx='0.2' cy='6.1' r='0.75' fill-opacity='0.32'/%3E%3Ccircle cx='50.0' cy='69.9' r='0.75' fill-opacity='0.69'/%3E%3Ccircle cx='115.1' cy='33.5' r='0.55' fill-opacity='0.42'/%3E%3Ccircle cx='6.0' cy='26.1' r='0.75' fill-opacity='0.6'/%3E%3Ccircle cx='20.4' cy='65.3' r='0.96' fill-opacity='0.69'/%3E%3Ccircle cx='112.6' cy='22.5' r='0.96' fill-opacity='0.58'/%3E%3Ccircle cx='10.4' cy='48.6' r='0.62' fill-opacity='0.26'/%3E%3Ccircle cx='0.2' cy='62.9' r='0.54' fill-opacity='0.56'/%3E%3C/g%3E%3C/svg%3E") left bottom / 150px 70px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='60'%3E%3Cg fill='#7fb0e8'%3E%3Ccircle cx='13.1' cy='14.1' r='1.05' fill-opacity='0.69'/%3E%3Ccircle cx='13.5' cy='9.8' r='0.52' fill-opacity='0.35'/%3E%3Ccircle cx='160.9' cy='3.4' r='0.82' fill-opacity='0.66'/%3E%3Ccircle cx='45.7' cy='16.0' r='0.84' fill-opacity='0.61'/%3E%3Ccircle cx='168.0' cy='28.4' r='1.03' fill-opacity='0.6'/%3E%3Ccircle cx='68.7' cy='15.9' r='0.48' fill-opacity='0.61'/%3E%3Ccircle cx='146.6' cy='40.2' r='1.08' fill-opacity='0.43'/%3E%3Ccircle cx='137.1' cy='54.4' r='0.89' fill-opacity='0.33'/%3E%3Ccircle cx='165.9' cy='2.0' r='1.03' fill-opacity='0.61'/%3E%3Ccircle cx='164.7' cy='42.6' r='1.09' fill-opacity='0.55'/%3E%3Ccircle cx='144.3' cy='20.4' r='0.45' fill-opacity='0.26'/%3E%3Ccircle cx='8.8' cy='27.6' r='0.74' fill-opacity='0.67'/%3E%3Ccircle cx='132.2' cy='46.9' r='0.97' fill-opacity='0.34'/%3E%3Ccircle cx='155.8' cy='6.6' r='0.53' fill-opacity='0.51'/%3E%3Ccircle cx='155.0' cy='12.5' r='0.45' fill-opacity='0.66'/%3E%3Ccircle cx='143.8' cy='14.7' r='0.79' fill-opacity='0.66'/%3E%3Ccircle cx='134.2' cy='51.4' r='0.73' fill-opacity='0.49'/%3E%3Ccircle cx='117.0' cy='0.0' r='0.68' fill-opacity='0.33'/%3E%3Ccircle cx='170.0' cy='40.1' r='0.48' fill-opacity='0.46'/%3E%3Ccircle cx='74.7' cy='20.9' r='0.59' fill-opacity='0.48'/%3E%3Ccircle cx='111.0' cy='38.7' r='0.43' fill-opacity='0.5'/%3E%3Ccircle cx='156.1' cy='5.9' r='0.93' fill-opacity='0.48'/%3E%3Ccircle cx='109.8' cy='36.6' r='1.03' fill-opacity='0.45'/%3E%3Ccircle cx='99.6' cy='17.6' r='0.73' fill-opacity='0.56'/%3E%3Ccircle cx='129.2' cy='19.3' r='0.71' fill-opacity='0.67'/%3E%3Ccircle cx='80.7' cy='47.3' r='1.06' fill-opacity='0.37'/%3E%3Ccircle cx='110.2' cy='54.0' r='0.98' fill-opacity='0.31'/%3E%3Ccircle cx='166.2' cy='13.8' r='0.4' fill-opacity='0.36'/%3E%3Ccircle cx='168.5' cy='29.1' r='0.94' fill-opacity='0.65'/%3E%3Ccircle cx='164.1' cy='32.9' r='0.85' fill-opacity='0.31'/%3E%3Ccircle cx='34.2' cy='56.5' r='0.51' fill-opacity='0.68'/%3E%3Ccircle cx='137.6' cy='16.4' r='1.09' fill-opacity='0.62'/%3E%3Ccircle cx='163.6' cy='13.2' r='0.74' fill-opacity='0.4'/%3E%3Ccircle cx='161.0' cy='7.7' r='0.89' fill-opacity='0.26'/%3E%3Ccircle cx='111.3' cy='13.7' r='0.36' fill-opacity='0.4'/%3E%3Ccircle cx='97.3' cy='18.0' r='0.4' fill-opacity='0.69'/%3E%3Ccircle cx='59.2' cy='57.0' r='0.43' fill-opacity='0.37'/%3E%3Ccircle cx='169.5' cy='38.3' r='0.55' fill-opacity='0.31'/%3E%3Ccircle cx='134.0' cy='50.8' r='0.96' fill-opacity='0.37'/%3E%3Ccircle cx='164.5' cy='51.6' r='0.78' fill-opacity='0.57'/%3E%3C/g%3E%3C/svg%3E") right top / 170px 60px no-repeat,
+    radial-gradient(170px 80px at 0% 100%, rgb(191 219 254 / 42%), transparent 72%),
+    radial-gradient(190px 80px at 100% 0%, rgb(191 219 254 / 34%), transparent 72%),
+    #ffffff;
+}
+:root[data-season="winter"] .agent-composer::before {
+  content: ""; position: absolute; left: 12px; right: 12px; top: -7px; height: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 16' preserveAspectRatio='none'%3E%3Cpath d='M0 9C14 4 26 8 40 6s30-5 46 0 26 4 40 1 30-5 46 0 28 5 44 1 30-6 46-1 28 6 44 2 30-5 46-1 20 4 28 2V16H0Z' fill='#cfe0f5' fill-opacity='.55' transform='translate(0 1.4)'/%3E%3Cpath d='M0 9C14 4 26 8 40 6s30-5 46 0 26 4 40 1 30-5 46 0 28 5 44 1 30-6 46-1 28 6 44 2 30-5 46-1 20 4 28 2V16H0Z' fill='#ffffff'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 -0.5px 0.6px rgb(120 160 210 / 28%));
+  pointer-events: none; z-index: 1;
+}
+:root[data-season="winter"] .agent-composer:focus-within,
+:root[data-season="winter"] .agent-composer.has-text {
+  border-color: #c3d4ea;
+  box-shadow: 0 8px 26px -10px rgb(37 99 235 / 22%), 0 2px 6px rgb(15 23 42 / 4%);
+}
+:root[data-season="winter"] .agent-composer.has-text .agent-send-btn,
+:root[data-season="winter"] .agent-send-btn:hover {
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8); color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 3px 10px rgb(37 99 235 / 30%);
+}
+:root[data-season="winter"] .agent-welcome { position: relative; overflow: hidden; }
+:root[data-season="winter"] .agent-welcome::before,
+:root[data-season="winter"] .agent-welcome::after {
+  content: ""; position: absolute; inset: -40px 0 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 62%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 62%, transparent);
+}
+:root[data-season="winter"] .agent-welcome::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cg fill='#a9c7ec'%3E%3Ccircle cx='19.7' cy='12.7' r='1.32' fill-opacity='0.58'/%3E%3Ccircle cx='15.9' cy='206.4' r='1.27' fill-opacity='0.79'/%3E%3Ccircle cx='18.4' cy='188.4' r='0.76' fill-opacity='0.82'/%3E%3Ccircle cx='99.8' cy='74.6' r='1.2' fill-opacity='0.86'/%3E%3Ccircle cx='58.9' cy='28.4' r='1.17' fill-opacity='0.48'/%3E%3Ccircle cx='24.1' cy='35.5' r='0.75' fill-opacity='0.46'/%3E%3Ccircle cx='68.6' cy='67.1' r='1.38' fill-opacity='0.51'/%3E%3Ccircle cx='110.0' cy='39.1' r='1.01' fill-opacity='0.36'/%3E%3Ccircle cx='55.1' cy='3.4' r='1.36' fill-opacity='0.65'/%3E%3Ccircle cx='41.7' cy='104.4' r='1.54' fill-opacity='0.41'/%3E%3Ccircle cx='180.2' cy='95.1' r='1.15' fill-opacity='0.81'/%3E%3Ccircle cx='86.5' cy='111.5' r='1.32' fill-opacity='0.89'/%3E%3Ccircle cx='75.4' cy='183.1' r='1.34' fill-opacity='0.7'/%3E%3Ccircle cx='89.0' cy='76.5' r='0.75' fill-opacity='0.42'/%3E%3Ccircle cx='15.6' cy='163.0' r='0.93' fill-opacity='0.44'/%3E%3Ccircle cx='18.6' cy='185.1' r='1.48' fill-opacity='0.72'/%3E%3Ccircle cx='62.0' cy='53.3' r='0.96' fill-opacity='0.6'/%3E%3Ccircle cx='34.7' cy='98.1' r='0.94' fill-opacity='0.88'/%3E%3Ccircle cx='214.0' cy='120.4' r='0.92' fill-opacity='0.88'/%3E%3Ccircle cx='68.1' cy='78.4' r='0.7' fill-opacity='0.56'/%3E%3Ccircle cx='104.4' cy='110.6' r='0.88' fill-opacity='0.63'/%3E%3Ccircle cx='1.1' cy='58.1' r='0.78' fill-opacity='0.57'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 220px 220px repeat;
+  animation: msSnowA 22s linear infinite; opacity: .85;
+}
+:root[data-season="winter"] .agent-welcome::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cg fill='#a9c7ec'%3E%3Ccircle cx='12.5' cy='6.7' r='1.5' fill-opacity='0.48'/%3E%3Ccircle cx='175.7' cy='158.8' r='1.95' fill-opacity='0.71'/%3E%3Ccircle cx='214.8' cy='263.7' r='1.59' fill-opacity='0.53'/%3E%3Ccircle cx='295.4' cy='44.8' r='1.92' fill-opacity='0.7'/%3E%3Ccircle cx='13.1' cy='250.6' r='2.09' fill-opacity='0.7'/%3E%3Ccircle cx='220.2' cy='243.7' r='1.34' fill-opacity='0.64'/%3E%3Ccircle cx='151.3' cy='250.5' r='2.0' fill-opacity='0.8'/%3E%3Ccircle cx='175.2' cy='267.8' r='1.88' fill-opacity='0.73'/%3E%3Ccircle cx='69.0' cy='9.3' r='1.33' fill-opacity='0.55'/%3E%3Ccircle cx='31.5' cy='250.7' r='1.76' fill-opacity='0.7'/%3E%3Ccircle cx='187.9' cy='204.2' r='1.69' fill-opacity='0.35'/%3E%3Ccircle cx='239.3' cy='224.5' r='1.7' fill-opacity='0.64'/%3E%3Ccircle cx='197.8' cy='19.8' r='1.94' fill-opacity='0.49'/%3E%3Ccircle cx='22.3' cy='79.7' r='1.93' fill-opacity='0.46'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 300px 300px repeat;
+  animation: msSnowB 34s linear infinite; opacity: .6;
+}
+@keyframes msSnowA { from { background-position: 0 0; } to { background-position: 40px 220px; } }
+@keyframes msSnowB { from { background-position: 0 0; } to { background-position: -60px 300px; } }
+:root[data-season="winter"] .agent-welcome-hero:hover .agent-welcome-totem {
+  color: #3b82f6; filter: drop-shadow(0 4px 12px rgb(59 130 246 / 22%));
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-season="winter"] .agent-welcome::before,
+  :root[data-season="winter"] .agent-welcome::after { animation: none; }
+}
+:root[data-mode="dark"][data-season="winter"] .agent-composer {
+  border-color: #2a3a52;
+  background:
+    radial-gradient(170px 80px at 0% 100%, rgb(96 165 250 / 12%), transparent 72%),
+    radial-gradient(190px 80px at 100% 0%, rgb(96 165 250 / 10%), transparent 72%),
+    var(--panel);
+}
+:root[data-mode="dark"][data-season="winter"] .agent-composer::before { opacity: .85; filter: none; }
+:root[data-mode="dark"][data-season="winter"] .agent-welcome::before,
+:root[data-mode="dark"][data-season="winter"] .agent-welcome::after { opacity: .35; }
+
+
 @media (max-width: 980px) {
   .agent-dock.open {
     position: fixed; inset: 0 0 0 auto; width: min(440px, 94vw) !important; z-index: 75;
@@ -4678,6 +4761,11 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
   color: #e8eef7; background: transparent;
 }
 :root[data-mode="dark"] .agent-composer textarea::placeholder { color: #64748b; }
+:root[data-mode="dark"] .agent-pin-add { background: transparent; border-color: var(--border); color: var(--muted); }
+:root[data-mode="dark"] .agent-voice-btn { background: transparent; color: var(--muted); }
+:root[data-mode="dark"] .agent-voice-btn:hover { background: rgb(255 255 255 / 6%); color: var(--text); }
+:root[data-mode="dark"] .agent-send-btn { background: rgb(255 255 255 / 7%); color: #64748b; }
+:root[data-mode="dark"] .agent-modes { background: rgb(255 255 255 / 5%); }
 :root[data-mode="dark"] .agent-pin-chip,
 :root[data-mode="dark"] .agent-at-btn {
   background: #1e293b; border-color: #334155; color: #cbd5e1;
@@ -5773,6 +5861,20 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                       <button type="button" class="pref-swatch" style="--sw:#d97706" data-accent-choice="amber" role="radio" aria-checked="false" aria-label="琥珀橙" title="琥珀橙"></button>
                       <button type="button" class="pref-swatch" style="--sw:#e11d48" data-accent-choice="rose" role="radio" aria-checked="false" aria-label="绯红" title="绯红"></button>
                       <button type="button" class="pref-swatch" style="--sw:#334155" data-accent-choice="slate" role="radio" aria-checked="false" aria-label="石墨灰" title="石墨灰"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <div class="pref-title">冬日主题</div>
+                    <div class="pref-desc">为 AI 中控输入框添加积雪与霜花点缀，自动模式仅在 12–2 月启用</div>
+                  </div>
+                  <div class="pref-ctrl">
+                    <div class="pref-seg" role="radiogroup" aria-label="冬日主题">
+                      <button type="button" class="active" data-season-choice="auto" role="radio" aria-checked="true">跟随季节</button>
+                      <button type="button" data-season-choice="on" role="radio" aria-checked="false">始终开启</button>
+                      <button type="button" data-season-choice="off" role="radio" aria-checked="false">关闭</button>
                     </div>
                   </div>
                 </div>
@@ -16310,7 +16412,40 @@ const _WELCOME_LINES = [
   { match: () => false, text: "隐于无形，千窗同往" },
   { match: () => false, text: "尺幅之内，山海同频" },
 ];
+const _WINTER_LINES = [
+  { match: (h) => h >= 5 && h < 9, text: "晨雪初霁，窗已推开" },
+  { match: (h) => h >= 9 && h < 12, text: "早安，雪落万里，千窗同暖" },
+  { match: (h) => h >= 12 && h < 14, text: "围炉片刻，从哪一扇窗开始" },
+  { match: (h) => h >= 14 && h < 18, text: "午后雪晴，风正顺，宜远行" },
+  { match: (h) => h >= 18 && h < 22, text: "暮雪四合，彼岸正值白昼" },
+  { match: (h) => h >= 22 || h < 5, text: "夜深雪静，余下的交给我" },
+  { match: () => false, text: "隐于无形，千窗同往" },
+  { match: () => false, text: "尺幅之内，山海同频" },
+];
 let _welcomeLineOffset = 0;
+
+const SEASON_STORAGE_KEY = "moltskin_season_theme";
+function applySeasonTheme() {
+  let pref = "auto";
+  try { pref = localStorage.getItem(SEASON_STORAGE_KEY) || "auto"; } catch (_) {}
+  const m = new Date().getMonth();
+  const on = pref === "on" || (pref === "auto" && (m === 11 || m <= 1));
+  if (on) document.documentElement.setAttribute("data-season", "winter");
+  else document.documentElement.removeAttribute("data-season");
+  document.querySelectorAll("[data-season-choice]").forEach((b) => {
+    const act = b.getAttribute("data-season-choice") === pref;
+    b.classList.toggle("active", act);
+    b.setAttribute("aria-checked", act ? "true" : "false");
+  });
+}
+applySeasonTheme();
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest && e.target.closest("[data-season-choice]");
+  if (!btn) return;
+  try { localStorage.setItem(SEASON_STORAGE_KEY, btn.getAttribute("data-season-choice")); } catch (_) {}
+  applySeasonTheme();
+  renderAgentWelcomeState(false);
+});
 
 function renderAgentWelcomeState(advance = false) {
   const wrap = $("agentWelcome");
@@ -16318,10 +16453,11 @@ function renderAgentWelcomeState(advance = false) {
   if (!wrap || !titleEl) return;
 
   const hour = new Date().getHours();
-  let baseIdx = _WELCOME_LINES.findIndex((item) => item.match(hour));
+  const lines = document.documentElement.getAttribute("data-season") === "winter" ? _WINTER_LINES : _WELCOME_LINES;
+  let baseIdx = lines.findIndex((item) => item.match(hour));
   if (baseIdx < 0) baseIdx = 1;
-  if (advance) _welcomeLineOffset = (_welcomeLineOffset + 1) % _WELCOME_LINES.length;
-  const chosen = _WELCOME_LINES[(baseIdx + _welcomeLineOffset) % _WELCOME_LINES.length].text;
+  if (advance) _welcomeLineOffset = (_welcomeLineOffset + 1) % lines.length;
+  const chosen = lines[(baseIdx + _welcomeLineOffset) % lines.length].text;
 
   if (advance) {
     wrap.classList.add("fading");
