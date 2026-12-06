@@ -535,24 +535,26 @@
   display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap;
 }
 .ag-ctrl-tag {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 20px; padding: 0 6px; border-radius: 6px;
-  font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap;
-  border: 1px solid var(--border); background: var(--surface-2, var(--bg)); color: var(--muted);
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 21px; padding: 0 7px 0 5px; border-radius: 6px;
+  font-size: 11px; font-weight: 550; line-height: 1; white-space: nowrap;
+  color: var(--ag-c, #2563eb);
+  border: 1px solid color-mix(in srgb, var(--ag-c, #2563eb) 26%, transparent);
+  background: color-mix(in srgb, var(--ag-c, #2563eb) 9%, transparent);
   vertical-align: middle;
 }
-.ag-ctrl-tag svg { width: 12px; height: 12px; flex: none; }
+.ag-ctrl-tag svg { width: 13px; height: 13px; flex: none; color: var(--ag-c, #2563eb); }
+.ag-ctrl-tag .ag-ctrl-time {
+  font-weight: 450; opacity: .78;
+}
 .ag-ctrl-tag.is-active {
-  color: var(--ag-c, #2563eb);
-  border-color: color-mix(in srgb, var(--ag-c, #2563eb) 28%, transparent);
-  background: color-mix(in srgb, var(--ag-c, #2563eb) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ag-c, #2563eb) 42%, transparent);
+  background: color-mix(in srgb, var(--ag-c, #2563eb) 13%, transparent);
 }
 .ag-ctrl-tag.is-idle {
-  color: var(--dim);
-  border-color: var(--border-soft);
-  background: transparent;
+  border-color: color-mix(in srgb, var(--ag-c, #2563eb) 22%, transparent);
+  background: color-mix(in srgb, var(--ag-c, #2563eb) 7%, transparent);
 }
-.ag-ctrl-tag.is-idle svg { opacity: .75; }
 .ag-ctrl-pulse {
   width: 5px; height: 5px; border-radius: 999px; flex: none;
   background: var(--ag-c, #2563eb);
@@ -15252,32 +15254,32 @@ const AGENT_CTRL_META = {
   antigravity: {
     label: "Antigravity",
     color: "#2563eb",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>`,
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2l2.6 6.4 6.4 2.6-6.4 2.6L12 20.2l-2.6-6.4L3 11.2l6.4-2.6z"/><circle cx="18.5" cy="5.5" r="1.8" fill="#60a5fa"/></svg>`,
   },
   claude: {
     label: "Claude",
     color: "#d97757",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>`,
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.8 2h2.4v7.1l5-5 1.7 1.7-5 5H22v2.4h-7.1l5 5-1.7 1.7-5-5V22h-2.4v-7.1l-5 5-1.7-1.7 5-5H2v-2.4h7.1l-5-5 1.7-1.7 5 5z"/></svg>`,
   },
   codex: {
     label: "Codex",
     color: "#10a37f",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l8.7 5v10L12 22l-8.7-5V7L12 2zm0 4.2L7 9.1v5.8l5 2.9 5-2.9V9.1l-5-2.9z"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`,
   },
   cursor: {
     label: "Cursor",
     color: "#18181b",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 12 13 9 20 5 3"/></svg>`,
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5L20 11.4l-7 1.5-3.2 7.6L4.5 2.5z"/></svg>`,
   },
   moltskin: {
     label: "内置中控",
     color: "#4f46e5",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9.5" cy="12" r="1.3"/><circle cx="14.5" cy="12" r="1.3"/></svg>`,
+    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="currentColor"/><circle cx="9.2" cy="12" r="1.7" fill="#fff"/><circle cx="14.8" cy="12" r="1.7" fill="#fff"/></svg>`,
   },
   cli: {
     label: "CLI",
-    color: "#64748b",
-    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+    color: "#475569",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
   },
 };
 
@@ -15305,7 +15307,7 @@ function agentControlBadge(p) {
   const timeText = active ? `操控中${_fmtDurShort(ctrl.duration_seconds)}` : _fmtAgoShort(ctrl.idle_seconds);
   const actionTip = ctrl.last_action ? ` · 最近动作: ${ctrl.last_action}` : "";
   const tip = `${m.label}${active ? " 正在操控该窗口" : " 最近操控过该窗口（" + _fmtAgoShort(ctrl.idle_seconds) + "）"}${actionTip}`;
-  return `<span class="ag-ctrl-tag ${active ? "is-active" : "is-idle"}" style="--ag-c:${m.color}" title="${esc(tip)}">${active ? `<span class="ag-ctrl-pulse" aria-hidden="true"></span>` : ""}${m.svg}<span>${esc(m.label)} · ${esc(timeText)}</span></span>`;
+  return `<span class="ag-ctrl-tag ${active ? "is-active" : "is-idle"}" style="--ag-c:${m.color}" title="${esc(tip)}">${active ? `<span class="ag-ctrl-pulse" aria-hidden="true"></span>` : ""}${m.svg}<span>${esc(m.label)}</span><span class="ag-ctrl-time">· ${esc(timeText)}</span></span>`;
 }
 
 function socialRowBadges(p) {
