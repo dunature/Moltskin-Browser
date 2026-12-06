@@ -120,6 +120,10 @@ class _FakeClient:
         self.calls.append(("press", key))
         return {"ok": True}
 
+    def evaluate(self, profile_id: str, expression: str, **kwargs: Any) -> Any:
+        self.calls.append(("evaluate", (expression, kwargs.get("isolated"))))
+        return "ok"
+
     def screenshot(self, profile_id: str, **kwargs: Any) -> dict[str, Any]:
         png_bytes = b"\x89PNG\r\n\x1a\nFAKE"
         return {"data_base64": base64.b64encode(png_bytes).decode("ascii")}
@@ -160,7 +164,7 @@ def test_snapshot_refs_and_locators_with_retry(tmp_path: Path) -> None:
     client = _FakeClient()
     client.fail_click_times = 1
     buf = io.StringIO()
-    sess = MoltskinBrowserSession(client, profile_id="p1", output_stream=buf)  # type: ignore[arg-type]
+    sess = MoltskinBrowserSession(client, profile_id="p1", pace=False, output_stream=buf)  # type: ignore[arg-type]
 
     shot_path = tmp_path / "shot.png"
     script = f"""
@@ -204,3 +208,29 @@ def test_api_help_and_install_skills(tmp_path: Path) -> None:
     bin_path = Path(res["bin"])
     assert bin_path.exists()
     assert "moltskin.browser_cli" in bin_path.read_text(encoding="utf-8")
+
+
+def test_stealth_defaults_isolated_js_and_pacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _FakeClient()
+    sleeps: list[float] = []
+    monkeypatch.setattr("moltskin.browser_cli.time.sleep", lambda s: sleeps.append(s))
+
+    sess = MoltskinBrowserSession(client, profile_id="p1", pace=True)  # type: ignore[arg-type]
+    sess.js("document.title")
+    sess.js("window.__app", isolated=False)
+    assert ("evaluate", ("document.title", True)) in client.calls
+    assert ("evaluate", ("window.__app", False)) in client.calls
+
+    sess.snapshot_text()
+    sess.click("@1")
+    sess.press("Enter")
+    # Second sequential interaction triggers randomized human pacing (0.25..0.72s)
+    assert len(sleeps) == 1
+    assert 0.2 <= sleeps[0] <= 0.75
+
+    sleeps.clear()
+    sess.set_pace(False)
+    sess.click("@1")
+    sess.press("Enter")
+    assert sleeps == []
+

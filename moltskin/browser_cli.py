@@ -12,6 +12,7 @@ import argparse
 import base64
 import json
 from pathlib import Path
+import random
 import re
 import stat
 import sys
@@ -72,7 +73,9 @@ API_SCHEMA: dict[str, dict[str, str]] = {
         "snapshot_text(max_elements=80, include_text=True, text_limit=2400)": (
             "Return a compact, token-efficient page digest with @1/@2/... interactive element refs."
         ),
-        "js(expression, isolated=False, await_promise=True)": "Evaluate JavaScript in the active tab.",
+        "js(expression, isolated=True, await_promise=True)": (
+            "Evaluate JavaScript in the active tab (defaults to isolated world to avoid main-world probes)."
+        ),
         "screenshot(path=None, full_page=False)": "Save PNG screenshot to disk and return the file path.",
     },
     "interact": {
@@ -162,14 +165,32 @@ class MoltskinBrowserSession:
         *,
         profile_id: str = "",
         target_id: str = "",
+        pace: bool = True,
         output_stream: Any = None,
     ):
         self.client = client
         self.active_profile_id = profile_id
         self.active_target_id = target_id
+        self.pace = pace
+        self._last_action_at: float = 0.0
         self._refs: dict[str, dict[str, Any]] = {}
         self._last_snapshot: dict[str, Any] | None = None
         self._out = output_stream if output_stream is not None else sys.stdout
+
+    def _pace_before_action(self) -> None:
+        if not self.pace:
+            return
+        now = time.monotonic()
+        if self._last_action_at > 0:
+            target_gap = random.uniform(0.25, 0.72)
+            elapsed = now - self._last_action_at
+            if elapsed < target_gap:
+                time.sleep(target_gap - elapsed)
+        self._last_action_at = time.monotonic()
+
+    def set_pace(self, enabled: bool) -> bool:
+        self.pace = bool(enabled)
+        return self.pace
 
     def _require_profile(self) -> str:
         if not self.active_profile_id:
@@ -466,6 +487,7 @@ class MoltskinBrowserSession:
         retries: int = 3,
     ) -> dict[str, Any]:
         pid = self._require_profile()
+        self._pace_before_action()
 
         def _do() -> dict[str, Any]:
             sel = self.resolve_target(target)
@@ -478,7 +500,9 @@ class MoltskinBrowserSession:
                 humanize=humanize,
             )
 
-        return self._with_retry(_do, retries=retries)
+        res = self._with_retry(_do, retries=retries)
+        self._last_action_at = time.monotonic()
+        return res
 
     def fill(
         self,
@@ -491,6 +515,7 @@ class MoltskinBrowserSession:
         retries: int = 3,
     ) -> dict[str, Any]:
         pid = self._require_profile()
+        self._pace_before_action()
 
         def _do() -> dict[str, Any]:
             sel = self.resolve_target(target)
@@ -504,26 +529,37 @@ class MoltskinBrowserSession:
                 humanize=humanize,
             )
 
-        return self._with_retry(_do, retries=retries)
+        res = self._with_retry(_do, retries=retries)
+        self._last_action_at = time.monotonic()
+        return res
 
     def hover(self, target: str, *, humanize: bool = True, retries: int = 2) -> dict[str, Any]:
         pid = self._require_profile()
+        self._pace_before_action()
 
         def _do() -> dict[str, Any]:
             sel = self.resolve_target(target)
             return self.client.hover(pid, selector=sel, target_id=self.active_target_id, humanize=humanize)
 
-        return self._with_retry(_do, retries=retries)
+        res = self._with_retry(_do, retries=retries)
+        self._last_action_at = time.monotonic()
+        return res
 
     def press(self, key: str, *, humanize: bool = True) -> dict[str, Any]:
         pid = self._require_profile()
-        return self.client.press_key(pid, key, target_id=self.active_target_id, humanize=humanize)
+        self._pace_before_action()
+        res = self.client.press_key(pid, key, target_id=self.active_target_id, humanize=humanize)
+        self._last_action_at = time.monotonic()
+        return res
 
     def scroll(self, delta_y: float = 600, *, delta_x: float = 0, humanize: bool = True) -> dict[str, Any]:
         pid = self._require_profile()
-        return self.client.scroll(
+        self._pace_before_action()
+        res = self.client.scroll(
             pid, delta_y=delta_y, delta_x=delta_x, target_id=self.active_target_id, humanize=humanize
         )
+        self._last_action_at = time.monotonic()
+        return res
 
     def wait_for(
         self,
@@ -544,7 +580,7 @@ class MoltskinBrowserSession:
             timeout=timeout,
         )
 
-    def js(self, expression: str, *, isolated: bool = False, await_promise: bool = True) -> Any:
+    def js(self, expression: str, *, isolated: bool = True, await_promise: bool = True) -> Any:
         pid = self._require_profile()
         return self.client.evaluate(
             pid, expression, target_id=self.active_target_id, isolated=isolated, await_promise=await_promise
@@ -594,6 +630,7 @@ class MoltskinBrowserSession:
             "wait_for": self.wait_for,
             "js": self.js,
             "screenshot": self.screenshot,
+            "set_pace": self.set_pace,
             "log": self.log,
             "help": self.api_help,
             "sleep": time.sleep,
@@ -731,7 +768,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
 
     with MoltskinClient(base_url=args.base_url, token=args.token) as client:
-        session = MoltskinBrowserSession(client)
+        session = MoltskinBrowserSession(client, pace=not args.fast)
         if args.profile:
             session.use_profile(args.profile, kernel=args.kernel or "", proxy=args.proxy or "")
         run_script(code, session)
@@ -765,6 +802,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--profile", "-p", default="", help="Profile name or ID to select/launch before running")
     p_run.add_argument("--kernel", default="", help="Chromium kernel version when auto-creating a profile (e.g. 159.0.8154.59)")
     p_run.add_argument("--proxy", default="", help="Proxy URL when auto-creating a profile")
+    p_run.add_argument("--fast", action="store_true", help="Disable randomized inter-action human pacing (local QA only)")
     p_run.add_argument("-c", "--code", default=None, help="Inline Python snippet")
     p_run.add_argument("-f", "--file", default="", help="Path to Python script file")
     p_run.set_defaults(func=_cmd_run)
