@@ -106,6 +106,13 @@
   --accent-strong: #be123c;
   --accent-soft: #fff1f2;
 }
+:root[data-accent="slate"] {
+  --accent: #334155;
+  --accent-border: #cbd5e1;
+  --accent-hover: #e2e8f0;
+  --accent-strong: #1e293b;
+  --accent-soft: #f1f5f9;
+}
 :root[data-mode="dark"] {
   color-scheme: dark;
   --bg: #0f141c;
@@ -140,6 +147,9 @@
 }
 :root[data-mode="dark"][data-accent="rose"] {
   --accent: #f43f5e; --accent-strong: #fb7185; --accent-border: #881337; --accent-soft: #2b121b; --accent-hover: #3b1825;
+}
+:root[data-mode="dark"][data-accent="slate"] {
+  --accent: #94a3b8; --accent-strong: #cbd5e1; --accent-border: #334155; --accent-soft: #1e293b; --accent-hover: #293548;
 }
 :root[data-mode="dark"] .side { background: #131922; border-right-color: var(--border); }
 :root[data-mode="dark"] .nav-item { color: var(--muted); }
@@ -1080,17 +1090,41 @@ tr:hover .group-edit-btn, .group-cell:focus-within .group-edit-btn { opacity: 1;
   border-radius: 8px; background: var(--raised); border: 1px solid var(--border-soft);
 }
 .pref-seg button {
-  height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent;
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
   color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
   white-space: nowrap; transition: background .14s, color .14s, box-shadow .14s;
 }
+.pref-seg button svg { width: 13px; height: 13px; flex: none; opacity: .82; }
 .pref-seg button:hover { color: var(--text); }
 .pref-seg button.active {
   background: var(--panel); color: var(--text); font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 0 0 1px var(--border-soft);
 }
-.pref-seg button[data-accent-choice].active {
-  color: var(--accent);
+.pref-seg button.active svg { opacity: 1; }
+.pref-swatches {
+  display: inline-flex; align-items: center; gap: 10px; padding: 3px 4px;
+}
+.pref-swatch {
+  position: relative; width: 22px; height: 22px; padding: 0; border-radius: 999px;
+  border: 1px solid rgb(0 0 0 / 12%);
+  background: var(--sw, #2563eb);
+  cursor: pointer; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.pref-swatch:hover { transform: scale(1.12); }
+.pref-swatch.active {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--sw, #2563eb);
+}
+.pref-swatch::after {
+  content: ""; width: 7px; height: 7px; border-radius: 999px;
+  background: #ffffff; opacity: 0; transform: scale(.4);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: opacity .15s ease, transform .15s ease;
+}
+.pref-swatch.active::after {
+  opacity: 1; transform: scale(1);
 }
 
 * { box-sizing: border-box; }
@@ -5607,8 +5641,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                   </div>
                   <div class="pref-ctrl">
                     <div class="pref-seg" role="radiogroup" aria-label="外观模式">
-                      <button type="button" class="active" data-mode-choice="light" role="radio" aria-checked="true">浅色</button>
-                      <button type="button" data-mode-choice="dark" role="radio" aria-checked="false">深色</button>
+                      <button type="button" class="active" data-mode-choice="light" role="radio" aria-checked="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                        <span>浅色</span>
+                      </button>
+                      <button type="button" data-mode-choice="dark" role="radio" aria-checked="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                        <span>深色</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -5619,12 +5659,13 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
                     <div class="pref-desc">主按钮、选中态与高亮元素的配色风格</div>
                   </div>
                   <div class="pref-ctrl">
-                    <div class="pref-seg" role="radiogroup" aria-label="强调色">
-                      <button type="button" class="active" data-accent-choice="blue" role="radio" aria-checked="true">蓝色</button>
-                      <button type="button" data-accent-choice="emerald" role="radio" aria-checked="false">绿色</button>
-                      <button type="button" data-accent-choice="violet" role="radio" aria-checked="false">紫色</button>
-                      <button type="button" data-accent-choice="amber" role="radio" aria-checked="false">橙色</button>
-                      <button type="button" data-accent-choice="rose" role="radio" aria-checked="false">红色</button>
+                    <div class="pref-swatches" role="radiogroup" aria-label="强调色">
+                      <button type="button" class="pref-swatch active" style="--sw:#2563eb" data-accent-choice="blue" role="radio" aria-checked="true" aria-label="极光蓝" title="极光蓝"></button>
+                      <button type="button" class="pref-swatch" style="--sw:#059669" data-accent-choice="emerald" role="radio" aria-checked="false" aria-label="翡翠绿" title="翡翠绿"></button>
+                      <button type="button" class="pref-swatch" style="--sw:#7c3aed" data-accent-choice="violet" role="radio" aria-checked="false" aria-label="星云紫" title="星云紫"></button>
+                      <button type="button" class="pref-swatch" style="--sw:#d97706" data-accent-choice="amber" role="radio" aria-checked="false" aria-label="琥珀橙" title="琥珀橙"></button>
+                      <button type="button" class="pref-swatch" style="--sw:#e11d48" data-accent-choice="rose" role="radio" aria-checked="false" aria-label="绯红" title="绯红"></button>
+                      <button type="button" class="pref-swatch" style="--sw:#334155" data-accent-choice="slate" role="radio" aria-checked="false" aria-label="石墨灰" title="石墨灰"></button>
                     </div>
                   </div>
                 </div>

@@ -5913,7 +5913,7 @@
   const FONT_STORAGE_KEY = "moltskin_ui_font";
   const FONTSIZE_STORAGE_KEY = "moltskin_ui_font_size";
   const MODES = new Set(["light", "dark"]);
-  const ACCENTS = new Set(["blue", "emerald", "violet", "amber", "rose"]);
+  const ACCENTS = new Set(["blue", "emerald", "violet", "amber", "rose", "slate"]);
   const FONTS = new Set(["sans", "system", "serif", "mono"]);
   const FONTSIZES = new Set(["sm", "md", "lg"]);
 
