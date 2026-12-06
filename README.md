@@ -60,7 +60,15 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
 </p>
 
-> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta and best suited for browser privacy research, multi-environment QA, secondary development, and test-account pilots. It has **not** undergone an independent third-party security audit. Its Chromium patches and environment checks target **cross-API fingerprint consistency and process/storage isolation**, not guaranteed outcomes against third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
+### Built for Production · Engineered to Stay Up to Date
+
+- **Real-World Backing**: Initiated and maintained by the **Tech Lead at Socialydia** (a leading social media operations company). Moltskin is battle-tested in real multi-account operations rather than a weekend toy fork.
+- **Automated Upstream Sync & Fast Incremental Builds**: Most open-source Chromium forks die from falling behind upstream security patches. Moltskin solves this structurally with:
+  - **10 Orthogonal C++ Patches** (at most 1 patch per upstream file) — minimizing rebase friction across Chromium milestones;
+  - **Automated Upstream Rebase Pipeline** ([`chromium/rebase_upstream.py`](chromium/rebase_upstream.py) + [`chromium/schedule_rebase.sh`](chromium/schedule_rebase.sh)) — automatically pulls new Chromium stable/security releases, replays patches, runs **fast incremental Ninja rebuilds** (reusing the compiled object tree so point-release updates build in minutes rather than hours), and runs the `31/31` C++ capability probe;
+  - **Live Multi-Milestone Kernel Catalog** ([`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)) — actively ships **Chromium `159` (Stable), `158` (Previous Stable), and `156` (Extended Stable)** with one-click switching in Settings.
+
+> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta and has **not** undergone an independent third-party security audit. Its Chromium patches and environment checks target **cross-API fingerprint consistency and process/storage isolation**, not guaranteed outcomes against third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
 
 ### Platform Maturity & Verification Matrix
 
