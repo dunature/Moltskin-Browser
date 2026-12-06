@@ -828,11 +828,48 @@ def logo():
     return FileResponse(config.WEB_DIR / "logo.svg", media_type="image/svg+xml")
 
 
+I18N_LANGS = frozenset({
+    "zh-TW", "en", "ja", "ko", "ru", "uk", "pt", "vi", "th", "hi",
+    "de", "es", "fr", "it", "pl", "tr", "id", "fa", "ar",
+})
+STYLE_FILES = frozenset({
+    "tokens", "layout", "modals", "agent", "rtl",
+})
+
+
 @app.get("/i18n.js")
 def i18n_js():
     return FileResponse(
         config.WEB_DIR / "i18n.js",
         media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/i18n/{lang}.json")
+def i18n_lang_json(lang: str):
+    if lang not in I18N_LANGS:
+        raise HTTPException(404)
+    path = config.WEB_DIR / "i18n" / f"{lang}.json"
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(
+        path,
+        media_type="application/json; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/styles/{name}.css")
+def stylesheet_css(name: str):
+    if name not in STYLE_FILES:
+        raise HTTPException(404)
+    path = config.WEB_DIR / "styles" / f"{name}.css"
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(
+        path,
+        media_type="text/css; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
 

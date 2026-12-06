@@ -31,7 +31,9 @@ def test_i18n_20langs_and_rtl_switching_cover_all_static_html_and_dynamic_patter
 
     # 2. Verify #sUiLang includes all 20 languages and RTL CSS block exists
     raw_html = index_path.read_text(encoding="utf-8")
-    assert ':root[dir="rtl"]' in raw_html
+    rtl_css = (WEB_DIR / "styles" / "rtl.css").read_text(encoding="utf-8")
+    assert ':root[dir="rtl"]' in rtl_css
+    assert '<link rel="stylesheet" href="/styles/rtl.css">' in raw_html
     m_sel = re.search(r'<select[^>]*id="sUiLang"[^>]*>([\s\S]*?)</select>', raw_html)
     assert m_sel is not None
     opt_vals = re.findall(r'<option\s+value="([^"]+)"', m_sel.group(1))
@@ -116,6 +118,12 @@ sandbox.window.localStorage = sandbox.localStorage;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
 const i18n = sandbox.window.MoltskinI18n;
+const path = require("path");
+const i18nDir = path.join(path.dirname(process.argv[1]), "i18n");
+for (const lang of langs) {
+  const pack = JSON.parse(fs.readFileSync(path.join(i18nDir, `${lang}.json`), "utf8"));
+  i18n._registerDict(lang, pack);
+}
 
 // Test RTL / LTR direction toggling
 const dirTrace = {};
