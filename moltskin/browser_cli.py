@@ -1,0 +1,786 @@
+"""Code-driven CLI & batch runtime for external AI agents (Claude Code, Codex, Antigravity, Cursor).
+
+Design inspired by ego(lite)'s token-efficient heredoc + snapshot/@ref workflow,
+extended with Moltskin's multi-profile isolation, per-profile proxy, and multi-version
+open-source Chromium kernels (159 / 158 / 156). Completely decoupled from Moltskin's
+built-in AI Agent (`/api/v1/agent/*`) so external and built-in agents never conflict.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+from moltskin.client import MoltskinClient, MoltskinError
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL_SOURCE_DIR = ROOT / "skills" / "moltskin-browser"
+
+_REF_RE = re.compile(r"^@e?(\d+)$")
+
+_TRANSIENT_CODES = {
+    "ELEMENT_NOT_FOUND",
+    "ELEMENT_DETACHED",
+    "ELEMENT_NOT_VISIBLE",
+    "NODE_NOT_FOUND",
+    "EXECUTION_CONTEXT_DESTROYED",
+    "TARGET_BUSY",
+    "TIMEOUT",
+    "SNAPSHOT_UNAVAILABLE",
+}
+
+_TRANSIENT_HTTP_STATUSES = {408, 429, 502, 503, 504}
+
+
+class BrowserCLIError(RuntimeError):
+    """Structured error with transient vs. permanent classification."""
+
+    def __init__(self, code: str, message: str, *, transient: bool = False):
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+        self.transient = transient
+
+
+API_SCHEMA: dict[str, dict[str, str]] = {
+    "profiles": {
+        "list_profiles()": "List isolated Moltskin profiles (id, name, running, proxy, kernel_version).",
+        "use_profile(name_or_id, create=True, kernel='', proxy='', os_family='auto')": (
+            "Select (or create) and launch an isolated profile. Never touches built-in Agent state."
+        ),
+        "stop_profile(profile_id=None)": "Stop the active or specified profile.",
+    },
+    "tabs": {
+        "list_tabs()": "List open tabs in the active profile.",
+        "open_or_reuse_tab(url, wait=True, timeout=20.0)": (
+            "Reuse an existing tab matching url/origin (or about:blank), or open a new tab and navigate."
+        ),
+        "new_tab(url='about:blank')": "Open a new tab and make it active.",
+        "use_tab(target_id)": "Switch active tab handle by target_id.",
+        "close_tab(target_id=None)": "Close the active or specified tab.",
+    },
+    "inspect": {
+        "snapshot_text(max_elements=80, include_text=True, text_limit=2400)": (
+            "Return a compact, token-efficient page digest with @1/@2/... interactive element refs."
+        ),
+        "js(expression, isolated=False, await_promise=True)": "Evaluate JavaScript in the active tab.",
+        "screenshot(path=None, full_page=False)": "Save PNG screenshot to disk and return the file path.",
+    },
+    "interact": {
+        "click(target, button='left', click_count=1, humanize=True, retries=3)": (
+            "Click @N, loc=css:..., loc=text:..., loc=role:..., loc=href:..., or CSS selector."
+        ),
+        "fill(target, value, clear=True, submit=False, humanize=True, retries=3)": (
+            "Fill input/textarea resolved via @N, loc=..., or CSS selector."
+        ),
+        "hover(target, humanize=True, retries=2)": "Hover over target element.",
+        "press(key, humanize=True)": "Press keyboard key (e.g. 'Enter', 'Escape', 'Tab').",
+        "scroll(delta_y=600, delta_x=0, humanize=True)": "Scroll the active page.",
+        "wait_for(selector=None, text=None, url_contains=None, timeout=15.0)": (
+            "Wait until selector, visible text, or URL substring appears."
+        ),
+    },
+    "util": {
+        "log(*args)": "Print structured message to stdout.",
+        "help(topic='')": "Print API reference (topics: profiles, tabs, inspect, interact, util).",
+        "sleep(seconds)": "Pause briefly between steps.",
+    },
+}
+
+
+def format_api_help(topic: str = "") -> str:
+    topic_norm = (topic or "").strip().lower()
+    if topic_norm and topic_norm in API_SCHEMA:
+        sections = {topic_norm: API_SCHEMA[topic_norm]}
+    else:
+        sections = API_SCHEMA
+    lines = ["Moltskin Browser Batch API (stdin heredoc helpers):"]
+    for sec, entries in sections.items():
+        lines.append(f"\n[{sec}]")
+        for sig, desc in entries.items():
+            lines.append(f"  {sig}")
+            lines.append(f"    {desc}")
+    lines.append(
+        "\nTarget locators: @1 (from snapshot_text), loc=css:..., loc=text:..., "
+        "loc=role:button:Submit, loc=href:..., or raw CSS selector."
+    )
+    return "\n".join(lines)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, BrowserCLIError):
+        return exc.transient
+    if isinstance(exc, MoltskinError):
+        if exc.status in _TRANSIENT_HTTP_STATUSES:
+            return True
+        code = (exc.code or "").upper()
+        if code in _TRANSIENT_CODES:
+            return True
+        msg = (exc.message or "").lower()
+        return any(
+            kw in msg
+            for kw in (
+                "not found",
+                "detached",
+                "not visible",
+                "timed out",
+                "timeout",
+                "context was destroyed",
+                "temporarily unavailable",
+            )
+        )
+    return False
+
+
+def _normalize_url_match(url_a: str, url_b: str) -> bool:
+    if not url_a or not url_b:
+        return False
+    if url_a.rstrip("/") == url_b.rstrip("/"):
+        return True
+    pa, pb = urlparse(url_a), urlparse(url_b)
+    if pa.scheme and pb.scheme and pa.netloc and pa.netloc == pb.netloc:
+        if (pa.path or "/").rstrip("/") == (pb.path or "/").rstrip("/"):
+            return True
+    return False
+
+
+class MoltskinBrowserSession:
+    """Stateful helper exposed to heredoc scripts, backed by MoltskinClient."""
+
+    def __init__(
+        self,
+        client: MoltskinClient,
+        *,
+        profile_id: str = "",
+        target_id: str = "",
+        output_stream: Any = None,
+    ):
+        self.client = client
+        self.active_profile_id = profile_id
+        self.active_target_id = target_id
+        self._refs: dict[str, dict[str, Any]] = {}
+        self._last_snapshot: dict[str, Any] | None = None
+        self._out = output_stream if output_stream is not None else sys.stdout
+
+    def _require_profile(self) -> str:
+        if not self.active_profile_id:
+            raise BrowserCLIError(
+                "NO_ACTIVE_PROFILE",
+                "No active profile selected. Call use_profile('name-or-id') or pass --profile.",
+                transient=False,
+            )
+        return self.active_profile_id
+
+    # ---- Profiles -----------------------------------------------------------
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        profiles = self.client.list_profiles()
+        result: list[dict[str, Any]] = []
+        for p in profiles:
+            result.append(
+                {
+                    "id": p.get("id", ""),
+                    "name": p.get("name", ""),
+                    "running": bool(p.get("running", False)),
+                    "proxy_id": p.get("proxy_id") or "",
+                    "kernel_version": (p.get("fingerprint") or {}).get("chromium_kernel_version", "")
+                    if isinstance(p.get("fingerprint"), dict)
+                    else p.get("chromium_kernel_version", ""),
+                }
+            )
+        return result
+
+    def use_profile(
+        self,
+        name_or_id: str,
+        *,
+        create: bool = True,
+        kernel: str = "",
+        proxy: str = "",
+        os_family: str = "auto",
+    ) -> dict[str, Any]:
+        needle = (name_or_id or "").strip()
+        if not needle:
+            raise BrowserCLIError("INVALID_PROFILE", "Profile name or id must not be empty.", transient=False)
+
+        profiles = self.client.list_profiles()
+        matched: dict[str, Any] | None = None
+        for p in profiles:
+            if p.get("id") == needle or p.get("name") == needle:
+                matched = p
+                break
+        if matched is None:
+            lower = needle.lower()
+            for p in profiles:
+                if str(p.get("name") or "").lower() == lower:
+                    matched = p
+                    break
+
+        if matched is None:
+            if not create:
+                raise BrowserCLIError(
+                    "PROFILE_NOT_FOUND",
+                    f"Profile '{needle}' not found (pass create=True to auto-create).",
+                    transient=False,
+                )
+            create_kwargs: dict[str, Any] = {"name": needle}
+            if os_family and os_family != "auto":
+                create_kwargs["os_family"] = os_family
+            if kernel:
+                create_kwargs["chromium_kernel_version"] = kernel
+            if proxy:
+                create_kwargs["proxy_url"] = proxy
+            matched = self.client.create_profile(**create_kwargs)
+
+        pid = str(matched["id"])
+        st = self.client.status(pid)
+        if not st.get("running"):
+            self.client.launch(pid)
+        self.active_profile_id = pid
+        self.active_target_id = ""
+        self._refs.clear()
+        return {"id": pid, "name": matched.get("name", needle), "running": True}
+
+    def stop_profile(self, profile_id: str | None = None) -> dict[str, Any]:
+        pid = profile_id or self._require_profile()
+        res = self.client.stop(pid)
+        if pid == self.active_profile_id:
+            self.active_target_id = ""
+            self._refs.clear()
+        return res
+
+    # ---- Tabs ---------------------------------------------------------------
+
+    def list_tabs(self) -> list[dict[str, Any]]:
+        pid = self._require_profile()
+        return self.client.list_pages(pid)
+
+    def use_tab(self, target_id: str) -> str:
+        self.active_target_id = target_id
+        self._refs.clear()
+        return target_id
+
+    def new_tab(self, url: str = "about:blank") -> dict[str, Any]:
+        pid = self._require_profile()
+        tab = self.client.new_page(pid, url=url)
+        self.active_target_id = str(tab.get("target_id") or tab.get("id") or "")
+        self._refs.clear()
+        return tab
+
+    def close_tab(self, target_id: str | None = None) -> dict[str, Any]:
+        pid = self._require_profile()
+        tid = target_id or self.active_target_id
+        if not tid:
+            raise BrowserCLIError("NO_ACTIVE_TAB", "No target_id specified or active.", transient=False)
+        res = self.client.close_page(pid, tid)
+        if tid == self.active_target_id:
+            self.active_target_id = ""
+            self._refs.clear()
+        return res
+
+    def open_or_reuse_tab(self, url: str, *, wait: bool = True, timeout: float = 20.0) -> dict[str, Any]:
+        pid = self._require_profile()
+        tabs = self.client.list_pages(pid)
+        reused: dict[str, Any] | None = None
+        blank_tab: dict[str, Any] | None = None
+        for t in tabs:
+            t_url = str(t.get("url") or "")
+            if _normalize_url_match(t_url, url):
+                reused = t
+                break
+            if t_url in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/") and blank_tab is None:
+                blank_tab = t
+
+        if reused is not None:
+            tid = str(reused.get("target_id") or reused.get("id") or "")
+            self.active_target_id = tid
+            if str(reused.get("url") or "").rstrip("/") != url.rstrip("/"):
+                nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
+                self._refs.clear()
+                return nav
+            return {"target_id": tid, "url": reused.get("url", url), "title": reused.get("title", ""), "reused": True}
+
+        if blank_tab is not None:
+            tid = str(blank_tab.get("target_id") or blank_tab.get("id") or "")
+            self.active_target_id = tid
+            nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
+            self._refs.clear()
+            return nav
+
+        tab = self.client.new_page(pid, url="about:blank")
+        tid = str(tab.get("target_id") or tab.get("id") or "")
+        self.active_target_id = tid
+        nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
+        self._refs.clear()
+        return nav
+
+    # ---- Snapshot & Element Resolver ---------------------------------------
+
+    def snapshot_text(
+        self,
+        *,
+        max_elements: int = 80,
+        include_text: bool = True,
+        text_limit: int = 2400,
+    ) -> str:
+        pid = self._require_profile()
+        data = self.client.snapshot(
+            pid,
+            target_id=self.active_target_id,
+            max_elements=max_elements,
+            include_text=include_text,
+        )
+        if data.get("target_id"):
+            self.active_target_id = str(data["target_id"])
+        self._last_snapshot = data
+        self._refs.clear()
+
+        url = str(data.get("url") or "")
+        title = str(data.get("title") or "")
+        elements = data.get("elements") or []
+        lines = [f"URL: {url}", f"Title: {title}", f"Tab: {self.active_target_id}"]
+
+        if elements:
+            lines.append("\nInteractive elements:")
+            for idx, el in enumerate(elements, start=1):
+                ref = f"@{idx}"
+                self._refs[ref] = el
+                tag = str(el.get("tag") or "el")
+                role = str(el.get("role") or "")
+                kind = f"{tag}[{role}]" if role and role != tag else tag
+                if el.get("type"):
+                    kind += f"({el['type']})"
+                label = str(el.get("label") or "").replace("\n", " ").strip()
+                parts = [f"  {ref} {kind}"]
+                if label:
+                    parts.append(f'"{label[:90]}"')
+                if el.get("value"):
+                    parts.append(f'val="{str(el["value"])[:40]}"')
+                if el.get("href"):
+                    parts.append(f'href="{str(el["href"])[:80]}"')
+                if el.get("disabled"):
+                    parts.append("[disabled]")
+                lines.append(" ".join(parts))
+
+        if include_text and data.get("text"):
+            body = str(data["text"]).strip()
+            if len(body) > text_limit:
+                body = body[:text_limit].rstrip() + "\n... [truncated]"
+            lines.append("\nPage text:\n" + body)
+
+        return "\n".join(lines)
+
+    def resolve_target(self, target: str) -> str:
+        raw = (target or "").strip()
+        if not raw:
+            raise BrowserCLIError("INVALID_LOCATOR", "Target locator must not be empty.", transient=False)
+
+        m = _REF_RE.match(raw)
+        if m:
+            norm_ref = f"@{m.group(1)}"
+            el = self._refs.get(norm_ref)
+            if not el:
+                raise BrowserCLIError(
+                    "INVALID_REF",
+                    f"Unknown ref '{raw}'. Call snapshot_text() first to refresh @N refs.",
+                    transient=False,
+                )
+            sel = str(el.get("selector") or "")
+            if not sel:
+                raise BrowserCLIError("INVALID_REF", f"Ref '{raw}' has no CSS selector.", transient=False)
+            return sel
+
+        if raw.startswith("loc=css:"):
+            return raw[len("loc=css:") :].strip()
+
+        if raw.startswith("loc=href:"):
+            needle = raw[len("loc=href:") :].strip()
+            for el in self._refs.values():
+                if needle and needle in str(el.get("href") or ""):
+                    return str(el["selector"])
+            escaped = needle.replace('"', '\\"')
+            return f'a[href*="{escaped}"]'
+
+        if raw.startswith("loc=text:"):
+            needle = raw[len("loc=text:") :].strip().lower()
+            for el in self._refs.values():
+                if needle and needle in str(el.get("label") or "").lower():
+                    return str(el["selector"])
+            raise BrowserCLIError(
+                "ELEMENT_NOT_FOUND",
+                f"No element matching '{raw}' in latest snapshot. Refresh with snapshot_text().",
+                transient=True,
+            )
+
+        if raw.startswith("loc=role:"):
+            rest = raw[len("loc=role:") :].strip()
+            role_part, _, label_part = rest.partition(":")
+            role_l = role_part.strip().lower()
+            label_l = label_part.strip().lower()
+            for el in self._refs.values():
+                el_role = str(el.get("role") or el.get("tag") or "").lower()
+                el_label = str(el.get("label") or "").lower()
+                if el_role == role_l and (not label_l or label_l in el_label):
+                    return str(el["selector"])
+            raise BrowserCLIError(
+                "ELEMENT_NOT_FOUND",
+                f"No element matching '{raw}' in latest snapshot.",
+                transient=True,
+            )
+
+        return raw
+
+    def _with_retry(self, fn: Any, *, retries: int = 3) -> Any:
+        attempts = max(1, int(retries))
+        last_err: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                return fn()
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                if attempt + 1 >= attempts or not _is_transient_error(exc):
+                    raise
+                time.sleep(0.35 * (attempt + 1))
+        if last_err is not None:
+            raise last_err
+        return None
+
+    # ---- Interactions -------------------------------------------------------
+
+    def click(
+        self,
+        target: str,
+        *,
+        button: str = "left",
+        click_count: int = 1,
+        humanize: bool = True,
+        retries: int = 3,
+    ) -> dict[str, Any]:
+        pid = self._require_profile()
+
+        def _do() -> dict[str, Any]:
+            sel = self.resolve_target(target)
+            return self.client.click(
+                pid,
+                selector=sel,
+                target_id=self.active_target_id,
+                button=button,
+                click_count=click_count,
+                humanize=humanize,
+            )
+
+        return self._with_retry(_do, retries=retries)
+
+    def fill(
+        self,
+        target: str,
+        value: str,
+        *,
+        clear: bool = True,
+        submit: bool = False,
+        humanize: bool = True,
+        retries: int = 3,
+    ) -> dict[str, Any]:
+        pid = self._require_profile()
+
+        def _do() -> dict[str, Any]:
+            sel = self.resolve_target(target)
+            return self.client.fill(
+                pid,
+                selector=sel,
+                value=value,
+                target_id=self.active_target_id,
+                clear=clear,
+                submit=submit,
+                humanize=humanize,
+            )
+
+        return self._with_retry(_do, retries=retries)
+
+    def hover(self, target: str, *, humanize: bool = True, retries: int = 2) -> dict[str, Any]:
+        pid = self._require_profile()
+
+        def _do() -> dict[str, Any]:
+            sel = self.resolve_target(target)
+            return self.client.hover(pid, selector=sel, target_id=self.active_target_id, humanize=humanize)
+
+        return self._with_retry(_do, retries=retries)
+
+    def press(self, key: str, *, humanize: bool = True) -> dict[str, Any]:
+        pid = self._require_profile()
+        return self.client.press_key(pid, key, target_id=self.active_target_id, humanize=humanize)
+
+    def scroll(self, delta_y: float = 600, *, delta_x: float = 0, humanize: bool = True) -> dict[str, Any]:
+        pid = self._require_profile()
+        return self.client.scroll(
+            pid, delta_y=delta_y, delta_x=delta_x, target_id=self.active_target_id, humanize=humanize
+        )
+
+    def wait_for(
+        self,
+        selector: str | None = None,
+        *,
+        text: str | None = None,
+        url_contains: str | None = None,
+        timeout: float = 15.0,
+    ) -> dict[str, Any]:
+        pid = self._require_profile()
+        resolved = self.resolve_target(selector) if selector else None
+        return self.client.wait_for(
+            pid,
+            selector=resolved,
+            text=text,
+            url_contains=url_contains,
+            target_id=self.active_target_id,
+            timeout=timeout,
+        )
+
+    def js(self, expression: str, *, isolated: bool = False, await_promise: bool = True) -> Any:
+        pid = self._require_profile()
+        return self.client.evaluate(
+            pid, expression, target_id=self.active_target_id, isolated=isolated, await_promise=await_promise
+        )
+
+    def screenshot(self, path: str | None = None, *, full_page: bool = False) -> str:
+        pid = self._require_profile()
+        res = self.client.screenshot(pid, target_id=self.active_target_id, full_page=full_page, format="png")
+        b64 = res.get("data_base64") or res.get("data") or ""
+        if not b64:
+            raise BrowserCLIError("SCREENSHOT_EMPTY", "Screenshot response contained no image data.", transient=True)
+        out_path = Path(path).expanduser() if path else Path(tempfile.gettempdir()) / f"moltskin-shot-{int(time.time())}.png"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(base64.b64decode(b64))
+        return str(out_path)
+
+    def log(self, *args: Any) -> None:
+        text = " ".join(
+            json.dumps(a, ensure_ascii=False) if isinstance(a, (dict, list)) else str(a) for a in args
+        )
+        print(text, file=self._out, flush=True)
+
+    def api_help(self, topic: str = "") -> str:
+        text = format_api_help(topic)
+        self.log(text)
+        return text
+
+    def build_namespace(self) -> dict[str, Any]:
+        return {
+            "session": self,
+            "client": self.client,
+            "list_profiles": self.list_profiles,
+            "use_profile": self.use_profile,
+            "stop_profile": self.stop_profile,
+            "list_tabs": self.list_tabs,
+            "use_tab": self.use_tab,
+            "new_tab": self.new_tab,
+            "close_tab": self.close_tab,
+            "open_or_reuse_tab": self.open_or_reuse_tab,
+            "snapshot_text": self.snapshot_text,
+            "resolve_target": self.resolve_target,
+            "click": self.click,
+            "fill": self.fill,
+            "hover": self.hover,
+            "press": self.press,
+            "scroll": self.scroll,
+            "wait_for": self.wait_for,
+            "js": self.js,
+            "screenshot": self.screenshot,
+            "log": self.log,
+            "help": self.api_help,
+            "sleep": time.sleep,
+            "json": json,
+        }
+
+
+def run_script(code: str, session: MoltskinBrowserSession) -> dict[str, Any]:
+    ns = session.build_namespace()
+    compiled = compile(code, "<moltskin-browser>", "exec")
+    exec(compiled, ns, ns)  # noqa: S102
+    return ns
+
+
+# ---- Skill & CLI installer --------------------------------------------------
+
+def default_skill_targets(home: Path | None = None) -> dict[str, Path]:
+    h = home or Path.home()
+    return {
+        "claude": h / ".claude" / "skills" / "moltskin-browser",
+        "codex": h / ".codex" / "skills" / "moltskin-browser",
+        "antigravity": h / ".gemini" / "config" / "skills" / "moltskin-browser",
+        "cursor": h / ".cursor" / "skills" / "moltskin-browser",
+    }
+
+
+def _find_python_executable() -> str:
+    venv_py = ROOT / ".venv" / "bin" / "python"
+    if venv_py.exists():
+        return str(venv_py)
+    return sys.executable
+
+
+def install_skills(
+    *,
+    targets: list[str] | None = None,
+    home: Path | None = None,
+    install_bin: bool = True,
+) -> dict[str, Any]:
+    if not (SKILL_SOURCE_DIR / "SKILL.md").exists():
+        raise FileNotFoundError(f"Skill source not found: {SKILL_SOURCE_DIR / 'SKILL.md'}")
+
+    all_targets = default_skill_targets(home)
+    h = home or Path.home()
+    if targets:
+        selected = {k: all_targets[k] for k in targets if k in all_targets}
+    else:
+        # Always install for claude, codex, antigravity; include cursor if ~/.cursor exists
+        selected = {
+            k: v
+            for k, v in all_targets.items()
+            if k in ("claude", "codex", "antigravity") or (h / f".{k}").exists()
+        }
+
+    installed: dict[str, str] = {}
+    for name, dest in selected.items():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.is_symlink() or dest.exists():
+            if dest.is_symlink():
+                dest.unlink()
+            elif dest.is_dir():
+                # Keep user's custom directory intact if non-symlink; overwrite SKILL.md inside
+                (dest / "SKILL.md").write_text((SKILL_SOURCE_DIR / "SKILL.md").read_text(encoding="utf-8"), encoding="utf-8")
+                installed[name] = str(dest)
+                continue
+            else:
+                dest.unlink()
+        dest.symlink_to(SKILL_SOURCE_DIR)
+        installed[name] = str(dest)
+
+    bin_path_str = ""
+    if install_bin:
+        bin_dir = h / ".local" / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        bin_path = bin_dir / "moltskin-browser"
+        py_exec = _find_python_executable()
+        wrapper = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'export PYTHONPATH="{ROOT}:${{PYTHONPATH:-}}"\n'
+            f'exec "{py_exec}" -m moltskin.browser_cli "$@"\n'
+        )
+        bin_path.write_text(wrapper, encoding="utf-8")
+        bin_path.chmod(bin_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        bin_path_str = str(bin_path)
+
+    return {"skill_source": str(SKILL_SOURCE_DIR), "installed": installed, "bin": bin_path_str}
+
+
+# ---- CLI entrypoint ---------------------------------------------------------
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    with MoltskinClient(base_url=args.base_url, token=args.token) as client:
+        engine = client.engine_info()
+        profiles = client.list_profiles()
+        kernels_info: list[dict[str, Any]] = []
+        try:
+            kdata = client._request("GET", "/kernels")
+            kernels_info = [
+                {
+                    "version": k.get("version"),
+                    "channel": k.get("channel"),
+                    "installed": bool(k.get("installed")),
+                    "is_default": bool(k.get("is_default")),
+                }
+                for k in (kdata.get("kernels") or [])
+            ]
+        except Exception:  # noqa: BLE001
+            pass
+        payload = {
+            "service_url": client.base_url,
+            "engine": engine.get("mode") or engine.get("version") or "ready",
+            "profiles_total": len(profiles),
+            "running_profiles": [
+                {"id": p.get("id"), "name": p.get("name")} for p in profiles if p.get("running")
+            ],
+            "kernels": kernels_info,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    if args.code is not None:
+        code = args.code
+    elif args.file:
+        code = Path(args.file).read_text(encoding="utf-8")
+    else:
+        if sys.stdin.isatty():
+            print("Reading script from stdin (or pass -c CODE / -f FILE). Use Ctrl-D to run.", file=sys.stderr)
+        code = sys.stdin.read()
+
+    if not code.strip():
+        print("No script provided on stdin.", file=sys.stderr)
+        return 2
+
+    with MoltskinClient(base_url=args.base_url, token=args.token) as client:
+        session = MoltskinBrowserSession(client)
+        if args.profile:
+            session.use_profile(args.profile, kernel=args.kernel or "", proxy=args.proxy or "")
+        run_script(code, session)
+    return 0
+
+
+def _cmd_install_skills(args: argparse.Namespace) -> int:
+    targets = [t.strip().lower() for t in args.targets.split(",") if t.strip()] if args.targets else None
+    result = install_skills(targets=targets, install_bin=not args.no_bin)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="moltskin-browser",
+        description="Code-driven batch browser CLI for Claude Code, Codex, Antigravity & Cursor.",
+    )
+    parser.add_argument("--base-url", default=None, help="Override Moltskin Core API URL")
+    parser.add_argument("--token", default=None, help="Override Moltskin API token")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_status = sub.add_parser("status", help="Check Moltskin daemon, kernels and running profiles")
+    p_status.set_defaults(func=_cmd_status)
+
+    p_help = sub.add_parser("help", help="Print the compact batch helper API reference")
+    p_help.add_argument("topic", nargs="?", default="", help="Optional topic (profiles|tabs|inspect|interact|util)")
+    p_help.set_defaults(func=lambda a: (print(format_api_help(a.topic)), 0)[1])
+
+    p_run = sub.add_parser("run", help="Execute a batch browser script from stdin, -c, or -f")
+    p_run.add_argument("--profile", "-p", default="", help="Profile name or ID to select/launch before running")
+    p_run.add_argument("--kernel", default="", help="Chromium kernel version when auto-creating a profile (e.g. 159.0.8154.59)")
+    p_run.add_argument("--proxy", default="", help="Proxy URL when auto-creating a profile")
+    p_run.add_argument("-c", "--code", default=None, help="Inline Python snippet")
+    p_run.add_argument("-f", "--file", default="", help="Path to Python script file")
+    p_run.set_defaults(func=_cmd_run)
+
+    p_inst = sub.add_parser("install-skills", help="Install moltskin-browser skill for Claude Code, Codex, Antigravity & Cursor")
+    p_inst.add_argument("--targets", default="", help="Comma-separated subset: claude,codex,antigravity,cursor")
+    p_inst.add_argument("--no-bin", action="store_true", help="Skip installing ~/.local/bin/moltskin-browser wrapper")
+    p_inst.set_defaults(func=_cmd_install_skills)
+
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except (BrowserCLIError, MoltskinError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

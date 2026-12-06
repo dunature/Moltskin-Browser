@@ -1,0 +1,206 @@
+"""Tests for moltskin.browser_cli (external agent heredoc runtime & skill installer)."""
+
+from __future__ import annotations
+
+import base64
+import io
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from moltskin.browser_cli import (
+    BrowserCLIError,
+    MoltskinBrowserSession,
+    format_api_help,
+    install_skills,
+    run_script,
+)
+from moltskin.client import MoltskinError
+
+
+class _FakeClient:
+    def __init__(self) -> None:
+        self.base_url = "http://127.0.0.1:8765"
+        self.profiles: dict[str, dict[str, Any]] = {
+            "p1": {
+                "id": "p1",
+                "name": "research-us",
+                "running": True,
+                "proxy_id": "",
+                "fingerprint": {"chromium_kernel_version": "159.0.8154.59"},
+            }
+        }
+        self.pages: dict[str, list[dict[str, Any]]] = {
+            "p1": [
+                {"target_id": "tab-1", "url": "https://example.com/", "title": "Example Domain"},
+            ]
+        }
+        self.calls: list[tuple[str, Any]] = []
+        self.fail_click_times = 0
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        return list(self.profiles.values())
+
+    def create_profile(self, **kwargs: Any) -> dict[str, Any]:
+        pid = f"p{len(self.profiles) + 1}"
+        p = {
+            "id": pid,
+            "name": kwargs.get("name", pid),
+            "running": False,
+            "proxy_id": "",
+            "fingerprint": {"chromium_kernel_version": kwargs.get("chromium_kernel_version", "")},
+        }
+        self.profiles[pid] = p
+        self.pages[pid] = [{"target_id": f"tab-{pid}-1", "url": "about:blank", "title": ""}]
+        self.calls.append(("create_profile", kwargs))
+        return p
+
+    def status(self, profile_id: str) -> dict[str, Any]:
+        return {"running": bool(self.profiles[profile_id]["running"])}
+
+    def launch(self, profile_id: str) -> dict[str, Any]:
+        self.profiles[profile_id]["running"] = True
+        self.calls.append(("launch", profile_id))
+        return {"running": True}
+
+    def stop(self, profile_id: str) -> dict[str, Any]:
+        self.profiles[profile_id]["running"] = False
+        self.calls.append(("stop", profile_id))
+        return {"running": False}
+
+    def list_pages(self, profile_id: str) -> list[dict[str, Any]]:
+        return list(self.pages.get(profile_id, []))
+
+    def new_page(self, profile_id: str, url: str = "about:blank") -> dict[str, Any]:
+        tid = f"tab-{len(self.pages.get(profile_id, [])) + 1}"
+        tab = {"target_id": tid, "url": url, "title": ""}
+        self.pages.setdefault(profile_id, []).append(tab)
+        self.calls.append(("new_page", (profile_id, url)))
+        return tab
+
+    def close_page(self, profile_id: str, target_id: str) -> dict[str, Any]:
+        self.pages[profile_id] = [t for t in self.pages.get(profile_id, []) if t["target_id"] != target_id]
+        return {"closed": target_id}
+
+    def navigate(self, profile_id: str, url: str, **kwargs: Any) -> dict[str, Any]:
+        tid = kwargs.get("target_id") or self.pages[profile_id][0]["target_id"]
+        for t in self.pages[profile_id]:
+            if t["target_id"] == tid:
+                t["url"] = url
+        self.calls.append(("navigate", (profile_id, tid, url)))
+        return {"target_id": tid, "url": url, "title": "Loaded"}
+
+    def snapshot(self, profile_id: str, **kwargs: Any) -> dict[str, Any]:
+        tid = kwargs.get("target_id") or self.pages[profile_id][0]["target_id"]
+        return {
+            "target_id": tid,
+            "url": "https://example.com/",
+            "title": "Example Domain",
+            "elements": [
+                {"selector": "a#more", "tag": "a", "role": "link", "label": "More information", "href": "https://iana.org"},
+                {"selector": "input[name='q']", "tag": "input", "type": "text", "role": "textbox", "label": "Search"},
+                {"selector": "button.go", "tag": "button", "role": "button", "label": "Submit"},
+            ],
+            "text": "Example Domain\nThis domain is for use in illustrative examples.",
+        }
+
+    def click(self, profile_id: str, selector: str | None = None, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(("click", selector))
+        if self.fail_click_times > 0:
+            self.fail_click_times -= 1
+            raise MoltskinError("ELEMENT_NOT_FOUND", "Element temporarily detached", status=422)
+        return {"ok": True, "selector": selector}
+
+    def fill(self, profile_id: str, selector: str, value: str, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(("fill", (selector, value)))
+        return {"ok": True, "selector": selector, "value": value}
+
+    def press_key(self, profile_id: str, key: str, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(("press", key))
+        return {"ok": True}
+
+    def screenshot(self, profile_id: str, **kwargs: Any) -> dict[str, Any]:
+        png_bytes = b"\x89PNG\r\n\x1a\nFAKE"
+        return {"data_base64": base64.b64encode(png_bytes).decode("ascii")}
+
+
+def test_use_profile_existing_and_autocreate() -> None:
+    client = _FakeClient()
+    sess = MoltskinBrowserSession(client)  # type: ignore[arg-type]
+
+    p = sess.use_profile("research-us")
+    assert p["id"] == "p1"
+    assert sess.active_profile_id == "p1"
+
+    p2 = sess.use_profile("shop-eu", kernel="158.0.8127.88", proxy="socks5://127.0.0.1:1080")
+    assert p2["id"] == "p2"
+    assert ("launch", "p2") in client.calls
+
+    with pytest.raises(BrowserCLIError) as exc_info:
+        sess.use_profile("nonexistent", create=False)
+    assert exc_info.value.code == "PROFILE_NOT_FOUND"
+    assert exc_info.value.transient is False
+
+
+def test_open_or_reuse_tab_idempotency() -> None:
+    client = _FakeClient()
+    sess = MoltskinBrowserSession(client, profile_id="p1")  # type: ignore[arg-type]
+
+    res = sess.open_or_reuse_tab("https://example.com/")
+    assert res["target_id"] == "tab-1"
+    assert res.get("reused") is True
+
+    res2 = sess.open_or_reuse_tab("https://github.com/yushui2022/Moltskin-Browser")
+    assert res2["target_id"] == "tab-2"
+    assert len(client.pages["p1"]) == 2
+
+
+def test_snapshot_refs_and_locators_with_retry(tmp_path: Path) -> None:
+    client = _FakeClient()
+    client.fail_click_times = 1
+    buf = io.StringIO()
+    sess = MoltskinBrowserSession(client, profile_id="p1", output_stream=buf)  # type: ignore[arg-type]
+
+    shot_path = tmp_path / "shot.png"
+    script = f"""
+text = snapshot_text()
+log(text)
+click("@1")
+fill("loc=role:textbox:Search", "moltskin")
+click("loc=text:Submit")
+saved = screenshot({str(shot_path)!r})
+log("SAVED", saved)
+"""
+    run_script(script, sess)
+
+    out = buf.getvalue()
+    assert "@1 a[link]" in out
+    assert "@2 input[textbox](text)" in out
+    assert shot_path.exists()
+    assert shot_path.read_bytes().startswith(b"\x89PNG")
+    # First click failed transiently and retried automatically
+    assert client.calls.count(("click", "a#more")) == 2
+    assert ("fill", ("input[name='q']", "moltskin")) in client.calls
+    assert ("click", "button.go") in client.calls
+
+    # Unknown ref fails fast as permanent error
+    with pytest.raises(BrowserCLIError) as exc_info:
+        sess.click("@99")
+    assert exc_info.value.code == "INVALID_REF"
+    assert exc_info.value.transient is False
+
+
+def test_api_help_and_install_skills(tmp_path: Path) -> None:
+    assert "open_or_reuse_tab" in format_api_help()
+    assert "[profiles]" in format_api_help("profiles")
+
+    (tmp_path / ".cursor").mkdir()
+    res = install_skills(home=tmp_path, install_bin=True)
+    for agent in ("claude", "codex", "antigravity", "cursor"):
+        dest = Path(res["installed"][agent])
+        assert dest.is_symlink()
+        assert (dest / "SKILL.md").exists()
+    bin_path = Path(res["bin"])
+    assert bin_path.exists()
+    assert "moltskin.browser_cli" in bin_path.read_text(encoding="utf-8")
