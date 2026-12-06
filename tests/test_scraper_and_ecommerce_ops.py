@@ -812,8 +812,10 @@ def test_scraper_capture_live_window_and_store_protection(api, monkeypatch):
     assert shot_resp.status_code == 200
 
     html = api.get("/").text
+    tokens_css = api.get("/styles/tokens.css").text
+    assert "/styles/tokens.css" in html
+    assert "[hidden] { display: none !important; }" in tokens_css
     for expected in (
-        "[hidden] { display: none !important; }",
         'id="page-scraper-hub"',
         'id="page-scraper-results"',
         'id="sjSourceModeTabs"',
@@ -885,12 +887,16 @@ def test_email_window_platforms_credentials_and_isolation(api):
     assert gp["id"] not in scr_pool_ids
     assert cp["id"] in scr_pool_ids  # multi-platform social+email window remains usable for social scraping
 
-    # 4. Both index.html and workbench.html contain all 5 email vector icons & labels
+    # 4. Both panel shell + modular JS and workbench.html contain all 5 email vector icons & labels
     from pathlib import Path
     html = api.get("/").text
+    social_js = api.get("/js/social-suite.js").text
+    profiles_js = api.get("/js/profiles.js").text
     wb_html = (Path(__file__).resolve().parents[1] / "web" / "workbench.html").read_text(encoding="utf-8")
-    for expected in ('id="b-gmail"', 'id="b-outlook"', 'id="b-protonmail"', 'id="b-yahoo"', 'id="b-email"', "企业邮箱", "创建独立邮箱窗口"):
+    for expected in ('id="b-gmail"', 'id="b-outlook"', 'id="b-protonmail"', 'id="b-yahoo"', 'id="b-email"'):
         assert expected in html
+    assert "企业邮箱" in social_js
+    assert "创建独立邮箱窗口" in profiles_js
     for wb_expected in ("gmail:", "outlook:", "protonmail:", "yahoo:", "email:", "https://mail.google.com/"):
         assert wb_expected in wb_html
 
