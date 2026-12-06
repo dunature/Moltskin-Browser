@@ -35,11 +35,13 @@ def test_canvas_noise_seed_is_stable_and_profile_specific():
 
 
 def test_editor_exposes_canvas_noise_field():
-    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    web = Path(__file__).resolve().parents[1] / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "js" / "profiles.js").read_text(encoding="utf-8")
     assert 'id="fCanvasNoise"' in html
     assert 'id="bCanvasNoise"' in html
-    assert 'values.chromium_canvas_noise' in html
-    assert 'p.chromium_canvas_noise' in html
+    assert 'values.chromium_canvas_noise' in js
+    assert 'p.chromium_canvas_noise' in js
 
 
 def test_profile_canvas_noise_persists_and_exports(data_dir, monkeypatch):

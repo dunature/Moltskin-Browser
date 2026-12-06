@@ -37,10 +37,12 @@ def test_launcher_passes_webgl_preset(tmp_path, monkeypatch):
 
 
 def test_editor_exposes_webgl_field():
-    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    web = Path(__file__).resolve().parents[1] / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "js" / "profiles.js").read_text(encoding="utf-8")
     assert 'id="fChromiumWebgl"' in html
     assert 'id="bChromiumWebgl"' in html
-    assert 'key: "chromium_webgl"' in html
+    assert 'key: "chromium_webgl"' in js
 
 
 def test_profile_webgl_persists_and_exports(data_dir):

@@ -835,6 +835,10 @@ I18N_LANGS = frozenset({
 STYLE_FILES = frozenset({
     "tokens", "layout", "modals", "agent", "rtl",
 })
+JS_FILES = frozenset({
+    "core", "profiles", "proxies", "settings",
+    "social-suite", "agent", "live-view", "workspaces",
+})
 
 
 @app.get("/i18n.js")
@@ -870,6 +874,20 @@ def stylesheet_css(name: str):
     return FileResponse(
         path,
         media_type="text/css; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/js/{name}.js")
+def script_js(name: str):
+    if name not in JS_FILES:
+        raise HTTPException(404)
+    path = config.WEB_DIR / "js" / f"{name}.js"
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(
+        path,
+        media_type="application/javascript; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
 
