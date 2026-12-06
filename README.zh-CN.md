@@ -60,7 +60,7 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
 </p>
 
-> **当前阶段与适用边界（Beta）**：Moltskin 处于 Beta 迭代阶段，**尚未经过独立第三方安全审计**。内核补丁与环境自检聚焦于**跨接口指纹一致性与进程/存储隔离**，不对第三方平台风控结果作保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
+> **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
 
 ### 平台成熟度与验证范围
 

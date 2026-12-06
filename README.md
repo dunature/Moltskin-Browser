@@ -60,7 +60,7 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
 </p>
 
-> **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta and has **not** undergone an independent third-party security audit. Its Chromium patches and environment checks target **cross-API fingerprint consistency and process/storage isolation**, not guaranteed outcomes against third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
+> **Project Stage, Intended Use & Built-In Safeguards (`Beta`)**: Moltskin is designed for **authorized multi-region brand/store management, agency client workspace isolation, localization QA, privacy isolation, and sandboxed AI agent workflows**. It ships with **default human-approval gates** before publish/submit actions, **zero built-in CAPTCHA solving or bypasses**, **optional** local credential storage (you can keep using 1Password / hardware keys), and **zero cloud telemetry**. Users are responsible for complying with local laws and target platform Terms of Service. Moltskin has not yet undergone an independent third-party security audit; see [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
 
 ### Platform Maturity & Verification Matrix
 
