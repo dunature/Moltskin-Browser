@@ -531,6 +531,37 @@
 .km-prog-meta {
   font-size: 11px; color: var(--dim); margin-top: 4px;
 }
+.cell-name-top {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap;
+}
+.ag-ctrl-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 6px; border-radius: 6px;
+  font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap;
+  border: 1px solid var(--border); background: var(--surface-2, var(--bg)); color: var(--muted);
+  vertical-align: middle;
+}
+.ag-ctrl-tag svg { width: 12px; height: 12px; flex: none; }
+.ag-ctrl-tag.is-active {
+  color: var(--ag-c, #2563eb);
+  border-color: color-mix(in srgb, var(--ag-c, #2563eb) 28%, transparent);
+  background: color-mix(in srgb, var(--ag-c, #2563eb) 8%, transparent);
+}
+.ag-ctrl-tag.is-idle {
+  color: var(--dim);
+  border-color: var(--border-soft);
+  background: transparent;
+}
+.ag-ctrl-tag.is-idle svg { opacity: .75; }
+.ag-ctrl-pulse {
+  width: 5px; height: 5px; border-radius: 999px; flex: none;
+  background: var(--ag-c, #2563eb);
+  animation: agCtrlPulse 1.8s ease-in-out infinite;
+}
+@keyframes agCtrlPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .4; transform: scale(.8); }
+}
 .st-switch {
   position: relative; width: 38px; height: 22px; border-radius: 999px; flex: none;
   border: 1px solid var(--border); background: var(--raised);
@@ -10011,7 +10042,10 @@ function rowHtml(p, index) {
     <td><input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}"></td>
     <td class="profile-identity">
       <div class="cell-name">
-        <button type="button" class="txt" data-action="detail" data-id="${p.id}" aria-haspopup="dialog" title="${esc(p.name)}">${esc(p.name)}</button>
+        <div class="cell-name-top">
+          <button type="button" class="txt" data-action="detail" data-id="${p.id}" aria-haspopup="dialog" title="${esc(p.name)}">${esc(p.name)}</button>
+          ${agentControlBadge(p)}
+        </div>
         <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}</span>
       </div>
     </td>
@@ -15212,6 +15246,66 @@ function parseProfilePlatforms(p) {
     .split(",")
     .map((x) => x.trim().toLowerCase())
     .filter((x) => SOCIAL_META[x]);
+}
+
+const AGENT_CTRL_META = {
+  antigravity: {
+    label: "Antigravity",
+    color: "#2563eb",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>`,
+  },
+  claude: {
+    label: "Claude",
+    color: "#d97757",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>`,
+  },
+  codex: {
+    label: "Codex",
+    color: "#10a37f",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
+  },
+  cursor: {
+    label: "Cursor",
+    color: "#18181b",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 12 13 9 20 5 3"/></svg>`,
+  },
+  moltskin: {
+    label: "内置中控",
+    color: "#4f46e5",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9.5" cy="12" r="1.3"/><circle cx="14.5" cy="12" r="1.3"/></svg>`,
+  },
+  cli: {
+    label: "CLI",
+    color: "#64748b",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+  },
+};
+
+function _fmtAgoShort(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  if (s < 60) return `${s}秒前`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}分钟前`;
+  return `${Math.floor(m / 60)}小时前`;
+}
+
+function _fmtDurShort(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  if (s < 60) return "";
+  const m = Math.floor(s / 60);
+  if (m < 60) return ` ${m}m`;
+  return ` ${Math.floor(m / 60)}h`;
+}
+
+function agentControlBadge(p) {
+  const ctrl = p?.agent_control;
+  if (!ctrl || !ctrl.agent) return "";
+  const m = AGENT_CTRL_META[ctrl.agent] || AGENT_CTRL_META.cli;
+  const active = Boolean(ctrl.active);
+  const timeText = active ? `操控中${_fmtDurShort(ctrl.duration_seconds)}` : _fmtAgoShort(ctrl.idle_seconds);
+  const actionTip = ctrl.last_action ? ` · 最近动作: ${ctrl.last_action}` : "";
+  const tip = `${m.label}${active ? " 正在操控该窗口" : " 最近操控过该窗口（" + _fmtAgoShort(ctrl.idle_seconds) + "）"}${actionTip}`;
+  return `<span class="ag-ctrl-tag ${active ? "is-active" : "is-idle"}" style="--ag-c:${m.color}" title="${esc(tip)}">${active ? `<span class="ag-ctrl-pulse" aria-hidden="true"></span>` : ""}${m.svg}<span>${esc(m.label)} · ${esc(timeText)}</span></span>`;
 }
 
 function socialRowBadges(p) {

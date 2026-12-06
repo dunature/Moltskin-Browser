@@ -22,7 +22,7 @@ import time
 from typing import Any
 from urllib.parse import urlparse
 
-from moltskin.client import MoltskinClient, MoltskinError
+from moltskin.client import MoltskinClient, MoltskinError, detect_caller_agent
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_SOURCE_DIR = ROOT / "skills" / "moltskin-browser"
@@ -973,9 +973,16 @@ def _cmd_status(args: argparse.Namespace) -> int:
         payload = {
             "service_url": client.base_url,
             "engine": engine.get("mode") or engine.get("version") or "ready",
+            "caller_agent": detect_caller_agent(getattr(args, "agent", None)) or "cli",
             "profiles_total": len(profiles),
             "running_profiles": [
-                {"id": p.get("id"), "name": p.get("name")} for p in profiles if p.get("running")
+                {
+                    "id": p.get("id"),
+                    "name": p.get("name"),
+                    "agent_control": p.get("agent_control"),
+                }
+                for p in profiles
+                if p.get("running") or p.get("status") == "running"
             ],
             "kernels": kernels_info,
         }
@@ -997,7 +1004,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print("No script provided on stdin.", file=sys.stderr)
         return 2
 
-    with MoltskinClient(base_url=args.base_url, token=args.token) as client:
+    agent_src = detect_caller_agent(getattr(args, "agent", None)) or "cli"
+    with MoltskinClient(base_url=args.base_url, token=args.token, agent_source=agent_src) as client:
         session = MoltskinBrowserSession(client, pace=not args.fast)
         if args.profile:
             session.use_profile(args.profile, kernel=args.kernel or "", proxy=args.proxy or "")
@@ -1019,6 +1027,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--base-url", default=None, help="Override Moltskin Core API URL")
     parser.add_argument("--token", default=None, help="Override Moltskin API token")
+    parser.add_argument("--agent", default=None, help="Override caller agent badge (antigravity|claude|codex|cursor|cli)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_status = sub.add_parser("status", help="Check Moltskin daemon, kernels and running profiles")

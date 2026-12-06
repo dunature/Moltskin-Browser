@@ -102,6 +102,22 @@ def _resolve_default_connection(
     return candidates[0]
 
 
+def detect_caller_agent(explicit: str | None = None) -> str:
+    """Auto-detect which external AI agent (Antigravity / Claude / Codex / Cursor) is driving Moltskin."""
+    raw = (explicit or os.environ.get("MOLTSKIN_AGENT_CLIENT") or "").strip().lower()
+    if raw:
+        return raw
+    if os.environ.get("ANTIGRAVITY_AGENT") or os.environ.get("GEMINI_CLI"):
+        return "antigravity"
+    if os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
+        return "claude"
+    if os.environ.get("CODEX_CI") or os.environ.get("CODEX_SANDBOX") or os.environ.get("OPENAI_CODEX"):
+        return "codex"
+    if os.environ.get("CURSOR_AGENT") or os.environ.get("CURSOR_TRACE_ID"):
+        return "cursor"
+    return ""
+
+
 class MoltskinClient:
     """Synchronous client for a running Moltskin service."""
 
@@ -110,12 +126,17 @@ class MoltskinClient:
         base_url: str | None = None,
         token: str | None = None,
         timeout: float = 180.0,
+        agent_source: str | None = None,
     ):
         resolved_url, resolved_token = _resolve_default_connection(base_url, token)
         self.base_url = resolved_url
+        headers = {"Authorization": f"Bearer {resolved_token}"}
+        caller = detect_caller_agent(agent_source)
+        if caller:
+            headers["X-Moltskin-Agent"] = caller
         self._client = httpx.Client(
             base_url=f"{self.base_url}/api/v1",
-            headers={"Authorization": f"Bearer {resolved_token}"},
+            headers=headers,
             timeout=timeout,
         )
 

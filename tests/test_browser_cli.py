@@ -309,4 +309,44 @@ def test_execute_steps_whitelist_and_agent_gate() -> None:
     ) is True
 
 
+def test_detect_caller_agent_and_memory_governor_tracking(monkeypatch: pytest.MonkeyPatch) -> None:
+    from moltskin.client import detect_caller_agent
+    from moltskin.services.core import memory_governor
+
+    for var in (
+        "MOLTSKIN_AGENT_CLIENT",
+        "ANTIGRAVITY_AGENT",
+        "GEMINI_CLI",
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CODEX_CI",
+        "CODEX_SANDBOX",
+        "OPENAI_CODEX",
+        "CURSOR_AGENT",
+        "CURSOR_TRACE_ID",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    assert detect_caller_agent() == ""
+    assert detect_caller_agent("codex") == "codex"
+    monkeypatch.setenv("ANTIGRAVITY_AGENT", "1")
+    assert detect_caller_agent() == "antigravity"
+    monkeypatch.delenv("ANTIGRAVITY_AGENT")
+    monkeypatch.setenv("CLAUDECODE", "1")
+    assert detect_caller_agent() == "claude"
+
+    pid = "pf_test_badge"
+    memory_governor.clear_agent_control(pid)
+    assert memory_governor.get_agent_control(pid) is None
+    memory_governor.record_agent_control(pid, "antigravity", "pages/snapshot")
+    ctrl = memory_governor.get_agent_control(pid)
+    assert ctrl is not None
+    assert ctrl["agent"] == "antigravity"
+    assert ctrl["active"] is True
+    assert ctrl["last_action"] == "pages/snapshot"
+    memory_governor.clear_agent_control(pid)
+    assert memory_governor.get_agent_control(pid) is None
+
+
+
 

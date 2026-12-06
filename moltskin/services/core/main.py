@@ -401,6 +401,11 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "last_session_id": row["last_session_id"],
         "last_opened_at": row["last_opened_at"],
         "open_count": row["open_count"] if "open_count" in row.keys() else 0,
+        "agent_control": (
+            memory_governor.get_agent_control(row["id"])
+            if row["status"] == "running"
+            else None
+        ),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -629,6 +634,19 @@ async def auth_middleware(request: Request, call_next):
                 status_code=401,
                 content={"error": {"code": "UNAUTHORIZED", "message": "token 无效"}},
             )
+
+    # 4. Track external AI Agent ownership on /api/v1/profiles/{id}/...
+    agent_hdr = request.headers.get("x-moltskin-agent", "").strip()
+    if agent_hdr and path.startswith("/api/v1/profiles/"):
+        parts = [p for p in path.split("/") if p]
+        # parts: ['api', 'v1', 'profiles', '<profile_id>', ...]
+        if len(parts) >= 4 and parts[3].startswith("pf_"):
+            pid = parts[3]
+            action = "/".join(parts[4:]) if len(parts) > 4 else request.method.lower()
+            if action == "stop":
+                memory_governor.clear_agent_control(pid)
+            elif action != "status":
+                memory_governor.record_agent_control(pid, agent_hdr, action)
 
     response = await call_next(request)
     response.headers.setdefault("X-Frame-Options", "DENY")
