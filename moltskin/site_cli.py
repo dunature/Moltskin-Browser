@@ -1156,6 +1156,8 @@ def run_site_action(
         else:
             for x in existing:
                 nm = str(x.get("name") or "").lower()
+                if p == "amazon" and ("店" in nm or "store" in nm):
+                    continue
                 if p in nm or spec["label"].split()[0].lower() in nm:
                     chosen_profile = str(x["name"])
                     break
