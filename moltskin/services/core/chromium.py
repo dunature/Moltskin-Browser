@@ -410,9 +410,10 @@ def check_profile_version(profile_dir: Path, version: str, last_launched: str | 
                 raise ValueError("此环境的 Chromium 数据版本格式异常。")
             versions.append(marker.decode("ascii").strip())
     for previous in versions:
-        if not re.fullmatch(VERSION_PATTERN, previous):
+        if not re.fullmatch(rf"{VERSION_PATTERN}(?:-[A-Za-z0-9.]+)?", previous):
             raise ValueError("此环境的 Chromium 数据版本格式异常。")
-        if int(previous.partition(".")[0]) > int(version.partition(".")[0]):
+        base_previous = previous.partition("-")[0]
+        if int(base_previous.partition(".")[0]) > int(version.partition(".")[0]):
             raise ValueError(f"此环境已使用 Chromium {previous}，请选择同一主版本或更高版本。"
                              "测试旧内核时请新建环境。")
 
