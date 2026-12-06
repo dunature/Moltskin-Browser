@@ -5088,7 +5088,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
           <div class="field-row filter-pickers" id="filterPickers">
             <button class="btn" id="groupFilterBtn"><svg class="i"><use href="#i-folder"/></svg>分组</button>
-            <button class="btn" id="tagFilterBtn"><svg class="i"><use href="#i-tag"/></svg>标签</button>
           </div>
           <span id="filterChips" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"></span>
         </div>
@@ -5100,7 +5099,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <button class="btn small" data-batch="stop"><svg class="i"><use href="#i-stop"/></svg>关闭</button>
           <button class="btn small" data-batch="warmup"><svg class="i"><use href="#i-cookie"/></svg>自动养号</button>
           <button class="btn small" data-batch="move">移动分组</button>
-          <button class="btn small" data-batch="tag">编辑标签</button>
           <button class="btn small" data-batch="export">导出</button>
           <button class="btn small" data-batch="trash"><svg class="i"><use href="#i-trash"/></svg>移入回收站</button>
           <button class="btn small ghost" data-batch="clear">取消选择</button>
@@ -8020,7 +8018,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <div class="field"><label for="fGroup">分组</label>
               <div class="field-row"><select class="select" id="fGroup"><option value="">未分组</option></select><button class="btn" type="button" id="newGroupInline">新建</button></div>
             </div>
-            <div class="field"><label for="fTags">标签</label><input class="input" id="fTags" placeholder="多个标签用逗号分隔"></div>
             <div class="field full"><label for="fRemark">备注</label><input class="input" id="fRemark" placeholder="可选"></div>
           </div>
         </details>
@@ -8363,7 +8360,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
       <div class="field"><label for="bBlockImages">网页图片</label>
         <select class="select" id="bBlockImages"><option value="0">正常加载</option><option value="1">禁止加载图片</option></select>
       </div>
-      <div class="field full"><label for="bTags">标签</label><input class="input" id="bTags" placeholder="用逗号分隔，应用到全部新环境"></div>
     </div>
     <div class="foot">
       <button class="btn" data-close="batchMask">取消</button>
@@ -9353,7 +9349,6 @@ const COLUMNS = [
   { key: "sequence", label: "序号" },
   { key: "group", label: "分组" },
   { key: "proxy", label: "代理 IP" },
-  { key: "tags", label: "标签" },
   { key: "remark", label: "备注", visible: 0 },
   { key: "created", label: "创建时间", visible: 0 },
   { key: "config", label: "配置", visible: 0 },
@@ -9877,7 +9872,6 @@ function theadHtml() {
     ${c.sequence ? '<th style="--column-width:42px">序号</th>' : ""}
     ${c.group ? `<th style="--column-width:98px">分组</th>` : ""}
     ${c.proxy ? `<th style="--column-width:168px">代理 IP</th>` : ""}
-    ${c.tags ? `<th style="--column-width:116px">标签</th>` : ""}
     ${c.remark ? `<th style="--column-width:120px">备注</th>` : ""}
     ${c.created ? sortBtn("created_at", "创建时间", 110) : ""}
     ${c.config ? '<th style="--column-width:190px">配置</th>' : ""}
@@ -10067,12 +10061,6 @@ function rowHtml(p, index) {
           ${proxy.geo ? `<span class="geo">${esc(proxy.geo)}</span>` : ""}
         </div>
         <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${p.id}" data-seq="${profileSeq(p.id)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
-      </div>
-    </td>` : ""}
-    ${c.tags ? `<td>
-      <div class="tags-cell" data-action="quick-tags" data-id="${p.id}" title="点击编辑标签">
-        <div class="tags-cell-list">${(p.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || '<span class="dim">—</span>'}</div>
-        <button type="button" class="tags-edit-btn" data-action="quick-tags" data-id="${p.id}" aria-label="编辑标签" title="编辑标签">${icon("edit")}</button>
       </div>
     </td>` : ""}
     ${c.remark ? `<td class="muted ellipsis" title="${esc(p.remark || "")}">${esc(p.remark || "—")}</td>` : ""}
@@ -10382,7 +10370,7 @@ $("groupFilterBtn").onclick = (e) => {
   openPop(e.currentTarget, `<div class="scroll-list">${items.join("")}</div>`, { align: "right" });
 };
 
-$("tagFilterBtn").onclick = (e) => {
+if ($("tagFilterBtn")) $("tagFilterBtn").onclick = (e) => {
   const items = [
     `<button data-tag-pick="">全部标签</button>`,
     state.tags.length ? '<div class="sep"></div>' : "",
@@ -10556,7 +10544,6 @@ function openRowMenu(anchor, id) {
     <div class="sep"></div>
     <button data-cmd="edit" data-id="${id}">${icon("edit")}编辑环境</button>
     <button data-cmd="quick-group" data-id="${id}">${icon("folder")}移动分组</button>
-    <button data-cmd="quick-tags" data-id="${id}">${icon("tag")}编辑标签</button>
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
     <button data-cmd="duplicate" data-id="${id}">${icon("copy")}复制环境</button>
     <button data-cmd="randomize-chromium" data-id="${id}" ${running ? "disabled" : ""}>${icon("shuffle")}重新生成自洽画像</button>
@@ -11496,7 +11483,7 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   setEngineFields("f", p || {});
   $("fGroup").value = p?.group?.id || "";
   $("fHeadless").value = p?.headless ? "1" : "0";
-  $("fTags").value = (p?.tags || []).join(", ");
+  if ($("fTags")) $("fTags").value = (p?.tags || []).join(", ");
   $("fRemark").value = p?.remark || "";
   initSocialCredDrafts(p, credPlatform);
   updateSocialSummary();
@@ -11619,7 +11606,7 @@ $("confirmProfile").onclick = async () => {
     remark: $("fRemark").value.trim(),
     social_platform: $("fSocialPlatform").value,
     account_username: primaryDraft.username,
-    tags: $("fTags").value.split(",").map((x) => x.trim()).filter(Boolean),
+    tags: ($("fTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
   };
   if (primaryDraft.password) payload.account_password = primaryDraft.password;
   else if (!state.editingId) payload.account_password = "";
@@ -11757,7 +11744,7 @@ function openBatchModal() {
   renderStartupHint("b");
   $("bBlockImages").value = "0";
   setEngineFields("b", {});
-  $("bTags").value = "";
+  if ($("bTags")) $("bTags").value = "";
   const check = $("batchPreview");
   check.textContent = "";
   openModal("batchMask");
@@ -11794,7 +11781,7 @@ $("confirmBatch").onclick = async () => {
     startup_page: $("bStartupPage").value,
     startup_urls: $("bStartupPage").value === "custom" ? parseStartupUrlsInput("b") : [],
     block_images: $("bBlockImages").value === "1",
-    tags: $("bTags").value.split(",").map((x) => x.trim()).filter(Boolean),
+    tags: ($("bTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
     remark: "",
   };
   const autoChromium = $("bEngine").value === "chromium" && $("bAutoChromiumPreset").checked;
