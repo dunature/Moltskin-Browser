@@ -4,7 +4,7 @@
   <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
-### Open-Source Patched Chromium (`159.0.8154.59`) Multi-Profile Browser & Local Automation Runtime
+### Open-Source Multi-Profile Chromium Browser for AI Agents
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
@@ -54,7 +54,7 @@
 
 ---
 
-**Moltskin** is a local-first, open-source multi-profile desktop browser built on a patched **Chromium `159.0.8154.59`** engine (**10 orthogonal C++ subsystem patches**, consolidated from 42 chronological patches) paired with a local `FastAPI` control daemon (`127.0.0.1`), `SQLite WAL` storage, OS-backed credential encryption, and an optional MCP / Python SDK automation layer.
+**Moltskin** gives every account and AI agent its own isolated Chromium browser — with dedicated cookies, per-profile proxies, and consistent native fingerprints. Drive multiple windows locally from **Claude Code**, **Codex (GPT)**, **Antigravity**, **Cursor**, **MCP**, or the built-in AI Control Center, with all credentials and sessions kept 100% on your machine.
 
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">

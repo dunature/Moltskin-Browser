@@ -4,7 +4,7 @@
   <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
-### 开源定制 Chromium（`159.0.8154.59`）多环境隔离浏览器与本地自动化运行时
+### 专为 AI Agent 与多账号打造的开源多环境 Chromium 浏览器
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/版本-v0.12.0--beta-2563eb?style=flat-square" alt="v0.12.0-beta"></a>
@@ -54,7 +54,7 @@
 
 ---
 
-**Moltskin** 是一款本地优先的开源多环境桌面浏览器，由两部分核心组成：**① 基于 Chromium `159.0.8154.59` 的 10 组可审计正交 C++ 子系统补丁**（由原 42 个增量补丁合并）；**② 运行在 `127.0.0.1` 的本地 `FastAPI` 控制服务**（`SQLite WAL` 持久化、系统密钥库加密、Python CDP 控制层与 MCP / Python SDK）。
+**Moltskin** 为每个账号与 AI Agent 提供完全隔离的独立 Chromium 浏览器环境——独立 Cookie、独立代理与原生级一致指纹。支持直接接入 **Antigravity**、**Claude Code**、**Codex（GPT）**、**Cursor**、**MCP** 或使用内置 AI 中控多窗协同，所有凭证与会话 100% 保存在本地。
 
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
