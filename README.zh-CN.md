@@ -4,7 +4,7 @@
   <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
-### 专为 AI Agent 与多账号打造的开源多环境 Chromium 浏览器
+### 面向多账号与 AI Agent 的开源指纹浏览器
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/版本-v0.12.0--beta-2563eb?style=flat-square" alt="v0.12.0-beta"></a>
@@ -54,7 +54,7 @@
 
 ---
 
-**Moltskin** 为每个账号与 AI Agent 提供完全隔离的独立 Chromium 浏览器环境——独立 Cookie、独立代理与原生级一致指纹。支持直接接入 **Antigravity**、**Claude Code**、**Codex（GPT）**、**Cursor**、**MCP** 或使用内置 AI 中控多窗协同，所有凭证与会话 100% 保存在本地。
+**Moltskin** 是一款基于定制 Chromium 内核的**开源防关联指纹浏览器**。每个窗口拥有完全隔离的独立运行环境、可定制的硬件/Canvas/WebGL/WebRTC 一致指纹、独立 Cookie 与专属代理，既支持多账号安全隔离，也可直接接入 **Antigravity**、**Claude Code**、**Codex（GPT）**、**Cursor**、**MCP** 或使用内置 AI 中控多窗协同。
 
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">

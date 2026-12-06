@@ -4,7 +4,7 @@
   <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
-### Open-Source Multi-Profile Chromium Browser for AI Agents
+### Open-Source Anti-Detect Fingerprint Browser for Multi-Account & AI Agents
 
 <p>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
@@ -54,7 +54,7 @@
 
 ---
 
-**Moltskin** gives every account and AI agent its own isolated Chromium browser — with dedicated cookies, per-profile proxies, and consistent native fingerprints. Drive multiple windows locally from **Claude Code**, **Codex (GPT)**, **Antigravity**, **Cursor**, **MCP**, or the built-in AI Control Center, with all credentials and sessions kept 100% on your machine.
+**Moltskin** is an open-source **anti-detect fingerprint browser** built on patched Chromium. Every profile runs in an isolated browser environment with its own hardware/Canvas/WebGL/WebRTC fingerprint, dedicated cookies, and per-profile proxy — ready for multi-account workflows and direct local control from **Claude Code**, **Codex (GPT)**, **Antigravity**, **Cursor**, **MCP**, or the built-in AI Control Center.
 
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
