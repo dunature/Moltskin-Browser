@@ -37,13 +37,13 @@ def _candidate_data_dirs() -> list[Path]:
 
 
 def _probe_live_service(base_url: str, token: str) -> bool:
-    challenge = secrets.token_hex(12)
+    challenge = secrets.token_hex(16)
     try:
-        res = httpx.get(
-            f"{base_url}/api/v1/health",
-            params={"panel_challenge": challenge},
-            timeout=0.6,
-        )
+        with httpx.Client(trust_env=False, timeout=0.8) as probe_client:
+            res = probe_client.get(
+                f"{base_url}/api/v1/health",
+                params={"panel_challenge": challenge},
+            )
         if res.status_code != 200:
             return False
         proof = res.json().get("panel_proof")
@@ -85,6 +85,8 @@ def _resolve_default_connection(
                     port = raw_port
             url = f"http://127.0.0.1:{port}"
         candidates.append((url, tok))
+        if not explicit_api and url != "http://127.0.0.1:8765":
+            candidates.append(("http://127.0.0.1:8765", tok))
 
     if explicit_token and not candidates:
         return (explicit_api or "http://127.0.0.1:8765"), explicit_token
