@@ -13,6 +13,7 @@ from moltskin.browser_cli import (
     BrowserCLIError,
     MoltskinBrowserSession,
     detect_agent_skills,
+    execute_steps,
     format_api_help,
     install_skills,
     run_script,
@@ -267,5 +268,45 @@ def test_wait_for_human_auto_resume_and_detect_skills(
     claude_after = next(a for a in after["agents"] if a["id"] == "claude")
     assert claude_after["installed"] is True
     assert after["bin_installed"] is True
+
+
+def test_execute_steps_whitelist_and_agent_gate() -> None:
+    from moltskin.services.core import agent as agent_mod
+
+    client = _FakeClient()
+    sess = MoltskinBrowserSession(client, profile_id="p1", pace=False)  # type: ignore[arg-type]
+
+    rep = execute_steps(
+        sess,
+        [
+            {"action": "open_or_reuse_tab", "url": "https://example.com/"},
+            {"action": "snapshot_text"},
+            {"action": "click", "target": "@1"},
+            {"action": "fill", "target": "loc=role:textbox:Search", "value": "moltskin"},
+            {"action": "press", "key": "Enter"},
+        ],
+    )
+    assert rep["ok"] is True
+    assert rep["steps_executed"] == 5
+    assert "@1 a[link]" in rep["last_snapshot"]
+
+    with pytest.raises(BrowserCLIError) as exc_info:
+        execute_steps(sess, [{"action": "exec_shell", "cmd": "rm -rf /"}])
+    assert exc_info.value.code == "DISALLOWED_ACTION"
+
+    # Built-in Agent approval gate classifies publish/submit steps properly
+    assert agent_mod._is_high_impact_or_publish(
+        "run_browser_steps",
+        {"profile_id": "p1", "steps": [{"action": "snapshot_text"}, {"action": "click", "target": "@1"}]},
+    ) is False
+    assert agent_mod._is_high_impact_or_publish(
+        "run_browser_steps",
+        {"profile_id": "p1", "steps": [{"action": "press", "key": "Enter"}]},
+    ) is True
+    assert agent_mod._is_high_impact_or_publish(
+        "run_browser_steps",
+        {"profile_id": "p1", "steps": [{"action": "click", "target": "button.publish", "purpose": "publish_or_submit"}]},
+    ) is True
+
 
 

@@ -712,6 +712,118 @@ def run_script(code: str, session: MoltskinBrowserSession) -> dict[str, Any]:
     return ns
 
 
+ALLOWED_BATCH_ACTIONS = frozenset(
+    {
+        "open_or_reuse_tab",
+        "snapshot_text",
+        "click",
+        "fill",
+        "hover",
+        "press",
+        "scroll",
+        "wait_for",
+        "sleep",
+    }
+)
+
+
+def execute_steps(
+    session: MoltskinBrowserSession,
+    steps: list[dict[str, Any]],
+    *,
+    max_steps: int = 20,
+) -> dict[str, Any]:
+    """Execute a whitelisted list of structured browser steps (no exec/shell, safe for built-in Agent)."""
+    if not isinstance(steps, list) or not steps:
+        raise BrowserCLIError("INVALID_STEPS", "steps must be a non-empty list.", transient=False)
+    if len(steps) > max_steps:
+        raise BrowserCLIError("TOO_MANY_STEPS", f"At most {max_steps} steps per batch.", transient=False)
+
+    results: list[dict[str, Any]] = []
+    last_snapshot = ""
+
+    for idx, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            raise BrowserCLIError("INVALID_STEP", f"Step #{idx} must be an object.", transient=False)
+        action = str(step.get("action") or "").strip().lower()
+        if action not in ALLOWED_BATCH_ACTIONS:
+            raise BrowserCLIError(
+                "DISALLOWED_ACTION",
+                f"Step #{idx} action '{action}' is not allowed. Allowed: {sorted(ALLOWED_BATCH_ACTIONS)}",
+                transient=False,
+            )
+
+        if action == "open_or_reuse_tab":
+            url = str(step.get("url") or "").strip()
+            res = session.open_or_reuse_tab(
+                url,
+                wait=bool(step.get("wait", True)),
+                timeout=float(step.get("timeout", 20.0)),
+            )
+            results.append({"step": idx, "action": action, "url": res.get("url", url), "reused": bool(res.get("reused"))})
+        elif action == "snapshot_text":
+            snap = session.snapshot_text(
+                max_elements=int(step.get("max_elements", 80)),
+                include_text=bool(step.get("include_text", True)),
+                text_limit=int(step.get("text_limit", 2400)),
+            )
+            last_snapshot = snap
+            results.append({"step": idx, "action": action, "chars": len(snap)})
+        elif action == "click":
+            target = str(step.get("target") or step.get("selector") or "").strip()
+            res = session.click(
+                target,
+                button=str(step.get("button") or "left"),
+                click_count=int(step.get("click_count", 1)),
+                humanize=bool(step.get("humanize", True)),
+            )
+            results.append({"step": idx, "action": action, "target": target, "ok": True, "selector": res.get("selector", "")})
+        elif action == "fill":
+            target = str(step.get("target") or step.get("selector") or "").strip()
+            val = str(step.get("value") if step.get("value") is not None else step.get("text") or "")
+            res = session.fill(
+                target,
+                val,
+                clear=bool(step.get("clear", True)),
+                submit=bool(step.get("submit", False)),
+                humanize=bool(step.get("humanize", True)),
+            )
+            results.append({"step": idx, "action": action, "target": target, "chars": len(val), "ok": True})
+        elif action == "hover":
+            target = str(step.get("target") or step.get("selector") or "").strip()
+            session.hover(target, humanize=bool(step.get("humanize", True)))
+            results.append({"step": idx, "action": action, "target": target, "ok": True})
+        elif action == "press":
+            key = str(step.get("key") or "Enter")
+            session.press(key, humanize=bool(step.get("humanize", True)))
+            results.append({"step": idx, "action": action, "key": key, "ok": True})
+        elif action == "scroll":
+            dy = float(step.get("delta_y", 600))
+            dx = float(step.get("delta_x", 0))
+            session.scroll(delta_y=dy, delta_x=dx, humanize=bool(step.get("humanize", True)))
+            results.append({"step": idx, "action": action, "delta_y": dy, "ok": True})
+        elif action == "wait_for":
+            res = session.wait_for(
+                selector=step.get("selector") or step.get("target"),
+                text=step.get("text"),
+                url_contains=step.get("url_contains"),
+                timeout=float(step.get("timeout", 15.0)),
+            )
+            results.append({"step": idx, "action": action, "ok": True, "matched": res})
+        elif action == "sleep":
+            secs = max(0.0, min(5.0, float(step.get("seconds", 0.5))))
+            time.sleep(secs)
+            results.append({"step": idx, "action": action, "seconds": secs})
+
+    return {
+        "ok": True,
+        "steps_executed": len(results),
+        "active_target_id": session.active_target_id,
+        "results": results,
+        "last_snapshot": last_snapshot,
+    }
+
+
 def _notify_desktop(title: str, message: str) -> None:
     if sys.platform != "darwin":
         return

@@ -1634,11 +1634,63 @@ AGENT_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_browser_steps",
+            "description": (
+                "在单个已启动窗口内按顺序批量执行多步结构化网页动作（默认启用隔离世界快照、拟人输入与步间随机停顿，"
+                "支持 @1/@2 快照引用与 loc=text:/loc=role:/loc=href:/loc=css: 定位，省 Token 且减少往返）。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {"type": "string", "description": "已启动的目标环境 ID"},
+                    "steps": {
+                        "type": "array",
+                        "description": "按顺序执行的动作数组（最多 20 步）",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "action": {
+                                    "type": "string",
+                                    "enum": [
+                                        "open_or_reuse_tab",
+                                        "snapshot_text",
+                                        "click",
+                                        "fill",
+                                        "hover",
+                                        "press",
+                                        "scroll",
+                                        "wait_for",
+                                        "sleep",
+                                    ],
+                                },
+                                "url": {"type": "string"},
+                                "target": {"type": "string", "description": "@1/@2、loc=text:...、loc=role:...、loc=href:... 或 CSS 选择器"},
+                                "value": {"type": "string"},
+                                "key": {"type": "string"},
+                                "text": {"type": "string"},
+                                "url_contains": {"type": "string"},
+                                "delta_y": {"type": "number"},
+                                "seconds": {"type": "number"},
+                                "submit": {"type": "boolean"},
+                                "purpose": {"type": "string", "enum": ["normal", "publish_or_submit"]},
+                            },
+                            "required": ["action"],
+                        },
+                    },
+                },
+                "required": ["profile_id", "steps"],
+            },
+        },
+    },
 ]
 
 BASE_SYSTEM_PROMPT = """你是内嵌于 Moltskin 指纹浏览器控制台的 **多窗口中控助手**，负责协助用户查询、记忆并无痕操控本地多个独立的指纹浏览器窗口（底层默认启用拟人鼠标轨迹、二维高斯热区、双字母组逐字输入与零 Runtime.enable 隔离保护）。
 
 请严格遵守以下工作与回复规范：
+0. **单窗口多步任务优先批处理**：当需要在同一个已启动窗口内连续执行 2 步及以上网页动作（如打开页面 → `snapshot_text` → 点击 `@1` → 填表 `@2` → 等待结果）时，优先使用 `run_browser_steps` 一次完成，减少模型往返和 Token 消耗。
 1. **冷静、克制、专业的对话风格（严禁 Emoji）**：
    - 在对用户的回复正文中**严禁使用任何 Emoji 表情符号**（禁止出现 👋、🔍、🚀、✅、✍️、📸、🧠、👇 等一切表情图标；仅当某个社媒窗口的独立人设明确要求贴文带 emoji 时，才可在发帖工具的 `text` 参数内部使用）。
    - 语气像成熟桌面工具（如 Claude、Codex）一样平实、简洁、直接：不要客套寒暄，不要自报家门，不要堆砌感叹号或营销口吻。若用户输入过短或意图不明确（例如仅输入 `1` 或单字），用一两句简短平实的话确认需求即可，无需罗列冗长功能菜单。
@@ -1960,6 +2012,21 @@ def _is_high_impact_or_publish(tool_name: str, args: dict[str, Any]) -> bool:
         sel = str(args.get("selector") or "")
         if _PUBLISH_HINT_RE.search(sel):
             return True
+    if tool_name == "run_browser_steps" and isinstance(args.get("steps"), list):
+        for st in args["steps"]:
+            if not isinstance(st, dict):
+                continue
+            act = str(st.get("action") or "").lower()
+            if str(st.get("purpose") or "") == "publish_or_submit":
+                return True
+            if act == "fill" and bool(st.get("submit")):
+                return True
+            if act == "press" and str(st.get("key") or "").lower() == "enter":
+                return True
+            if act == "click":
+                tgt = str(st.get("target") or st.get("selector") or "")
+                if tgt and _PUBLISH_HINT_RE.search(tgt):
+                    return True
     if tool_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
         for t in args["tasks"]:
             if not isinstance(t, dict):
@@ -2073,6 +2140,11 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         return (f"修改窗口代理设置 · {p_tag}", str(args.get("mode") or ""), prof)
     if tool_name == "warmup_profile":
         return (f"运行 Cookie Robot 养号 · {p_tag}", str(args.get("preset") or "social_global"), prof)
+    if tool_name == "run_browser_steps":
+        steps = args.get("steps") if isinstance(args.get("steps"), list) else []
+        acts = " → ".join(str(s.get("action") or "") for s in steps[:4] if isinstance(s, dict))
+        suffix = f" 等 {len(steps)} 步" if len(steps) > 4 else f"（{len(steps)} 步）"
+        return (f"批量执行网页动作 · {p_tag}", f"{acts}{suffix}", prof)
     return (tool_name, json.dumps(args, ensure_ascii=False)[:80], prof)
 
 
@@ -2812,6 +2884,120 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "summary": f"已完成养号预热（访问 {rep['succeeded']}/{rep['visited_total']} 个站点）",
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "card": None,
+        }
+
+    if tool_name == "run_browser_steps":
+        from moltskin import browser_cli
+
+        pid = str(args["profile_id"])
+        steps = args.get("steps") if isinstance(args.get("steps"), list) else []
+        pdir = _running_profile_dir(pid)
+        live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=120)
+
+        class _LocalCDPClient:
+            def list_pages(self, _pid: str) -> list[dict[str, Any]]:
+                return cdp.list_pages(pdir)
+
+            def new_page(self, _pid: str, url: str = "about:blank") -> dict[str, Any]:
+                return cdp.new_page(pdir, url=url)
+
+            def close_page(self, _pid: str, target_id: str) -> dict[str, Any]:
+                return cdp.close_page(pdir, target_id)
+
+            def navigate(self, _pid: str, url: str, **kw: Any) -> dict[str, Any]:
+                return cdp.navigate(
+                    pdir,
+                    url,
+                    target_id=str(kw.get("target_id") or ""),
+                    wait_until=str(kw.get("wait_until") or "load"),
+                    timeout=float(kw.get("timeout", 20.0)),
+                )
+
+            def snapshot(self, _pid: str, **kw: Any) -> dict[str, Any]:
+                return cdp.snapshot(
+                    pdir,
+                    target_id=str(kw.get("target_id") or ""),
+                    max_elements=int(kw.get("max_elements", 80)),
+                    include_text=bool(kw.get("include_text", True)),
+                )
+
+            def click(self, _pid: str, selector: str | None = None, **kw: Any) -> dict[str, Any]:
+                return cdp.click(
+                    pdir,
+                    selector=selector,
+                    target_id=str(kw.get("target_id") or ""),
+                    button=str(kw.get("button") or "left"),
+                    click_count=int(kw.get("click_count", 1)),
+                    humanize_input=bool(kw.get("humanize", True)),
+                    speed=1.15,
+                )
+
+            def fill(self, _pid: str, selector: str, value: str, **kw: Any) -> dict[str, Any]:
+                return cdp.fill(
+                    pdir,
+                    selector=selector,
+                    value=value,
+                    target_id=str(kw.get("target_id") or ""),
+                    clear=bool(kw.get("clear", True)),
+                    submit=bool(kw.get("submit", False)),
+                    humanize_input=bool(kw.get("humanize", True)),
+                    speed=1.15,
+                )
+
+            def hover(self, _pid: str, selector: str | None = None, **kw: Any) -> dict[str, Any]:
+                return cdp.hover(
+                    pdir,
+                    selector=selector,
+                    target_id=str(kw.get("target_id") or ""),
+                    humanize_input=bool(kw.get("humanize", True)),
+                    speed=1.15,
+                )
+
+            def press_key(self, _pid: str, key: str, **kw: Any) -> dict[str, Any]:
+                return cdp.press_key(
+                    pdir,
+                    key,
+                    target_id=str(kw.get("target_id") or ""),
+                    humanize_input=bool(kw.get("humanize", True)),
+                    speed=1.15,
+                )
+
+            def scroll(self, _pid: str, **kw: Any) -> dict[str, Any]:
+                return cdp.scroll(
+                    pdir,
+                    delta_x=float(kw.get("delta_x", 0.0)),
+                    delta_y=float(kw.get("delta_y", 600.0)),
+                    target_id=str(kw.get("target_id") or ""),
+                    humanize_input=bool(kw.get("humanize", True)),
+                    speed=1.15,
+                )
+
+            def wait_for(self, _pid: str, **kw: Any) -> dict[str, Any]:
+                return cdp.wait_for(
+                    pdir,
+                    selector=str(kw.get("selector") or ""),
+                    text=str(kw.get("text") or ""),
+                    url_contains=str(kw.get("url_contains") or ""),
+                    timeout=float(kw.get("timeout", 15.0)),
+                    target_id=str(kw.get("target_id") or ""),
+                )
+
+        sess = browser_cli.MoltskinBrowserSession(_LocalCDPClient(), profile_id=pid, pace=True)  # type: ignore[arg-type]
+        try:
+            rep = browser_cli.execute_steps(sess, steps)
+        except browser_cli.BrowserCLIError as exc:
+            raise AgentError(str(exc)) from exc
+
+        snap = _capture_preview_jpeg(pid)
+        cur = live_view.live_manager.get_last_cursor(pid)
+        prof_pub = _strip_dir(_profile_brief(pid))
+        return {
+            "result": rep,
+            "summary": f"已批量执行 {rep['steps_executed']} 步网页动作",
+            "preview_image": snap,
+            "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
+            "cursors": {pid: cur} if cur else {},
             "card": None,
         }
 
