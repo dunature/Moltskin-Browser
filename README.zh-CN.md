@@ -60,14 +60,6 @@
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
 </p>
 
-### 真实生产背景 · 自动化上游跟进与快速增量编译
-
-- **项目背景与长期维护**：本项目由头部社媒运营公司 **Socialydia** 的技术负责人主导发起并长期维护，脱胎于真实多账号生产业务需求，并非一次性玩具或“野鸡魔改”。
-- **解决 Chromium Fork「跟不上上游安全更新」的行业痛点**：历史上不少开源指纹浏览器因手动合并补丁和全量编译成本过高而停更，Moltskin 从工程架构上将跟进成本降到最低：
-  - **10 组正交 C++ 补丁**（每个上游文件最多仅被 1 个补丁修改），大幅降低跨大版本 Rebase 冲突；
-  - **自动化拉取与快速增量编译管线**（[`chromium/rebase_upstream.py`](chromium/rebase_upstream.py) + [`chromium/schedule_rebase.sh`](chromium/schedule_rebase.sh)）：支持定时自动拉取上游最新 Chromium 稳定版与安全补丁、自动重放补丁、基于本地编译缓存做 **Ninja 快速增量编译**（小版本安全更新数分钟即可完成构建），并自动跑完 `31/31` 项 C++ 能力探针验收；
-  - **多版本内核仓库在线切换**（[`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)）：当前已同步维护 **Chromium `159`（Stable）、`158`（Previous Stable）与 `156`（Extended Stable）** 三大主线内核，可在控制台内一键下载切换。
-
 > **当前阶段与适用边界（Beta）**：Moltskin 处于 Beta 迭代阶段，**尚未经过独立第三方安全审计**。内核补丁与环境自检聚焦于**跨接口指纹一致性与进程/存储隔离**，不对第三方平台风控结果作保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
 
 ### 平台成熟度与验证范围
@@ -247,6 +239,16 @@ with MoltskinClient() as client:
     print(client.snapshot_page(profile["id"])["title"])
     client.stop(profile["id"])
 ```
+
+---
+
+## 真实生产背景与自动化上游跟进
+
+- **项目背景与长期维护**：本项目由头部社媒运营公司 **Socialydia** 的技术负责人主导发起并长期维护，脱胎于真实多账号生产业务需求，并非一次性玩具或“野鸡魔改”。
+- **解决 Chromium Fork「跟不上上游安全更新」的行业痛点**：历史上不少开源指纹浏览器因手动合并补丁和全量编译成本过高而停更，Moltskin 从工程架构上将跟进成本降到最低：
+  - **10 组正交 C++ 补丁**（每个上游文件最多仅被 1 个补丁修改），大幅降低跨大版本 Rebase 冲突；
+  - **自动化拉取与快速增量编译管线**（[`chromium/rebase_upstream.py`](chromium/rebase_upstream.py) + [`chromium/schedule_rebase.sh`](chromium/schedule_rebase.sh)）：支持定时自动拉取上游最新 Chromium 稳定版与安全补丁、自动重放补丁、基于本地编译缓存做 **Ninja 快速增量编译**（小版本安全更新数分钟即可完成构建），并自动跑完 `31/31` 项 C++ 能力探针验收；
+  - **多版本内核仓库在线切换**（[`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)）：当前已同步维护 **Chromium `159`（Stable）、`158`（Previous Stable）与 `156`（Extended Stable）** 三大主线内核，可在控制台内一键下载切换。
 
 ---
 
