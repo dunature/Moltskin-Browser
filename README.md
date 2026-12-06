@@ -91,6 +91,14 @@ Every profile launches in an isolated OS process with its own `user_data_dir`, b
 
 > **Host-OS Fidelity Note**: Same-host OS presets (`macOS` on macOS, `Windows` on Windows, `Linux` on Linux) are enabled by default and recommended whenever consistency matters, because GPU rasterization and font glyph metrics run on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL parameters, and CSS font visibility as a compatibility layer. Details: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
+### Live Public Detector Verification (`2026-12-06`, Chromium `159.0.8154.59`)
+
+Same-OS profile with IP-aligned timezone (`Asia/Tokyo`) + Canvas/Audio noise enabled — full metrics & scope notes in [docs/fingerprint-verification-report.md](docs/fingerprint-verification-report.md):
+
+| BrowserScan — `100%` Authenticity · `Bot Detection: No` | CreepJS — `0% Headless` · `0% Stealth` · `Worker Parity` |
+| :---: | :---: |
+| <img src="docs/screenshots/browserscan-159.png" alt="BrowserScan 100% on Moltskin Chromium 159"> | <img src="docs/screenshots/creepjs-159.png" alt="CreepJS 0% headless 0% stealth on Moltskin Chromium 159"> |
+
 ---
 
 ## Core 2: Local-First Control Plane & Automation

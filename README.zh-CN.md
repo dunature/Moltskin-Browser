@@ -91,6 +91,14 @@
 
 > **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
 
+### 公开指纹检测平台实测报告（`2026-12-06` · Chromium `159.0.8154.59`）
+
+同宿主原生 GPU 画像 + 出口 IP 时区对齐（`Asia/Tokyo`）+ 开启 Canvas/Audio 微扰，完整指标与适用边界见 [docs/fingerprint-verification-report.md](docs/fingerprint-verification-report.md)：
+
+| BrowserScan — 真实度 `100%` · `Bot Detection: No` | CreepJS — `0% Headless` · `0% Stealth` · 主线程/Worker 一致 |
+| :---: | :---: |
+| <img src="docs/screenshots/browserscan-159.png" alt="BrowserScan 100% 实测截图"> | <img src="docs/screenshots/creepjs-159.png" alt="CreepJS 0% headless 0% stealth 实测截图"> |
+
 ---
 
 ## 核心二：本地优先环境管理与自动化控制
