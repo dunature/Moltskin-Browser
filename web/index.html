@@ -5903,6 +5903,17 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           </div>
 
           <div class="panel" style="grid-column: 1 / -1">
+            <div class="panel-head st-panel-head">
+              <span>外部 AI Agent 接入</span>
+              <button class="btn small primary" type="button" id="installAllAgentSkillsBtn">一键安装 Skill</button>
+            </div>
+            <div class="panel-body">
+              <div class="st-row-desc" style="margin-bottom:10px">安装 <span class="mono">moltskin-browser</span> Skill 后，Claude Code、Codex、Antigravity、Cursor 可通过隔离世界与拟人节奏直接驱动多环境浏览器，与内置 AI 中控互不冲突。</div>
+              <div id="agentSkillsList" class="km-list"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-head st-panel-head" style="flex-wrap:wrap">
               <span>AI 中控模型与 API 接口</span>
               <span class="agent-pill warn" id="sAgentKeyBadge" style="font-weight:500;white-space:nowrap">未配置密钥</span>
@@ -13645,6 +13656,7 @@ async function loadSettings() {
     renderEngine(engine);
     loadUpdateStatus();
     loadKernels();
+    loadAgentSkills();
   } catch (err) {
     toast(err.message, true);
   }
@@ -13775,6 +13787,61 @@ async function uninstallKernelVersion(version) {
 
 if ($("refreshKernelsBtn")) {
   $("refreshKernelsBtn").addEventListener("click", () => loadKernels(false));
+}
+
+function renderAgentSkillsList(data) {
+  const box = $("agentSkillsList");
+  if (!box) return;
+  const agents = Array.isArray(data?.agents) ? data.agents : [];
+  if (!agents.length) {
+    box.innerHTML = `<div class="st-row-desc">暂无可检测的外部 Agent</div>`;
+    return;
+  }
+  box.innerHTML = agents.map(a => {
+    const dotClass = a.installed ? "ok" : "";
+    const statusText = a.installed
+      ? `<span class="km-state ok">已接入</span>`
+      : `<button class="btn small" type="button" onclick="installAgentSkills(['${esc(a.id)}'])">安装</button>`;
+    const hint = a.detected ? "已检测到本机配置目录" : "未检测到配置目录（点击安装会自动创建）";
+    return `
+      <div class="km-row">
+        <div class="km-main">
+          <span class="km-dot ${dotClass}" aria-hidden="true"></span>
+          <div class="km-info">
+            <div class="km-title">
+              <span class="km-ver">${esc(a.name)}</span>
+              <span class="km-channel">${esc(hint)}</span>
+            </div>
+            <div class="km-desc mono">${esc(a.skill_path || "")}</div>
+          </div>
+        </div>
+        <div class="km-act">${statusText}</div>
+      </div>`;
+  }).join("");
+}
+
+async function loadAgentSkills(silent = true) {
+  try {
+    const data = await api("/agent-skills");
+    renderAgentSkillsList(data);
+  } catch (err) {
+    if (!silent) toast(err.message, true);
+  }
+}
+
+async function installAgentSkills(targets = null) {
+  try {
+    const payload = targets ? { targets } : {};
+    const data = await api("/agent-skills/install", { method: "POST", body: JSON.stringify(payload) });
+    renderAgentSkillsList(data);
+    toast(targets ? `已安装 ${targets.join(", ")} Skill` : "已为本机外部 AI Agent 安装 moltskin-browser Skill");
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+if ($("installAllAgentSkillsBtn")) {
+  $("installAllAgentSkillsBtn").addEventListener("click", () => installAgentSkills(null));
 }
 
 let updatePollTimer = null;

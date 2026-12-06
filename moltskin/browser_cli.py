@@ -15,6 +15,7 @@ from pathlib import Path
 import random
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -90,6 +91,9 @@ API_SCHEMA: dict[str, dict[str, str]] = {
         "scroll(delta_y=600, delta_x=0, humanize=True)": "Scroll the active page.",
         "wait_for(selector=None, text=None, url_contains=None, timeout=15.0)": (
             "Wait until selector, visible text, or URL substring appears."
+        ),
+        "wait_for_human(reason='请完成人工验证', url_contains=None, selector=None, text=None, timeout=180.0)": (
+            "Notify user to handle 2FA/login/CAPTCHA in the visible window and auto-resume once condition is met."
         ),
     },
     "util": {
@@ -580,6 +584,68 @@ class MoltskinBrowserSession:
             timeout=timeout,
         )
 
+    def wait_for_human(
+        self,
+        reason: str = "请完成人工验证后继续",
+        *,
+        url_contains: str | None = None,
+        selector: str | None = None,
+        text: str | None = None,
+        timeout: float = 180.0,
+        poll_interval: float = 1.5,
+    ) -> dict[str, Any]:
+        """Pause for human handoff (2FA / login / CAPTCHA) and auto-resume when condition is satisfied."""
+        pid = self._require_profile()
+        _notify_desktop("Moltskin 需要人工接管", reason)
+        self.log(f"[HANDOFF] profile={pid} reason={reason}")
+
+        has_condition = bool(url_contains or selector or text)
+        if has_condition:
+            deadline = time.monotonic() + max(1.0, float(timeout))
+            while time.monotonic() < deadline:
+                try:
+                    snap = self.client.snapshot(
+                        pid,
+                        target_id=self.active_target_id,
+                        max_elements=80,
+                        include_text=bool(text),
+                    )
+                    if snap.get("target_id"):
+                        self.active_target_id = str(snap["target_id"])
+                    cur_url = str(snap.get("url") or "")
+                    cur_text = str(snap.get("text") or "")
+                    cur_els = snap.get("elements") or []
+                    url_ok = (not url_contains) or (url_contains in cur_url)
+                    text_ok = (not text) or (text in cur_text)
+                    sel_ok = (not selector) or any(
+                        str(el.get("selector") or "") == selector
+                        or selector.lower() in str(el.get("label") or "").lower()
+                        for el in cur_els
+                    )
+                    if url_ok and text_ok and sel_ok:
+                        self.log(f"[HANDOFF_RESUMED] url={cur_url}")
+                        return {"resumed": True, "url": cur_url, "target_id": self.active_target_id}
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(max(0.1, float(poll_interval)))
+            raise BrowserCLIError(
+                "HANDOFF_TIMEOUT",
+                f"Timed out after {timeout:.0f}s waiting for human handoff: {reason}",
+                transient=True,
+            )
+
+        if sys.stdin.isatty():
+            print(f"[HANDOFF] {reason} — 完成后按 Enter 继续…", file=sys.stderr, flush=True)
+            input()
+            return {"resumed": True, "target_id": self.active_target_id}
+
+        raise BrowserCLIError(
+            "HANDOFF_REQUIRED",
+            f"Human action required in Moltskin window: {reason}. "
+            "Pass url_contains/text/selector to wait_for_human() for auto-resume.",
+            transient=False,
+        )
+
     def js(self, expression: str, *, isolated: bool = True, await_promise: bool = True) -> Any:
         pid = self._require_profile()
         return self.client.evaluate(
@@ -628,6 +694,7 @@ class MoltskinBrowserSession:
             "press": self.press,
             "scroll": self.scroll,
             "wait_for": self.wait_for,
+            "wait_for_human": self.wait_for_human,
             "js": self.js,
             "screenshot": self.screenshot,
             "set_pace": self.set_pace,
@@ -645,7 +712,31 @@ def run_script(code: str, session: MoltskinBrowserSession) -> dict[str, Any]:
     return ns
 
 
+def _notify_desktop(title: str, message: str) -> None:
+    if sys.platform != "darwin":
+        return
+    try:
+        safe_title = title.replace('"', '\\"')
+        safe_msg = message.replace('"', '\\"')
+        subprocess.run(
+            ["osascript", "-e", f'display notification "{safe_msg}" with title "{safe_title}"'],
+            check=False,
+            capture_output=True,
+            timeout=2.0,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # ---- Skill & CLI installer --------------------------------------------------
+
+AGENT_META: tuple[dict[str, str], ...] = (
+    {"id": "claude", "name": "Claude Code", "home_dir": ".claude"},
+    {"id": "codex", "name": "Codex CLI", "home_dir": ".codex"},
+    {"id": "antigravity", "name": "Antigravity", "home_dir": ".gemini"},
+    {"id": "cursor", "name": "Cursor", "home_dir": ".cursor"},
+)
+
 
 def default_skill_targets(home: Path | None = None) -> dict[str, Path]:
     h = home or Path.home()
@@ -654,6 +745,33 @@ def default_skill_targets(home: Path | None = None) -> dict[str, Path]:
         "codex": h / ".codex" / "skills" / "moltskin-browser",
         "antigravity": h / ".gemini" / "config" / "skills" / "moltskin-browser",
         "cursor": h / ".cursor" / "skills" / "moltskin-browser",
+    }
+
+
+def detect_agent_skills(home: Path | None = None) -> dict[str, Any]:
+    h = home or Path.home()
+    targets = default_skill_targets(h)
+    bin_path = h / ".local" / "bin" / "moltskin-browser"
+    agents: list[dict[str, Any]] = []
+    for meta in AGENT_META:
+        aid = meta["id"]
+        dest = targets[aid]
+        detected = (h / meta["home_dir"]).exists()
+        installed = (dest / "SKILL.md").exists()
+        agents.append(
+            {
+                "id": aid,
+                "name": meta["name"],
+                "detected": detected,
+                "installed": installed,
+                "skill_path": str(dest),
+            }
+        )
+    return {
+        "skill_source": str(SKILL_SOURCE_DIR),
+        "bin_path": str(bin_path),
+        "bin_installed": bin_path.exists(),
+        "agents": agents,
     }
 
 

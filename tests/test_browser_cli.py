@@ -12,6 +12,7 @@ import pytest
 from moltskin.browser_cli import (
     BrowserCLIError,
     MoltskinBrowserSession,
+    detect_agent_skills,
     format_api_help,
     install_skills,
     run_script,
@@ -233,4 +234,38 @@ def test_stealth_defaults_isolated_js_and_pacing(monkeypatch: pytest.MonkeyPatch
     sess.click("@1")
     sess.press("Enter")
     assert sleeps == []
+
+
+def test_wait_for_human_auto_resume_and_detect_skills(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = _FakeClient()
+    snaps = [
+        {"target_id": "tab-1", "url": "https://app.example.com/2fa", "elements": [], "text": "Enter OTP"},
+        {"target_id": "tab-1", "url": "https://app.example.com/dashboard", "elements": [], "text": "Welcome"},
+    ]
+    monkeypatch.setattr(client, "snapshot", lambda *_a, **_kw: snaps.pop(0))
+    monkeypatch.setattr("moltskin.browser_cli._notify_desktop", lambda *_a: None)
+    monkeypatch.setattr("moltskin.browser_cli.time.sleep", lambda _s: None)
+
+    buf = io.StringIO()
+    sess = MoltskinBrowserSession(client, profile_id="p1", pace=False, output_stream=buf)  # type: ignore[arg-type]
+    res = sess.wait_for_human("请完成 2FA 验证", url_contains="/dashboard", timeout=10.0, poll_interval=0.1)
+    assert res["resumed"] is True
+    assert "/dashboard" in res["url"]
+    assert "[HANDOFF]" in buf.getvalue()
+    assert "[HANDOFF_RESUMED]" in buf.getvalue()
+
+    (tmp_path / ".claude").mkdir()
+    before = detect_agent_skills(home=tmp_path)
+    claude_before = next(a for a in before["agents"] if a["id"] == "claude")
+    assert claude_before["detected"] is True
+    assert claude_before["installed"] is False
+
+    install_skills(targets=["claude"], home=tmp_path, install_bin=True)
+    after = detect_agent_skills(home=tmp_path)
+    claude_after = next(a for a in after["agents"] if a["id"] == "claude")
+    assert claude_after["installed"] is True
+    assert after["bin_installed"] is True
+
 
