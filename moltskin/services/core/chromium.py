@@ -237,9 +237,11 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append(f"--accept-lang={accept_lang}")
         if LOCALE_CAPABILITY in capabilities:
             args.append(f"--{LOCALE_CAPABILITY}={browser_language}")
-        if (cross_os and target_family == "windows" and
-                SPEECH_VOICES_CAPABILITY in capabilities):
-            args.append(f"--{SPEECH_VOICES_CAPABILITY}={browser_language}")
+    if (cross_os and target_family == "windows" and
+            SPEECH_VOICES_CAPABILITY in capabilities):
+        # Always synthesize Windows speech voices on cross-OS profiles even when
+        # browser_language is unset, so macOS/Linux host voices never leak.
+        args.append(f"--{SPEECH_VOICES_CAPABILITY}={browser_language or 'en-US'}")
     if chromium_user_agent:
         args.append(f"--user-agent={chromium_user_agent}")
     if browser_window_size:
@@ -266,10 +268,11 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         args.append("--moltskin-webgl-renderer=" + renderer)
         webgpu = _webgpu_profile(chromium_webgl)
         if webgpu and WEBGPU_CAPABILITY in capabilities:
-            vendor_id, architecture, label = webgpu
+            vendor_id, architecture, _label = webgpu
             args.append("--moltskin-webgpu-vendor=" + vendor_id)
             args.append("--moltskin-webgpu-architecture=" + architecture)
-            args.append("--moltskin-webgpu-device=" + label)
+            # Keep adapter.info.device / description empty like stock Chromium 159
+            # (W3C WebGPU privacy reduction) instead of emitting non-standard strings.
         if (cross_os and target_family == "windows" and
                 WEBGL_PARAMS_CAPABILITY in capabilities):
             args.append("--moltskin-webgl-profile=windows")
