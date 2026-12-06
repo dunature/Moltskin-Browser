@@ -1608,12 +1608,13 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   background: var(--panel-2, var(--bg));
 }
 #schedulePresets .sch-tpl-ico {
-  width: 28px; height: 28px; border-radius: 7px; flex: none;
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
   display: grid; place-items: center;
-  color: var(--tc, var(--muted));
-  background: color-mix(in srgb, var(--tc, var(--muted)) 9%, transparent);
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--tc-a, #3b82f6) 0%, var(--tc-b, #2563eb) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 26%), 0 1px 2px rgb(15 23 42 / 14%);
 }
-#schedulePresets .sch-tpl-ico svg { width: 14px; height: 14px; }
+#schedulePresets .sch-tpl-ico svg { width: 16px; height: 16px; display: block; }
 #schedulePresets .sch-tpl-body {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;
 }
@@ -5507,7 +5508,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
         </div>
         <div id="schedulePresets" aria-label="快捷调度模板">
           <button type="button" class="sch-tpl" data-sch-preset="ai_patrol" title="按自然语言指令自动唤醒窗口巡检通知、私信或后台动态">
-            <span class="sch-tpl-ico" style="--tc:#2563eb"><svg class="i"><use href="#i-bolt"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#3b82f6;--tc-b:#1d4ed8">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" fill-opacity=".22" d="M12 3l2.2 5.4L20 10.6l-5.8 2.2L12 18.2l-2.2-5.4L4 10.6l5.8-2.2z"/><path d="M18.5 16v3M17 17.5h3"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">AI 智能体定时巡检</span>
               <span class="sch-tpl-sub">自然语言 · 每日 10:00 · 跑完休眠</span>
@@ -5515,7 +5518,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
           <button type="button" class="sch-tpl" data-sch-preset="custom_flow" title="依次打开指定网址、停留滑动、自动点击签到或拟人填表，支持 Webhook">
-            <span class="sch-tpl-ico" style="--tc:#475569"><svg class="i"><use href="#i-globe"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#475569;--tc-b:#1e293b">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.6" fill="currentColor" fill-opacity=".22"/><rect x="15" y="4" width="6" height="6" rx="1.6" fill="currentColor" fill-opacity=".22"/><rect x="9" y="14" width="6" height="6" rx="1.6" fill="currentColor" fill-opacity=".22"/><path d="M9 7h6M6 10v2.5A1.5 1.5 0 0 0 7.5 14H12M18 10v2.5a1.5 1.5 0 0 1-1.5 1.5H12"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">自定义多步网页任务</span>
               <span class="sch-tpl-sub">动作流 · 多时段 · 支持 Webhook</span>
@@ -5523,7 +5528,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
           <button type="button" class="sch-tpl" data-sch-preset="social_warmup" title="联动平台预置或自定义养号模板每日推进成熟天数，带随机分钟抖动">
-            <span class="sch-tpl-ico" style="--tc:#059669"><svg class="i"><use href="#i-shield"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#10b981;--tc-b:#047857">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v-9"/><path fill="currentColor" fill-opacity=".22" d="M12 11c0-4.2 3.1-7 7.5-7 0 4.4-2.8 7-7.5 7z"/><path fill="currentColor" fill-opacity=".22" d="M12 14c0-3.4-2.5-5.8-6.5-5.8 0 3.6 2.3 5.8 6.5 5.8z"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">社媒阶梯自动养号</span>
               <span class="sch-tpl-sub">每日 11:00 ±15m · 自动休眠</span>
@@ -5531,7 +5538,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
           <button type="button" class="sch-tpl" data-sch-preset="morning_launch" title="工作日早班按错峰秒数依次唤醒指定分组窗口，避免瞬时并发拥堵">
-            <span class="sch-tpl-ico" style="--tc:#4f46e5"><svg class="i"><use href="#i-play"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#f59e0b;--tc-b:#d97706">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v3M5.6 7.6l2.1 2.1M18.4 7.6l-2.1 2.1M3 17h18"/><path fill="currentColor" fill-opacity=".24" d="M7 17a5 5 0 0 1 10 0z"/><path d="M6 20h12"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">早间错峰批量开窗</span>
               <span class="sch-tpl-sub">工作日 09:00 · 错峰启动</span>
@@ -5539,7 +5548,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
           <button type="button" class="sch-tpl" data-sch-preset="night_hibernate" title="夜间自动保存打开标签页与登录 Cookie 换出至磁盘，释放内存">
-            <span class="sch-tpl-ico" style="--tc:#64748b"><svg class="i"><use href="#i-layers"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#6366f1;--tc-b:#4338ca">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" fill-opacity=".22" d="M20 14.5A8 8 0 1 1 9.5 4a6.4 6.4 0 0 0 10.5 10.5z"/><path d="M15.5 5.5h3.5l-3.5 4h3.5"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">夜间智能休眠省内存</span>
               <span class="sch-tpl-sub">每日 23:30 · 留态释放内存</span>
@@ -5547,7 +5558,9 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
           <button type="button" class="sch-tpl" data-sch-preset="proxy_patrol" title="按固定间隔批量检测代理连通性、延迟与出口 IP 变动">
-            <span class="sch-tpl-ico" style="--tc:#0891b2"><svg class="i"><use href="#i-refresh"/></svg></span>
+            <span class="sch-tpl-ico" style="--tc-a:#06b6d4;--tc-b:#0e7490">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><circle cx="12" cy="15.5" r="2" fill="currentColor" fill-opacity=".3"/><path d="M13.4 14.1L17 10.5"/><path d="M6.5 19.5h11"/></svg>
+            </span>
             <span class="sch-tpl-body">
               <span class="sch-tpl-title">代理池定时测速巡检</span>
               <span class="sch-tpl-sub">每 60 分钟 · 连通性与延迟</span>
