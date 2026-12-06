@@ -886,6 +886,16 @@ def favicon_png(request: Request):
     return FileResponse(config.WEB_DIR / name, media_type="image/png")
 
 
+@app.get("/assets/agents/{name}.png")
+def agent_icon_png(name: str):
+    if name not in ("antigravity", "claude", "cursor", "codex"):
+        raise HTTPException(404)
+    path = config.WEB_DIR / "assets" / "agents" / f"{name}.png"
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/fonts/{name}")
 def font(name: str):
     path = config.WEB_DIR / "fonts" / name

@@ -543,7 +543,8 @@
   background: color-mix(in srgb, var(--ag-c, #2563eb) 8%, transparent);
   vertical-align: middle;
 }
-.ag-ctrl-tag svg { width: 16px; height: 16px; flex: none; border-radius: 4px; display: block; }
+.ag-ctrl-tag svg,
+.ag-ctrl-tag img.ag-ctrl-icon { width: 17px; height: 17px; flex: none; border-radius: 4px; display: block; object-fit: contain; }
 .ag-ctrl-tag .ag-ctrl-time {
   font-weight: 450; opacity: .78;
 }
@@ -15254,27 +15255,27 @@ const AGENT_CTRL_META = {
   antigravity: {
     label: "Antigravity",
     color: "#2563eb",
-    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="agLogoG" x1="15%" y1="90%" x2="85%" y2="10%"><stop offset="0%" stop-color="#3b82f6"/><stop offset="38%" stop-color="#22c55e"/><stop offset="68%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#ef4444"/></linearGradient></defs><rect x="0.75" y="0.75" width="22.5" height="22.5" rx="5.5" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/><path d="M5.4 18.4c2.4-1.2 4.1-5.2 6.6-12.5 2.5 7.3 4.2 11.3 6.6 12.5-2.6-1.4-4.5-4.3-6.6-4.3s-4 2.9-6.6 4.3z" fill="url(#agLogoG)"/></svg>`,
+    svg: `<img class="ag-ctrl-icon" src="/assets/agents/antigravity.png" alt="Antigravity">`,
   },
   claude: {
     label: "Claude",
     color: "#d97757",
-    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5.5" fill="#d97757"/><g stroke="#ffffff" stroke-width="1.85" stroke-linecap="round"><line x1="12" y1="4.4" x2="12" y2="19.6"/><line x1="4.4" y1="12" x2="19.6" y2="12"/><line x1="6.6" y1="6.6" x2="17.4" y2="17.4"/><line x1="17.4" y1="6.6" x2="6.6" y2="17.4"/><line x1="8.8" y1="5.1" x2="15.2" y2="18.9"/><line x1="15.2" y1="5.1" x2="8.8" y2="18.9"/><line x1="5.1" y1="8.8" x2="18.9" y2="15.2"/><line x1="18.9" y1="8.8" x2="5.1" y2="15.2"/></g><circle cx="12" cy="12" r="2.2" fill="#ffffff"/></svg>`,
+    svg: `<img class="ag-ctrl-icon" src="/assets/agents/claude.png" alt="Claude">`,
   },
   codex: {
     label: "Codex",
     color: "#10a37f",
-    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5.5" fill="#10a37f"/><g fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.2"/><path d="M12 5.2a3.4 3.4 0 0 1 5.9 2.3l-2.9 5"/><path d="M17.9 8.6a3.4 3.4 0 0 1 0 6.8h-5.8"/><path d="M17.9 15.4a3.4 3.4 0 0 1-5.9 3.4l-2.9-5"/><path d="M12 18.8a3.4 3.4 0 0 1-5.9-2.3l2.9-5"/><path d="M6.1 15.4a3.4 3.4 0 0 1 0-6.8h5.8"/><path d="M6.1 8.6a3.4 3.4 0 0 1 5.9-3.4l2.9 5"/></g></svg>`,
+    svg: `<img class="ag-ctrl-icon" src="/assets/agents/codex.png" alt="Codex">`,
   },
   cursor: {
     label: "Cursor",
     color: "#18181b",
-    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5.5" fill="#111111"/><polygon points="12,4.2 19,8.2 19,15.8 12,19.8 5,15.8 5,8.2" fill="#3f3f46"/><polygon points="12,12 19,8.2 19,15.8 12,19.8" fill="#71717a"/><polygon points="5.6,8.6 18.4,8.6 12,12.2 12,19.2 10.6,12.6" fill="#ffffff"/></svg>`,
+    svg: `<img class="ag-ctrl-icon" src="/assets/agents/cursor.png" alt="Cursor">`,
   },
   moltskin: {
     label: "内置中控",
     color: "#4f46e5",
-    svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5.5" fill="#4f46e5"/><circle cx="9.2" cy="12" r="1.9" fill="#ffffff"/><circle cx="14.8" cy="12" r="1.9" fill="#ffffff"/></svg>`,
+    svg: `<img class="ag-ctrl-icon" src="/logo-browser.png" alt="Moltskin">`,
   },
   cli: {
     label: "CLI",
