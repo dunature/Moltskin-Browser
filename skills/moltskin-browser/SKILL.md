@@ -15,14 +15,20 @@ For high-frequency platforms (**YouTube, X, TikTok, Reddit, Amazon, Xiaohongshu,
 # List all built-in platform CLIs + detected host official CLIs (e.g. douyin-open-cli, gh)
 moltskin-browser site list
 
-# One-line structured platform queries on isolated multi-account profiles
-moltskin-browser site youtube search "AI agent" --profile "YouTube · 频道主号" --limit 8
-moltskin-browser site x search "moltskin" --limit 8
-moltskin-browser site tiktok search "ai tools" --limit 8
+# One-line structured platform queries & vertical commands
+moltskin-browser site youtube search "AI agent" --profile "YouTube · 频道主号" --limit 5
+moltskin-browser site youtube transcript "https://www.youtube.com/watch?v=FwOTs4UxQS4"
+moltskin-browser site youtube comments "https://www.youtube.com/watch?v=FwOTs4UxQS4" --limit 8
 moltskin-browser site amazon search "usb c hub" --limit 8
+moltskin-browser site amazon product B09B8V1LZ3
+moltskin-browser site x search "moltskin" --limit 8
+moltskin-browser site x profile "@elonmusk" --limit 5
+moltskin-browser site x thread "https://x.com/user/status/123456"
+moltskin-browser site tiktok profile "@tiktok" --limit 6
 moltskin-browser site xhs search "效率工具" --limit 8
+moltskin-browser site xhs note "https://www.xiaohongshu.com/explore/..."
+moltskin-browser site github repo yushui2022/Moltskin-Browser
 moltskin-browser site hn top --limit 10
-moltskin-browser site github trending --limit 8
 ```
 
 ```bash

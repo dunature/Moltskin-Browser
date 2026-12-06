@@ -1031,6 +1031,19 @@ def _cmd_site(args: argparse.Namespace) -> int:
         return 0
 
     query = " ".join(args.query or []).strip()
+    # Try sub-second Tier-1 public API fast path before connecting to local daemon
+    if not args.profile and not args.proxy:
+        fast = site_cli._try_direct_fast_path(
+            (args.platform or "").strip().lower(),
+            (args.action or "").strip().lower(),
+            query,
+            args.limit,
+            t0=time.monotonic(),
+        )
+        if fast is not None:
+            print(json.dumps(fast, ensure_ascii=False, indent=2))
+            return 0
+
     agent_src = detect_caller_agent(getattr(args, "agent", None)) or "cli"
     with MoltskinClient(base_url=args.base_url, token=args.token, agent_source=agent_src) as client:
         session = MoltskinBrowserSession(client, pace=not args.fast)
