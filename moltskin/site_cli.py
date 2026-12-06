@@ -135,7 +135,7 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     "amazon": {
         "label": "Amazon",
         "actions": ("search", "product"),
-        "default_profile": "Amazon · US 店",
+        "default_profile": "cli-amazon",
         "examples": [
             'moltskin-browser site amazon search "usb c hub" --limit 8',
             'moltskin-browser site amazon product B09B8V1LZ3',
