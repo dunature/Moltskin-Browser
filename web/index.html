@@ -4281,34 +4281,36 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 }
 .agent-composer textarea::placeholder { color: #94a3b8; }
 .agent-composer-bar {
-  display: flex; align-items: center; gap: 5px; padding: 4px 9px 8px;
-  flex-wrap: wrap; min-width: 0;
+  display: flex; align-items: center; gap: 6px; padding: 4px 10px 9px 8px;
+  flex-wrap: nowrap; min-width: 0;
 }
 .agent-model-select {
-  height: 26px; border: 0; border-radius: 7px; background: transparent; color: #475569;
-  font-size: 11.5px; font-weight: 540; padding: 0 17px 0 6px; cursor: pointer; appearance: none; -webkit-appearance: none;
-  flex: 1 1 92px; max-width: 156px; min-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  height: 26px; border: 0; border-radius: 7px; background: transparent; color: #334155;
+  font-size: 12px; font-weight: 560; padding: 0 18px 0 7px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  flex: 0 1 auto; min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 3px center; background-size: 12px;
+  background-repeat: no-repeat; background-position: right 4px center; background-size: 12px;
   transition: background-color .12s, color .12s;
 }
 .agent-model-select:hover { background-color: #f1f5f9; color: #0f172a; }
 .agent-model-select:focus { outline: none; box-shadow: var(--ag-ring); }
-.agent-bar-sep { width: 1px; height: 12px; background: #e2e5ec; flex-shrink: 0; }
-.agent-modes {
-  display: inline-flex; align-items: center; height: 26px; gap: 1px; padding: 2px;
-  border-radius: 8px; background: #f1f3f6; border: 1px solid rgba(15, 23, 42, .04); flex-shrink: 0;
+.agent-mode-wrap {
+  position: relative; display: inline-flex; align-items: center; height: 26px;
+  border-radius: 7px; color: #64748b; flex-shrink: 0;
+  transition: background-color .12s, color .12s;
 }
-.agent-modes button {
-  height: 20px; border: 0; border-radius: 6px; background: transparent; color: #64748b;
-  font-size: 11px; font-weight: 520; cursor: pointer; white-space: nowrap; padding: 0 7px;
-  transition: color .14s, background .14s, box-shadow .14s;
+.agent-mode-wrap:hover { background-color: #f1f5f9; color: #0f172a; }
+.agent-mode-wrap > .i {
+  position: absolute; left: 7px; width: 12.5px; height: 12.5px; pointer-events: none; color: currentColor; opacity: .78;
 }
-.agent-modes button:hover { color: #0f172a; }
-.agent-modes button.active {
-  background: #ffffff; color: #0f172a; font-weight: 590;
-  box-shadow: 0 1px 2.5px rgb(15 23 42 / 8%), 0 0 0 0.5px rgb(15 23 42 / 5%);
+.agent-mode-select {
+  height: 26px; border: 0; border-radius: 7px; background: transparent; color: inherit;
+  font-size: 11.5px; font-weight: 520; padding: 0 18px 0 23px; cursor: pointer;
+  appearance: none; -webkit-appearance: none; white-space: nowrap;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 4px center; background-size: 12px;
 }
+.agent-mode-select:focus { outline: none; box-shadow: var(--ag-ring); }
 .agent-composer-spacer { flex: 1 1 0; min-width: 2px; }
 .agent-composer-actions {
   display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-shrink: 0;
@@ -4355,11 +4357,6 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .agent-pin-add:hover { border-color: #cfd5df; background: #f8fafc; color: #0f172a; }
 .agent-composer textarea { padding: 8px 14px 6px; font-size: 13.5px; }
 .agent-composer textarea::placeholder { color: #a1abb9; }
-.agent-composer-bar { padding: 4px 10px 9px 8px; gap: 6px; }
-.agent-model-select { font-weight: 560; color: #334155; }
-.agent-bar-sep { height: 14px; background: #e8ebf0; }
-.agent-modes { background: #f3f5f8; border-color: transparent; }
-.agent-modes button { color: #6b7686; }
 .agent-voice-btn { background: transparent; color: #64748b; box-shadow: none; }
 .agent-voice-btn:hover { background: #f1f4f8; color: #0f172a; transform: none; }
 .agent-voice-btn.recording { background: #fee2e2; color: #dc2626; }
@@ -4706,22 +4703,14 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 :root[data-mode="dark"] .agent-voice-btn { background: transparent; color: var(--muted); }
 :root[data-mode="dark"] .agent-voice-btn:hover { background: rgb(255 255 255 / 6%); color: var(--text); }
 :root[data-mode="dark"] .agent-send-btn { background: rgb(255 255 255 / 7%); color: #64748b; }
-:root[data-mode="dark"] .agent-modes { background: rgb(255 255 255 / 5%); }
 :root[data-mode="dark"] .agent-pin-chip,
 :root[data-mode="dark"] .agent-at-btn {
   background: #1e293b; border-color: #334155; color: #cbd5e1;
 }
 :root[data-mode="dark"] .agent-model-select { color: #cbd5e1; }
 :root[data-mode="dark"] .agent-model-select:hover { background-color: #1f2a3c; color: #f8fafc; }
-:root[data-mode="dark"] .agent-bar-sep { background: #2a3648; }
-:root[data-mode="dark"] .agent-modes {
-  background: #0f151f; border-color: #273244;
-}
-:root[data-mode="dark"] .agent-modes button { color: #94a3b8; }
-:root[data-mode="dark"] .agent-modes button:hover { color: #e2e8f0; }
-:root[data-mode="dark"] .agent-modes button.active {
-  background: #243146; color: #f8fafc; box-shadow: 0 0 0 1px #334155;
-}
+:root[data-mode="dark"] .agent-mode-wrap { color: #94a3b8; }
+:root[data-mode="dark"] .agent-mode-wrap:hover { background-color: #1f2a3c; color: #f8fafc; }
 :root[data-mode="dark"] .agent-send-btn {
   background: #243146; color: #94a3b8;
 }
@@ -7240,13 +7229,15 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
             <option value="deepseek-chat">DeepSeek V4.1 Flash</option>
             <option value="deepseek-reasoner">DeepSeek R1</option>
           </select>
-          <span class="agent-bar-sep" aria-hidden="true"></span>
-          <div class="agent-modes" id="agentModeBar" role="radiogroup" aria-label="安全执行模式">
-            <button type="button" data-agent-mode="confirm_account" class="active" title="操作账号与最终发布前均需人工审批">审批模式</button>
-            <button type="button" data-agent-mode="confirm_publish" title="开窗与拟稿自动执行，仅在最终发布前确认">自动模式</button>
-            <button type="button" data-agent-mode="auto" title="Solo 全自主并发执行，全程无需人工介入">Solo模式</button>
-          </div>
           <span class="agent-composer-spacer"></span>
+          <div class="agent-mode-wrap" id="agentModeWrap" title="操作账号与最终发布前均需人工审批">
+            <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+            <select class="agent-mode-select" id="agentModeSelect" aria-label="安全执行模式">
+              <option value="confirm_account">审批模式</option>
+              <option value="confirm_publish">自动模式</option>
+              <option value="auto">Solo模式</option>
+            </select>
+          </div>
           <div class="agent-composer-actions">
             <button type="button" class="agent-voice-btn" id="agentVoiceBtn" title="语音输入指令" aria-label="语音输入">
               <svg class="voice-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -16248,12 +16239,13 @@ function renderComposerModelSelect() {
     const opts = models.map((m) => `<option value="${esc(p.id + "::" + m.id)}">${esc(m.label || m.id)}</option>`).join("");
     return `<optgroup label="${esc(p.name)}">${opts}</optgroup>`;
   }).join("");
-  const moreHtml = `<optgroup label="更多模型接口"><option value="__configure_new__">+ 接入 / 切换其他模型 API…</option></optgroup>`;
+  const moreHtml = `<optgroup label="更多模型接口"><option value="__configure_new__">+ 配置其他模型 API…</option></optgroup>`;
   sel.innerHTML = groupsHtml + moreHtml;
   const targetVal = `${agentState.provider}::${agentState.model}`;
   if ([...sel.options].some((o) => o.value === targetVal)) {
     sel.value = targetVal;
   }
+  sel.title = sel.options[sel.selectedIndex]?.text || "";
 }
 
 function syncProviderFormScope(scope, providerId, preferredModel = "") {
@@ -16367,9 +16359,12 @@ function renderAgentWelcomeState(advance = false) {
 }
 
 function syncAgentModeUI() {
-  document.querySelectorAll("#agentModeBar button[data-agent-mode]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.agentMode === agentState.mode);
-  });
+  if ($("agentModeSelect")) {
+    $("agentModeSelect").value = agentState.mode;
+  }
+  if ($("agentModeWrap")) {
+    $("agentModeWrap").title = AGENT_MODE_HINTS[agentState.mode] || "安全执行模式";
+  }
   if ($("agentModeHint")) $("agentModeHint").textContent = AGENT_MODE_HINTS[agentState.mode] || "";
   if ($("sAgentDefaultMode")) {
     $("sAgentDefaultMode").value = agentState.mode;
@@ -17657,13 +17652,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-document.querySelectorAll("#agentModeBar button[data-agent-mode]").forEach((btn) => {
-  btn.onclick = async () => {
-    agentState.mode = btn.dataset.agentMode;
+if ($("agentModeSelect")) {
+  $("agentModeSelect").onchange = async (e) => {
+    agentState.mode = e.target.value;
     syncAgentModeUI();
     try { await api("/agent/config", { method: "PUT", body: JSON.stringify({ mode: agentState.mode }) }); } catch (_) {}
   };
-});
+}
 
 $("agentModelSelect").onchange = async (e) => {
   const rawVal = e.target.value;
