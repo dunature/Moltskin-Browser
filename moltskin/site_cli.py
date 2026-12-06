@@ -1,12 +1,11 @@
-"""High-speed, vertically specialized Platform CLI adapters for `moltskin-browser site`.
+"""High-speed, 12-Platform Multi-Account CLI adapters for `moltskin-browser site`.
 
 Two-tier execution for maximum speed and token efficiency (~90% fewer tokens):
-- Tier 1 (Direct API fast path, ~200–400ms): HN top/search, GitHub search/repo.
+- Tier 1 (Direct API fast path, ~200–600ms): HN top/search, GitHub search/repo,
+  Bilibili hot/video.
 - Tier 2 (Fast isolated browser path, ~0.8–1.5s): non-blocking tab navigation
-  (`wait=False`) + tight 200ms polling + embedded JSON / targeted DOM extraction
-  for YouTube (search, trending, transcript, comments), Amazon (search, product),
-  X (search, home, thread, profile), TikTok (search, feed, profile),
-  Xiaohongshu (search, explore, note), Reddit (search, hot), GitHub trending.
+  (`wait=False`) + tight 200ms polling + targeted isolated-world extraction
+  across 12 major platforms (36 vertical actions) with optional `--format json|md|table`.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import re
 import shutil
 import time
 from typing import Any
-from urllib.parse import quote_plus
+from urllib.parse import quote, quote_plus
 from urllib.request import Request, urlopen
 
 
@@ -36,6 +35,22 @@ EXTERNAL_CLIS: tuple[dict[str, str], ...] = (
 )
 
 
+PLATFORM_ALIASES: dict[str, str] = {
+    "yt": "youtube",
+    "twitter": "x",
+    "ig": "instagram",
+    "ins": "instagram",
+    "bili": "bilibili",
+    "dy": "douyin",
+    "xiaohongshu": "xhs",
+    "red": "xhs",
+    "gh": "github",
+    "hackernews": "hn",
+    "amz": "amazon",
+    "li": "linkedin",
+}
+
+
 SITE_SPECS: dict[str, dict[str, Any]] = {
     "youtube": {
         "label": "YouTube",
@@ -45,15 +60,6 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site youtube search "AI agent" --limit 5',
             'moltskin-browser site youtube transcript "https://www.youtube.com/watch?v=FwOTs4UxQS4"',
             'moltskin-browser site youtube comments "https://www.youtube.com/watch?v=FwOTs4UxQS4" --limit 8',
-        ],
-    },
-    "amazon": {
-        "label": "Amazon",
-        "actions": ("search", "product"),
-        "default_profile": "Amazon · US 店",
-        "examples": [
-            'moltskin-browser site amazon search "usb c hub" --limit 8',
-            'moltskin-browser site amazon product B09B8V1LZ3',
         ],
     },
     "x": {
@@ -75,6 +81,46 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site tiktok profile "@tiktok" --limit 6',
         ],
     },
+    "instagram": {
+        "label": "Instagram",
+        "actions": ("profile", "search", "post"),
+        "default_profile": "Instagram · 视觉种草号",
+        "examples": [
+            'moltskin-browser site instagram profile "@instagram" --limit 6',
+            'moltskin-browser site ig search "minimalist" --limit 8',
+            'moltskin-browser site ig post "https://www.instagram.com/p/..."',
+        ],
+    },
+    "linkedin": {
+        "label": "LinkedIn",
+        "actions": ("search", "jobs", "profile"),
+        "default_profile": "LinkedIn · B2B 品牌号",
+        "examples": [
+            'moltskin-browser site linkedin search "AI founder" --limit 8',
+            'moltskin-browser site linkedin jobs "AI Engineer" --limit 8',
+            'moltskin-browser site linkedin profile "https://www.linkedin.com/in/..."',
+        ],
+    },
+    "bilibili": {
+        "label": "Bilibili (B站)",
+        "actions": ("hot", "search", "video", "comments"),
+        "default_profile": "cli-bilibili",
+        "examples": [
+            'moltskin-browser site bilibili hot --limit 8 --format table',
+            'moltskin-browser site bili search "Claude Code" --limit 8',
+            'moltskin-browser site bili video BV1xx411c7mD',
+        ],
+    },
+    "douyin": {
+        "label": "抖音 (Douyin)",
+        "actions": ("hot", "search", "profile"),
+        "default_profile": "cli-douyin",
+        "examples": [
+            'moltskin-browser site douyin hot --limit 8',
+            'moltskin-browser site dy search "AI Agent" --limit 8',
+            'moltskin-browser site dy profile "https://www.douyin.com/user/..."',
+        ],
+    },
     "xhs": {
         "label": "小红书 (Xiaohongshu)",
         "actions": ("search", "explore", "note"),
@@ -82,6 +128,15 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
         "examples": [
             'moltskin-browser site xhs search "效率工具" --limit 8',
             'moltskin-browser site xhs note "https://www.xiaohongshu.com/explore/..."',
+        ],
+    },
+    "amazon": {
+        "label": "Amazon",
+        "actions": ("search", "product"),
+        "default_profile": "Amazon · US 店",
+        "examples": [
+            'moltskin-browser site amazon search "usb c hub" --limit 8',
+            'moltskin-browser site amazon product B09B8V1LZ3',
         ],
     },
     "reddit": {
@@ -108,27 +163,37 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
         "actions": ("top", "search"),
         "default_profile": "agent-hn",
         "examples": [
-            'moltskin-browser site hn top --limit 10',
+            'moltskin-browser site hn top --limit 10 --format table',
             'moltskin-browser site hn search "chromium" --limit 8',
         ],
     },
 }
 
 
+def resolve_platform(platform: str) -> str:
+    p = (platform or "").strip().lower()
+    return PLATFORM_ALIASES.get(p, p)
+
+
 # ---------------------------------------------------------------------------
-# Tier 1: Direct Public JSON Fast Path (~200–400ms, zero browser render wait)
+# Tier 1: Direct Public JSON Fast Path (~200–600ms, zero browser render wait)
 # ---------------------------------------------------------------------------
 
-def _http_get_json(url: str, timeout: float = 8.0) -> Any:
-    req = Request(
-        url,
-        headers={
-            "User-Agent": "Moltskin-CLI/1.0 (+https://github.com/yushui2022/Moltskin-Browser)",
-            "Accept": "application/json",
-        },
-    )
+def _http_get_json(url: str, timeout: float = 8.0, headers: dict[str, str] | None = None) -> Any:
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+    }
+    if headers:
+        hdrs.update(headers)
+    req = Request(url, headers=hdrs)
     with urlopen(req, timeout=timeout) as resp:  # noqa: S310
         return json.loads(resp.read().decode("utf-8"))
+
+
+def _extract_bvid(q: str) -> str:
+    m = re.search(r"(BV[0-9A-Za-z]{10})", q or "")
+    return m.group(1) if m else (q or "").strip()
 
 
 def _try_direct_fast_path(
@@ -140,12 +205,14 @@ def _try_direct_fast_path(
     t0: float,
 ) -> dict[str, Any] | None:
     """Return fast-path structured JSON for public API endpoints, or None."""
+    p = resolve_platform(platform)
+    a = (action or "").strip().lower()
     lim = max(1, min(30, int(limit or 8)))
     q = (query or "").strip()
 
     try:
-        if platform == "hn" and action in ("top", "search"):
-            if action == "top":
+        if p == "hn" and a in ("top", "search"):
+            if a == "top":
                 api_url = f"https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage={lim}"
             else:
                 api_url = f"https://hn.algolia.com/api/v1/search?query={quote_plus(q)}&tags=story&hitsPerPage={lim}"
@@ -157,13 +224,12 @@ def _try_direct_fast_path(
                     "points": h.get("points") or 0,
                     "comments": h.get("num_comments") or 0,
                     "url": h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID', '')}",
-                    "hn_url": f"https://news.ycombinator.com/item?id={h.get('objectID', '')}",
                 }
                 for h in (data.get("hits") or [])[:lim]
             ]
             return {
                 "platform": "hn",
-                "action": action,
+                "action": a,
                 "query": q,
                 "mode": "fast_api",
                 "elapsed_ms": int((time.monotonic() - t0) * 1000),
@@ -171,7 +237,65 @@ def _try_direct_fast_path(
                 "items": items,
             }
 
-        if platform == "github" and action == "search":
+        if p == "bilibili" and a == "hot":
+            data = _http_get_json(
+                f"https://api.bilibili.com/x/web-interface/popular?ps={lim}&pn=1",
+                headers={"Referer": "https://www.bilibili.com/"},
+            )
+            raw_list = (data.get("data") or {}).get("list") or []
+            if raw_list:
+                items = [
+                    {
+                        "bvid": it.get("bvid") or "",
+                        "title": (it.get("title") or "").strip(),
+                        "author": (it.get("owner") or {}).get("name") or "",
+                        "views": (it.get("stat") or {}).get("view") or 0,
+                        "likes": (it.get("stat") or {}).get("like") or 0,
+                        "url": f"https://www.bilibili.com/video/{it.get('bvid', '')}",
+                    }
+                    for it in raw_list[:lim]
+                ]
+                return {
+                    "platform": "bilibili",
+                    "action": "hot",
+                    "query": "",
+                    "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                    "count": len(items),
+                    "items": items,
+                }
+
+        if p == "bilibili" and a == "video":
+            bvid = _extract_bvid(q)
+            data = _http_get_json(
+                f"https://api.bilibili.com/x/web-interface/view?bvid={quote_plus(bvid)}",
+                headers={"Referer": "https://www.bilibili.com/"},
+            )
+            v = data.get("data") or {}
+            if v.get("bvid"):
+                stat = v.get("stat") or {}
+                return {
+                    "platform": "bilibili",
+                    "action": "video",
+                    "query": bvid,
+                    "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                    "video": {
+                        "bvid": v.get("bvid"),
+                        "title": v.get("title") or "",
+                        "author": (v.get("owner") or {}).get("name") or "",
+                        "duration_sec": v.get("duration") or 0,
+                        "views": stat.get("view") or 0,
+                        "likes": stat.get("like") or 0,
+                        "coins": stat.get("coin") or 0,
+                        "favorites": stat.get("favorite") or 0,
+                        "replies": stat.get("reply") or 0,
+                        "desc": (v.get("desc") or "")[:400],
+                        "url": f"https://www.bilibili.com/video/{v.get('bvid')}",
+                    },
+                }
+
+        if p == "github" and a == "search":
             api_url = f"https://api.github.com/search/repositories?q={quote_plus(q)}&sort=stars&per_page={lim}"
             data = _http_get_json(api_url)
             items = [
@@ -195,7 +319,7 @@ def _try_direct_fast_path(
                 "items": items,
             }
 
-        if platform == "github" and action == "repo":
+        if p == "github" and a == "repo":
             slug = re.sub(r"^https?://github\.com/", "", q).strip("/")
             parts = [s for s in slug.split("/") if s]
             if len(parts) < 2:
@@ -241,16 +365,12 @@ def _try_direct_fast_path(
 
 def _normalize_yt_url(q: str) -> str:
     s = (q or "").strip()
-    if s.startswith("http"):
-        return s
-    return f"https://www.youtube.com/watch?v={s}"
+    return s if s.startswith("http") else f"https://www.youtube.com/watch?v={s}"
 
 
 def _normalize_amazon_product_url(q: str) -> str:
     s = (q or "").strip()
-    if s.startswith("http"):
-        return s
-    return f"https://www.amazon.com/dp/{s}"
+    return s if s.startswith("http") else f"https://www.amazon.com/dp/{s}"
 
 
 def _normalize_handle(q: str) -> str:
@@ -259,7 +379,7 @@ def _normalize_handle(q: str) -> str:
 
 def build_site_url(platform: str, action: str, query: str = "") -> str:
     """Resolve the direct target URL for a `(platform, action, query)` triple."""
-    p = (platform or "").strip().lower()
+    p = resolve_platform(platform)
     a = (action or "").strip().lower()
     q = (query or "").strip()
     enc = quote_plus(q)
@@ -292,6 +412,36 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return "https://www.tiktok.com/"
         if a == "profile":
             return f"https://www.tiktok.com/@{_normalize_handle(q)}"
+    elif p == "instagram":
+        if a == "profile":
+            return f"https://www.instagram.com/{_normalize_handle(q)}/"
+        if a == "search":
+            tag = re.sub(r"[^0-9A-Za-z_\u4e00-\u9fff]", "", q.lstrip("#"))
+            return f"https://www.instagram.com/explore/tags/{quote(tag)}/" if tag else "https://www.instagram.com/explore/"
+        if a == "post":
+            return q if q.startswith("http") else f"https://www.instagram.com/p/{q.strip('/')}/"
+    elif p == "linkedin":
+        if a == "search":
+            return f"https://www.linkedin.com/search/results/all/?keywords={enc}"
+        if a == "jobs":
+            return f"https://www.linkedin.com/jobs/search/?keywords={enc}"
+        if a == "profile":
+            return q if q.startswith("http") else f"https://www.linkedin.com/in/{q.strip('/')}/"
+    elif p == "bilibili":
+        if a == "hot":
+            return "https://www.bilibili.com/v/popular/all"
+        if a == "search":
+            return f"https://search.bilibili.com/all?keyword={enc}"
+        if a in ("video", "comments"):
+            bvid = _extract_bvid(q)
+            return q if q.startswith("http") else f"https://www.bilibili.com/video/{bvid}"
+    elif p == "douyin":
+        if a == "hot":
+            return "https://www.douyin.com/hot"
+        if a == "search":
+            return f"https://www.douyin.com/search/{quote(q)}"
+        if a == "profile":
+            return q if q.startswith("http") else f"https://www.douyin.com/user/{q.strip('/')}"
     elif p == "xhs":
         if a == "search":
             return f"https://www.xiaohongshu.com/search_result?keyword={enc}"
@@ -324,7 +474,7 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
 def _extractor_js(platform: str, action: str, limit: int) -> str:
     """Return an isolated-world JS snippet (sync or async) for structured extraction."""
     lim = max(1, min(30, int(limit or 8)))
-    p = platform.lower()
+    p = resolve_platform(platform)
     a = action.lower()
 
     if p == "youtube" and a == "transcript":
@@ -382,14 +532,12 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   window.scrollBy(0, 700);
   const lim = {lim};
   const out = [];
-  const rows = document.querySelectorAll('ytd-comment-thread-renderer');
-  for (const el of rows) {{
+  for (const el of document.querySelectorAll('ytd-comment-thread-renderer')) {{
     if (out.length >= lim) break;
     const author = (el.querySelector('#author-text')?.textContent || '').trim();
     const text = (el.querySelector('#content-text')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 280);
     const likes = (el.querySelector('#vote-count-middle')?.textContent || '').trim();
-    if (!text) continue;
-    out.push({{ author, text, likes }});
+    if (text) out.push({{ author, text, likes }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
 }})()"""
@@ -398,8 +546,7 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
         return f"""(() => {{
   const lim = {lim};
   const out = [];
-  const cards = document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer');
-  for (const el of cards) {{
+  for (const el of document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer')) {{
     if (out.length >= lim) break;
     const a = el.querySelector('a#video-title, a#video-title-link');
     if (!a) continue;
@@ -412,6 +559,121 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     out.push({{ title, author: ch, duration: dur, meta, url: href }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "instagram" and a == "profile":
+        return f"""(() => {{
+  const lim = {lim};
+  const header = document.querySelector('header');
+  const name = (header?.querySelector('h2, h1')?.textContent || '').trim();
+  const stats = Array.from(header?.querySelectorAll('ul li, section ul li') || []).map(li => li.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  const bio = (header?.querySelector('section > div:last-child, span[dir="auto"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]')) {{
+    if (out.length >= lim) break;
+    if (!a.href || seen.has(a.href)) continue;
+    seen.add(a.href);
+    const alt = (a.querySelector('img')?.getAttribute('alt') || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    out.push({{ title: alt || a.pathname, url: a.href }});
+  }}
+  const loginWall = /accounts\\/login/i.test(location.pathname);
+  return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: {{ name, stats, bio }}, items: out }};
+}})()"""
+
+    if p == "instagram":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]')) {{
+    if (out.length >= lim) break;
+    if (!a.href || seen.has(a.href)) continue;
+    seen.add(a.href);
+    const alt = (a.querySelector('img')?.getAttribute('alt') || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    out.push({{ title: alt || a.pathname, url: a.href }});
+  }}
+  const loginWall = /accounts\\/login/i.test(location.pathname);
+  return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
+}})()"""
+
+    if p == "linkedin" and a == "profile":
+        return """(() => {
+  const name = (document.querySelector('h1')?.textContent || '').trim();
+  const headline = (document.querySelector('.text-body-medium, [data-generated-suggestion-target]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
+  const loc = (document.querySelector('.text-body-small.inline')?.textContent || '').trim();
+  const loginWall = /login|authwall|checkpoint/i.test(location.pathname);
+  return { url: location.href, title: document.title, login_required: loginWall, profile_meta: name ? { name, headline, location: loc } : null };
+})()"""
+
+    if p == "linkedin":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  const sel = 'li.reusable-search__result-container, div.job-search-card, li.jobs-search-results__list-item';
+  for (const el of document.querySelectorAll(sel)) {{
+    if (out.length >= lim) break;
+    const a = el.querySelector('a[href*="/in/"], a[href*="/company/"], a[href*="/jobs/view/"], a.base-card__full-link');
+    const title = (el.querySelector('h3, .entity-result__title-text a, .job-card-list__title')?.textContent || a?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    const sub = (el.querySelector('h4, .entity-result__primary-subtitle, .artdeco-entity-lockup__subtitle')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    const href = a?.href || '';
+    if (!title || (href && seen.has(href))) continue;
+    if (href) seen.add(href);
+    out.push({{ title, meta: sub, url: href }});
+  }}
+  const loginWall = /login|authwall|checkpoint/i.test(location.pathname);
+  return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
+}})()"""
+
+    if p == "bilibili" and a == "comments":
+        return f"""(() => {{
+  window.scrollBy(0, 750);
+  const lim = {lim};
+  const out = [];
+  for (const el of document.querySelectorAll('.reply-item, .list-item')) {{
+    if (out.length >= lim) break;
+    const author = (el.querySelector('.user-name, .name')?.textContent || '').trim();
+    const text = (el.querySelector('.reply-content, .text')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 240);
+    const likes = (el.querySelector('.reply-like span, .like span')?.textContent || '').trim();
+    if (text) out.push({{ author, text, likes }});
+  }}
+  return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "bilibili":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  for (const el of document.querySelectorAll('.bili-video-card, .video-card')) {{
+    if (out.length >= lim) break;
+    const a = el.querySelector('a[href*="/video/BV"]');
+    if (!a || !a.href || seen.has(a.href)) continue;
+    seen.add(a.href);
+    const title = (el.querySelector('.bili-video-card__info--tit, .video-name')?.textContent || a.getAttribute('title') || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+    const author = (el.querySelector('.bili-video-card__info--author, .up-name__text')?.textContent || '').trim();
+    const views = (el.querySelector('.bili-video-card__stats--item, .play-text')?.textContent || '').trim();
+    if (title) out.push({{ title, author, views, url: a.href.split('?')[0] }});
+  }}
+  return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "douyin":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('a[href*="/video/"], a[href*="/note/"], [data-e2e="scroll-list"] li a')) {{
+    if (out.length >= lim) break;
+    const href = a.href || '';
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    const title = (a.getAttribute('title') || a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    if (title) out.push({{ title, url: href }});
+  }}
+  const loginWall = Boolean(document.querySelector('#login-pannel, .login-guide-container'));
+  return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
 }})()"""
 
     if p == "amazon" and a == "product":
@@ -438,8 +700,7 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
         return f"""(() => {{
   const lim = {lim};
   const out = [];
-  const cards = document.querySelectorAll('div[data-component-type="s-search-result"]');
-  for (const el of cards) {{
+  for (const el of document.querySelectorAll('div[data-component-type="s-search-result"]')) {{
     if (out.length >= lim) break;
     const asin = el.getAttribute('data-asin') || '';
     const a = el.querySelector('h2 a, a.a-link-normal.s-no-outline');
@@ -467,8 +728,7 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     if (out.length >= lim) break;
     const text = (art.querySelector('[data-testid="tweetText"]')?.textContent || '').trim();
     const timeEl = art.querySelector('time');
-    if (!text) continue;
-    out.push({{ text: text.slice(0, 280), time: timeEl?.getAttribute('datetime') || '', url: timeEl?.closest('a')?.href || '' }});
+    if (text) out.push({{ text: text.slice(0, 280), time: timeEl?.getAttribute('datetime') || '', url: timeEl?.closest('a')?.href || '' }});
   }}
   const loginWall = /login|flow\\/login/i.test(location.pathname);
   return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: {{ name, bio, followers, following }}, items: out }};
@@ -483,13 +743,11 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     const text = (art.querySelector('[data-testid="tweetText"]')?.textContent || '').trim();
     const user = (art.querySelector('[data-testid="User-Name"]')?.textContent || '').trim();
     const timeEl = art.querySelector('time');
-    const link = timeEl?.closest('a')?.href || '';
-    const ts = timeEl?.getAttribute('datetime') || '';
     const likes = (art.querySelector('[data-testid="like"]')?.textContent || '').trim();
     const replies = (art.querySelector('[data-testid="reply"]')?.textContent || '').trim();
     const retweets = (art.querySelector('[data-testid="retweet"]')?.textContent || '').trim();
     if (!text && !user) continue;
-    out.push({{ author: user.slice(0, 80), text: text.slice(0, 280), likes, retweets, replies, time: ts, url: link }});
+    out.push({{ author: user.slice(0, 80), text: text.slice(0, 280), likes, retweets, replies, time: timeEl?.getAttribute('datetime') || '', url: timeEl?.closest('a')?.href || '' }});
   }}
   const loginWall = /login|flow\\/login/i.test(location.pathname);
   return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
@@ -629,12 +887,15 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
 
 
 def list_site_directory() -> dict[str, Any]:
-    """Return all built-in platform CLIs and detected host official CLIs."""
+    """Return all 12 built-in platform CLIs and detected host official CLIs."""
     external = []
     for item in EXTERNAL_CLIS:
         path = shutil.which(item["binary"])
         external.append({**item, "installed": bool(path), "path": path or ""})
+    total_actions = sum(len(s["actions"]) for s in SITE_SPECS.values())
     return {
+        "platforms_count": len(SITE_SPECS),
+        "actions_count": total_actions,
         "builtin_sites": [
             {
                 "platform": key,
@@ -646,6 +907,64 @@ def list_site_directory() -> dict[str, Any]:
         ],
         "external_official_clis": external,
     }
+
+
+def format_site_output(payload: dict[str, Any], fmt: str = "json") -> str:
+    """Render a site CLI result or directory as `json`, `md`, or `table`."""
+    mode = (fmt or "json").strip().lower()
+    if mode == "json":
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    # Directory formatting
+    if "builtin_sites" in payload:
+        rows = payload["builtin_sites"]
+        lines = [
+            f"# Moltskin Platform CLI Hub ({payload.get('platforms_count', len(rows))} Platforms · {payload.get('actions_count', 0)} Actions)",
+            "",
+            "| Platform | Actions | Example |",
+            "| :--- | :--- | :--- |",
+        ]
+        for s in rows:
+            ex = (s.get("examples") or [""])[0]
+            lines.append(f"| **{s['label']}** (`{s['platform']}`) | `{', '.join(s['actions'])}` | `{ex}` |")
+        ext = payload.get("external_official_clis") or []
+        if ext:
+            lines += ["", "### External Official CLIs Detected"]
+            for e in ext:
+                st = "installed" if e.get("installed") else "not installed"
+                lines.append(f"- **{e['name']}** ({e['platform']}): {st}")
+        return "\n".join(lines)
+
+    header = f"[{payload.get('platform', '')} {payload.get('action', '')}]"
+    if payload.get("query"):
+        header += f" {payload['query']}"
+    if payload.get("elapsed_ms") is not None:
+        header += f" ({payload['elapsed_ms']}ms · {payload.get('mode', '')})"
+
+    items = payload.get("items")
+    if isinstance(items, list) and items:
+        cols = [k for k in ("title", "repo", "author", "price", "views", "points", "stars", "likes", "duration", "meta", "url") if any(k in it and it[k] not in ("", None) for it in items)]
+        if not cols:
+            cols = list(items[0].keys())[:5]
+        if mode == "md":
+            lines = [f"### {header}", "", "| # | " + " | ".join(cols) + " |", "| ---: | " + " | ".join([":---"] * len(cols)) + " |"]
+            for idx, it in enumerate(items, 1):
+                vals = [str(it.get(c, "")).replace("|", "\\|").replace("\n", " ")[:90] for c in cols]
+                lines.append(f"| {idx} | " + " | ".join(vals) + " |")
+            return "\n".join(lines)
+        # Compact terminal table
+        lines = [header, "-" * min(96, max(40, len(header) + 8))]
+        for idx, it in enumerate(items, 1):
+            primary = str(it.get("title") or it.get("repo") or it.get("text") or "").replace("\n", " ")[:76]
+            extras = [str(it.get(k)) for k in ("author", "price", "views", "points", "stars", "duration", "meta") if it.get(k) not in ("", None)]
+            lines.append(f"{idx:>2}. {primary}")
+            if extras:
+                lines.append(f"    {' · '.join(extras)}")
+            if it.get("url"):
+                lines.append(f"    {it['url']}")
+        return "\n".join(lines)
+
+    return f"{header}\n" + json.dumps(payload, ensure_ascii=False, indent=2)
 
 
 def run_site_action(
@@ -662,14 +981,14 @@ def run_site_action(
 ) -> dict[str, Any]:
     """Execute a built-in platform CLI action (fast API path or fast isolated browser)."""
     t0 = time.monotonic()
-    p = (platform or "").strip().lower()
+    p = resolve_platform(platform)
     a = (action or "").strip().lower()
     if p not in SITE_SPECS:
         raise ValueError(f"Unknown platform '{platform}'. Available: {', '.join(SITE_SPECS)}")
     spec = SITE_SPECS[p]
     if a not in spec["actions"]:
         raise ValueError(f"Unsupported action '{action}' for {p}. Available: {', '.join(spec['actions'])}")
-    requires_query = a in ("search", "transcript", "comments", "product", "thread", "profile", "note", "repo")
+    requires_query = a in ("search", "transcript", "comments", "product", "thread", "profile", "note", "repo", "video", "jobs", "post")
     if requires_query and not (query or "").strip():
         raise ValueError(f"'{a}' on {p} requires a target query / URL / handle.")
 
@@ -741,7 +1060,7 @@ def run_site_action(
         "url": extracted.get("url") or target_url,
         "title": extracted.get("title") or "",
     }
-    for key in ("author", "language", "has_transcript", "segment_count", "transcript_text", "segments", "product", "note", "profile_meta"):
+    for key in ("author", "language", "has_transcript", "segment_count", "transcript_text", "segments", "product", "note", "profile_meta", "video"):
         if key in extracted and extracted[key] not in (None, ""):
             result[key] = extracted[key]
     if "items" in extracted:

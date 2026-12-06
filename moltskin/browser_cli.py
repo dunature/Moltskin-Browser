@@ -1026,8 +1026,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_site(args: argparse.Namespace) -> int:
     from moltskin import site_cli
 
+    fmt = getattr(args, "format", "json") or "json"
     if args.platform == "list" or not args.action:
-        print(json.dumps(site_cli.list_site_directory(), ensure_ascii=False, indent=2))
+        print(site_cli.format_site_output(site_cli.list_site_directory(), fmt))
         return 0
 
     query = " ".join(args.query or []).strip()
@@ -1041,7 +1042,7 @@ def _cmd_site(args: argparse.Namespace) -> int:
             t0=time.monotonic(),
         )
         if fast is not None:
-            print(json.dumps(fast, ensure_ascii=False, indent=2))
+            print(site_cli.format_site_output(fast, fmt))
             return 0
 
     agent_src = detect_caller_agent(getattr(args, "agent", None)) or "cli"
@@ -1058,7 +1059,7 @@ def _cmd_site(args: argparse.Namespace) -> int:
             proxy=args.proxy or "",
             wait_seconds=args.timeout,
         )
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    print(site_cli.format_site_output(res, fmt))
     return 0
 
 
@@ -1097,13 +1098,14 @@ def main(argv: list[str] | None = None) -> int:
 
     p_site = sub.add_parser(
         "site",
-        help="One-line structured platform CLI (youtube|x|tiktok|reddit|amazon|xhs|github|hn|list)",
+        help="12-platform structured CLI (youtube|x|tiktok|instagram|linkedin|bilibili|douyin|xhs|amazon|reddit|github|hn|list)",
     )
-    p_site.add_argument("platform", help="Platform key (youtube|x|tiktok|reddit|amazon|xhs|github|hn) or 'list'")
-    p_site.add_argument("action", nargs="?", default="", help="Platform action (e.g. search|trending|feed|home|hot|explore|top)")
-    p_site.add_argument("query", nargs="*", help="Optional search query or subreddit")
+    p_site.add_argument("platform", help="Platform key/alias (youtube|x|tiktok|ig|linkedin|bili|dy|xhs|amazon|reddit|github|hn) or 'list'")
+    p_site.add_argument("action", nargs="?", default="", help="Platform action (e.g. search|trending|transcript|comments|product|thread|profile|note|hot|video|jobs|repo|top)")
+    p_site.add_argument("query", nargs="*", help="Optional search query, URL, handle, ASIN, or BV ID")
     p_site.add_argument("--profile", "-p", default="", help="Profile name or ID (auto-selects matching profile if omitted)")
     p_site.add_argument("--limit", "-n", type=int, default=8, help="Max structured items to return (default 8)")
+    p_site.add_argument("--format", "-f", choices=("json", "md", "table"), default="json", help="Output format: json (default), md, or table")
     p_site.add_argument("--timeout", type=float, default=10.0, help="Max seconds to wait for results (default 10)")
     p_site.add_argument("--kernel", default="", help="Chromium kernel version when auto-creating a profile")
     p_site.add_argument("--proxy", default="", help="Proxy URL when auto-creating a profile")
