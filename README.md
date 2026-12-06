@@ -57,7 +57,7 @@
 **Moltskin** is a local-first, open-source multi-profile desktop browser built on a patched **Chromium `159.0.8154.59`** engine (**10 orthogonal C++ subsystem patches**, consolidated from 42 chronological patches) paired with a local `FastAPI` control daemon (`127.0.0.1`), `SQLite WAL` storage, OS-backed credential encryption, and an optional MCP / Python SDK automation layer.
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase-agents.jpg" width="100%" alt="Moltskin desktop control panel with live Antigravity agent badges, 2x2 embedded viewport, and multi-window AI approval gate">
+  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
 </p>
 
 > **Project Stage & Honest Scope (`Beta`)**: Moltskin is in active Beta and best suited for browser privacy research, multi-environment QA, secondary development, and test-account pilots. It has **not** undergone an independent third-party security audit. Its Chromium patches and environment checks target **cross-API fingerprint consistency and process/storage isolation**, not guaranteed outcomes against third-party platform risk controls. See [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).

@@ -57,7 +57,7 @@
 **Moltskin** 是一款本地优先的开源多环境桌面浏览器，由两部分核心组成：**① 基于 Chromium `159.0.8154.59` 的 10 组可审计正交 C++ 子系统补丁**（由原 42 个增量补丁合并）；**② 运行在 `127.0.0.1` 的本地 `FastAPI` 控制服务**（`SQLite WAL` 持久化、系统密钥库加密、Python CDP 控制层与 MCP / Python SDK）。
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase-agents.jpg" width="100%" alt="Moltskin 桌面控制台：Antigravity 外部 Agent 接管标识、2x2 实时视口与多窗口 AI 审批拦截">
+  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
 </p>
 
 > **当前阶段与适用边界（Beta）**：Moltskin 处于 Beta 迭代阶段，适合浏览器隐私研究、多环境 QA、二次开发与测试账号试点，**尚未经过独立第三方安全审计**。内核补丁与环境自检聚焦于**跨接口指纹一致性与进程/存储隔离**，不对第三方平台风控结果作保证。详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
