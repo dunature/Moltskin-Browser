@@ -674,6 +674,10 @@ class MoltskinBrowserSession:
         )
         print(text, file=self._out, flush=True)
 
+    def site(self, platform: str, action: str, query: str = "", *, profile: str = "", limit: int = 8) -> dict[str, Any]:
+        from moltskin import site_cli
+        return site_cli.run_site_action(self, platform, action, query=query, profile=profile, limit=limit)
+
     def api_help(self, topic: str = "") -> str:
         text = format_api_help(topic)
         self.log(text)
@@ -703,6 +707,7 @@ class MoltskinBrowserSession:
             "js": self.js,
             "screenshot": self.screenshot,
             "set_pace": self.set_pace,
+            "site": self.site,
             "log": self.log,
             "help": self.api_help,
             "sleep": time.sleep,
@@ -1018,6 +1023,32 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_site(args: argparse.Namespace) -> int:
+    from moltskin import site_cli
+
+    if args.platform == "list" or not args.action:
+        print(json.dumps(site_cli.list_site_directory(), ensure_ascii=False, indent=2))
+        return 0
+
+    query = " ".join(args.query or []).strip()
+    agent_src = detect_caller_agent(getattr(args, "agent", None)) or "cli"
+    with MoltskinClient(base_url=args.base_url, token=args.token, agent_source=agent_src) as client:
+        session = MoltskinBrowserSession(client, pace=not args.fast)
+        res = site_cli.run_site_action(
+            session,
+            args.platform,
+            args.action,
+            query=query,
+            profile=args.profile or "",
+            limit=args.limit,
+            kernel=args.kernel or "",
+            proxy=args.proxy or "",
+            wait_seconds=args.timeout,
+        )
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_install_skills(args: argparse.Namespace) -> int:
     targets = [t.strip().lower() for t in args.targets.split(",") if t.strip()] if args.targets else None
     result = install_skills(targets=targets, install_bin=not args.no_bin)
@@ -1051,6 +1082,21 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("-f", "--file", default="", help="Path to Python script file")
     p_run.set_defaults(func=_cmd_run)
 
+    p_site = sub.add_parser(
+        "site",
+        help="One-line structured platform CLI (youtube|x|tiktok|reddit|amazon|xhs|github|hn|list)",
+    )
+    p_site.add_argument("platform", help="Platform key (youtube|x|tiktok|reddit|amazon|xhs|github|hn) or 'list'")
+    p_site.add_argument("action", nargs="?", default="", help="Platform action (e.g. search|trending|feed|home|hot|explore|top)")
+    p_site.add_argument("query", nargs="*", help="Optional search query or subreddit")
+    p_site.add_argument("--profile", "-p", default="", help="Profile name or ID (auto-selects matching profile if omitted)")
+    p_site.add_argument("--limit", "-n", type=int, default=8, help="Max structured items to return (default 8)")
+    p_site.add_argument("--timeout", type=float, default=10.0, help="Max seconds to wait for results (default 10)")
+    p_site.add_argument("--kernel", default="", help="Chromium kernel version when auto-creating a profile")
+    p_site.add_argument("--proxy", default="", help="Proxy URL when auto-creating a profile")
+    p_site.add_argument("--fast", action="store_true", help="Disable randomized inter-action human pacing")
+    p_site.set_defaults(func=_cmd_site)
+
     p_inst = sub.add_parser("install-skills", help="Install moltskin-browser skill for Claude Code, Codex, Antigravity & Cursor")
     p_inst.add_argument("--targets", default="", help="Comma-separated subset: claude,codex,antigravity,cursor")
     p_inst.add_argument("--no-bin", action="store_true", help="Skip installing ~/.local/bin/moltskin-browser wrapper")
@@ -1059,7 +1105,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (BrowserCLIError, MoltskinError) as exc:
+    except (BrowserCLIError, MoltskinError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 

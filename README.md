@@ -173,6 +173,12 @@ Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude 
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
+- **Built-in Multi-Account Platform CLI (`moltskin-browser site`)**: Turn **YouTube, X, TikTok, Reddit, Amazon, Xiaohongshu, GitHub, and Hacker News** into one-line structured JSON CLIs on isolated profiles (saving ~90% tokens vs. raw DOM snapshots), plus `moltskin-browser site list` to discover installed official CLIs (e.g., `douyin-open-cli`, `gh`):
+  ```bash
+  moltskin-browser site youtube search "AI agent" --profile "YouTube · Channel" --limit 8
+  moltskin-browser site amazon search "usb c hub" --limit 8
+  moltskin-browser site list
+  ```
 - **Token-efficient batch execution**: Run multi-step navigation, compact `@N` / `loc=` snapshots, stealth-default interactions (`isolated=True` world + humanized pacing), and `wait_for_human()` 2FA handoffs in a single heredoc without conflicting with Moltskin's built-in AI Control Center:
   ```bash
   moltskin-browser run <<'EOF'

@@ -173,6 +173,12 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
+- **内置全平台多账号快捷 CLI（`moltskin-browser site`）**：开箱将 **YouTube、X、TikTok、Reddit、Amazon、小红书、GitHub、Hacker News** 变成一行直达的结构化 JSON 命令行（相比反复拉整页 DOM 快照可省约 90% Token），并支持 `moltskin-browser site list` 统一检测本机已装的官方 CLI（如 `douyin-open-cli`、`gh`）：
+  ```bash
+  moltskin-browser site youtube search "AI agent" --profile "YouTube · 频道主号" --limit 8
+  moltskin-browser site amazon search "usb c hub" --limit 8
+  moltskin-browser site list
+  ```
 - **高省 Token 批量操控**：单次 heredoc 即可串行完成开窗复用、紧凑 `@N` / `loc=` DOM 快照、默认隔离世界防检测（`isolated=True` + 拟人节律）与 `wait_for_human()` 人工接管（2FA/登录），与内置 AI 中控互不冲突：
   ```bash
   moltskin-browser run <<'EOF'

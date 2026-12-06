@@ -7,7 +7,23 @@ description: Drive isolated Moltskin Chromium browsers (multi-profile cookies, p
 
 Use `moltskin-browser` whenever a task needs **isolated browser profiles**, **separate cookies/logins**, **per-profile proxies**, or **specific Chromium kernel versions (159 / 158 / 156)** while keeping Moltskin's built-in AI Agent and your other tabs untouched.
 
-## Quick Check
+## Quick Check & Built-In Platform CLI (`site`)
+
+For high-frequency platforms (**YouTube, X, TikTok, Reddit, Amazon, Xiaohongshu, GitHub, Hacker News**), prefer `moltskin-browser site` first — it opens the target URL on an isolated Moltskin profile, extracts clean structured JSON in an isolated world, and saves ~90% tokens compared to multi-turn raw DOM snapshots:
+
+```bash
+# List all built-in platform CLIs + detected host official CLIs (e.g. douyin-open-cli, gh)
+moltskin-browser site list
+
+# One-line structured platform queries on isolated multi-account profiles
+moltskin-browser site youtube search "AI agent" --profile "YouTube · 频道主号" --limit 8
+moltskin-browser site x search "moltskin" --limit 8
+moltskin-browser site tiktok search "ai tools" --limit 8
+moltskin-browser site amazon search "usb c hub" --limit 8
+moltskin-browser site xhs search "效率工具" --limit 8
+moltskin-browser site hn top --limit 10
+moltskin-browser site github trending --limit 8
+```
 
 ```bash
 moltskin-browser status
