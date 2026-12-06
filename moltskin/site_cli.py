@@ -183,7 +183,7 @@ def resolve_platform(platform: str) -> str:
 
 def _http_get_json(url: str, timeout: float = 8.0, headers: dict[str, str] | None = None) -> Any:
     hdrs = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
         "Accept": "application/json",
     }
     if headers:
@@ -1114,6 +1114,67 @@ def format_site_output(payload: dict[str, Any], fmt: str = "json") -> str:
     return f"{header}\n" + json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def _resolve_profile_choice(
+    session: Any,
+    platform: str,
+    spec: dict[str, Any],
+    explicit_profile: str = "",
+) -> tuple[str, dict[str, Any] | None]:
+    """Resolve the target profile name and its existing metadata (if any)."""
+    chosen = (explicit_profile or "").strip()
+    existing: list[dict[str, Any]] = []
+    if hasattr(session, "list_profiles"):
+        try:
+            existing = list(session.list_profiles() or [])
+        except Exception:
+            existing = []
+    by_name = {str(x.get("name") or ""): x for x in existing if isinstance(x, dict)}
+    by_id = {str(x.get("id") or ""): x for x in existing if isinstance(x, dict)}
+
+    if chosen:
+        return chosen, by_name.get(chosen) or by_id.get(chosen)
+
+    if spec["default_profile"] in by_name:
+        return spec["default_profile"], by_name[spec["default_profile"]]
+
+    for x in existing:
+        if not isinstance(x, dict):
+            continue
+        nm = str(x.get("name") or "").lower()
+        if platform == "amazon" and ("店" in nm or "store" in nm):
+            continue
+        if platform in nm or spec["label"].split()[0].lower() in nm:
+            return str(x["name"]), x
+
+    return f"cli-{platform}", None
+
+
+def _profile_has_proxy(profile_meta: dict[str, Any] | None) -> bool:
+    if not isinstance(profile_meta, dict):
+        return False
+    return bool(
+        profile_meta.get("proxy_id")
+        or profile_meta.get("proxy")
+        or profile_meta.get("proxy_server")
+    )
+
+
+def _norm_url_cmp(url: str) -> str:
+    return (url or "").strip().rstrip("/")
+
+
+def _is_stale_navigation(cur_url: str, previous_url: str, target_url: str) -> bool:
+    """Return True if the page is still on blank or the previous tab URL before commit."""
+    cur = _norm_url_cmp(cur_url)
+    if cur in ("", "about:blank", "chrome://newtab", "chrome://new-tab-page"):
+        return True
+    prev = _norm_url_cmp(previous_url)
+    tgt = _norm_url_cmp(target_url)
+    if prev and prev != tgt and cur == prev:
+        return True
+    return False
+
+
 def run_site_action(
     session: Any,
     platform: str,
@@ -1139,33 +1200,20 @@ def run_site_action(
     if requires_query and not (query or "").strip():
         raise ValueError(f"'{a}' on {p} requires a target query / URL / handle.")
 
-    # Tier 1: Sub-second public API fast path when no custom profile/proxy override is requested
-    if not profile and not proxy:
+    chosen_profile, matched_profile = _resolve_profile_choice(session, p, spec, profile)
+
+    # Tier 1: Sub-second public API fast path only when no custom profile/proxy is requested
+    # AND the resolved default profile does not have a proxy bound (fail-closed OPSEC).
+    if not profile and not proxy and not _profile_has_proxy(matched_profile):
         fast = _try_direct_fast_path(p, a, query, limit, t0=t0)
         if fast is not None:
             return fast
 
     # Tier 2: Fast isolated browser path (non-blocking navigation + 200ms polling)
     target_url = build_site_url(p, a, query)
-    chosen_profile = (profile or "").strip()
-    if not chosen_profile:
-        existing = session.list_profiles()
-        by_name = {str(x.get("name") or ""): x for x in existing}
-        if spec["default_profile"] in by_name:
-            chosen_profile = spec["default_profile"]
-        else:
-            for x in existing:
-                nm = str(x.get("name") or "").lower()
-                if p == "amazon" and ("店" in nm or "store" in nm):
-                    continue
-                if p in nm or spec["label"].split()[0].lower() in nm:
-                    chosen_profile = str(x["name"])
-                    break
-        if not chosen_profile:
-            chosen_profile = f"cli-{p}"
-
     prof_info = session.use_profile(chosen_profile, create=True, kernel=kernel, proxy=proxy)
-    session.open_or_reuse_tab(target_url, wait=False)
+    nav_info = session.open_or_reuse_tab(target_url, wait=False)
+    previous_url = str(nav_info.get("previous_url") or "") if isinstance(nav_info, dict) else ""
 
     extractor = _extractor_js(p, a, limit)
     deadline = time.monotonic() + max(2.0, float(wait_seconds))
@@ -1180,6 +1228,12 @@ def run_site_action(
             else:
                 payload = res
             if isinstance(payload, dict):
+                cur_url = str(payload.get("url") or "")
+                if _is_stale_navigation(cur_url, previous_url, target_url):
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.2)
+                    continue
                 extracted = payload
                 done = bool(
                     extracted.get("items")

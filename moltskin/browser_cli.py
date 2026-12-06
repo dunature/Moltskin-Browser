@@ -332,12 +332,22 @@ class MoltskinBrowserSession:
 
         if reused is not None:
             tid = str(reused.get("target_id") or reused.get("id") or "")
+            reused_url = str(reused.get("url") or "")
             self.active_target_id = tid
-            if str(reused.get("url") or "").rstrip("/") != url.rstrip("/"):
+            if reused_url.rstrip("/") != url.rstrip("/"):
                 nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
                 self._refs.clear()
-                return nav
-            return {"target_id": tid, "url": reused.get("url", url), "title": reused.get("title", ""), "reused": True}
+                if isinstance(nav, dict):
+                    return {**nav, "reused": True, "navigated": True, "previous_url": reused_url}
+                return {"target_id": tid, "url": url, "reused": True, "navigated": True, "previous_url": reused_url}
+            return {
+                "target_id": tid,
+                "url": reused_url or url,
+                "title": reused.get("title", ""),
+                "reused": True,
+                "navigated": False,
+                "previous_url": "",
+            }
 
         if blank_tab is not None:
             tid = str(blank_tab.get("target_id") or blank_tab.get("id") or "")

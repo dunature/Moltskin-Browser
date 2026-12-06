@@ -95,3 +95,109 @@ def test_run_site_action_validation_errors():
 
     with pytest.raises(ValueError, match="requires a target"):
         site_cli.run_site_action(_DummySession(), "amazon", "product", query="")
+
+
+def test_tier1_fast_path_skipped_when_default_profile_has_proxy(monkeypatch):
+    """Fail-closed OPSEC: never bypass a proxy-bound default profile via direct urllib."""
+    fast_called = {"count": 0}
+
+    def _fake_fast(*_a, **_kw):
+        fast_called["count"] += 1
+        return {"platform": "hn", "action": "top", "mode": "fast_api", "items": [{"title": "Direct"}]}
+
+    monkeypatch.setattr(site_cli, "_try_direct_fast_path", _fake_fast)
+
+    class _ProxiedSession:
+        def __init__(self):
+            self.used_profile = ""
+
+        def list_profiles(self):
+            return [{"id": "p_hn", "name": "agent-hn", "proxy_id": "px_us_1"}]
+
+        def use_profile(self, name, **_kw):
+            self.used_profile = name
+            return {"id": "p_hn", "name": name}
+
+        def open_or_reuse_tab(self, url, **_kw):
+            return {"target_id": "t1", "url": url, "reused": False, "navigated": True, "previous_url": ""}
+
+        def js(self, _expr, **_kw):
+            return {
+                "result": {
+                    "url": "https://news.ycombinator.com/",
+                    "title": "Hacker News",
+                    "items": [{"title": "Via Proxy Browser"}],
+                }
+            }
+
+    sess = _ProxiedSession()
+    res = site_cli.run_site_action(sess, "hn", "top", limit=5)
+    assert fast_called["count"] == 0
+    assert res["mode"] == "isolated_browser"
+    assert sess.used_profile == "agent-hn"
+    assert res["items"][0]["title"] == "Via Proxy Browser"
+
+
+def test_tier2_tab_reuse_skips_stale_previous_dom_before_navigation_commits():
+    """Reusing an existing search tab must ignore stale DOM until location leaves previous_url."""
+    old_url = "https://www.youtube.com/results?search_query=old+topic"
+    new_url = "https://www.youtube.com/results?search_query=moltskin"
+
+    class _ReusedTabSession:
+        def __init__(self):
+            self.polls = 0
+
+        def list_profiles(self):
+            return [{"id": "p_yt", "name": "YouTube · 频道主号"}]
+
+        def use_profile(self, name, **_kw):
+            return {"id": "p_yt", "name": name}
+
+        def open_or_reuse_tab(self, url, **_kw):
+            return {
+                "target_id": "t_yt",
+                "url": url,
+                "reused": True,
+                "navigated": True,
+                "previous_url": old_url,
+            }
+
+        def js(self, _expr, **_kw):
+            self.polls += 1
+            if self.polls == 1:
+                # Stale DOM from previous search before navigation commits
+                return {"result": {"url": old_url, "title": "old topic - YouTube", "items": [{"title": "Stale Result"}]}}
+            if self.polls == 2:
+                # Blank transition state
+                return {"result": {"url": "about:blank", "title": "", "items": [{"title": "Blank"}]}}
+            return {"result": {"url": new_url, "title": "moltskin - YouTube", "items": [{"title": "Fresh Moltskin Result"}]}}
+
+    sess = _ReusedTabSession()
+    res = site_cli.run_site_action(sess, "youtube", "search", query="moltskin", wait_seconds=3.0)
+    assert sess.polls == 3
+    assert res["url"] == new_url
+    assert res["items"] == [{"title": "Fresh Moltskin Result"}]
+
+
+def test_chromium_patch_orthogonality_and_geolocation_ownership():
+    """Each upstream Chromium file is touched by at most 1 patch; geolocation lives in 0007."""
+    from pathlib import Path
+    import re
+
+    patch_dir = Path(__file__).resolve().parents[1] / "chromium" / "patches"
+    patches = sorted(patch_dir.glob("*.patch"))
+    assert len(patches) == 10
+
+    file_owners: dict[str, str] = {}
+    for p in patches:
+        text = p.read_text(encoding="utf-8")
+        for m in re.finditer(r"^diff --git a/(.+?) b/(.+?)$", text, flags=re.MULTILINE):
+            path = m.group(2)
+            assert path not in file_owners, f"{path} touched by both {file_owners[path]} and {p.name}"
+            file_owners[path] = p.name
+
+    assert file_owners["content/browser/web_contents/web_contents_impl.cc"] == "0007-webrtc-geolocation-and-network.patch"
+    assert file_owners["services/device/geolocation/geolocation_impl.cc"] == "0007-webrtc-geolocation-and-network.patch"
+    assert file_owners["content/child/runtime_features.cc"] == "0010-cdp-and-automation-stealth.patch"
+    p07_text = (patch_dir / "0007-webrtc-geolocation-and-network.patch").read_text(encoding="utf-8")
+    assert "current_result_->get_position()->timestamp = base::Time::Now();" in p07_text
