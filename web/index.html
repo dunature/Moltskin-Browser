@@ -1576,46 +1576,64 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px;
   font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-#schedulePresets { gap: 12px; }
+#schedulePresets {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+  margin-bottom: 16px;
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--panel); overflow: hidden;
+}
+@media (max-width: 980px) { #schedulePresets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { #schedulePresets { grid-template-columns: 1fr; } }
 #schedulePresets .sch-tpl {
+  display: flex; align-items: center; gap: 11px; min-width: 0;
+  padding: 12px 14px; border: 0; border-radius: 0; background: transparent;
+  border-right: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
   text-align: start; font: inherit; cursor: pointer;
-  padding: 15px 16px 13px; gap: 10px;
-  border-radius: 11px;
-  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease, background .16s ease;
+  transition: background .12s ease;
+}
+#schedulePresets .sch-tpl:nth-child(3n) { border-right: 0; }
+#schedulePresets .sch-tpl:nth-last-child(-n+3) { border-bottom: 0; }
+@media (max-width: 980px) {
+  #schedulePresets .sch-tpl:nth-child(3n) { border-right: 1px solid var(--border-soft); }
+  #schedulePresets .sch-tpl:nth-child(2n) { border-right: 0; }
+  #schedulePresets .sch-tpl:nth-last-child(-n+3) { border-bottom: 1px solid var(--border-soft); }
+  #schedulePresets .sch-tpl:nth-last-child(-n+2) { border-bottom: 0; }
+}
+@media (max-width: 640px) {
+  #schedulePresets .sch-tpl { border-right: 0 !important; border-bottom: 1px solid var(--border-soft) !important; }
+  #schedulePresets .sch-tpl:last-child { border-bottom: 0 !important; }
 }
 #schedulePresets .sch-tpl:hover {
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
-  box-shadow: 0 6px 18px rgb(15 23 42 / 6%);
-  transform: translateY(-1px);
+  background: var(--panel-2, var(--bg));
 }
 #schedulePresets .sch-tpl-ico {
-  width: 30px; height: 30px; border-radius: 8px; flex: none;
+  width: 28px; height: 28px; border-radius: 7px; flex: none;
   display: grid; place-items: center;
-  color: var(--tc, var(--accent));
-  background: color-mix(in srgb, var(--tc, var(--accent)) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tc, var(--accent)) 18%, transparent);
+  color: var(--tc, var(--muted));
+  background: color-mix(in srgb, var(--tc, var(--muted)) 9%, transparent);
 }
-#schedulePresets .sch-tpl-ico svg { width: 15px; height: 15px; }
-#schedulePresets .sch-tpl-tag {
-  margin-inline-start: auto; flex: none;
-  font-size: 11px; font-weight: 500; color: var(--dim);
+#schedulePresets .sch-tpl-ico svg { width: 14px; height: 14px; }
+#schedulePresets .sch-tpl-body {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;
 }
-#schedulePresets .wmp-tpl-desc {
-  font-size: 12px; line-height: 1.55; color: var(--muted);
+#schedulePresets .sch-tpl-title {
+  font-size: 12.5px; font-weight: 580; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#schedulePresets .wmp-tpl-foot {
-  margin-top: 2px; padding-top: 10px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 11.5px; color: var(--dim);
+#schedulePresets .sch-tpl-sub {
+  font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#schedulePresets .sch-tpl-go {
-  display: inline-flex; align-items: center; gap: 3px;
-  font-size: 11.5px; font-weight: 550; color: var(--muted);
-  transition: color .15s ease, transform .15s ease;
+#schedulePresets .sch-tpl-plus {
+  width: 22px; height: 22px; border-radius: 6px; flex: none;
+  display: grid; place-items: center;
+  font-size: 14px; line-height: 1; color: var(--dim); opacity: .55;
+  transition: opacity .12s ease, background .12s ease, color .12s ease;
 }
-#schedulePresets .sch-tpl:hover .sch-tpl-go {
-  color: var(--accent);
-  transform: translateX(2px);
+#schedulePresets .sch-tpl:hover .sch-tpl-plus {
+  opacity: 1; background: var(--panel); color: var(--accent);
+  box-shadow: 0 0 0 1px var(--border);
 }
 .wmp-tpl-actions { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: auto; flex: none; }
 .wmp-tpl-icon-btn {
@@ -5487,60 +5505,54 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
           <span>快捷定制场景模板</span>
           <span class="muted" style="font-weight:450;font-size:11.5px">点击「套用定制」可进一步配置目标窗口、触发周期与执行权限级别</span>
         </div>
-        <div class="wmp-tpl-grid" id="schedulePresets">
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="ai_patrol">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#2563eb"><svg class="i"><use href="#i-bolt"/></svg></span>
-              <span class="wmp-tpl-name">AI 智能体定时巡检</span>
-              <span class="sch-tpl-tag">自然语言</span>
-            </div>
-            <div class="wmp-tpl-desc">按自然语言指令自动唤醒窗口巡检通知、私信或后台动态，支持只读安全与 Solo 全权模式</div>
-            <div class="wmp-tpl-foot"><span>每日 10:00 · 跑完休眠</span><span class="sch-tpl-go">使用 →</span></div>
+        <div id="schedulePresets" aria-label="快捷调度模板">
+          <button type="button" class="sch-tpl" data-sch-preset="ai_patrol" title="按自然语言指令自动唤醒窗口巡检通知、私信或后台动态">
+            <span class="sch-tpl-ico" style="--tc:#2563eb"><svg class="i"><use href="#i-bolt"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">AI 智能体定时巡检</span>
+              <span class="sch-tpl-sub">自然语言 · 每日 10:00 · 跑完休眠</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="custom_flow">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#475569"><svg class="i"><use href="#i-globe"/></svg></span>
-              <span class="wmp-tpl-name">自定义多步网页任务</span>
-              <span class="sch-tpl-tag">动作流</span>
-            </div>
-            <div class="wmp-tpl-desc">依次打开指定网址、停留滑动、自动点击签到或拟人填表，并支持推送结果至 Webhook</div>
-            <div class="wmp-tpl-foot"><span>多时段 · 支持授权</span><span class="sch-tpl-go">使用 →</span></div>
+          <button type="button" class="sch-tpl" data-sch-preset="custom_flow" title="依次打开指定网址、停留滑动、自动点击签到或拟人填表，支持 Webhook">
+            <span class="sch-tpl-ico" style="--tc:#475569"><svg class="i"><use href="#i-globe"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">自定义多步网页任务</span>
+              <span class="sch-tpl-sub">动作流 · 多时段 · 支持 Webhook</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="social_warmup">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#059669"><svg class="i"><use href="#i-shield"/></svg></span>
-              <span class="wmp-tpl-name">社媒阶梯自动养号</span>
-              <span class="sch-tpl-tag">养号</span>
-            </div>
-            <div class="wmp-tpl-desc">联动平台预置或自定义模板每日推进成熟天数，带随机分钟抖动避免机械整点</div>
-            <div class="wmp-tpl-foot"><span>每日 11:00 ±15m</span><span class="sch-tpl-go">使用 →</span></div>
+          <button type="button" class="sch-tpl" data-sch-preset="social_warmup" title="联动平台预置或自定义养号模板每日推进成熟天数，带随机分钟抖动">
+            <span class="sch-tpl-ico" style="--tc:#059669"><svg class="i"><use href="#i-shield"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">社媒阶梯自动养号</span>
+              <span class="sch-tpl-sub">每日 11:00 ±15m · 自动休眠</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="morning_launch">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#4f46e5"><svg class="i"><use href="#i-play"/></svg></span>
-              <span class="wmp-tpl-name">早间错峰批量开窗</span>
-              <span class="sch-tpl-tag">唤醒</span>
-            </div>
-            <div class="wmp-tpl-desc">工作日早班按错峰秒数依次唤醒指定分组窗口，避免瞬时并发占满内存与代理带宽</div>
-            <div class="wmp-tpl-foot"><span>工作日 09:00 · 错峰</span><span class="sch-tpl-go">使用 →</span></div>
+          <button type="button" class="sch-tpl" data-sch-preset="morning_launch" title="工作日早班按错峰秒数依次唤醒指定分组窗口，避免瞬时并发拥堵">
+            <span class="sch-tpl-ico" style="--tc:#4f46e5"><svg class="i"><use href="#i-play"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">早间错峰批量开窗</span>
+              <span class="sch-tpl-sub">工作日 09:00 · 错峰启动</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="night_hibernate">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#64748b"><svg class="i"><use href="#i-layers"/></svg></span>
-              <span class="wmp-tpl-name">夜间智能休眠省内存</span>
-              <span class="sch-tpl-tag">内存治理</span>
-            </div>
-            <div class="wmp-tpl-desc">夜间自动保存所有打开标签页与登录 Cookie 换出至磁盘，将驻留内存释放归零</div>
-            <div class="wmp-tpl-foot"><span>每日 23:30 · 留态休眠</span><span class="sch-tpl-go">使用 →</span></div>
+          <button type="button" class="sch-tpl" data-sch-preset="night_hibernate" title="夜间自动保存打开标签页与登录 Cookie 换出至磁盘，释放内存">
+            <span class="sch-tpl-ico" style="--tc:#64748b"><svg class="i"><use href="#i-layers"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">夜间智能休眠省内存</span>
+              <span class="sch-tpl-sub">每日 23:30 · 留态释放内存</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
-          <button type="button" class="wmp-tpl-card sch-tpl" data-sch-preset="proxy_patrol">
-            <div class="wmp-tpl-top">
-              <span class="sch-tpl-ico" style="--tc:#0891b2"><svg class="i"><use href="#i-refresh"/></svg></span>
-              <span class="wmp-tpl-name">代理池定时测速巡检</span>
-              <span class="sch-tpl-tag">网络</span>
-            </div>
-            <div class="wmp-tpl-desc">按固定间隔批量检测代理连通性、延迟与出口 IP 变动，提前拦截掉线或漂移节点</div>
-            <div class="wmp-tpl-foot"><span>每 60 分钟 · 自动巡检</span><span class="sch-tpl-go">使用 →</span></div>
+          <button type="button" class="sch-tpl" data-sch-preset="proxy_patrol" title="按固定间隔批量检测代理连通性、延迟与出口 IP 变动">
+            <span class="sch-tpl-ico" style="--tc:#0891b2"><svg class="i"><use href="#i-refresh"/></svg></span>
+            <span class="sch-tpl-body">
+              <span class="sch-tpl-title">代理池定时测速巡检</span>
+              <span class="sch-tpl-sub">每 60 分钟 · 连通性与延迟</span>
+            </span>
+            <span class="sch-tpl-plus" aria-hidden="true">+</span>
           </button>
         </div>
 
