@@ -1377,7 +1377,8 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                     "action": {"type": "string"},
                     "query": {"type": "string", "description": "关键词 / @账号 / 链接 / ID，视接口而定"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 30, "description": "默认 8"},
-                    "profile": {"type": "string", "description": "可选：指定指纹窗口名称；不填则自动选默认采集窗口"},
+                    "profile": {"type": "string", "description": "可选：指定指纹窗口名称；不填则自动使用独立的 cli- 采集窗口（公共直连接口不需要窗口）"},
+                    "allow_account_window": {"type": "boolean", "description": "仅当用户明确要求、或已用 @ 绑定该窗口时才设为 true；用于允许使用绑定了社媒账号的运营窗口"},
                 },
                 "required": ["platform", "action"],
             },
@@ -1871,6 +1872,7 @@ def build_scoped_llm_messages(
     *,
     pinned_profile_ids: list[str],
     touched_profile_ids: set[str],
+    workspace: str = "",
 ) -> list[dict[str, Any]]:
     """Construct LLM messages with dynamic per-window memory injection and stale DOM snapshot compaction."""
     relevant_ids: list[str] = []
@@ -1893,6 +1895,9 @@ def build_scoped_llm_messages(
         skill_index = agent_skills.index_prompt()
         if skill_index:
             ctx_blocks.append(skill_index)
+        ws_hint = agent_skills.workspace_hint(workspace)
+        if ws_hint:
+            ctx_blocks.append(ws_hint)
     except Exception:  # noqa: BLE001 - skill catalog must never break chat
         pass
 
@@ -2367,12 +2372,34 @@ def _tool_search_scrape_endpoints(args: dict[str, Any]) -> dict[str, Any]:
 def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
     from . import scraper_ops
 
+    from ... import site_cli
+
+    plat = site_cli.resolve_platform(str(args.get("platform") or ""))
+    action = str(args.get("action") or "").strip().lower()
+    profile_arg = str(args.get("profile") or "").strip()
+    if profile_arg and not args.get("allow_account_window"):
+        needle = profile_arg.lower()
+        for item in _ordered_profiles_with_seq():
+            if needle in (str(item["name"]).lower(), str(item["id"]).lower()) and (item["social_platform"] or item["account_username"]):
+                return {
+                    "result": {
+                        "ok": False,
+                        "error": f"窗口「{item['name']}」绑定了社媒账号，默认不用于数据采集（会增加账号风控风险）。",
+                        "next": "请询问用户是否允许使用该窗口；用户明确同意或已 @ 绑定后，再带 allow_account_window=true 重试。也可以不指定 profile，改用独立的 cli- 采集窗口。",
+                    },
+                    "summary": f"已拦截：{item['name']} 是运营号窗口",
+                    "preview_image": None,
+                    "window_frames": [],
+                    "card": None,
+                }
+    if not profile_arg and (plat, action) not in scraper_ops.SITE_CLI_FAST_API:
+        profile_arg = f"cli-{plat}"  # isolated collection window; fast_api endpoints need no window at all
     payload = {
-        "platform": str(args.get("platform") or ""),
-        "action": str(args.get("action") or ""),
+        "platform": plat,
+        "action": action,
         "query": str(args.get("query") or ""),
         "limit": int(args.get("limit") or 8),
-        "profile": str(args.get("profile") or ""),
+        "profile": profile_arg,
     }
     try:
         res = scraper_ops.execute_site_cli_action(payload)
@@ -2389,7 +2416,7 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
         return v[:160] if isinstance(v, str) else v
 
     compact: dict[str, Any] = {
-        k: res.get(k) for k in ("platform", "action", "query", "mode", "elapsed_ms", "count", "url", "title", "login_required", "hint") if res.get(k) not in (None, "")
+        k: res.get(k) for k in ("platform", "action", "query", "mode", "elapsed_ms", "count", "url", "title", "profile", "login_required", "hint") if res.get(k) not in (None, "")
     }
     for key in ("profile_meta", "video", "product", "note"):
         if isinstance(res.get(key), dict):
@@ -4051,6 +4078,7 @@ class AgentSession:
     title: str = "新对话"
     title_custom: bool = False
     pinned_profile_ids: list[str] = field(default_factory=list)
+    workspace: str = ""
     touched_profile_ids: set[str] = field(default_factory=set)
     messages: list[dict[str, Any]] = field(default_factory=list)
     ui_events: list[dict[str, Any]] = field(default_factory=list)
@@ -4207,10 +4235,12 @@ class AgentOrchestrator:
         mode: str = "",
         model: str = "",
         pinned_profile_ids: list[str] | None = None,
+        workspace: str = "",
         completion_fn: Callable[..., Iterator[dict[str, Any]]] | None = None,
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
         sess = self.get_or_create_session(session_id)
+        sess.workspace = (workspace or "").strip().lower()[:32]
         # Signal any in-flight turn on this session to abort before acquiring the turn lock
         sess.cancel_event.set()
         with sess.turn_lock:
@@ -4448,6 +4478,7 @@ class AgentOrchestrator:
                     sess.messages,
                     pinned_profile_ids=sess.pinned_profile_ids,
                     touched_profile_ids=sess.touched_profile_ids,
+                    workspace=sess.workspace,
                 )
 
                 assistant_msg: dict[str, Any] | None = None

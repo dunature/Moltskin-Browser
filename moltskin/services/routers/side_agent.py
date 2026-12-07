@@ -177,6 +177,7 @@ def chat_side_agent_stream(payload: dict[str, Any]):
     model = str(payload.get("model") or "")
     raw_pinned = payload.get("pinned_profile_ids")
     pinned = [str(x) for x in raw_pinned if x] if isinstance(raw_pinned, list) else None
+    workspace = str(payload.get("workspace") or "").strip()[:32]
     return StreamingResponse(
         side_agent.orchestrator.stream_user_turn(
             user_message=message,
@@ -184,6 +185,7 @@ def chat_side_agent_stream(payload: dict[str, Any]):
             mode=mode,
             model=model,
             pinned_profile_ids=pinned,
+            workspace=workspace,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

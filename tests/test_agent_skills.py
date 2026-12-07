@@ -106,3 +106,63 @@ def test_skill_files_hot_reload(tmp_path, monkeypatch):
     assert set(agent_skills.load_all()) == {"demo"}
     (d / "second.md").write_text("---\nname: second\ntitle: S\nsummary: s2\n---\nb2\n", encoding="utf-8")
     assert set(agent_skills.load_all()) == {"demo", "second"}
+
+
+def test_workspace_hint_names_workspace_and_skill_and_scrape_rule():
+    hint = agent_skills.workspace_hint("social")
+    assert "社媒运营" in hint and "`social-ops`" in hint and "cli-" in hint
+    scraper_hint = agent_skills.workspace_hint("scraper")
+    assert "数据采集" in scraper_hint and "`data-scrape`" in scraper_hint and "cli-" not in scraper_hint
+    assert agent_skills.workspace_hint("") == "" and agent_skills.workspace_hint("bogus") == ""
+
+
+def test_system_prompt_includes_current_workspace(data_dir):
+    db.init_db()
+    msgs = side_agent.build_scoped_llm_messages(
+        [{"role": "user", "content": "hi"}], pinned_profile_ids=[], touched_profile_ids=set(), workspace="social"
+    )
+    assert "当前所在工作台：社媒运营" in msgs[0]["content"]
+
+
+def _capture_scrape(monkeypatch, profiles):
+    from moltskin.services.core import scraper_ops
+
+    seen: dict[str, str] = {}
+
+    def fake(payload):
+        seen.update(payload)
+        return {"count": 0, "items": [], "mode": "fast_api"}
+
+    monkeypatch.setattr(scraper_ops, "execute_site_cli_action", fake)
+    monkeypatch.setattr(side_agent, "_ordered_profiles_with_seq", lambda: profiles)
+    return seen
+
+
+_OPS_WINDOW = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tiktok", "account_username": "me", "seq": 1}
+
+
+def test_run_scrape_blocks_account_windows_unless_allowed(data_dir, monkeypatch):
+    seen = _capture_scrape(monkeypatch, [_OPS_WINDOW])
+    blocked = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "TikTok · 短视频主号"})
+    assert blocked["result"]["ok"] is False and "allow_account_window" in blocked["result"]["next"]
+    assert not seen  # scraper never invoked
+
+    side_agent.execute_agent_tool(
+        "run_scrape",
+        {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "p1", "allow_account_window": True},
+    )
+    assert seen["profile"] == "p1"
+
+
+def test_run_scrape_defaults_to_isolated_cli_window_only_for_browser_routes(data_dir, monkeypatch):
+    seen = _capture_scrape(monkeypatch, [_OPS_WINDOW])
+    side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})
+    assert seen["profile"] == "cli-tiktok"
+
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
+    assert seen["profile"] == ""  # public API path needs no window, keeps the sub-second fast path
+
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "twitter", "action": "profile", "query": "@a"})
+    assert seen["platform"] == "x" and seen["profile"] == "cli-x"

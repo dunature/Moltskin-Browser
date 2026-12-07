@@ -2668,6 +2668,7 @@ async function sendAgentPrompt(customText) {
     mode: agentState.mode,
     model: `${agentState.provider}::${agentState.model}`,
     pinned_profile_ids: agentState.pinnedIds,
+    workspace: localStorage.getItem("moltskin.ws_mode") || "base",
   }, botBox);
 }
 

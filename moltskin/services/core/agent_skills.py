@@ -100,6 +100,31 @@ def index_prompt() -> str:
     return "\n".join(lines)
 
 
+WORKSPACE_LABELS = {
+    "base": "基础环境", "social": "社媒运营", "ai_web": "AI 网页", "ecommerce": "跨境电商", "scraper": "数据采集",
+}
+
+
+def workspace_hint(workspace: str) -> str:
+    """One short block telling the agent which workspace the user is chatting from."""
+    ws = (workspace or "").strip().lower()
+    label = WORKSPACE_LABELS.get(ws)
+    if not label:
+        return ""
+    primary = [s.name for s in load_all().values() if s.workspace == ws]
+    lines = [f"## 当前所在工作台：{label}"]
+    if primary:
+        lines.append("优先考虑技能：" + "、".join(f"`{n}`" for n in primary) + "。")
+    lines.append(
+        "用户的请求可能跨模块（例如在社媒运营里要采集数据、在基础环境里要查账号），此时直接 `load_skill` 对应技能即可，不必让用户切换工作台。"
+    )
+    if ws != "scraper":
+        lines.append(
+            "跨模块做数据采集时：默认使用独立的 `cli-` 采集窗口，**不要**用任何已绑定社媒账号的运营窗口，除非用户明确要求或已用 @ 绑定该窗口。"
+        )
+    return "\n".join(lines)
+
+
 def render_for_tool(name: str) -> dict[str, object]:
     skill = get_skill(name)
     if skill is None:

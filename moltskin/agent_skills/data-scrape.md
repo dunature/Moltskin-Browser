@@ -18,6 +18,11 @@ tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_br
    - `isolated_browser` / `network_intercept`：打开页面抓取，较慢，字段可能不齐。
 3. 数据质量差或没有对应接口时，才退回 `run_browser_steps` 手动抓取。
 
+## 用哪个窗口
+- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`。
+- 需要浏览器的接口默认走独立的 `cli-平台名` 采集窗口，**不要**用已绑定社媒账号的运营窗口。
+- 接口要求登录（`login=required`）而采集窗口没登录时，会返回 `login_required`：告诉用户，由用户决定是否允许用某个窗口；同意或已 @ 绑定后再带 `allow_account_window=true`。
+
 ## 红线
 - 返回 `login_required` / 验证码 / 限流提示时**立即停止**，告诉用户去可见窗口处理，不要换窗口重试或绕过。
 - 不做签名破解，不调用页面里改写过的 fetch。
