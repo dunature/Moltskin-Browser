@@ -200,6 +200,19 @@ def test_collect_window_default_policy_promotes_and_switches_exclusively(api):
     assert cands2[a["id"]]["is_default"] is False and cands2[a["id"]]["policy"] == "allow"
 
 
+def test_check_profile_version_accepts_3part_beta_versions(tmp_path):
+    from moltskin.services.core import chromium
+
+    # Legacy 3-segment beta version (e.g. 158.0.1-beta.41) upgrading to 159.0.8154.59 must succeed
+    chromium.check_profile_version(tmp_path, "159.0.8154.59", "158.0.1-beta.41")
+    # Downgrade from newer 3-segment beta version must still be blocked
+    with pytest.raises(ValueError, match="已使用 Chromium 160.0.1-beta.1"):
+        chromium.check_profile_version(tmp_path, "159.0.8154.59", "160.0.1-beta.1")
+    # Garbage version string must still be rejected
+    with pytest.raises(ValueError, match="数据版本格式异常"):
+        chromium.check_profile_version(tmp_path, "159.0.8154.59", "not-a-version")
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 
