@@ -87,14 +87,21 @@ python -c "from chromium import native; print(native.probe_capabilities(r'C:\chr
 - `dist\Moltskin-0.13.0-beta-Setup-x64.exe`（若本机装有 Inno Setup 6）
 - `dist\SHA256SUMS.txt`
 
-> **建议备份**：如磁盘空间充裕，可将 `dist\Moltskin-0.13.0-beta-Windows-x64\Browser` 拷贝一份到 `C:\moltskin-159-runtime-backup` 备用，这样之后随时重新打 `159` 应用包都不必切回 Chromium 源码树。
+> **必做备份（只需 5 秒）**：打包完成后，把 `159` 运行时目录备份出来，后续任务 2 就可以放心**直接复用 `out\Moltskin` 的 Ninja 编译缓存**来增量编译 `156`，不需要重编 `159` 也能随时再打 `159` 产品包：
+>
+> ```powershell
+> Copy-Item -Recurse -Force "dist\Moltskin-0.13.0-beta-Windows-x64\Browser" "C:\moltskin-159-runtime-backup"
+> ```
+>
+> （即使以后换机器或没留备份，也可以直接从 `chromium-kernels` Release 下载 `moltskin-kernel-159.0.8154.59-windows-x64.zip` 解压作为 `-RuntimeDir` 打包。）
 
 ---
 
-## 2. 任务 2：编译与发布 Windows x64 `Chromium 156.0.8078.129`（ES）独立内核
+## 2. 任务 2：增量编译并发布 Windows x64 `Chromium 156.0.8078.129`（ES）独立内核
 
-> **为什么不能直接运行 `chromium\build_windows.py`？**
-> 因为 `chromium/upstream.json` 当前锁定在主力版本 `159.0.8154.59`（`feb46ee808abee961e9321277b70b55697d3f8ad`），而本次要编译的是历史企业扩展稳定版 **`156.0.8078.129`**（commit `1a2e4e6fe632976b81792a677a258fff32de7c05`）。请按下方命令使用独立输出目录 `out\Moltskin156` 编译，不破坏原有的 `out\Moltskin`。
+> **核心提速原则：直接复用现有的 `out\Moltskin` 编译缓存（不要删 `out\Moltskin`，也不要新建空 `out` 目录）！**
+> `chromium/args.windows.gn` 未启用 `sccache`，Windows 端依赖 Ninja 在同一个 `out\Moltskin` 目录下的 `.obj` / `third_party` 增量缓存。复用 `out\Moltskin` 可以保留大量未变更目标文件，把 3–6 小时全量编译压缩到 **30–90 分钟增量编译**。
+> （因为 `chromium/upstream.json` 当前锁定在 `159.0.8154.59`，不能直接跑 `build_windows.py`，请按下方命令手动切换至 `156.0.8078.129` 的 commit `1a2e4e6fe632976b81792a677a258fff32de7c05`。）
 
 ### 2.1 切换 Chromium 源码树到 `156.0.8078.129` 并同步依赖
 
@@ -150,16 +157,20 @@ python -c "import sys; sys.path.insert(0, r'$RepoRoot'); from chromium import wi
 > - 先检查 `git config --global core.autocrlf false` 避免 CRLF 冲突。
 > - 绝大多数差异仅出现在 `156 → 159` 之间的邻近行，按 `git diff` 手动解冲突后 `git add` + `git commit`，继续下一个补丁即可。
 
-### 2.3 配置 `args.gn` 并编译 `chrome.exe`（使用独立 `out\Moltskin156`）
+### 2.3 复用 `out\Moltskin` 缓存增量编译 `chrome.exe`
 
 ```powershell
-$OutDir = "C:\chromium-baseline\src\out\Moltskin156"
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$OutDir = "C:\chromium-baseline\src\out\Moltskin"
+
+# 清理残留的 159.x.manifest，避免稍后打包时把旧版本 manifest 一并打进 156 内核包
+Remove-Item -Force -ErrorAction SilentlyContinue "$OutDir\*.manifest"
+
+# 确保 args.gn 与仓库一致（不删 out\Moltskin 里的 .obj 缓存）
 Copy-Item -Force "<Moltskin仓库路径>\chromium\args.windows.gn" "$OutDir\args.gn"
 
 cd C:\chromium-baseline\src
-gn.bat gen out\Moltskin156
-autoninja.bat -C out\Moltskin156 -j 12 chrome
+gn.bat gen out\Moltskin
+autoninja.bat -C out\Moltskin -j 12 chrome
 ```
 
 > 若内存吃紧（OOM），将 `-j 12` 调低为 `-j 6` 或 `-j 8` 重新执行 `autoninja.bat` 即可断点续编。
@@ -170,7 +181,7 @@ autoninja.bat -C out\Moltskin156 -j 12 chrome
 cd <Moltskin仓库路径>
 python -c "
 from chromium import native
-binary, ver, caps = native.probe_capabilities(r'C:\chromium-baseline\src\out\Moltskin156\chrome.exe')
+binary, ver, caps = native.probe_capabilities(r'C:\chromium-baseline\src\out\Moltskin\chrome.exe')
 missing = native.DESKTOP_CAPABILITIES - caps
 print('Binary:', binary)
 print('Version:', ver)
@@ -196,13 +207,16 @@ import hashlib, os, zipfile
 from pathlib import Path
 from chromium import windows_bundle
 
-runtime_dir = Path(r"C:\chromium-baseline\src\out\Moltskin156")
+runtime_dir = Path(r"C:\chromium-baseline\src\out\Moltskin")
 out_zip = Path("dist/moltskin-kernel-156.0.8078.129-windows-x64.zip")
 out_zip.parent.mkdir(parents=True, exist_ok=True)
 if out_zip.exists():
     out_zip.unlink()
 
-files = windows_bundle.runtime_files(runtime_dir)
+files = [
+    f for f in windows_bundle.runtime_files(runtime_dir)
+    if not (f.suffix == ".manifest" and f.name != "156.0.8078.129.manifest")
+]
 with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
     for f in files:
         rel = f.relative_to(runtime_dir).as_posix()
