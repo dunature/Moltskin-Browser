@@ -4950,33 +4950,36 @@
         hero.hidden = false;
         hero.innerHTML = `
           <div class="sw-hero-card" draggable="true" data-profile-id="${esc(defaultProf.id)}" title="可直接拖入右侧 AI 对话引用">
-            <div class="sw-hero-left">
+            <div class="sw-hero-head">
               <div class="sw-hero-icon" aria-hidden="true">${icon("bolt")}</div>
               <div class="sw-hero-main">
                 <div class="sw-hero-top">
-                  <span class="sw-default-badge">默认免登录</span>
                   <button type="button" class="sw-hero-name" data-action="detail" data-id="${esc(defaultProf.id)}">${esc(defaultProf.name)}</button>
+                  <span class="sw-default-badge">默认免登录</span>
                   <span class="sw-hero-seq">#${esc(seq)}</span>
                   ${statusHtml(defaultProf)}
                 </div>
                 <p class="sw-hero-desc">${esc(policyNote)}</p>
-                <div class="sw-hero-tags">
-                  <span class="sw-hero-tag">无需账号密码</span>
-                  <span class="sw-hero-tag">独立指纹隔离</span>
-                  <span class="sw-hero-tag">支持拖入右侧 AI 对话</span>
-                  <span class="sw-hero-net">
-                    ${proxy.badgeHtml || `<span class="badge">${proxy.flag || icon("globe")}</span>`}
-                    <span>${esc(proxy.text)}${proxy.geo ? ` · ${esc(proxy.geo)}` : ""}</span>
-                    <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${esc(defaultProf.id)}" data-seq="${esc(seq)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
-                  </span>
-                </div>
+              </div>
+              <div class="sw-hero-actions">
+                ${policySelect(defaultProf)}
+                ${openBtn(defaultProf)}
+                <button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>
               </div>
             </div>
-            <div class="sw-hero-actions">
-              ${policySelect(defaultProf)}
-              ${openBtn(defaultProf)}
-              <button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>
-            </div>
+            <dl class="sw-hero-facts">
+              <div class="sw-fact"><dt>账号要求</dt><dd>${icon("check")}无需账号密码</dd></div>
+              <div class="sw-fact"><dt>环境隔离</dt><dd>${icon("check")}独立指纹与会话</dd></div>
+              <div class="sw-fact"><dt>调用方式</dt><dd>${icon("check")}直连 / 拖入 AI 对话</dd></div>
+              <div class="sw-fact sw-fact-net">
+                <dt>网络出口</dt>
+                <dd>
+                  ${proxy.badgeHtml || `<span class="badge">${proxy.flag || icon("globe")}</span>`}
+                  <span class="sw-fact-net-text">${esc(proxy.text)}${proxy.geo ? ` · ${esc(proxy.geo)}` : ""}</span>
+                  <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${esc(defaultProf.id)}" data-seq="${esc(seq)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
+                </dd>
+              </div>
+            </dl>
           </div>`;
       } else {
         hero.hidden = true;
