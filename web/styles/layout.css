@@ -1376,11 +1376,13 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent-border);
 }
 .scli-plat-ico {
-  width: 26px; height: 26px; border-radius: 7px; display: inline-flex;
+  width: 28px; height: 28px; border-radius: 7px; display: inline-flex;
   align-items: center; justify-content: center; flex: none; color: #fff;
-  font-size: 11.5px; font-weight: 700; letter-spacing: -.02em;
+  overflow: hidden; box-shadow: inset 0 0 0 1px rgb(15 23 42 / 8%);
 }
-.scli-plat-ico svg { width: 15px; height: 15px; }
+.scli-plat-ico svg { width: 17px; height: 17px; fill: currentColor; display: block; }
+.scli-plat-ico.full-bleed svg { width: 28px; height: 28px; }
+.scli-plat-ico.wide-glyph svg { width: 22px; height: 22px; }
 .scli-plat-txt { min-width: 0; flex: 1; }
 .scli-plat-nm { font-size: 12.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scli-plat-cnt { font-size: 11px; color: var(--muted); margin-top: 1px; }

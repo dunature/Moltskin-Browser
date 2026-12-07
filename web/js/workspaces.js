@@ -1989,18 +1989,55 @@
 
   /* ---------------- 5.5 多平台 CLI 极速采集工作台（12 平台 · 41 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
-    youtube: { color: "#dc2626", svg: "b-youtube", desc: "支持关键词搜索、热榜、频道作品与订阅数、双语字幕提取与热门评论" },
-    tiktok: { color: "#111827", svg: "b-tiktok", desc: "支持短视频搜索、趋势热榜、达人主页粉丝量与近期作品提取" },
-    x: { color: "#0f172a", svg: "b-x", desc: "支持实时推文搜索、全球趋势榜、大 V 主页推文与完整回复串" },
-    instagram: { color: "#db2777", svg: "b-instagram", desc: "支持达人主页粉丝/帖子数与简介、单帖详情及话题探索" },
-    xhs: { color: "#ff2442", text: "小红书", short: "红", desc: "支持种草笔记搜索、发现页热榜、博主主页粉丝与笔记详情提取" },
-    douyin: { color: "#18181b", text: "抖音", short: "抖", desc: "支持抖音视频搜索、实时热榜、达人主页粉丝获赞与作品列表" },
-    bilibili: { color: "#00a1d6", text: "B站", short: "B", desc: "支持视频搜索、全站热门、UP 主主页粉丝投稿、单视频数据与热评" },
-    amazon: { color: "#d97706", svg: "b-amazon", desc: "支持选品关键词搜索（价格/星级/评论数）与 ASIN 商品详情抓取" },
-    linkedin: { color: "#0a66c2", svg: "b-linkedin", desc: "支持 B2B 行业动态搜索、全球职位搜索与人物/企业主页提取" },
-    reddit: { color: "#ea580c", svg: "b-reddit", desc: "支持社区口碑痛点搜索与指定 Subreddit 热门讨论抓取" },
-    github: { color: "#24292f", svg: "b-github", desc: "支持开源仓库 Star/Fork 详情、关键词搜索与 Trending 趋势榜" },
-    hn: { color: "#ff6600", text: "HN", short: "Y", desc: "支持 Hacker News 首页技术热榜与历史高赞讨论极速检索" },
+    youtube: {
+      bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
+      desc: "支持关键词搜索、热榜、频道作品与订阅数、双语字幕提取与热门评论",
+    },
+    tiktok: {
+      bg: "#000000", fg: "#ffffff", svg: "b-tiktok-color",
+      desc: "支持短视频搜索、趋势热榜、达人主页粉丝量与近期作品提取",
+    },
+    x: {
+      bg: "#000000", fg: "#ffffff", svg: "b-x",
+      desc: "支持实时推文搜索、全球趋势榜、大 V 主页推文与完整回复串",
+    },
+    instagram: {
+      bg: "radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285AEB 90%)",
+      fg: "#ffffff", svg: "b-instagram",
+      desc: "支持达人主页粉丝/帖子数与简介、单帖详情及话题探索",
+    },
+    xhs: {
+      bg: "#FF2442", fg: "#ffffff", svg: "b-xiaohongshu", sizeCls: "wide-glyph",
+      desc: "支持种草笔记搜索、发现页热榜、博主主页粉丝与笔记详情提取",
+    },
+    douyin: {
+      bg: "#000000", fg: "#ffffff", svg: "b-tiktok-color",
+      desc: "支持抖音视频搜索、实时热榜、达人主页粉丝获赞与作品列表",
+    },
+    bilibili: {
+      bg: "#00AEEC", fg: "#ffffff", svg: "b-bilibili",
+      desc: "支持视频搜索、全站热门、UP 主主页粉丝投稿、单视频数据与热评",
+    },
+    amazon: {
+      bg: "#232F3E", fg: "#ffffff", svg: "b-amazon-color",
+      desc: "支持选品关键词搜索（价格/星级/评论数）与 ASIN 商品详情抓取",
+    },
+    linkedin: {
+      bg: "#ffffff", fg: "#0A66C2", svg: "b-linkedin", sizeCls: "full-bleed",
+      desc: "支持 B2B 行业动态搜索、全球职位搜索与人物/企业主页提取",
+    },
+    reddit: {
+      bg: "#ffffff", fg: "#FF4500", svg: "b-reddit", sizeCls: "wide-glyph",
+      desc: "支持社区口碑痛点搜索与指定 Subreddit 热门讨论抓取",
+    },
+    github: {
+      bg: "#181717", fg: "#ffffff", svg: "b-github",
+      desc: "支持开源仓库 Star/Fork 详情、关键词搜索与 Trending 趋势榜",
+    },
+    hn: {
+      bg: "#FF6600", fg: "#ffffff", svg: "b-ycombinator", sizeCls: "full-bleed",
+      desc: "支持 Hacker News 首页技术热榜与历史高赞讨论极速检索",
+    },
   };
 
   const SCLI_QUICK_EXAMPLES = {
@@ -2065,11 +2102,14 @@
   let scliRunning = false;
 
   function renderScliPlatIcon(p) {
-    const st = SCLI_PLATFORM_STYLE[p] || { color: "#475569", short: p.slice(0, 1).toUpperCase() };
+    const st = SCLI_PLATFORM_STYLE[p] || { bg: "#475569", fg: "#ffffff", short: p.slice(0, 1).toUpperCase() };
+    const cls = st.sizeCls ? `scli-plat-ico ${st.sizeCls}` : "scli-plat-ico";
+    const bg = st.bg || "#475569";
+    const fg = st.fg || "#ffffff";
     if (st.svg) {
-      return `<span class="scli-plat-ico" style="background:${st.color}"><svg aria-hidden="true"><use href="#${st.svg}"/></svg></span>`;
+      return `<span class="${cls}" style="background:${bg};color:${fg}"><svg aria-hidden="true"><use href="#${st.svg}"/></svg></span>`;
     }
-    return `<span class="scli-plat-ico" style="background:${st.color}">${esc(st.short || "S")}</span>`;
+    return `<span class="${cls}" style="background:${bg};color:${fg}">${esc(st.short || "S")}</span>`;
   }
 
   function getActiveScliSite() {
