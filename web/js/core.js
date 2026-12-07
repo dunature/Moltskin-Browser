@@ -472,7 +472,6 @@ function go(page) {
   if (page === "memory-pool" && typeof window.loadMemoryPool === "function") window.loadMemoryPool();
   if (page === "social-accounts" && typeof window.loadSocialAccountWindows === "function") window.loadSocialAccountWindows();
   if (page === "scraper-windows" && typeof window.loadScraperWindows === "function") window.loadScraperWindows();
-  if (page === "social-analytics" && typeof window.loadSocialAnalytics === "function") window.loadSocialAnalytics();
   if (page === "social-calendar" && typeof window.loadSocialCalendar === "function") window.loadSocialCalendar();
   if (page === "social-warmup" && typeof window.loadSocialWarmup === "function") window.loadSocialWarmup();
   if (page === "social-radar" && typeof window.loadSocialRadar === "function") window.loadSocialRadar();
@@ -501,7 +500,7 @@ function openDashboardRoute() {
     else if ($("profileMask").open && !state.editingId && $("fEngine").value === "chromium") showEditorSection(section);
     return;
   }
-  go(route || "windows");
+  go(route === "social-analytics" ? "social-accounts" : (route || "windows"));  // retired page: old bookmarks land on the account windows
 }
 window.addEventListener("hashchange", openDashboardRoute);
 document.querySelectorAll(".nav-item").forEach((n) => {

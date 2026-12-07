@@ -4,7 +4,7 @@
 (function initWorkspaceModesAndSocialOps() {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
-    social: { label: "社媒运营", sub: "账号看板、定时发帖日历、自动养号与竞品监听", defaultPage: "social-analytics", special: true },
+    social: { label: "社媒运营", sub: "账号窗口、定时发帖日历、自动养号与竞品监听", defaultPage: "social-accounts", special: true },
     ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true, beta: true },
     ecommerce: { label: "跨境电商", sub: "一店一固定代理 IP、测试宽带/机房 IP 与老店 Cookie 免登录导入", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "多小号轮流抓取达人邮箱、客户联系方式与商品评价，抓完自动休眠省内存", defaultPage: "scraper-hub", special: true, beta: true },
@@ -97,7 +97,7 @@
     if (currentWsMode && document.querySelector(`.nav-group[data-ws-group="${currentWsMode}"] [data-page="${page}"]`)) {
       return;
     }
-    if (["social-accounts", "social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
+    if (["social-accounts", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
       applyWsModeDom("social");
     } else if (page === "ai-web-hub") {
       applyWsModeDom("ai_web");
@@ -403,166 +403,6 @@
     if (wakeBtn) {
       await startProfile(wakeBtn.dataset.memWake);
       window.loadMemoryPool();
-    }
-  });
-
-  /* ---------------- 2. 社媒账号数据与限流异常检测 ---------------- */
-  let cachedAnalytics = null;
-
-  function healthBadgeHtml(status) {
-    const map = {
-      healthy: ["分发正常", "ok"],
-      shadowban_risk: ["疑似 0 播限流", "danger"],
-      proxy_issue: ["代理异常", "warn"],
-      auth_expired: ["需验登录态", "warn"],
-      warning: ["延迟偏高", "warn"],
-    };
-    const [label, cls] = map[status] || ["待检测", ""];
-    return `<span class="ops-badge ${cls}">${esc(label)}</span>`;
-  }
-
-  function renderAnalyticsTable() {
-    if (!cachedAnalytics) return;
-    const list = cachedAnalytics.accounts || [];
-
-    $("socialAnalyticsCount").textContent = `共 ${list.length} 个纳管环境`;
-    $("socialAnalyticsRows").innerHTML = list.length
-      ? list.map((a) => {
-          const deltaStr = a.followers_delta > 0 ? `+${fmtCompact(a.followers_delta)}` : String(a.followers_delta || 0);
-          const profRef = state.profiles.find((p) => p.id === a.profile_id) || { id: a.profile_id, name: a.profile_name, social_platform: a.platform };
-          const platBadge = typeof agentAvatar === "function"
-            ? agentAvatar(profRef, true)
-            : `<span class="tag">${esc(a.platform || "Web")}</span>`;
-          return `<tr>
-            <td style="max-width:250px">
-              <div style="display:flex;align-items:center;gap:8px;min-width:0">
-                ${platBadge}
-                <div style="min-width:0">
-                  <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#${profileSeq(a.profile_id)} ${esc(a.profile_name)}</div>
-                  <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.handle)}${a.hibernated ? " · 已休眠省内存" : (a.status === "running" ? " · 运行中" : "")}</div>
-                </div>
-              </div>
-            </td>
-            <td class="muted nowrap">${a.proxy_country ? `${esc(flagOf(a.proxy_country))} ${esc(a.proxy_country)}` : (state.directIp?.country ? `${esc(flagOf(state.directIp.country))} 系统网络(${esc(state.directIp.country)})` : "系统网络")}${a.proxy_latency ? ` · ${a.proxy_latency}ms` : ""}</td>
-            <td class="nowrap" style="font-variant-numeric:tabular-nums">
-              <strong>${fmtCompact(a.followers)}</strong>
-              <span class="muted" style="font-size:11.5px;margin-left:4px">(${esc(deltaStr)})</span>
-            </td>
-            <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-sa-post="${esc(a.profile_id)}" data-sa-plat="${esc(a.platform)}">定时发帖</button>
-              ${a.status === "running"
-                ? `<button class="btn small" type="button" data-sa-stop="${esc(a.profile_id)}">关闭</button>`
-                : `<button class="btn small primary" type="button" data-sa-open="${esc(a.profile_id)}">打开</button>`}
-            </td>
-          </tr>`;
-        }).join("")
-      : `<tr><td colspan="4" class="panel-empty">暂无匹配的社媒环境记录</td></tr>`;
-  }
-
-  window.loadSocialAnalytics = async function loadSocialAnalytics() {
-    try {
-      const plat = $("socialAnalyticsPlatFilter")?.value || "all";
-      const data = await api(`/social-ops/analytics?platform=${encodeURIComponent(plat)}`);
-      cachedAnalytics = data;
-      const s = data.summary || {};
-      const accs = data.accounts || [];
-      const totalAcc = Number(s.accounts_total || accs.length || 0);
-      const runningCnt = accs.filter((a) => a.status === "running").length;
-      const proxiedCnt = accs.filter((a) => Boolean(a.proxy_country || a.proxy_exit_ip)).length;
-      const handleCnt = accs.filter((a) => a.handle && a.handle !== "—").length;
-      const proxyPct = totalAcc ? Math.round((proxiedCnt / totalAcc) * 100) : 0;
-      const handlePct = totalAcc ? Math.round((handleCnt / totalAcc) * 100) : 0;
-      $("socialAnalyticsKpis").innerHTML = `
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">纳管社媒环境</span><span class="quota-meta">运行中 ${runningCnt}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${totalAcc}</strong><span class="quota-limit">个矩阵号</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${totalAcc ? 100 : 0}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">已绑代理环境</span><span class="quota-meta">${proxyPct}%</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${proxiedCnt}</strong><span class="quota-limit">/ ${totalAcc}</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${proxyPct}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">已绑定账号凭据</span><span class="quota-meta">${handlePct}%</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${handleCnt}</strong><span class="quota-limit">/ ${totalAcc}</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${handlePct}%"></span></div>
-        </div>
-        <div class="quota-card">
-          <div class="quota-top"><span class="quota-label">矩阵总粉丝规模</span><span class="quota-meta">净变化 ${s.followers_delta >= 0 ? "+" : ""}${fmtCompact(s.followers_delta || 0)}</span></div>
-          <div class="quota-main"><div class="quota-value"><strong>${fmtCompact(s.total_followers || 0)}</strong><span class="quota-limit">粉丝</span></div></div>
-          <div class="quota-track" aria-hidden="true"><span style="width:${s.total_followers ? 100 : 0}%"></span></div>
-        </div>`;
-      renderAnalyticsTable();
-    } catch (err) {
-      toast(err.message, true);
-    }
-  };
-
-  $("socialAnalyticsPlatFilter")?.addEventListener("change", () => window.loadSocialAnalytics());
-  $("socialAnalyticsHealthFilter")?.addEventListener("change", renderAnalyticsTable);
-  $("socialAnalyticsRefreshBtn")?.addEventListener("click", () => window.loadSocialAnalytics());
-  $("socialExportCsvBtn")?.addEventListener("click", async () => {
-    try {
-      const res = await fetch("/api/v1/social-ops/analytics/export.csv", {
-        headers: { Authorization: "Bearer " + TOKEN },
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `moltskin-social-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast("已导出社媒运营数据报表 CSV");
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $("socialInspectAllBtn")?.addEventListener("click", async () => {
-    try {
-      toast("正在从已打开的社媒窗口同步最新粉丝数…");
-      const res = await api("/social-ops/accounts/inspect-all", {
-        method: "POST",
-        body: JSON.stringify({ auto_launch_slice: false }),
-      });
-      toast(`已同步 ${res.inspected_count} 个社媒账号状态`);
-      window.loadSocialAnalytics();
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $("socialAnalyticsRows")?.addEventListener("click", async (e) => {
-    const openBtn = e.target.closest("[data-sa-open]");
-    if (openBtn) {
-      await startProfile(openBtn.dataset.saOpen);
-      window.loadSocialAnalytics();
-      return;
-    }
-    const stopBtn = e.target.closest("[data-sa-stop]");
-    if (stopBtn) {
-      await stopProfile(stopBtn.dataset.saStop);
-      window.loadSocialAnalytics();
-      return;
-    }
-    const ins = e.target.closest("[data-sa-inspect]");
-    if (ins) {
-      try {
-        await api(`/social-ops/accounts/${ins.dataset.saInspect}/inspect`, { method: "POST", body: "{}" });
-        toast("已同步该账号粉丝数");
-        window.loadSocialAnalytics();
-      } catch (err) { toast(err.message, true); }
-      return;
-    }
-    const postBtn = e.target.closest("[data-sa-post]");
-    if (postBtn) {
-      openCalendarTaskModal({
-        profile_id: postBtn.dataset.saPost,
-        platform: postBtn.dataset.saPlat || "TikTok",
-        task_type: "post",
-      });
     }
   });
 

@@ -192,9 +192,6 @@
           <svg class="i"><use href="#i-window"/></svg><span>社媒运营账号窗口</span>
           <span class="count" id="navSocialAccounts" hidden>0</span>
         </a>
-        <a class="nav-item" href="#/social-analytics" data-page="social-analytics">
-          <svg class="i"><use href="#i-sliders"/></svg><span>账号数据看板</span>
-        </a>
         <a class="nav-item" href="#/social-calendar" data-page="social-calendar">
           <svg class="i"><use href="#i-calendar"/></svg><span>定时发帖日历</span>
           <span class="count" id="navSocialCal" hidden>0</span>
@@ -1400,51 +1397,6 @@
         </div>
       </div>
     </section>
-    <!-- ============ 社媒运营：账号数据与异常检测 ============ -->
-    <section class="page" id="page-social-analytics" data-page="social-analytics">
-      <header class="page-head">
-        <div class="page-title">
-          <h1>账号数据看板</h1>
-          <p>汇总各平台窗口绑定账号、出口地区与粉丝变化</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn" type="button" id="socialExportCsvBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg>导出报表</button>
-          <button class="btn primary" type="button" id="socialInspectAllBtn" title="从当前已打开的社媒窗口自动读取粉丝数"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>同步粉丝数</button>
-        </div>
-      </header>
-      <div class="scroll" style="padding-bottom:28px">
-        <section class="quota in-scroll" id="socialAnalyticsKpis" aria-label="社媒矩阵数据概览"></section>
-        <div class="card">
-          <div class="vault-toolbar">
-            <select class="select" id="socialAnalyticsPlatFilter" style="width:auto;min-width:136px" aria-label="按平台筛选">
-              <option value="all">全部平台</option>
-              <option value="TikTok">TikTok</option>
-              <option value="X">X (Twitter)</option>
-              <option value="Instagram">Instagram</option>
-              <option value="YouTube">YouTube</option>
-              <option value="Reddit">Reddit</option>
-              <option value="LinkedIn">LinkedIn</option>
-            </select>
-            <button class="btn small icon" type="button" id="socialAnalyticsRefreshBtn" title="刷新数据"><svg class="i"><use href="#i-refresh"/></svg></button>
-            <span class="muted" id="socialAnalyticsCount" style="margin-left:auto;font-size:12px"></span>
-          </div>
-          <div style="overflow-x:auto">
-            <table class="grid" style="min-width:0" aria-label="社媒账号数据台账">
-              <thead>
-                <tr>
-                  <th>账号 / 绑定环境</th>
-                  <th>出口地区</th>
-                  <th>粉丝 / 净增</th>
-                  <th style="text-align:right">操作</th>
-                </tr>
-              </thead>
-              <tbody id="socialAnalyticsRows"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ 社媒运营：定时发帖日历 ============ -->
     <section class="page" id="page-social-calendar" data-page="social-calendar">
       <header class="page-head">
