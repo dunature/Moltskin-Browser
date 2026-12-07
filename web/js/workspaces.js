@@ -4908,7 +4908,7 @@
     const create = $("swCreateBtn");
     const shared = collect.candidates.find((c) => c.name === collect.shared_name);
     if (create) {
-      create.querySelector("span").textContent = shared ? `「${collect.shared_name}」设为允许完全使用` : `新建「${collect.shared_name}」窗口`;
+      create.querySelector("span").textContent = shared ? `「${collect.shared_name}」设为允许完全使用` : `恢复默认「${collect.shared_name}」窗口`;
       create.hidden = Boolean(shared && shared.policy === "allow");
     }
     const candMap = new Map((collect.candidates || []).map((c) => [c.id, c]));
@@ -4958,6 +4958,10 @@
     }
   }
 
+  $("swNewBtn")?.addEventListener("click", () => {
+    openProfileModal();
+    if (typeof renderModuleCheckboxes === "function") renderModuleCheckboxes("fModule", ["scraper"]);
+  });
   $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "「数据采集」窗口已设为允许完全使用"));
   $("swManageBtn")?.addEventListener("click", () => go("windows"));
   $("swRows")?.addEventListener("change", (e) => {
