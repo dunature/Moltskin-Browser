@@ -4930,29 +4930,68 @@
       create.hidden = Boolean(shared && shared.policy === "allow");
     }
     const candMap = new Map((collect.candidates || []).map((c) => [c.id, c]));
-    const list = state.profiles
+    const allList = state.profiles
       .filter((p) => candMap.has(p.id))
-      .sort((a, b) => {
-        const da = candMap.get(a.id)?.is_default_clean ? 0 : 1;
-        const db = candMap.get(b.id)?.is_default_clean ? 0 : 1;
-        return da - db || Number(profileSeq(a.id)) - Number(profileSeq(b.id));
-      });
+      .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
+    const defaultProf = allList.find((p) => candMap.get(p.id)?.is_default_clean) || null;
+    const otherList = defaultProf ? allList.filter((p) => p.id !== defaultProf.id) : allList;
+
+    const hero = $("swDefaultCard");
+    if (hero) {
+      if (defaultProf) {
+        const proxy = proxyLabel(defaultProf);
+        const seq = profileSeq(defaultProf.id);
+        const curPolicy = candMap.get(defaultProf.id)?.policy || "ask";
+        const policyNote = curPolicy === "allow"
+          ? "已授权直接调用 · AI 助手与采集接口将优先静默使用此窗口"
+          : curPolicy === "deny"
+            ? "当前已禁用采集 · 切换为「允许完全使用」即可恢复直接调用"
+            : "采集前弹窗确认 · 设为「允许完全使用」可免询问直跑";
+        hero.hidden = false;
+        hero.innerHTML = `
+          <div class="sw-hero-card" draggable="true" data-profile-id="${esc(defaultProf.id)}" title="可直接拖入右侧 AI 对话引用">
+            <div class="sw-hero-left">
+              <div class="sw-hero-icon" aria-hidden="true">${icon("bolt")}</div>
+              <div class="sw-hero-main">
+                <div class="sw-hero-top">
+                  <span class="sw-default-badge">默认免登录</span>
+                  <button type="button" class="sw-hero-name" data-action="detail" data-id="${esc(defaultProf.id)}">${esc(defaultProf.name)}</button>
+                  <span class="sw-hero-seq">#${esc(seq)}</span>
+                  ${statusHtml(defaultProf)}
+                </div>
+                <p class="sw-hero-desc">${esc(policyNote)}</p>
+                <div class="sw-hero-tags">
+                  <span class="sw-hero-tag">无需账号密码</span>
+                  <span class="sw-hero-tag">独立指纹隔离</span>
+                  <span class="sw-hero-tag">支持拖入右侧 AI 对话</span>
+                  <span class="sw-hero-net">
+                    ${proxy.badgeHtml || `<span class="badge">${proxy.flag || icon("globe")}</span>`}
+                    <span>${esc(proxy.text)}${proxy.geo ? ` · ${esc(proxy.geo)}` : ""}</span>
+                    <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${esc(defaultProf.id)}" data-seq="${esc(seq)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="sw-hero-actions">
+              ${policySelect(defaultProf)}
+              ${openBtn(defaultProf)}
+              <button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>
+            </div>
+          </div>`;
+      } else {
+        hero.hidden = true;
+        hero.innerHTML = "";
+      }
+    }
+
     const allowN = collect.candidates.filter((c) => c.policy === "allow").length;
     const denyN = collect.candidates.filter((c) => c.policy === "deny").length;
-    $("swCount").textContent = `共 ${list.length} 个窗口 · 允许 ${allowN} · 拒绝 ${denyN}`;
+    if ($("swListTitle")) $("swListTitle").textContent = defaultProf ? "其他可选窗口" : "可选窗口";
+    $("swCount").textContent = `共 ${allList.length} 个窗口 · 允许 ${allowN} · 拒绝 ${denyN}`;
     $("swHead").innerHTML = roleThead(330);
-    $("swRows").innerHTML = list.length
-      ? list.map((p) => {
-          let row = roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`);
-          if (candMap.get(p.id)?.is_default_clean) {
-            row = row.replace(
-              '<div class="cell-name-top">',
-              '<div class="cell-name-top"><span class="sw-default-badge" title="内置免登录采集窗口，无需账号密码可直接调用">默认免登录</span>',
-            );
-          }
-          return row;
-        }).join("")
-      : `<tr><td colspan="9" class="panel-empty">还没有可用窗口，点右上角新建「数据采集」窗口</td></tr>`;
+    $("swRows").innerHTML = otherList.length
+      ? otherList.map((p) => roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`)).join("")
+      : `<tr><td colspan="9" class="panel-empty">${defaultProf ? "暂无其他采集窗口；可点右上角「新建采集窗口」添加更多备用窗口" : "还没有可用窗口，点右上角新建采集窗口"}</td></tr>`;
   }
 
   window.loadScraperWindows = async function loadScraperWindows() {
@@ -4982,7 +5021,7 @@
   });
   $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "「数据采集」窗口已设为允许完全使用"));
   $("swManageBtn")?.addEventListener("click", () => go("windows"));
-  $("swRows")?.addEventListener("change", (e) => {
+  const handleSwPolicyChange = (e) => {
     const sel = e.target.closest("[data-sw-policy]");
     if (!sel) return;
     const policy = sel.value;
@@ -4991,8 +5030,30 @@
       return;
     }
     saveCollect({ profile_id: sel.dataset.swPolicy, policy }, `已设为「${POLICY_LABEL[policy]}」`);
-  });
+  };
+  $("swRows")?.addEventListener("change", handleSwPolicyChange);
   $("swRows")?.addEventListener("click", handleProfileAction);
+  $("swDefaultCard")?.addEventListener("change", handleSwPolicyChange);
+  $("swDefaultCard")?.addEventListener("click", handleProfileAction);
+  {
+    const heroBox = $("swDefaultCard");
+    let heroBlocked = false;
+    heroBox?.addEventListener("pointerdown", (e) => {
+      heroBlocked = Boolean(e.target.closest("input, button, a, select, textarea"));
+    });
+    heroBox?.addEventListener("dragstart", (e) => {
+      const card = e.target.closest(".sw-hero-card[data-profile-id]");
+      if (!card || heroBlocked || !e.dataTransfer) {
+        if (heroBlocked) e.preventDefault();
+        return;
+      }
+      const pid = card.dataset.profileId;
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/plain", pid);
+      e.dataTransfer.setData("application/x-moltskin-agent-drop", JSON.stringify({ type: "profile", id: pid }));
+    });
+    heroBox?.addEventListener("dragend", () => { heroBlocked = false; });
+  }
 
   /* ---------------- 社媒运营账号窗口 ---------------- */
   function renderSocialAccounts() {
