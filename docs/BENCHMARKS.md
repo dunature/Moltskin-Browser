@@ -15,4 +15,21 @@ Every benchmark below is **100% reproducible** on real **Moltskin Patched Chromi
 | **Browser Latency & Concurrency** | **Loopback CDP & Patch Overhead** | Cold launch **324.7 ms**, isolated `evaluate()` **1.0 ms**, DOM `snapshot()` **2.6 ms**, Canvas patch **1.18 ms**, 5-window parallel launch **373.8 ms** | `uv run python chromium/benchmark_responsiveness.py` | [browser-responsiveness-benchmark.md](browser-responsiveness-benchmark.md) |
 | **Multi-Platform Site CLI** | **4-Tier Acquisition Speed** | Tier 1 Public API / Tier 2 Isolated-World Fetch / Tier 3 Passive Network JSON / Tier 4 DOM | See report | [platform-cli-benchmark.md](platform-cli-benchmark.md) |
 | **Fingerprint Spoofing & Isolation** | **20-Surface 3-Profile Benchmark** (`US-Win-RTX3060` + Restart vs `DE-Mac-M3Pro` vs `JP-Mobile-390`) | **20 / 20 PASS (100.0%)** — covers all 10 C++ patches (`0001`–`0010`): Canvas/OffscreenCanvas/Audio/ClientRects determinism & isolation, WebGL1/2 + WebGPU (`nvidia`/`ampere` vs `apple`/`metal-3`), local fonts blocked, NYC/Berlin geolocation, 0 WebRTC LAN leaks, mobile touch emulation, Window ↔ Worker parity | `uv run python chromium/benchmark_fingerprint.py` | [fingerprint-benchmark-report.md](fingerprint-benchmark-report.md) |
+| **Behavioral Biometrics** | **6-Signal Humanized Telemetry Audit** (`humanize.py` + `cdp.py`) | **6 / 6 PASS (100.0%)** — `211/211` `isTrusted=True`, `18.2` Bezier points/stroke (`21.7px` arc, speed CV `1.406`), `8/8` Gaussian click offsets (`σx=31.8px`), keystroke flight p50 `92.9ms` (CV `0.482`), `12`-tick scroll bursts | `uv run python chromium/benchmark_behavioral.py` | [behavioral-telemetry-benchmark.md](behavioral-telemetry-benchmark.md) |
 | **Third-Party Stealth Verification** | **BrowserScan & CreepJS** | BrowserScan **100%** (`Bot Detection: No`), CreepJS **0% headless / 0% stealth** | Manual real-site verification | [fingerprint-verification-report.md](fingerprint-verification-report.md) |
+
+---
+
+## Scope & Honest Boundaries: Browser Engine vs. External Anti-Fraud Factors
+
+Passing CreepJS, BrowserScan, and our 20-surface fingerprint + 6-signal behavioral telemetry benchmarks establishes a **clean, self-consistent browser baseline** — it is a necessary foundation, **not** a guarantee against every third-party risk engine (Cloudflare Bot Management, Akamai Bot Manager, DataDome, or in-house social/e-commerce fraud models).
+
+- **What Moltskin controls & verifies quantitatively**:
+  1. **Native Chromium TLS / HTTP/2 stack** (real BoringSSL Chromium `159` / `158` / `156 ES`, not Python HTTP clients).
+  2. **20-surface C++ fingerprint coherence** (`0001`–`0010`), cross-restart determinism, Main-Window ↔ Web-Worker parity, and zero `Runtime.enable` CDP leaks.
+  3. **Humanized behavioral telemetry** (`isTrusted=True`, Bezier curvature, velocity modulation, 2D Gaussian click dispersion, bigram typing cadence, incremental scroll bursts).
+  4. **Strict per-profile process, cookie, and storage isolation**.
+- **What depends on user deployment & operations (outside browser engine scope)**:
+  - Residential IP purity, ASN reputation, and geographic alignment between proxy exit and profile locale/timezone.
+  - Account history, warm-up age, and cross-account behavioral graph separation.
+  - Real-time platform-specific WAF rules and CAPTCHA challenges (Moltskin includes zero built-in CAPTCHA solving or bypasses).
