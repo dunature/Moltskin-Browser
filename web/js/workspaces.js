@@ -2304,7 +2304,7 @@
       <div class="smk-card-desc">${esc(ep.description)}</div>
       <div class="smk-card-foot">
         <div class="smk-card-meta">
-          <span class="smk-login ${ep.login}"><i></i>${esc(SCLI_LOGIN_TEXT[ep.login] || "")}</span>
+          <span class="smk-login ${ep.login}">${esc(SCLI_LOGIN_TEXT[ep.login] || "")}</span>
           ${latency}
         </div>
         ${state}
@@ -2373,7 +2373,7 @@
     if ($("scliDrawerBadges")) {
       $("scliDrawerBadges").innerHTML = [
         `<span class="smk-route ${ep.route}">${ep.route === "api" ? "公共直连" : "指纹窗口"}</span>`,
-        `<span class="smk-login ${ep.login}"><i></i>${esc(SCLI_LOGIN_TEXT[ep.login])}</span>`,
+        `<span class="smk-login ${ep.login}">${esc(SCLI_LOGIN_TEXT[ep.login])}</span>`,
         ep.benchmark_ms ? `<span class="smk-lat">实测 ${ep.benchmark_ms} ms</span>` : "",
       ].join("");
     }

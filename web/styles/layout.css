@@ -1511,13 +1511,17 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 }
 .smk-card-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .smk-login {
-  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500;
-  color: var(--muted); white-space: nowrap;
+  --dot: var(--dim);
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; line-height: 1;
+  font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap;
 }
-.smk-login i { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--dim); }
-.smk-login.none i { background: #16a34a; }
-.smk-login.recommended i { background: #d97706; }
-.smk-login.required i { background: #dc2626; }
+.smk-login::before {
+  content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot) 18%, transparent);
+}
+.smk-login.none { --dot: #16a34a; }
+.smk-login.recommended { --dot: #f59e0b; }
+.smk-login.required { --dot: #ef4444; }
 .smk-lat {
   height: 18px; padding: 0 5px; background: var(--panel-2); color: var(--dim);
   border: 1px solid var(--border-soft); font: 550 10.5px/1 "SF Mono", ui-monospace, monospace;
