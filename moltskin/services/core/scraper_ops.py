@@ -2361,6 +2361,7 @@ def get_collect_window() -> dict[str, Any]:
                 "name": r["name"],
                 "running": r["status"] == "running",
                 "ops_account": bool(r["social_platform"] or r["account_username"]),
+                "is_default_clean": r["name"] == COLLECT_WINDOW_NAME and not bool(r["social_platform"] or r["account_username"]),
                 "policy": policies.get(r["id"], "ask"),
             }
         )

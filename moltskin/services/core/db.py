@@ -644,6 +644,7 @@ def init_db() -> None:
         ensure_default_groups(conn)
         ensure_default_social_profiles(conn)
         ensure_profile_modules(conn)
+        ensure_default_collect_window(conn)
 
 
 DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
@@ -817,6 +818,94 @@ def ensure_profile_modules(conn: sqlite3.Connection) -> int:
         )
         conn.execute("INSERT OR IGNORE INTO profile_modules(profile_id, module) VALUES (?, ?)", (r["id"], module))
     return len(rows)
+
+
+DEFAULT_COLLECT_WINDOW_NAME = "数据采集"
+
+
+def ensure_default_collect_window(conn: sqlite3.Connection, *, force: bool = False) -> str | None:
+    """Seed one clean, no-account default collection window ('数据采集') with policy='allow' once."""
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return None
+    seeded = conn.execute("SELECT value FROM settings WHERE key='default_collect_window_v2'").fetchone()
+    if seeded and not force:
+        return None
+
+    existing = conn.execute("SELECT id FROM profiles WHERE name=?", (DEFAULT_COLLECT_WINDOW_NAME,)).fetchone()
+    if existing is not None:
+        pid = str(existing["id"])
+        cur_mod = conn.execute("SELECT module FROM profile_modules WHERE profile_id=?", (pid,)).fetchone()
+        merged = format_profile_modules([*parse_profile_modules(cur_mod["module"] if cur_mod else ""), "scraper"])
+        conn.execute(
+            "INSERT INTO profile_modules(profile_id, module) VALUES (?, ?) "
+            "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
+            (pid, merged),
+        )
+    else:
+        pid = "pf_default_scraper"
+        if conn.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():
+            pid = f"pf_{os.urandom(6).hex()}"
+        udd = config.PROFILES_DIR / pid
+        udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ts = now()
+        conn.execute(
+            """
+            INSERT INTO profiles (
+              id, name, group_id, proxy_id, tags, remark, os, engine,
+              startup_page, startup_urls, social_platform,
+              chromium_canvas_noise, chromium_audio_noise,
+              user_data_dir, status, created_at, updated_at
+            ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'blank', '[]', '', 1, 1, ?, 'ready', ?, ?)
+            """,
+            (
+                pid,
+                DEFAULT_COLLECT_WINDOW_NAME,
+                json.dumps(["默认采集", "免登录"], ensure_ascii=False),
+                "默认免登录采集窗口，无需账号密码，可直接用于公开网页与接口数据采集",
+                str(udd),
+                ts,
+                ts,
+            ),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO profile_modules(profile_id, module) VALUES (?, 'scraper')",
+            (pid,),
+        )
+
+    # Set policy to 'allow' (允许完全使用) if not explicitly configured yet
+    pol_row = conn.execute("SELECT value FROM settings WHERE key='scrape_window_policies'").fetchone()
+    try:
+        policies = json.loads(pol_row["value"]) if pol_row else {}
+    except Exception:
+        policies = {}
+    if not isinstance(policies, dict):
+        policies = {}
+    if pid not in policies:
+        policies[pid] = "allow"
+        conn.execute(
+            "INSERT OR REPLACE INTO settings(key, value) VALUES ('scrape_window_policies', ?)",
+            (json.dumps(policies, ensure_ascii=False),),
+        )
+    win_row = conn.execute("SELECT value FROM settings WHERE key='agent_scrape_window'").fetchone()
+    cur_win = ""
+    if win_row:
+        try:
+            cur_win = str(json.loads(win_row["value"]) or "").strip()
+        except Exception:
+            cur_win = ""
+    if not cur_win:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings(key, value) VALUES ('agent_scrape_window', ?)",
+            (json.dumps(DEFAULT_COLLECT_WINDOW_NAME, ensure_ascii=False),),
+        )
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('default_collect_window_v2', ?)",
+        (json.dumps(True),),
+    )
+    return pid
 
 
 def ensure_default_groups(conn: sqlite3.Connection, *, force: bool = False) -> int:

@@ -89,6 +89,27 @@ def test_collect_window_only_lists_scraper_module_windows(api):
     assert api.get(f"/api/v1/profiles/{shared['id']}").json()["data"]["modules"] == ["scraper"]
 
 
+def test_default_collect_window_seed_creates_clean_allowed_window(api):
+    with db.session() as conn:
+        pid = db.ensure_default_collect_window(conn, force=True)
+        assert pid
+        # second pass without force is a no-op
+        assert db.ensure_default_collect_window(conn) is None
+
+    prof = api.get(f"/api/v1/profiles/{pid}").json()["data"]
+    assert prof["name"] == "数据采集"
+    assert prof["modules"] == ["scraper"]
+    assert prof["social_platform"] == ""
+    assert prof["account_username"] == ""
+
+    cw = api.get("/api/v1/scraper-ops/collect-window").json()["data"]
+    assert cw["selected"] is not None and cw["selected"]["id"] == pid
+    cand = next(c for c in cw["candidates"] if c["id"] == pid)
+    assert cand["policy"] == "allow"
+    assert cand["ops_account"] is False
+    assert cand["is_default_clean"] is True
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 

@@ -4911,16 +4911,29 @@
       create.querySelector("span").textContent = shared ? `「${collect.shared_name}」设为允许完全使用` : `新建「${collect.shared_name}」窗口`;
       create.hidden = Boolean(shared && shared.policy === "allow");
     }
-    const ids = new Set((collect.candidates || []).map((c) => c.id));
+    const candMap = new Map((collect.candidates || []).map((c) => [c.id, c]));
     const list = state.profiles
-      .filter((p) => ids.has(p.id))
-      .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
+      .filter((p) => candMap.has(p.id))
+      .sort((a, b) => {
+        const da = candMap.get(a.id)?.is_default_clean ? 0 : 1;
+        const db = candMap.get(b.id)?.is_default_clean ? 0 : 1;
+        return da - db || Number(profileSeq(a.id)) - Number(profileSeq(b.id));
+      });
     const allowN = collect.candidates.filter((c) => c.policy === "allow").length;
     const denyN = collect.candidates.filter((c) => c.policy === "deny").length;
     $("swCount").textContent = `共 ${list.length} 个窗口 · 允许 ${allowN} · 拒绝 ${denyN}`;
     $("swHead").innerHTML = roleThead(330);
     $("swRows").innerHTML = list.length
-      ? list.map((p) => roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`)).join("")
+      ? list.map((p) => {
+          let row = roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`);
+          if (candMap.get(p.id)?.is_default_clean) {
+            row = row.replace(
+              '<div class="cell-name-top">',
+              '<div class="cell-name-top"><span class="sw-default-badge" title="内置免登录采集窗口，无需账号密码可直接调用">默认免登录</span>',
+            );
+          }
+          return row;
+        }).join("")
       : `<tr><td colspan="9" class="panel-empty">还没有可用窗口，点右上角新建「数据采集」窗口</td></tr>`;
   }
 
