@@ -1987,7 +1987,7 @@
     }
   });
 
-  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 105 动作） ---------------- */
+  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 157 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
     youtube: {
       bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
@@ -2113,7 +2113,7 @@
   const SCLI_STORE_KEY = "moltskin.scli.state.v3";
   const SCLI_HISTORY_KEY = "moltskin.scli.history.v1";
   const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "xhs", "bilibili", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
-  const SCLI_CAT_ICON = { search: "search", trending: "bolt", user_info: "at", post: "window", comment: "send", transcript: "list", shop: "tag", jobs: "folder", hashtag: "at", discover: "globe", media: "window" };
+  const SCLI_CAT_ICON = { search: "search", trending: "bolt", user_info: "at", post: "window", comment: "send", transcript: "list", shop: "tag", jobs: "folder", hashtag: "at", discover: "globe", media: "window", live: "bolt", ads: "tag", utility: "list", relation: "at" };
   const SCLI_LOGIN_TEXT = { none: "免登录", recommended: "建议登录", required: "需登录" };
   const SCLI_ITEM_METRICS = [
     ["views", "播放"], ["play", "播放"], ["likes", "赞"], ["points", "热度"], ["stars", "Stars"],
@@ -2344,7 +2344,7 @@
     renderScliFilters();
     renderScliHistory();
     renderScliGrid();
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 105);
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 157);
   }
 
   /* ---------- 调试抽屉 ---------- */

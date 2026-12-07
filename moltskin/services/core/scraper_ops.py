@@ -1903,6 +1903,109 @@ SITE_CLI_FAST_API: set[tuple[str, str]] = {
     ("github", "search"), ("github", "repo"),
 }
 
+
+SITE_CLI_CATEGORIES.update({"live": "直播", "ads": "广告素材", "utility": "实用工具", "relation": "粉丝关系"})
+SITE_CLI_FAST_API.update({("instagram", "shortcode_to_id"), ("instagram", "id_to_shortcode")})
+
+SITE_CLI_ACTION_LABELS.update({
+    "user_likes": "用户点赞", "user_reposts": "用户转发", "user_favorites": "用户收藏", "playlists": "合集列表",
+    "followers": "粉丝列表", "following": "关注列表", "search_live": "直播搜索", "live": "直播间",
+    "live_recommend": "直播推荐", "related_users": "相似账号", "photo": "图文作品", "video_related": "相关推荐视频",
+    "trending_hashtags": "热门话题", "trending_songs": "热门音乐", "trending_creators": "热门创作者",
+    "trending_videos": "热门视频", "top_ads": "爆款广告", "shop_search": "商品搜索", "shop_product": "商品详情",
+    "shop_reviews": "商品评价", "shop_seller": "店铺商品", "shop_hot": "热销商品",
+    "stories": "快拍", "highlights": "精选集", "likes": "点赞用户", "similar_users": "相似账号",
+    "location": "地点帖子", "search_hashtags": "话题搜索", "search_locations": "地点搜索",
+    "recommended_reels": "推荐 Reels", "shortcode_to_id": "Shortcode 转 ID", "id_to_shortcode": "ID 转 Shortcode",
+    "popular": "全站热门", "rising": "上升中", "controversial": "争议帖", "user_posts": "用户发帖",
+    "user_comments": "用户评论", "user_about": "用户资料", "subreddit_info": "社区资料", "subreddit_rules": "社区规则",
+    "search_subreddits": "社区搜索", "search_comments": "评论搜索", "domain": "域名来源帖",
+})
+
+_P = SITE_CLI_PLACEHOLDERS
+_H = "输入账号 @handle，例如 @tiktok"
+_P.update({
+    ("tiktok", "user_likes"): _H, ("tiktok", "user_reposts"): _H, ("tiktok", "user_favorites"): _H,
+    ("tiktok", "playlists"): _H, ("tiktok", "followers"): _H, ("tiktok", "following"): _H,
+    ("tiktok", "related_users"): _H, ("tiktok", "live"): "输入达人 @handle 进入直播间",
+    ("tiktok", "search_live"): "输入直播关键词，例如 gaming",
+    ("tiktok", "photo"): "输入 TikTok 图文作品完整链接", ("tiktok", "video_related"): "输入 TikTok 视频完整链接",
+    ("tiktok", "shop_search"): "输入商品关键词，例如 phone case", ("tiktok", "shop_product"): "输入商品 ID 或商品页链接",
+    ("tiktok", "shop_reviews"): "输入商品 ID 或商品页链接", ("tiktok", "shop_seller"): "输入店铺 ID 或店铺页链接",
+    ("instagram", "followers"): "输入账号 @handle（需登录），例如 @instagram",
+    ("instagram", "following"): "输入账号 @handle（需登录），例如 @instagram",
+    ("instagram", "stories"): "输入账号 @handle，例如 @instagram", ("instagram", "highlights"): "输入账号 @handle，例如 @instagram",
+    ("instagram", "comments"): "输入帖子 / Reel 链接或 shortcode", ("instagram", "likes"): "输入帖子 / Reel 链接或 shortcode",
+    ("instagram", "similar_users"): "输入账号 @handle，例如 @instagram",
+    ("instagram", "location"): "输入地点 ID 或地点页链接", ("instagram", "music"): "输入音频 ID 或音频页链接",
+    ("instagram", "search_users"): "输入用户关键词，例如 designer", ("instagram", "search_hashtags"): "输入话题关键词，例如 minimal",
+    ("instagram", "search_locations"): "输入地点关键词，例如 Tokyo", ("instagram", "reposts"): "输入账号 @handle，例如 @instagram",
+    ("instagram", "shortcode_to_id"): "输入 shortcode 或帖子链接，例如 CuE9aWjvXnC",
+    ("instagram", "id_to_shortcode"): "输入数字 media ID，例如 3051234567890123456",
+    ("reddit", "popular"): "可选：留空查看 r/popular", ("reddit", "rising"): "Subreddit 名称（可留空看全站），例如 LocalLLaMA",
+    ("reddit", "controversial"): "Subreddit 名称（可留空看全站），例如 LocalLLaMA",
+    ("reddit", "comments"): "输入帖子链接或帖子 ID", ("reddit", "user_posts"): "输入 Reddit 用户名，例如 spez",
+    ("reddit", "user_comments"): "输入 Reddit 用户名，例如 spez", ("reddit", "user_about"): "输入 Reddit 用户名，例如 spez",
+    ("reddit", "subreddit_info"): "输入 Subreddit 名称，例如 LocalLLaMA", ("reddit", "subreddit_rules"): "输入 Subreddit 名称，例如 LocalLLaMA",
+    ("reddit", "search_subreddits"): "输入社区关键词，例如 python", ("reddit", "search_users"): "输入用户关键词，例如 dev",
+    ("reddit", "search_comments"): "输入评论关键词，例如 anti detect browser", ("reddit", "domain"): "输入域名，例如 github.com",
+})
+
+SITE_CLI_ENDPOINT_META.update({
+    ("tiktok", "user_likes"): ("user_info", "用户点赞视频", "达人公开的点赞视频列表", "recommended", ["text", "url"]),
+    ("tiktok", "user_reposts"): ("user_info", "用户转发视频", "达人转发的视频列表", "recommended", ["text", "url"]),
+    ("tiktok", "user_favorites"): ("user_info", "用户收藏视频", "达人公开的收藏视频", "recommended", ["text", "url"]),
+    ("tiktok", "playlists"): ("user_info", "合集 / 播放列表", "达人创建的合集与列表", "none", ["text", "url"]),
+    ("tiktok", "followers"): ("relation", "粉丝列表", "达人的粉丝账号列表", "required", ["text", "url"]),
+    ("tiktok", "following"): ("relation", "关注列表", "达人关注的账号列表", "required", ["text", "url"]),
+    ("tiktok", "related_users"): ("relation", "相似账号推荐", "与达人相似的推荐账号", "none", ["text", "url"]),
+    ("tiktok", "search_live"): ("live", "直播搜索", "按关键词搜索进行中的直播", "recommended", ["text", "url"]),
+    ("tiktok", "live"): ("live", "达人直播间", "达人直播间状态与链接", "recommended", ["text", "url"]),
+    ("tiktok", "live_recommend"): ("live", "直播推荐", "TikTok 直播频道推荐", "none", ["text", "url"]),
+    ("tiktok", "photo"): ("post", "图文作品详情", "图文轮播作品文案与互动", "none", ["text", "url"]),
+    ("tiktok", "video_related"): ("post", "相关推荐视频", "某视频页的相关推荐视频", "none", ["text", "url"]),
+    ("tiktok", "trending_hashtags"): ("trending", "热门话题榜", "Creative Center 热门话题与热度", "none", ["text", "url"]),
+    ("tiktok", "trending_songs"): ("trending", "热门音乐榜", "Creative Center 热门音乐榜", "none", ["text", "url"]),
+    ("tiktok", "trending_creators"): ("trending", "热门创作者榜", "Creative Center 热门创作者", "none", ["text", "url"]),
+    ("tiktok", "trending_videos"): ("trending", "热门视频榜", "Creative Center 热门视频", "none", ["text", "url"]),
+    ("tiktok", "top_ads"): ("ads", "爆款广告素材", "Creative Center Top Ads 素材库", "none", ["text", "url"]),
+    ("tiktok", "shop_search"): ("shop", "商品搜索", "TikTok Shop 关键词商品搜索", "none", ["text", "url"]),
+    ("tiktok", "shop_product"): ("shop", "商品详情", "标题、价格、销量与规格", "none", ["text", "url"]),
+    ("tiktok", "shop_reviews"): ("comment", "商品评价", "商品买家评价列表", "none", ["text"]),
+    ("tiktok", "shop_seller"): ("shop", "店铺商品", "店铺在售商品列表", "none", ["text", "url"]),
+    ("tiktok", "shop_hot"): ("trending", "热销商品", "TikTok Shop 热销榜", "none", ["text", "url"]),
+    ("instagram", "followers"): ("relation", "粉丝列表", "账号的粉丝列表", "required", ["text", "url"]),
+    ("instagram", "following"): ("relation", "关注列表", "账号的关注列表", "required", ["text", "url"]),
+    ("instagram", "stories"): ("media", "限时快拍", "账号当前的快拍", "required", ["text", "url"]),
+    ("instagram", "highlights"): ("media", "精选集", "账号的精选集合列表", "recommended", ["text", "url"]),
+    ("instagram", "comments"): ("comment", "帖子评论", "帖子下的评论内容", "recommended", ["text"]),
+    ("instagram", "likes"): ("comment", "点赞用户", "帖子的点赞用户", "required", ["text", "url"]),
+    ("instagram", "similar_users"): ("relation", "相似账号", "与账号相似的推荐账号", "recommended", ["text", "url"]),
+    ("instagram", "location"): ("discover", "地点帖子", "某地点下的热门帖子", "recommended", ["text", "url"]),
+    ("instagram", "music"): ("media", "音频作品", "使用某音频的 Reels", "recommended", ["text", "url"]),
+    ("instagram", "search_users"): ("search", "用户搜索", "按关键词搜索账号", "required", ["text", "url"]),
+    ("instagram", "search_hashtags"): ("hashtag", "话题搜索", "按关键词搜索话题标签", "required", ["text", "url"]),
+    ("instagram", "search_locations"): ("search", "地点搜索", "按关键词搜索地点", "required", ["text", "url"]),
+    ("instagram", "recommended_reels"): ("discover", "推荐 Reels", "Reels 推荐流", "recommended", ["text", "url"]),
+    ("instagram", "reposts"): ("user_info", "账号转发", "账号转发的内容", "recommended", ["text", "url"]),
+    ("instagram", "shortcode_to_id"): ("utility", "Shortcode 转 media ID", "本地计算，无需网络", "none", ["shortcode", "media_id"]),
+    ("instagram", "id_to_shortcode"): ("utility", "media ID 转 Shortcode", "本地计算，无需网络", "none", ["media_id", "shortcode"]),
+    ("reddit", "popular"): ("trending", "全站热门", "r/popular 热门帖子", "none", ["title", "subreddit", "points", "url"]),
+    ("reddit", "rising"): ("trending", "上升中帖子", "社区或全站上升中的帖子", "none", ["title", "points", "url"]),
+    ("reddit", "controversial"): ("trending", "本周争议帖", "社区或全站争议最大的帖子", "none", ["title", "points", "url"]),
+    ("reddit", "comments"): ("comment", "帖子评论", "帖子正文与顶层评论", "none", ["author", "text", "points"]),
+    ("reddit", "user_posts"): ("user_info", "用户发帖", "用户发布的帖子", "none", ["title", "subreddit", "points", "url"]),
+    ("reddit", "user_comments"): ("user_info", "用户评论", "用户发布的评论", "none", ["text", "subreddit", "points"]),
+    ("reddit", "user_about"): ("user_info", "用户资料", "Karma、简介与注册时间", "none", ["name", "followers", "likes"]),
+    ("reddit", "subreddit_info"): ("user_info", "社区资料", "订阅数、在线数与简介", "none", ["name", "followers", "active_users"]),
+    ("reddit", "subreddit_rules"): ("post", "社区规则", "社区发帖规则列表", "none", ["title", "text"]),
+    ("reddit", "search_subreddits"): ("search", "社区搜索", "按关键词发现社区", "none", ["title", "points", "text", "url"]),
+    ("reddit", "search_users"): ("search", "用户搜索", "按关键词发现用户", "none", ["title", "points", "url"]),
+    ("reddit", "search_comments"): ("search", "评论搜索", "按关键词搜索评论", "none", ["text", "subreddit", "points", "url"]),
+    ("reddit", "trending"): ("trending", "热门搜索", "Reddit 当前热门搜索词", "none", ["title", "url"]),
+    ("reddit", "domain"): ("search", "域名来源帖", "某域名被分享的帖子", "none", ["title", "subreddit", "points", "url"]),
+})
+
 # docs/platform-cli-benchmark.md 中的真机实测耗时（ms）
 SITE_CLI_BENCHMARK_MS: dict[tuple[str, str], int] = {
     ("bilibili", "user"): 156, ("bilibili", "hot"): 169, ("bilibili", "video"): 178,
@@ -1911,15 +2014,10 @@ SITE_CLI_BENCHMARK_MS: dict[tuple[str, str], int] = {
     ("github", "trending"): 2903, ("youtube", "channel"): 8131, ("amazon", "search"): 1401,
 }
 
-_NO_QUERY_ACTIONS = {
-    "trending", "top", "hot", "home", "feed", "explore", "ranking", "weekly", "new", "ask", "show",
-    "discover", "bestsellers", "new_releases", "deals",
-}
-_OPTIONAL_QUERY = {("reddit", "hot"), ("reddit", "new"), ("reddit", "top"), ("amazon", "bestsellers"), ("amazon", "new_releases")}
-
-
 def _action_requires_query(platform: str, action: str) -> bool:
-    return action not in _NO_QUERY_ACTIONS and (platform, action) not in _OPTIONAL_QUERY
+    from ... import site_cli
+
+    return action not in site_cli.NO_QUERY_ACTIONS and (platform, action) not in site_cli.OPTIONAL_QUERY_ACTIONS
 
 
 def build_equivalent_cli_command(
@@ -2154,7 +2252,7 @@ def get_site_cli_directory() -> dict[str, Any]:
                     "benchmark_ms": SITE_CLI_BENCHMARK_MS.get((p, act)),
                     "endpoint": f"/site/{p}/{act}",
                     "requires_query": needs_q,
-                    "accepts_query": needs_q or (p, act) in _OPTIONAL_QUERY,
+                    "accepts_query": needs_q or (p, act) in site_cli.OPTIONAL_QUERY_ACTIONS,
                     "placeholder": SITE_CLI_PLACEHOLDERS.get(
                         (p, act),
                         "无需参数，直接运行" if not needs_q else "输入关键词、账号 @handle 或目标链接",

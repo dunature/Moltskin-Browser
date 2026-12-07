@@ -81,7 +81,13 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "tiktok": {
         "label": "TikTok",
-        "actions": ("search", "feed", "profile", "video", "search_users", "hashtag", "music", "comments", "explore"),
+        "actions": (
+            "search", "feed", "profile", "video", "search_users", "hashtag", "music", "comments", "explore",
+            "user_likes", "user_reposts", "user_favorites", "playlists", "followers", "following",
+            "search_live", "live", "live_recommend", "related_users", "photo", "video_related",
+            "trending_hashtags", "trending_songs", "trending_creators", "trending_videos", "top_ads",
+            "shop_search", "shop_product", "shop_reviews", "shop_seller", "shop_hot",
+        ),
         "default_profile": "TikTok · 短视频主号",
         "examples": [
             'moltskin-browser site tiktok profile "@tiktok" --limit 6 --format table',
@@ -91,7 +97,12 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "instagram": {
         "label": "Instagram",
-        "actions": ("profile", "search", "post", "reels", "explore", "tagged"),
+        "actions": (
+            "profile", "search", "post", "reels", "explore", "tagged",
+            "followers", "following", "stories", "highlights", "comments", "likes", "similar_users",
+            "location", "music", "search_users", "search_hashtags", "search_locations",
+            "recommended_reels", "reposts", "shortcode_to_id", "id_to_shortcode",
+        ),
         "default_profile": "Instagram · 视觉种草号",
         "examples": [
             'moltskin-browser site instagram profile "@instagram" --limit 6',
@@ -155,7 +166,12 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "reddit": {
         "label": "Reddit",
-        "actions": ("search", "hot", "new", "top", "post", "user"),
+        "actions": (
+            "search", "hot", "new", "top", "post", "user",
+            "popular", "rising", "controversial", "comments", "user_posts", "user_comments", "user_about",
+            "subreddit_info", "subreddit_rules", "search_subreddits", "search_users", "search_comments",
+            "trending", "domain",
+        ),
         "default_profile": "Reddit · 社区口碑号",
         "examples": [
             'moltskin-browser site reddit search "local llm" --limit 8',
@@ -206,6 +222,17 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
+NO_QUERY_ACTIONS: frozenset[str] = frozenset({
+    "trending", "top", "hot", "home", "feed", "explore", "ranking", "weekly", "new", "ask", "show",
+    "discover", "bestsellers", "new_releases", "deals", "live_recommend", "trending_hashtags",
+    "trending_songs", "trending_creators", "trending_videos", "top_ads", "shop_hot", "recommended_reels",
+})
+OPTIONAL_QUERY_ACTIONS: frozenset[tuple[str, str]] = frozenset({
+    ("reddit", "hot"), ("reddit", "new"), ("reddit", "top"), ("reddit", "popular"), ("reddit", "rising"),
+    ("reddit", "controversial"), ("amazon", "bestsellers"), ("amazon", "new_releases"),
+})
+
+
 def resolve_platform(platform: str) -> str:
     p = (platform or "").strip().lower()
     return PLATFORM_ALIASES.get(p, p)
@@ -247,6 +274,30 @@ def _try_direct_fast_path(
     q = (query or "").strip()
 
     try:
+        if p == "instagram" and a in ("shortcode_to_id", "id_to_shortcode"):
+            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+            raw = re.sub(r"^https?://(www\.)?instagram\.com/(p|reel|tv)/", "", q).strip("/").split("/")[0].split("?")[0]
+            if a == "shortcode_to_id":
+                if not raw or any(ch not in alphabet for ch in raw):
+                    raise ValueError("shortcode_to_id expects an Instagram shortcode or post URL.")
+                num = 0
+                for ch in raw:
+                    num = num * 64 + alphabet.index(ch)
+                out = {"shortcode": raw, "media_id": str(num)}
+            else:
+                if not raw.isdigit():
+                    raise ValueError("id_to_shortcode expects a numeric Instagram media ID.")
+                num, code = int(raw.split("_")[0]), ""
+                while num:
+                    num, rem = divmod(num, 64)
+                    code = alphabet[rem] + code
+                out = {"media_id": raw.split("_")[0], "shortcode": code}
+            return {
+                "platform": "instagram", "action": a, "query": q, "mode": "local_compute",
+                "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                "count": 1, "items": [{"title": f"{out['shortcode']} \u2194 {out['media_id']}", **out, "url": f"https://www.instagram.com/p/{out['shortcode']}/"}],
+            }
+
         if p == "hn" and a in ("top", "search", "new", "ask", "show"):
             if a == "top":
                 api_url = f"https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage={lim}"
@@ -793,8 +844,35 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.tiktok.com/tag/{quote(tag)}"
         if a == "music":
             return q if q.startswith("http") else f"https://www.tiktok.com/music/{quote(q)}"
-        if a in ("video", "comments"):
+        if a in ("video", "comments", "video_related", "photo"):
             return q if q.startswith("http") else f"https://www.tiktok.com/video/{q}"
+        if a in ("user_likes", "user_reposts", "user_favorites", "playlists", "followers", "following", "related_users"):
+            return f"https://www.tiktok.com/@{_normalize_handle(q)}"
+        if a == "live":
+            return f"https://www.tiktok.com/@{_normalize_handle(q)}/live"
+        if a == "search_live":
+            return f"https://www.tiktok.com/search/live?q={enc}"
+        if a == "live_recommend":
+            return "https://www.tiktok.com/live"
+        _cc = "https://ads.tiktok.com/business/creativecenter/inspiration"
+        if a == "trending_hashtags":
+            return f"{_cc}/popular/hashtag/pc/en"
+        if a == "trending_songs":
+            return f"{_cc}/popular/music/pc/en"
+        if a == "trending_creators":
+            return f"{_cc}/popular/creator/pc/en"
+        if a == "trending_videos":
+            return f"{_cc}/popular/pc/en"
+        if a == "top_ads":
+            return f"{_cc}/topads/pc/en"
+        if a == "shop_hot":
+            return "https://www.tiktok.com/shop"
+        if a == "shop_search":
+            return f"https://www.tiktok.com/shop/s/{quote(q)}"
+        if a in ("shop_product", "shop_reviews"):
+            return q if q.startswith("http") else f"https://www.tiktok.com/shop/pdp/{quote(q.strip('/'))}"
+        if a == "shop_seller":
+            return q if q.startswith("http") else f"https://www.tiktok.com/shop/store/{quote(q.strip('/'))}"
     elif p == "instagram":
         if a == "profile":
             return f"https://www.instagram.com/{_normalize_handle(q)}/"
@@ -807,8 +885,29 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
         if a == "search":
             tag = re.sub(r"[^0-9A-Za-z_\u4e00-\u9fff]", "", q.lstrip("#"))
             return f"https://www.instagram.com/explore/tags/{quote(tag)}/" if tag else "https://www.instagram.com/explore/"
-        if a == "post":
+        if a in ("post", "comments"):
             return q if q.startswith("http") else f"https://www.instagram.com/p/{q.strip('/')}/"
+        if a == "likes":
+            base = q.rstrip("/") if q.startswith("http") else f"https://www.instagram.com/p/{q.strip('/')}"
+            return base + "/liked_by/"
+        if a in ("followers", "following", "similar_users"):
+            return f"https://www.instagram.com/{_normalize_handle(q)}/"
+        if a == "stories":
+            return f"https://www.instagram.com/stories/{_normalize_handle(q)}/"
+        if a == "highlights":
+            return f"https://www.instagram.com/{_normalize_handle(q)}/"
+        if a == "reposts":
+            return f"https://www.instagram.com/{_normalize_handle(q)}/reposts/"
+        if a == "location":
+            return q if q.startswith("http") else f"https://www.instagram.com/explore/locations/{q.strip('/')}/"
+        if a == "music":
+            return q if q.startswith("http") else f"https://www.instagram.com/reels/audio/{q.strip('/')}/"
+        if a in ("search_users", "search_hashtags", "search_locations"):
+            return f"https://www.instagram.com/explore/search/keyword/?q={enc}"
+        if a == "recommended_reels":
+            return "https://www.instagram.com/reels/"
+        if a in ("shortcode_to_id", "id_to_shortcode"):
+            return "https://www.instagram.com/"
     elif p == "linkedin":
         if a == "search":
             return f"https://www.linkedin.com/search/results/all/?keywords={enc}"
@@ -881,8 +980,35 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
         if a == "top":
             sub = q.lstrip("r/").strip()
             return f"https://www.reddit.com/r/{sub}/top/?t=week" if sub else "https://www.reddit.com/top/?t=week"
-        if a == "post":
+        if a in ("post", "comments"):
             return q if q.startswith("http") else f"https://www.reddit.com/comments/{q.strip('/')}/"
+        if a == "popular":
+            return "https://www.reddit.com/r/popular/"
+        if a == "rising":
+            sub = q.lstrip("r/").strip()
+            return f"https://www.reddit.com/r/{sub}/rising/" if sub else "https://www.reddit.com/rising/"
+        if a == "controversial":
+            sub = q.lstrip("r/").strip()
+            return f"https://www.reddit.com/r/{sub}/controversial/?t=week" if sub else "https://www.reddit.com/controversial/?t=week"
+        if a in ("user_posts", "user_about"):
+            u = q.lstrip("u/").lstrip("/").strip("/")
+            return f"https://www.reddit.com/user/{u}/submitted/" if a == "user_posts" else f"https://www.reddit.com/user/{u}/"
+        if a == "user_comments":
+            u = q.lstrip("u/").lstrip("/").strip("/")
+            return f"https://www.reddit.com/user/{u}/comments/"
+        if a in ("subreddit_info", "subreddit_rules"):
+            sub = q.lstrip("r/").strip()
+            return f"https://www.reddit.com/r/{sub}/"
+        if a == "search_subreddits":
+            return f"https://www.reddit.com/search/?q={enc}&type=sr"
+        if a == "search_users":
+            return f"https://www.reddit.com/search/?q={enc}&type=user"
+        if a == "search_comments":
+            return f"https://www.reddit.com/search/?q={enc}&type=comment"
+        if a == "trending":
+            return "https://www.reddit.com/"
+        if a == "domain":
+            return f"https://www.reddit.com/domain/{q.strip('/')}/"
         if a == "user":
             u = q.lstrip("u/").lstrip("/").strip("/")
             return q if q.startswith("http") else f"https://www.reddit.com/user/{u}/"
@@ -953,11 +1079,93 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
     raise ValueError(f"Unsupported platform/action: {platform!r} / {action!r}")
 
 
+# 页面链接采集器配置：(platform, action) -> (点击选择器, 链接选择器, 登录墙正则)
+_TT_ITEM = 'a[href*="/video/"], a[href*="/photo/"]'
+_TT_USER = 'a[href^="/@"], a[href*="tiktok.com/@"]'
+_CC_ITEM = 'a[href*="/inspiration/"], [class*="CardPc"], [class*="card"] a, [class*="Card"] a'
+_HARVEST_RULES: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("tiktok", "user_likes"): ('[data-e2e="liked-tab"], [data-e2e="likes-tab"]', _TT_ITEM, r"login"),
+    ("tiktok", "user_reposts"): ('[data-e2e="repost-tab"], [data-e2e="reposts-tab"]', _TT_ITEM, r"login"),
+    ("tiktok", "user_favorites"): ('[data-e2e="favorites-tab"], [data-e2e="collect-tab"]', _TT_ITEM, r"login"),
+    ("tiktok", "playlists"): ('[data-e2e="playlist-tab"], [data-e2e="collection-tab"]', 'a[href*="/playlist/"], a[href*="/collection/"], a[href*="/video/"]', r"login"),
+    ("tiktok", "followers"): ('[data-e2e="followers"], [data-e2e="followers-count"]', 'div[role="dialog"] ' + _TT_USER + ', [data-e2e*="follow"] ' + _TT_USER, r"login"),
+    ("tiktok", "following"): ('[data-e2e="following"], [data-e2e="following-count"]', 'div[role="dialog"] ' + _TT_USER + ', [data-e2e*="follow"] ' + _TT_USER, r"login"),
+    ("tiktok", "related_users"): ("", '[data-e2e*="suggest"] ' + _TT_USER + ', aside ' + _TT_USER, r"login"),
+    ("tiktok", "search_live"): ("", 'a[href*="/live"], ' + _TT_USER, r"login"),
+    ("tiktok", "live"): ("", 'a[href*="/live"], ' + _TT_USER, r"login"),
+    ("tiktok", "live_recommend"): ("", 'a[href*="/live"], ' + _TT_USER, r"login"),
+    ("tiktok", "video_related"): ("", '[data-e2e*="related"] ' + _TT_ITEM + ', ' + _TT_ITEM, r"login"),
+    ("tiktok", "photo"): ("", _TT_ITEM, r"login"),
+    ("tiktok", "trending_hashtags"): ("", _CC_ITEM, r"login"),
+    ("tiktok", "trending_songs"): ("", _CC_ITEM, r"login"),
+    ("tiktok", "trending_creators"): ("", _CC_ITEM, r"login"),
+    ("tiktok", "trending_videos"): ("", _CC_ITEM, r"login"),
+    ("tiktok", "top_ads"): ("", _CC_ITEM, r"login"),
+    ("tiktok", "shop_hot"): ("", 'a[href*="/shop/pdp/"], a[href*="/view/product/"]', r"login"),
+    ("tiktok", "shop_search"): ("", 'a[href*="/shop/pdp/"], a[href*="/view/product/"]', r"login"),
+    ("tiktok", "shop_product"): ("", 'a[href*="/shop/pdp/"], a[href*="/view/product/"]', r"login"),
+    ("tiktok", "shop_reviews"): ("", '[class*="review"], [class*="Review"]', r"login"),
+    ("tiktok", "shop_seller"): ("", 'a[href*="/shop/pdp/"], a[href*="/view/product/"]', r"login"),
+    ("instagram", "followers"): ('a[href$="/followers/"]', 'div[role="dialog"] a[href^="/"][role="link"]', r"accounts/login"),
+    ("instagram", "following"): ('a[href$="/following/"]', 'div[role="dialog"] a[href^="/"][role="link"]', r"accounts/login"),
+    ("instagram", "stories"): ("", 'a[href*="/stories/"], section a[href^="/"]', r"accounts/login"),
+    ("instagram", "highlights"): ("", 'a[href*="/stories/highlights/"]', r"accounts/login"),
+    ("instagram", "comments"): ("", 'ul li, article ul > div', r"accounts/login"),
+    ("instagram", "likes"): ("", 'main a[href^="/"][role="link"]', r"accounts/login"),
+    ("instagram", "similar_users"): ('svg[aria-label*="Similar"], [aria-label*="Similar accounts"]', 'a[href^="/"][role="link"]', r"accounts/login"),
+    ("instagram", "location"): ("", 'a[href*="/p/"], a[href*="/reel/"]', r"accounts/login"),
+    ("instagram", "music"): ("", 'a[href*="/p/"], a[href*="/reel/"]', r"accounts/login"),
+    ("instagram", "search_users"): ("", 'a[href^="/"][role="link"]', r"accounts/login"),
+    ("instagram", "search_hashtags"): ("", 'a[href*="/explore/tags/"]', r"accounts/login"),
+    ("instagram", "search_locations"): ("", 'a[href*="/explore/locations/"]', r"accounts/login"),
+    ("instagram", "recommended_reels"): ("", 'a[href*="/reel/"]', r"accounts/login"),
+    ("instagram", "reposts"): ("", 'a[href*="/p/"], a[href*="/reel/"]', r"accounts/login"),
+}
+
+
+def _harvest_js(lim: int, click_sel: str, link_sel: str, login_re: str) -> str:
+    """Generic isolated-world link/card harvester with one-shot tab click and settle delay."""
+    return f"""(() => {{
+  const lim = {lim};
+  const clickSel = {json.dumps(click_sel)};
+  const now = Date.now();
+  if (clickSel) {{
+    const c = window.__mkClick;
+    if (!c || c.sel !== clickSel || c.url !== location.href) {{
+      const b = document.querySelector(clickSel);
+      window.__mkClick = {{ sel: clickSel, url: location.href, at: now }};
+      if (b) {{ b.click(); return {{ url: location.href, title: document.title, items: [], pending: true }}; }}
+    }} else if (now - c.at < 1200) {{
+      return {{ url: location.href, title: document.title, items: [], pending: true }};
+    }}
+  }}
+  const out = [];
+  const seen = new Set();
+  for (const el of document.querySelectorAll({json.dumps(link_sel)})) {{
+    if (out.length >= lim) break;
+    const a = el.tagName === 'A' ? el : el.querySelector('a[href]');
+    const href = (a?.href || '').split('?')[0];
+    const img = el.querySelector?.('img');
+    const text = ((el.innerText || img?.getAttribute('alt') || a?.getAttribute('aria-label') || '') + '').replace(/\\s+/g, ' ').trim().slice(0, 240);
+    const key = href || text;
+    if (!key || seen.has(key) || (!text && !href)) continue;
+    seen.add(key);
+    out.push({{ text, url: href || location.href }});
+  }}
+  const login = new RegExp({json.dumps(login_re)}, 'i').test(location.pathname) || Boolean(document.querySelector('input[name="password"], input[type="password"]'));
+  return {{ url: location.href, title: document.title, login_required: login && out.length === 0, items: out }};
+}})()"""
+
+
 def _extractor_js(platform: str, action: str, limit: int) -> str:
     """Return an isolated-world JS snippet (sync or async) for structured extraction."""
     lim = max(1, min(30, int(limit or 8)))
     p = resolve_platform(platform)
     a = action.lower()
+
+    if (p, a) in _HARVEST_RULES:
+        click_sel, link_sel, login_re = _HARVEST_RULES[(p, a)]
+        return _harvest_js(lim, click_sel, link_sel, login_re)
 
     if p == "youtube" and a == "transcript":
         return f"""(async () => {{
@@ -1723,8 +1931,63 @@ _WINDOW_FETCH_ALLOWED_HOSTS: frozenset[str] = frozenset({
 })
 _WINDOW_FETCH_MIN_INTERVAL_SEC: float = 0.8
 _WINDOW_FETCH_COOLDOWN_SEC: float = 120.0
+_WINDOW_FETCH_JSON_ONLY: frozenset[tuple[str, str]] = frozenset(
+    ("reddit", a) for a in (
+        "rising", "controversial", "comments", "user_posts", "user_comments", "user_about",
+        "subreddit_info", "subreddit_rules", "search_subreddits", "search_users", "search_comments",
+        "trending", "domain", "new", "top",
+    )
+)
 _window_fetch_last_at: dict[str, float] = {}
 _window_fetch_cooldown_until: dict[str, float] = {}
+
+
+def _reddit_sub(q: str) -> str:
+    return re.sub(r"^/?r/", "", (q or "").strip()).strip("/")
+
+
+def _reddit_user(q: str) -> str:
+    u = re.sub(r"^https?://(www\.)?reddit\.com", "", (q or "").strip())
+    return re.sub(r"^/?(u|user)/", "", u).strip("/").split("/")[0]
+
+
+def _reddit_post_id(q: str) -> str:
+    m = re.search(r"/comments/([a-z0-9]+)", q or "", re.I)
+    return m.group(1) if m else re.sub(r"[^a-z0-9]", "", (q or "").lower())[:12]
+
+
+def _build_reddit_json_url(action: str, q: str, lim: int) -> str | None:
+    """Hardcoded public Reddit ``.json`` endpoints (unsigned, same-site, read-only)."""
+    base = "https://www.reddit.com"
+    tail = f"limit={lim}&raw_json=1"
+    sub = _reddit_sub(q)
+    if action == "popular":
+        return f"{base}/r/popular/hot.json?{tail}"
+    if action in ("hot", "new", "top", "rising", "controversial") and action != "hot":
+        path = f"/r/{quote_plus(sub)}" if sub else ""
+        extra = "&t=week" if action in ("top", "controversial") else ""
+        return f"{base}{path}/{action}.json?{tail}{extra}"
+    if action == "comments" and _reddit_post_id(q):
+        return f"{base}/comments/{_reddit_post_id(q)}.json?limit={lim}&raw_json=1&depth=1"
+    if action in ("user_posts", "user_comments", "user_about") and _reddit_user(q):
+        u = quote_plus(_reddit_user(q))
+        leaf = {"user_posts": "submitted.json?" + tail, "user_comments": "comments.json?" + tail, "user_about": "about.json?raw_json=1"}[action]
+        return f"{base}/user/{u}/{leaf}"
+    if action == "subreddit_info" and sub:
+        return f"{base}/r/{quote_plus(sub)}/about.json?raw_json=1"
+    if action == "subreddit_rules" and sub:
+        return f"{base}/r/{quote_plus(sub)}/about/rules.json?raw_json=1"
+    if action == "search_subreddits" and q:
+        return f"{base}/subreddits/search.json?q={quote_plus(q)}&{tail}"
+    if action == "search_users" and q:
+        return f"{base}/users/search.json?q={quote_plus(q)}&{tail}"
+    if action == "search_comments" and q:
+        return f"{base}/search.json?q={quote_plus(q)}&type=comment&{tail}"
+    if action == "trending":
+        return f"{base}/api/trending_searches_v1.json?raw_json=1"
+    if action == "domain" and q:
+        return f"{base}/domain/{quote_plus(q.strip('/'))}/.json?{tail}"
+    return None
 
 
 def _build_window_fetch_spec(
@@ -1806,6 +2069,11 @@ def _build_window_fetch_spec(
             "credentials": "include",
         }
 
+    if platform == "reddit":
+        spec = _build_reddit_json_url(action, q, lim)
+        if spec:
+            return {"origin": "https://www.reddit.com/", "urls": [spec], "credentials": "include"}
+
     return None
 
 
@@ -1817,6 +2085,106 @@ def _is_allowed_window_fetch_url(url: str) -> bool:
         return False
 
 
+def _parse_reddit_json(action: str, data: Any, lim: int) -> dict[str, Any] | None:
+    def children(d: Any) -> list[dict[str, Any]]:
+        raw = ((d or {}).get("data") or {}).get("children") or [] if isinstance(d, dict) else []
+        return [c.get("data") for c in raw if isinstance(c, dict) and isinstance(c.get("data"), dict)]
+
+    def post_item(d: dict[str, Any]) -> dict[str, Any]:
+        pl = str(d.get("permalink") or "")
+        return {
+            "title": str(d.get("title") or ""), "author": str(d.get("author") or ""),
+            "subreddit": str(d.get("subreddit_name_prefixed") or ""), "points": d.get("score") or 0,
+            "comments": d.get("num_comments") or 0,
+            "url": f"https://www.reddit.com{pl}" if pl.startswith("/") else str(d.get("url") or ""),
+        }
+
+    if action in ("popular", "new", "top", "rising", "controversial", "user_posts", "domain"):
+        items = [post_item(d) for d in children(data) if d.get("title")][:lim]
+        return {"items": items} if items else None
+    if action in ("user_comments", "search_comments"):
+        items = []
+        for d in children(data)[:lim]:
+            pl = str(d.get("permalink") or "")
+            items.append({
+                "author": str(d.get("author") or ""), "text": str(d.get("body") or "")[:300],
+                "subreddit": str(d.get("subreddit_name_prefixed") or ""), "points": d.get("score") or 0,
+                "title": str(d.get("link_title") or ""),
+                "url": f"https://www.reddit.com{pl}" if pl.startswith("/") else "",
+            })
+        return {"items": items} if items else None
+    if action == "comments":
+        if not isinstance(data, list) or len(data) < 2:
+            return None
+        head = children(data[0])
+        items = [
+            {"author": str(d.get("author") or ""), "text": str(d.get("body") or "")[:300],
+             "points": d.get("score") or 0,
+             "url": f"https://www.reddit.com{d.get('permalink')}" if str(d.get("permalink") or "").startswith("/") else ""}
+            for d in children(data[1]) if d.get("body")
+        ][:lim]
+        out: dict[str, Any] = {"items": items}
+        if head:
+            out["video"] = {
+                "title": str(head[0].get("title") or ""), "author": str(head[0].get("author") or ""),
+                "subreddit": str(head[0].get("subreddit_name_prefixed") or ""),
+                "points": head[0].get("score") or 0, "comments": head[0].get("num_comments") or 0,
+                "text": str(head[0].get("selftext") or "")[:400],
+            }
+        return out if items or head else None
+    if action == "user_about":
+        d = (data.get("data") or {}) if isinstance(data, dict) else {}
+        if not d.get("name"):
+            return None
+        return {"profile_meta": {
+            "name": str(d.get("name") or ""), "followers": d.get("link_karma") or 0,
+            "likes": d.get("comment_karma") or 0, "bio": str((d.get("subreddit") or {}).get("public_description") or "")[:240],
+            "created_utc": d.get("created_utc") or 0,
+        }}
+    if action == "subreddit_info":
+        d = (data.get("data") or {}) if isinstance(data, dict) else {}
+        if not d.get("display_name"):
+            return None
+        return {"profile_meta": {
+            "name": str(d.get("display_name_prefixed") or ""), "followers": d.get("subscribers") or 0,
+            "active_users": d.get("active_user_count") or 0, "bio": str(d.get("public_description") or "")[:240],
+            "created_utc": d.get("created_utc") or 0,
+        }}
+    if action == "subreddit_rules":
+        rules = data.get("rules") if isinstance(data, dict) else None
+        if not rules:
+            return None
+        return {"items": [
+            {"title": str(r.get("short_name") or ""), "text": str(r.get("description") or "")[:300], "url": ""}
+            for r in rules[:lim]
+        ]}
+    if action == "search_subreddits":
+        items = [
+            {"title": str(d.get("display_name_prefixed") or ""), "points": d.get("subscribers") or 0,
+             "text": str(d.get("public_description") or "")[:200],
+             "url": f"https://www.reddit.com{d.get('url')}" if str(d.get("url") or "").startswith("/") else ""}
+            for d in children(data)[:lim]
+        ]
+        return {"items": items} if items else None
+    if action == "search_users":
+        items = [
+            {"title": str(d.get("name") or ""), "points": d.get("link_karma") or 0,
+             "url": f"https://www.reddit.com/user/{d.get('name')}/"}
+            for d in children(data)[:lim] if d.get("name")
+        ]
+        return {"items": items} if items else None
+    if action == "trending":
+        raw = data.get("trending_searches") if isinstance(data, dict) else None
+        if not raw:
+            return None
+        return {"items": [
+            {"title": str(t.get("display_string") or t.get("query_string") or ""),
+             "url": f"https://www.reddit.com/search/?q={quote_plus(str(t.get('query_string') or ''))}"}
+            for t in raw[:lim]
+        ]}
+    return None
+
+
 def _parse_window_fetch_responses(
     platform: str,
     action: str,
@@ -1824,9 +2192,15 @@ def _parse_window_fetch_responses(
     limit: int,
 ) -> dict[str, Any] | None:
     lim = max(1, min(30, int(limit or 8)))
-    if not payloads or not isinstance(payloads[0], dict):
+    if not payloads or not isinstance(payloads[0], (dict, list)):
         return None
     data = payloads[0]
+    if platform == "reddit" and action not in ("comments",) and not isinstance(data, dict):
+        return None
+    if platform != "reddit" and not isinstance(data, dict):
+        return None
+    if platform == "reddit" and action != "hot" and action != "search":
+        return _parse_reddit_json(action, data, lim)
 
     if platform == "hn" and action in ("top", "search"):
         hits = data.get("hits") or []
@@ -1974,7 +2348,18 @@ def _try_window_fetch_path(
 
     breaker_key = f"{platform}:{profile_info.get('id') or chosen_profile}"
     now = time.monotonic()
-    if now < _window_fetch_cooldown_until.get(breaker_key, 0.0):
+    cooldown_left = _window_fetch_cooldown_until.get(breaker_key, 0.0) - now
+    if cooldown_left > 0:
+        if (platform, action) in _WINDOW_FETCH_JSON_ONLY:
+            # No meaningful DOM fallback exists: fail fast instead of burning wait_seconds.
+            return {
+                "platform": platform, "action": action, "query": query, "mode": "window_fetch",
+                "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                "profile": profile_info.get("name") or chosen_profile,
+                "profile_id": profile_info.get("id") or "", "url": target_url,
+                "count": 0, "items": [], "login_required": True,
+                "hint": f"该窗口刚被平台限流，熔断冷却中（剩余约 {int(cooldown_left)}s），已跳过请求。请稍后重试，或在可见窗口手动验证。",
+            }
         return None
 
     last_at = _window_fetch_last_at.get(breaker_key, 0.0)
@@ -2434,12 +2819,7 @@ def run_site_action(
     spec = SITE_SPECS[p]
     if a not in spec["actions"]:
         raise ValueError(f"Unsupported action '{action}' for {p}. Available: {', '.join(spec['actions'])}")
-    no_query_actions = {
-        "trending", "top", "hot", "home", "feed", "explore", "ranking", "weekly", "new", "ask", "show",
-        "discover", "bestsellers", "new_releases", "deals",
-    }
-    optional_query = {("reddit", "hot"), ("reddit", "new"), ("reddit", "top"), ("amazon", "bestsellers"), ("amazon", "new_releases")}
-    requires_query = a not in no_query_actions and (p, a) not in optional_query
+    requires_query = a not in NO_QUERY_ACTIONS and (p, a) not in OPTIONAL_QUERY_ACTIONS
     if requires_query and not (query or "").strip():
         raise ValueError(f"'{a}' on {p} requires a target query / URL / handle.")
 
