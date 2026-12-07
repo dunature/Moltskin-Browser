@@ -1668,7 +1668,6 @@ async function refresh({ silent = false } = {}) {
     renderList();
     setNavBadge("navExtensions", extensions.length);
     setNavBadge("navSchedules", schedules.filter((s) => s.enabled).length);
-    if (state.page === "groups") { renderModuleCards(); renderGroups(); }
     if (state.page === "proxies") renderProxies();
     if (state.page === "extensions") renderExtensions();
     if (state.page === "schedules") renderSchedules();

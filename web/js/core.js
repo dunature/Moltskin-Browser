@@ -512,7 +512,7 @@ function go(page) {
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
   state.page = page;
-  const pageTitles = { windows: "浏览器窗口", groups: "所属模块", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
+  const pageTitles = { windows: "浏览器窗口", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
   document.title = "Moltskin";
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
@@ -523,7 +523,6 @@ function go(page) {
   closePop();
   if (page === "logs") loadLogs();
   if (page === "proxies") renderProxies();
-  if (page === "groups") { renderModuleCards(); renderGroups(); }
   if (page === "settings") loadSettings();
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
   if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }

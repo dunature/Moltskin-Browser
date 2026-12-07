@@ -409,7 +409,6 @@ function renderQuota() {
       <div class="quota-track" aria-hidden="true"><span style="width:${Math.max(dayUsed > 0 ? 3 : 0, dayPct).toFixed(1)}%"></span></div>
     </div>`;
   setNavBadge("navWindows", s.profiles_total);
-  setNavBadge("navGroups", state.profiles.filter((p) => profileModulesOf(p).length === 0).length);  // 还没选所属模块的窗口数，提醒补选
   setNavBadge("navProxies", pxTotal);
   $("tabAll").textContent = state.profiles.length;
   $("tabRunning").textContent = state.profiles.filter((p) => p.status === "running").length;
@@ -517,8 +516,6 @@ $("groupFilterBtn").onclick = (e) => {
     ...MODULES.map((m) => `<button data-module-pick="${m.key}">
       <span style="flex:1">${esc(m.label)}</span><span class="dim">${count(m.key)}</span></button>`),
     `<button data-module-pick="__none__"><span style="flex:1">未选择</span><span class="dim">${count("__none__")}</span></button>`,
-    '<div class="sep"></div>',
-    `<button data-group-goto-manage="1">${icon("folder")}前往所属模块</button>`,
   ];
   openPop(e.currentTarget, `<div class="scroll-list">${items.join("")}</div>`, { align: "right" });
 };
@@ -536,12 +533,6 @@ if ($("tagFilterBtn")) $("tagFilterBtn").onclick = (e) => {
 pop.addEventListener("click", async (e) => {
   const m = e.target.closest("[data-module-pick]");
   const t = e.target.closest("[data-tag-pick]");
-  const gotoGrpManage = e.target.closest("[data-group-goto-manage]");
-  if (gotoGrpManage) {
-    closePop();
-    go("groups");
-    return;
-  }
   if (m) {
     state.moduleKey = m.dataset.modulePick;
     state.pageNo = 1;
@@ -2225,35 +2216,3 @@ async function openModulePicker(ids) {
     await refresh({ silent: true });
   } catch (err) { toast(err.message, true); }
 }
-
-function renderModuleCards() {
-  const box = $("moduleCards");
-  if (!box) return;
-  const target = { social: "social-accounts", scraper: "scraper-windows" };
-  const card = (key, label, hint, list) => `<article class="module-card ${key ? "" : "unset"}">
-    <h3>${esc(label)}</h3>
-    <p>${esc(hint)}</p>
-    <div class="module-stats"><strong>${list.length}</strong><span>个窗口 · 运行中 ${list.filter((p) => p.status === "running").length}</span></div>
-    <div class="module-actions">
-      <button class="btn small" type="button" data-module-open="${key || "__none__"}">查看窗口</button>
-      ${target[key] ? `<button class="btn small" type="button" data-module-page="${target[key]}">打开模块页</button>` : ""}
-    </div>
-  </article>`;
-  const unset = state.profiles.filter((p) => profileModulesOf(p).length === 0);
-  box.innerHTML = MODULES.map((m) => card(m.key, m.label, m.hint, state.profiles.filter((p) => profileModulesOf(p).includes(m.key)))).join("")
-    + (unset.length ? card("", "未选择", "这些窗口还没有归属模块，请逐个设置", unset) : "");
-}
-
-$("moduleCards")?.addEventListener("click", (e) => {
-  const open = e.target.closest("[data-module-open]");
-  if (open) {
-    state.moduleKey = open.dataset.moduleOpen;
-    state.pageNo = 1;
-    go("windows");
-    renderList();
-    return;
-  }
-  const page = e.target.closest("[data-module-page]");
-  if (page) go(page.dataset.modulePage);
-});
-$("moduleNewWindowBtn")?.addEventListener("click", () => openProfileModal());

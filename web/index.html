@@ -153,10 +153,6 @@
           <svg class="i"><use href="#i-window"/></svg><span>浏览器窗口</span>
           <span class="count" id="navWindows" hidden>0</span>
         </a>
-        <a class="nav-item" href="#/groups" data-page="groups">
-          <svg class="i"><use href="#i-folder"/></svg><span>所属模块</span>
-          <span class="count" id="navGroups" hidden title="还没选择所属模块的窗口数">0</span>
-        </a>
         <a class="nav-item" href="#/proxies" data-page="proxies">
           <svg class="i"><use href="#i-globe"/></svg><span>代理 IP</span>
           <span class="count" id="navProxies" hidden>0</span>
@@ -407,49 +403,6 @@
         <div class="list-foot">
           <span class="total" id="listTotal">共 0 条</span>
           <div class="pager" id="pager"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ 所属模块（窗口归属）+ 分组（高级） ============ -->
-    <section class="page" id="page-groups" data-page="groups">
-      <header class="page-head">
-        <div class="page-title">
-          <h1>所属模块</h1>
-          <p>每个窗口新建时都要选择所属模块；各模块页面只显示属于自己的窗口</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn primary" type="button" id="moduleNewWindowBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建窗口</button>
-        </div>
-      </header>
-      <div class="scroll" style="padding-bottom:28px">
-        <div class="module-cards" id="moduleCards"></div>
-        <h2 class="module-sub-title">分组（高级）</h2>
-        <p class="muted module-sub-hint">分组仍用于定时任务、扩展挂载与书签预设，和所属模块互不影响。</p>
-        <div class="module-group-actions"><button class="btn" id="newGroupBtn"><svg class="i"><use href="#i-plus"/></svg>新建分组</button></div>
-        <section class="quota in-scroll" id="groupsQuota" aria-label="分组统计概览"></section>
-        <div class="card group-card">
-          <div class="group-toolbar">
-            <h2>分组列表</h2>
-            <span class="sub-count" id="groupResultCount"></span>
-            <label class="window-search">
-              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
-              <input type="search" class="input" id="groupSearch" aria-label="搜索分组名称" placeholder="搜索分组名称…">
-            </label>
-          </div>
-          <table class="grid group-table" aria-label="分组列表">
-            <thead>
-              <tr>
-                <th>序号</th>
-                <th>分组名称</th>
-                <th>成员预览</th>
-                <th>窗口数</th>
-                <th>创建时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody id="groupRows"></tbody>
-          </table>
         </div>
       </div>
     </section>
