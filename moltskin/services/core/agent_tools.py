@@ -49,6 +49,25 @@ def _hook(name: str, fallback: Any) -> Any:
     return fallback
 
 
+_ALLOWED_NAV_SCHEMES = frozenset({"http", "https"})
+
+
+def _validate_agent_navigation_url(raw_url: str) -> str:
+    """Enforce http(s)-only navigation for Agent tools and block local-file / internal-browser / panel self-navigation."""
+    url = str(raw_url or "").strip()
+    if not url:
+        raise AgentError("URL 不能为空")
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in _ALLOWED_NAV_SCHEMES:
+        raise AgentError(f"安全拦截：Agent 仅允许访问 http/https 网页，已拒绝危险协议 `{scheme or 'unknown'}://`")
+    host = (parsed.hostname or "").lower()
+    port = parsed.port
+    if host in ("127.0.0.1", "localhost", "::1") and port == config.PORT:
+        raise AgentError("安全拦截：禁止 Agent 导航至 Moltskin 本地控制台接口")
+    return url
+
+
 def _extract_target_profile_ids(tool_name: str, args: dict[str, Any]) -> list[str]:
     pids: list[str] = []
     single = str(args.get("profile_id") or "").strip()
@@ -916,7 +935,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 pdir = _hook("_running_profile_dir", _running_profile_dir)(pid)
                 live_view.live_manager.ensure_passive_ready(pid, pdir, wait_client_ms=140)
                 if task.get("url"):
-                    u = str(task["url"]).strip()
+                    u = _validate_agent_navigation_url(str(task["url"]))
                     cdp.navigate(pdir, u, wait_until="domcontentloaded", timeout=20.0)
                     time.sleep(0.3)
                     last_u = u
@@ -1108,7 +1127,7 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if tool_name == "navigate_page":
         pid = str(args["profile_id"])
-        url = str(args["url"]).strip()
+        url = _validate_agent_navigation_url(str(args["url"]))
         pdir = _hook("_running_profile_dir", _running_profile_dir)(pid)
         res = cdp.navigate(pdir, url, wait_until="domcontentloaded", timeout=22.0)
         time.sleep(0.35)
@@ -1452,15 +1471,17 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 return cdp.list_pages(pdir)
 
             def new_page(self, _pid: str, url: str = "about:blank") -> dict[str, Any]:
-                return cdp.new_page(pdir, url=url)
+                safe_url = "about:blank" if url == "about:blank" else _validate_agent_navigation_url(url)
+                return cdp.new_page(pdir, url=safe_url)
 
             def close_page(self, _pid: str, target_id: str) -> dict[str, Any]:
                 return cdp.close_page(pdir, target_id)
 
             def navigate(self, _pid: str, url: str, **kw: Any) -> dict[str, Any]:
+                safe_url = _validate_agent_navigation_url(url)
                 return cdp.navigate(
                     pdir,
-                    url,
+                    safe_url,
                     target_id=str(kw.get("target_id") or ""),
                     wait_until=str(kw.get("wait_until") or "load"),
                     timeout=float(kw.get("timeout", 20.0)),

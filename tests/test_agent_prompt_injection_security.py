@@ -50,3 +50,20 @@ def test_system_prompt_and_snapshot_mark_web_content_as_untrusted(monkeypatch):
     out = agent.execute_agent_tool("snapshot_page", {"profile_id": "pf_1"})
     assert out["result"]["_untrusted_web_content"] is True
     assert "UNTRUSTED_WEB_DATA" in out["result"]["_security_boundary"]
+
+
+def test_agent_navigation_blocks_dangerous_schemes_and_panel_self_nav():
+    import pytest
+
+    for bad_url in (
+        "file:///etc/passwd",
+        "chrome://settings/passwords",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "http://127.0.0.1:8765/api/v1/profiles",
+        "http://localhost:8765/",
+    ):
+        with pytest.raises(agent.AgentError):
+            agent_tools._validate_agent_navigation_url(bad_url)
+
+    assert agent_tools._validate_agent_navigation_url("https://example.com/path") == "https://example.com/path"
