@@ -156,3 +156,22 @@ def test_agent_export_data_table_and_create_profile_tools(api):
 
     c2 = agent.execute_agent_tool("create_profile", {"name": "AI 新建采集窗", "module": "scraper"})
     assert c2["result"]["profile"]["name"] == "AI 新建采集窗-2"
+
+
+def test_attached_endpoint_is_injected_directly_into_user_message(api):
+    seen_msgs = []
+
+    def fake_completion(messages, **kw):
+        seen_msgs.extend(messages)
+        yield {"type": "text", "delta": "好的"}
+        yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "好的"}}
+
+    list(
+        agent.orchestrator.stream_user_turn(
+            user_message="这个你给我爬一下",
+            attached_endpoints=[{"platform": "amazon", "action": "new_releases", "title": "新品榜"}],
+            completion_fn=fake_completion,
+        )
+    )
+    user_msg = next(m for m in seen_msgs if m["role"] == "user")
+    assert "amazon" in user_msg["content"] and "new_releases" in user_msg["content"] and "新品榜" in user_msg["content"]

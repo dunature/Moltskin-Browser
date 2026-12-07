@@ -1485,11 +1485,14 @@ async function loadSavedAgentThread(threadId) {
         const u = document.createElement("div");
         u.className = "agent-msg-user";
         const pins = Array.isArray(ev.pinned) ? ev.pinned : [];
-        if (pins.length) {
+        const eps = Array.isArray(ev.endpoints) ? ev.endpoints : [];
+        if (pins.length || eps.length) {
           const pinsHtml = pins.map((pid) => {
             const p = state.profiles.find((x) => x.id === pid);
             return `<span class="agent-user-pin">@ ${esc(p ? `#${profileSeq(pid)} ${p.name}` : pid)}</span>`;
-          }).join("");
+          }).join("") + eps.map((ep) =>
+            `<span class="agent-user-pin is-endpoint">⚡ ${esc(ep.title || ep.endpoint || `${ep.platform}/${ep.action}`)}</span>`
+          ).join("");
           u.innerHTML = `<div class="agent-user-pins">${pinsHtml}</div><div class="agent-msg-user-text">${esc(ev.text || "")}</div>`;
         } else {
           const td = document.createElement("div");

@@ -4631,8 +4631,26 @@ class AgentOrchestrator:
                 yield _sse({"type": "done"})
                 return
 
-            sess.messages.append({"role": "user", "content": clean_prompt})
-            sess.ui_events.append({"type": "user", "text": clean_prompt, "pinned": list(sess.pinned_profile_ids)})
+            llm_user_content = clean_prompt
+            if sess.attached_endpoints:
+                ep_tags = "、".join(
+                    f"「{ep.get('title') or ep.get('endpoint')}」(platform={ep.get('platform')!r}, action={ep.get('action')!r})"
+                    for ep in sess.attached_endpoints[:8]
+                    if ep.get("platform") and ep.get("action")
+                )
+                if ep_tags:
+                    llm_user_content = (
+                        f"[用户已从左侧拖入指定采集接口：{ep_tags}。"
+                        f"用户说的「这个/它/帮我爬一下」即指上述接口，请直接调用 run_scrape 执行，不要说没收到附件或链接]\n"
+                        f"{clean_prompt}"
+                    )
+            sess.messages.append({"role": "user", "content": llm_user_content})
+            sess.ui_events.append({
+                "type": "user",
+                "text": clean_prompt,
+                "pinned": list(sess.pinned_profile_ids),
+                "endpoints": list(sess.attached_endpoints),
+            })
             yield from self._drive_loop(
                 sess,
                 mode=eff_mode,
