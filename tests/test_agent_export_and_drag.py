@@ -108,3 +108,22 @@ def test_run_scrape_attaches_inline_screenshot_on_empty_browser_result(api, monk
     assert out["card"] is not None
     assert out["card"]["card_type"] == "scrape_data"
     assert out["card"]["screenshot"] == fake_shot
+
+    # Normal non-empty browser scrape also attaches screenshot
+    monkeypatch.setattr(
+        scraper_ops,
+        "execute_site_cli_action",
+        lambda payload: {
+            "platform": "amazon",
+            "action": "movers_shakers",
+            "mode": "isolated_browser",
+            "profile": "111",
+            "profile_id": "pf_test_111",
+            "count": 1,
+            "items": [{"title": "Product A", "price": "$19.99"}],
+            "elapsed_ms": 900,
+        },
+    )
+    ok_out = agent._tool_run_scrape({"platform": "amazon", "action": "movers_shakers", "profile": "111"})
+    assert ok_out["card"]["screenshot"] == fake_shot
+    assert len(ok_out["card"]["rows"]) == 1

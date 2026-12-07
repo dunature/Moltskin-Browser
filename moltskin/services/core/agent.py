@@ -2574,10 +2574,10 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
             if isinstance(res.get(meta_key), dict) and res[meta_key]:
                 card_rows = [res[meta_key]]
                 break
-    # When a browser scrape returns 0 rows or hits a login/anti-bot gate, capture a live screenshot for the chat card
+    # Whenever a browser window was used for scraping (normal rows, 0 rows, login wall, or CAPTCHA), capture a live screenshot
     res_pid = str(res.get("profile_id") or "").strip()
     preview_img: str | None = None
-    if res_pid and (blocked or not card_rows):
+    if res_pid:
         preview_img = _capture_preview_jpeg(res_pid)
         if preview_img:
             compact["screenshot_captured"] = True

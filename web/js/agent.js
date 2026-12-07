@@ -2263,8 +2263,10 @@ function renderStructuredCard(card) {
     const previewRows = rows.slice(0, 10);
     const hasShot = typeof card.screenshot === "string" && card.screenshot.startsWith("data:image/");
     const shotCaption = card.blocked
-      ? "页面现场截图 · 触发登录或验证限制（点击查看大图）"
-      : "页面现场截图 · 本次未解析到列表数据，可直接查看页面实际状态（点击查看大图）";
+      ? "页面现场截图 · 触发登录或验证码限制（点击查看大图）"
+      : (previewRows.length
+          ? "页面现场截图 · 采集完成时的页面画面（点击查看大图）"
+          : "页面现场截图 · 本次未解析到列表数据，可直接查看页面实际状态（点击查看大图）");
     const shotHtml = hasShot
       ? `<div class="agent-data-shot">
           <div class="agent-data-shot-head">
@@ -2276,9 +2278,11 @@ function renderStructuredCard(card) {
           </button>
         </div>`
       : "";
-    const tableHtml = cols.length && previewRows.length
-      ? `${shotHtml}<div class="agent-data-table-wrap"><table class="agent-data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${previewRows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > 10 ? `<div class="agent-data-more">仅预览前 10 条（共 ${rows.length} 条），导出文件包含全部数据</div>` : ""}`
-      : (shotHtml || `<div class="agent-data-empty">暂无表格行，请切换 JSON 视图查看原始返回</div>`);
+    const hasTable = Boolean(cols.length && previewRows.length);
+    const defaultView = (!hasTable || card.blocked) && hasShot ? "shot" : "table";
+    const tableHtml = hasTable
+      ? `<div class="agent-data-table-wrap"><table class="agent-data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${previewRows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > 10 ? `<div class="agent-data-more">仅预览前 10 条（共 ${rows.length} 条），导出文件包含全部数据</div>` : ""}`
+      : `<div class="agent-data-empty">暂无表格行，请切换 JSON 或现场截图查看</div>`;
     const jsonText = JSON.stringify(card.raw ?? rows, null, 2);
     const metaBadges = [
       `<span class="agent-data-pill ep">${esc(card.endpoint || card.title)}</span>`,
@@ -2290,11 +2294,13 @@ function renderStructuredCard(card) {
       <div class="agent-data-head">
         <div class="agent-data-title"><strong>本次调用</strong>${metaBadges}</div>
         <div class="agent-data-tabs" role="tablist">
-          <button type="button" class="agent-data-tab active" data-view="table">表格预览</button>
+          <button type="button" class="agent-data-tab${defaultView === "table" ? " active" : ""}" data-view="table">表格预览</button>
+          ${hasShot ? `<button type="button" class="agent-data-tab${defaultView === "shot" ? " active" : ""}" data-view="shot">现场截图</button>` : ""}
           <button type="button" class="agent-data-tab" data-view="json">JSON</button>
         </div>
       </div>
-      <div class="agent-data-pane" data-pane="table">${tableHtml}</div>
+      <div class="agent-data-pane" data-pane="table"${defaultView !== "table" ? " hidden" : ""}>${tableHtml}</div>
+      ${hasShot ? `<div class="agent-data-pane" data-pane="shot"${defaultView !== "shot" ? " hidden" : ""}>${shotHtml}</div>` : ""}
       <div class="agent-data-pane" data-pane="json" hidden>
         <div class="agent-data-json-bar"><button type="button" class="btn small" data-copy-json="1">复制 JSON</button></div>
         <pre class="agent-data-json">${esc(jsonText.length > 24000 ? jsonText.slice(0, 24000) + "\n…（已截断，请点击下方 JSON 按钮导出完整文件）" : jsonText)}</pre>
