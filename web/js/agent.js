@@ -2261,9 +2261,24 @@ function renderStructuredCard(card) {
       return s.length > 80 ? s.slice(0, 80) + "…" : s;
     };
     const previewRows = rows.slice(0, 10);
+    const hasShot = typeof card.screenshot === "string" && card.screenshot.startsWith("data:image/");
+    const shotCaption = card.blocked
+      ? "页面现场截图 · 触发登录或验证限制（点击查看大图）"
+      : "页面现场截图 · 本次未解析到列表数据，可直接查看页面实际状态（点击查看大图）";
+    const shotHtml = hasShot
+      ? `<div class="agent-data-shot">
+          <div class="agent-data-shot-head">
+            <span>${esc(shotCaption)}</span>
+            ${card.url ? `<a href="${esc(card.url)}" target="_blank" rel="noopener" class="agent-data-shot-url" title="${esc(card.url)}">${esc(card.page_title || card.url)}</a>` : ""}
+          </div>
+          <button type="button" class="agent-data-shot-btn" data-shot-zoom="1" title="点击放大查看完整截图">
+            <img src="${esc(card.screenshot)}" alt="采集页面现场截图" loading="lazy">
+          </button>
+        </div>`
+      : "";
     const tableHtml = cols.length && previewRows.length
-      ? `<div class="agent-data-table-wrap"><table class="agent-data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${previewRows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > 10 ? `<div class="agent-data-more">仅预览前 10 条（共 ${rows.length} 条），导出文件包含全部数据</div>` : ""}`
-      : `<div class="agent-data-empty">暂无表格行，请切换 JSON 视图查看原始返回</div>`;
+      ? `${shotHtml}<div class="agent-data-table-wrap"><table class="agent-data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${previewRows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > 10 ? `<div class="agent-data-more">仅预览前 10 条（共 ${rows.length} 条），导出文件包含全部数据</div>` : ""}`
+      : (shotHtml || `<div class="agent-data-empty">暂无表格行，请切换 JSON 视图查看原始返回</div>`);
     const jsonText = JSON.stringify(card.raw ?? rows, null, 2);
     const metaBadges = [
       `<span class="agent-data-pill ep">${esc(card.endpoint || card.title)}</span>`,
@@ -2308,6 +2323,17 @@ function renderStructuredCard(card) {
     });
     el.querySelectorAll("[data-export]").forEach((btn) => {
       btn.onclick = () => downloadAgentDataset(btn.dataset.export, card);
+    });
+    el.querySelector("[data-shot-zoom]")?.addEventListener("click", () => {
+      if (!hasShot) return;
+      const dlg = document.createElement("dialog");
+      dlg.className = "agent-shot-lightbox";
+      dlg.innerHTML = `<div class="agent-shot-lightbox-bar"><span>${esc(card.page_title || card.endpoint || "页面截图")}</span><button type="button" class="btn small">关闭</button></div><img src="${esc(card.screenshot)}" alt="采集页面现场截图">`;
+      dlg.querySelector("button").onclick = () => dlg.close();
+      dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+      dlg.addEventListener("close", () => dlg.remove());
+      document.body.appendChild(dlg);
+      dlg.showModal();
     });
     return el;
   }

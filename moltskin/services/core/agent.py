@@ -2574,8 +2574,15 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
             if isinstance(res.get(meta_key), dict) and res[meta_key]:
                 card_rows = [res[meta_key]]
                 break
+    # When a browser scrape returns 0 rows or hits a login/anti-bot gate, capture a live screenshot for the chat card
+    res_pid = str(res.get("profile_id") or "").strip()
+    preview_img: str | None = None
+    if res_pid and (blocked or not card_rows):
+        preview_img = _capture_preview_jpeg(res_pid)
+        if preview_img:
+            compact["screenshot_captured"] = True
     scrape_card = None
-    if not blocked and (card_rows or compact):
+    if card_rows or compact or preview_img:
         scrape_card = {
             "card_type": "scrape_data",
             "title": f"{spec.get('label', plat).split('(')[0].strip()} · {action}",
@@ -2587,13 +2594,17 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
             "mode": res.get("mode") or "",
             "elapsed_ms": int(res.get("elapsed_ms") or 0),
             "count": int(res.get("count") or len(card_rows)),
+            "blocked": blocked,
+            "url": str(res.get("url") or ""),
+            "page_title": str(res.get("title") or ""),
+            "screenshot": preview_img or "",
             "rows": card_rows,
             "raw": res,
         }
     return {
         "result": compact,
         "summary": ("触发登录墙/限流，已停止" if blocked else f"采集完成：{res.get('count', len(items))} 条 · {res.get('mode', '')} · {res.get('elapsed_ms', 0)}ms"),
-        "preview_image": None,
+        "preview_image": preview_img,
         "window_frames": [],
         "card": scrape_card,
     }

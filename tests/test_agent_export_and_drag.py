@@ -78,3 +78,33 @@ def test_scoped_messages_include_all_module_awareness_and_attached_endpoints(api
     sys_prompt = msgs[0]["content"]
     assert "默认掌握 Moltskin 全部业务模块" in sys_prompt
     assert "tiktok/trending" in sys_prompt and "TikTok 热门视频" in sys_prompt
+
+
+def test_run_scrape_attaches_inline_screenshot_on_empty_browser_result(api, monkeypatch):
+    from moltskin.services.core import scraper_ops
+
+    fake_shot = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+    monkeypatch.setattr(
+        scraper_ops,
+        "execute_site_cli_action",
+        lambda payload: {
+            "platform": "amazon",
+            "action": "movers_shakers",
+            "mode": "isolated_browser",
+            "profile": "111",
+            "profile_id": "pf_test_111",
+            "url": "https://www.amazon.com/gp/movers-and-shakers/",
+            "title": "亚马逊 销售飙升榜",
+            "count": 0,
+            "items": [],
+            "elapsed_ms": 1200,
+        },
+    )
+    monkeypatch.setattr(agent, "_capture_preview_jpeg", lambda pid, **kw: fake_shot if pid == "pf_test_111" else None)
+
+    out = agent._tool_run_scrape({"platform": "amazon", "action": "movers_shakers", "profile": "111"})
+    assert out["preview_image"] == fake_shot
+    assert out["result"].get("screenshot_captured") is True
+    assert out["card"] is not None
+    assert out["card"]["card_type"] == "scrape_data"
+    assert out["card"]["screenshot"] == fake_shot
