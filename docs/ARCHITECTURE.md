@@ -44,8 +44,9 @@ If you only want to contribute to **Chromium C++ fingerprint patches, proxy rout
   - `agent_providers.py`: LLM provider catalog, encrypted API key vault, model discovery, voice transcription.
   - `agent_memory.py`: Per-window memory & persisted conversation thread CRUD.
   - `agent_tools_schema.py`: Declarative function-calling tool schemas & read-only tool allowlist.
+  - `agent_tools.py`: Tool execution dispatch, confirmation gates, draft overrides, and scrape window helpers.
   - `agent_usage.py`: SQLite token usage metering and daily summaries.
-  - `agent.py`: Streaming orchestrator, confirmation gates, and tool execution dispatch.
+  - `agent.py`: Streaming orchestrator & scoped context assembly (~92 KB, down from 242 KB).
 
 ## 3. Layer 3: Optional Vertical Workspaces
 
@@ -63,4 +64,8 @@ Vertical workflows (`social_ops.py`, `ecommerce_ops.py`, `scraper_ops.py`, `ai_w
 | `web/i18n.js` | ~13 KB core 20-language + RTL/LTR engine (loads `/i18n/<lang>.json` on demand) |
 | `web/js/i18n-patterns.js` | Dynamic regex translation rules |
 | `web/js/appearance-usage.js` | Theme/accent/font controller & SVG usage charts |
-| `web/js/*.js` | Domain controllers (`core`, `profiles`, `proxies`, `settings`, `social-suite`, `agent`, `live-view`, `workspaces`) |
+| `web/js/workspaces.js` | Workspace switcher, smart memory pool & social calendar/radar/warmup (~66 KB, down from 252 KB) |
+| `web/js/ws-scraper.js` | Scraper Hub & 14-Platform CLI Acquisition Marketplace |
+| `web/js/ws-ecommerce.js` | Cross-Border E-Commerce Workbench |
+| `web/js/ws-ai-web.js` | AI Web Studio & role window pages (`采集窗口` / `社媒账号窗口`) |
+| `web/js/*.js` | Core domain controllers (`core`, `profiles`, `proxies`, `settings`, `social-suite`, `agent`, `live-view`) |

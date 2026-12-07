@@ -889,6 +889,8 @@ STYLE_FILES = frozenset({
 JS_FILES = frozenset({
     "core", "profiles", "proxies", "settings",
     "social-suite", "agent", "live-view", "workspaces",
+    "ws-scraper", "ws-ecommerce", "ws-ai-web",
+    "i18n-patterns", "appearance-usage",
 })
 
 

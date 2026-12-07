@@ -963,9 +963,9 @@ def test_scraper_multi_platform_site_cli_hub_endpoints_and_ui(api, monkeypatch):
     assert csv_exp.status_code == 200
     assert "Master AI Agents in 15 Minutes" in csv_exp.text
 
-    # 4. Panel shell + modular workspaces.js expose #page-scraper-cli without breaking CSP
+    # 4. Panel shell + modular ws-scraper.js expose #page-scraper-cli without breaking CSP
     html = api.get("/").text
-    ws_js = api.get("/js/workspaces.js").text
+    ws_js = api.get("/js/ws-scraper.js").text
     for expected in ('id="page-scraper-cli"', 'id="scliPlatformGrid"', 'id="scliEndpointGrid"', 'id="scliDrawer"', 'id="scliRunBtn"', "采集接口市场"):
         assert expected in html
     assert "loadScraperCliHub" in ws_js
