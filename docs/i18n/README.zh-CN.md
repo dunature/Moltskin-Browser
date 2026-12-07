@@ -7,7 +7,7 @@
 ### 面向多账号与 AI Agent 的开源指纹浏览器
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/版本-v0.12.0--beta-2563eb?style=flat-square" alt="v0.12.0-beta"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta"><img src="https://img.shields.io/badge/版本-v0.13.0--beta-2563eb?style=flat-square" alt="v0.13.0-beta"></a>
   <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
@@ -66,7 +66,7 @@
 
 | 平台 | 当前发布状态 | 内核与分发形态 | 当前验证范围 |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta（`v0.12.0-beta`）** | 10 组正交补丁 Chromium `159.0.8154.59` · Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `31/31` C++ 能力探针 + `101/101` 原生验收证据包已随 [v0.12.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta) 发布 |
+| **macOS (`arm64`)** | **Beta（`v0.13.0-beta`）** | 10 组正交补丁 Chromium `159.0.8154.59` · Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `31/31` C++ 能力探针 + `101/101` 原生验收证据包已随 [v0.13.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) 发布 |
 | **Windows (`x64`)** | **Beta（预编译 `v0.9.0-beta.2` / 源码 `159`）** | 预编译 `.zip` 仍为旧版 `v0.9.0-beta.2`（未签名、Chromium `158`）；源码分支已同步 `159.0.8154.59` 构建脚本与 Inno Setup | 仅通过源码与补丁单测；Windows `159` 真机编译与打包待补齐 |
 | **Linux (`x86_64`)** | **Beta（源码）** | 10 组正交补丁 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 从源码编译 | GitHub Actions CI 仅运行 Ubuntu 离线 Lint、字节码编译与单元测试（CI 不编 Chromium） |
 
@@ -270,8 +270,8 @@ with MoltskinClient() as client:
 
 ## 快速开始
 
-### 方式一：macOS Apple Silicon `.dmg`（`v0.12.0-beta`，Developer ID 签名与 Apple 公证）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta) 下载 [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg)（同页附带 `.sha256`、`build-manifest.json` 与 101 项原生验收证据包）。
+### 方式一：macOS Apple Silicon `.dmg`（`v0.13.0-beta`，Developer ID 签名与 Apple 公证）
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) 下载 [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg)（同页附带 `.sha256`、`build-manifest.json` 与 101 项原生验收证据包）。
 2. 打开镜像，将 **`Moltskin`** 拖入 **`Applications`**。
 3. 在「应用程序」中启动 **`Moltskin`**（可在「设置 → 外观与语言」切换 20 种界面语言）。
 

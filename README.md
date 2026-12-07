@@ -7,7 +7,7 @@
 ### Open-Source Anti-Detect Fingerprint Browser for Multi-Account & AI Agents
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta"><img src="https://img.shields.io/badge/Release-v0.13.0--beta-2563eb?style=flat-square" alt="Release v0.13.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/OS-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="OS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
@@ -66,7 +66,7 @@
 
 | Platform | Current Release Status | Kernel & Distribution | Verification Scope |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta (`v0.12.0-beta`)** | 10-patch Chromium `159.0.8154.59` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v0.12.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta) |
+| **macOS (`arm64`)** | **Beta (`v0.13.0-beta`)** | 10-patch Chromium `159.0.8154.59` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v0.13.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) |
 | **Windows (`x64`)** | **Beta (Prebuilt `v0.9.0-beta.2` / Source `159`)** | Prebuilt `.zip` is still `v0.9.0-beta.2` (unsigned, Chromium `158`); source branch synced to `159.0.8154.59` (`chromium/build_windows.py` + Inno Setup) | Source & patch unit tests only; native Windows `159` rebuild pending |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch Chromium `159.0.8154.59` · build from source via `chromium/build_linux.py` | GitHub Actions CI runs Ubuntu offline lint, byte-compile & unit tests (no Chromium compile in CI) |
 
@@ -270,8 +270,8 @@ with MoltskinClient() as client:
 
 ## Quick Start
 
-### Option 1: macOS Apple Silicon `.dmg` (`v0.12.0-beta`, Apple-Notarized)
-1. Download [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) and its `.sha256` + `build-manifest.json` from [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta).
+### Option 1: macOS Apple Silicon `.dmg` (`v0.13.0-beta`, Apple-Notarized)
+1. Download [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) and its `.sha256` + `build-manifest.json` from [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta).
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
 3. Launch **`Moltskin`** from Applications (UI language can be switched under **Settings → Interface Language**).
 
