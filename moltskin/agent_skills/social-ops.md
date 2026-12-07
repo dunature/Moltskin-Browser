@@ -18,7 +18,7 @@ tools: list_profiles, launch_profile, batch_launch_profiles, navigate_page, snap
 5. 养号用 `warmup_profile`，不要自己循环刷。
 
 ## 需要采集数据时
-在社媒运营里想看博主、竞品、热榜、评论等，直接 `load_skill("data-scrape")` 用采集接口，**不要**用运营号窗口去逐页翻。采集默认走独立的 `cli-` 窗口，不会影响账号。
+在社媒运营里想看博主、竞品、热榜、评论等，直接 `load_skill("data-scrape")` 用采集接口，**不要**用运营号窗口去逐页翻。采集只用一个共用的采集窗口（第一次会问你用哪个或新建），不会动运营号。
 
 ## 红线
 - 发布 / 提交 / 删除 / 确认类动作要等用户确认（按当前确认模式）。

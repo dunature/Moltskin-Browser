@@ -77,15 +77,15 @@ def test_run_scrape_compacts_result_and_reports_block(data_dir, monkeypatch):
     assert "采集完成" in out["summary"]
 
     monkeypatch.setattr(scraper_ops, "execute_site_cli_action", lambda p: {"login_required": True, "hint": "stop", "count": 0, "items": []})
-    blocked = side_agent.execute_agent_tool("run_scrape", {"platform": "reddit", "action": "popular"})
+    blocked = side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
     assert "已停止" in blocked["summary"]
 
     def boom(_):
-        raise ValueError("Unsupported action")
+        raise AssertionError("must not run for an unknown endpoint")
 
     monkeypatch.setattr(scraper_ops, "execute_site_cli_action", boom)
     bad = side_agent.execute_agent_tool("run_scrape", {"platform": "x", "action": "zzz"})
-    assert bad["result"]["ok"] is False
+    assert bad["result"]["ok"] is False and "search_scrape_endpoints" in bad["result"]["next"]
 
 
 def test_system_prompt_contains_skill_index(data_dir):
@@ -108,11 +108,11 @@ def test_skill_files_hot_reload(tmp_path, monkeypatch):
     assert set(agent_skills.load_all()) == {"demo", "second"}
 
 
-def test_workspace_hint_names_workspace_and_skill_and_scrape_rule():
+def test_workspace_hint_names_workspace_and_skill_and_single_window_rule():
     hint = agent_skills.workspace_hint("social")
-    assert "社媒运营" in hint and "`social-ops`" in hint and "cli-" in hint
+    assert "社媒运营" in hint and "`social-ops`" in hint and "一个" in hint and "数据采集" in hint
     scraper_hint = agent_skills.workspace_hint("scraper")
-    assert "数据采集" in scraper_hint and "`data-scrape`" in scraper_hint and "cli-" not in scraper_hint
+    assert "数据采集" in scraper_hint and "`data-scrape`" in scraper_hint
     assert agent_skills.workspace_hint("") == "" and agent_skills.workspace_hint("bogus") == ""
 
 
@@ -131,6 +131,9 @@ def _capture_scrape(monkeypatch, profiles):
 
     def fake(payload):
         seen.update(payload)
+        name = payload.get("profile")
+        if name and not any(p["name"] == name for p in profiles):  # site_cli creates the window on first use
+            profiles.append({"id": f"id-{name}", "name": name, "social_platform": "", "account_username": "", "status": "running", "seq": 99})
         return {"count": 0, "items": [], "mode": "fast_api"}
 
     monkeypatch.setattr(scraper_ops, "execute_site_cli_action", fake)
@@ -138,15 +141,53 @@ def _capture_scrape(monkeypatch, profiles):
     return seen
 
 
-_OPS_WINDOW = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tiktok", "account_username": "me", "seq": 1}
+_OPS = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tiktok", "account_username": "me", "status": "stopped", "seq": 1}
+_PLAIN = {"id": "p2", "name": "我的采集号", "social_platform": "", "account_username": "", "status": "running", "seq": 2}
 
 
-def test_run_scrape_blocks_account_windows_unless_allowed(data_dir, monkeypatch):
-    seen = _capture_scrape(monkeypatch, [_OPS_WINDOW])
-    blocked = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "TikTok · 短视频主号"})
-    assert blocked["result"]["ok"] is False and "allow_account_window" in blocked["result"]["next"]
-    assert not seen  # scraper never invoked
+def test_run_scrape_asks_for_window_first_then_remembers_single_choice(data_dir, monkeypatch):
+    db.init_db()
+    seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)])
 
+    first = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})["result"]
+    assert first["needs_window_choice"] is True and not seen  # nothing ran yet
+    names = {c["name"]: c for c in first["candidates"]}
+    assert names["TikTok · 短视频主号"]["ops_account"] is True and names["我的采集号"]["ops_account"] is False
+    assert first["default_new_window"] == "数据采集" and "问用户" in first["next"]
+
+    # user picks an existing window -> runs and is remembered
+    side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai", "profile": "我的采集号"})
+    assert seen["profile"] == "我的采集号"
+
+    # ANY other platform now reuses that same single window with no further question
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "instagram", "action": "profile", "query": "@a"})
+    assert seen["platform"] == "instagram" and seen["profile"] == "我的采集号"
+
+    # user later chooses to create the shared window -> overrides the remembered one
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "x", "action": "search", "query": "q", "new_window": True})
+    assert seen["profile"] == "数据采集"
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "reddit", "action": "popular"})
+    assert seen["profile"] == "数据采集"
+
+
+def test_run_scrape_forgets_missing_window_and_asks_again(data_dir, monkeypatch):
+    db.init_db()
+    db.set_setting(side_agent.SETTING_SCRAPE_WINDOW, "已删除的窗口")
+    seen = _capture_scrape(monkeypatch, [_PLAIN])
+    res = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})["result"]
+    assert res["needs_window_choice"] is True and not seen
+
+
+def test_run_scrape_blocks_ops_windows_unless_user_allowed(data_dir, monkeypatch):
+    db.init_db()
+    seen = _capture_scrape(monkeypatch, [_OPS, _PLAIN])
+    blocked = side_agent.execute_agent_tool(
+        "run_scrape", {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "TikTok · 短视频主号"}
+    )
+    assert blocked["result"]["ok"] is False and "allow_account_window" in blocked["result"]["next"] and not seen
     side_agent.execute_agent_tool(
         "run_scrape",
         {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "p1", "allow_account_window": True},
@@ -154,15 +195,9 @@ def test_run_scrape_blocks_account_windows_unless_allowed(data_dir, monkeypatch)
     assert seen["profile"] == "p1"
 
 
-def test_run_scrape_defaults_to_isolated_cli_window_only_for_browser_routes(data_dir, monkeypatch):
-    seen = _capture_scrape(monkeypatch, [_OPS_WINDOW])
-    side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})
-    assert seen["profile"] == "cli-tiktok"
-
-    seen.clear()
-    side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
-    assert seen["profile"] == ""  # public API path needs no window, keeps the sub-second fast path
-
-    seen.clear()
-    side_agent.execute_agent_tool("run_scrape", {"platform": "twitter", "action": "profile", "query": "@a"})
-    assert seen["platform"] == "x" and seen["profile"] == "cli-x"
+def test_run_scrape_public_api_needs_no_window_and_never_asks(data_dir, monkeypatch):
+    db.init_db()
+    seen = _capture_scrape(monkeypatch, [_OPS, _PLAIN])
+    out = side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
+    assert "needs_window_choice" not in out["result"]
+    assert seen["profile"] == ""  # keeps the sub-second fast path

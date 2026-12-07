@@ -1369,7 +1369,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "run_scrape",
-            "description": "运行一个采集接口并返回结构化结果（先用 search_scrape_endpoints 确认 platform 与 action）。遇到登录墙、验证码或限流会返回提示，此时必须停止并告知用户，不要重试或绕过。",
+            "description": "运行一个采集接口并返回结构化结果（先用 search_scrape_endpoints 确认 platform 与 action）。需要浏览器的接口在没有已记住的采集窗口时，会返回 needs_window_choice 和候选窗口：此时必须先问用户用哪个窗口或新建，不要自己替用户选。遇到登录墙、验证码或限流会返回提示，必须停止并告知用户，不要重试或绕过。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1377,8 +1377,9 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                     "action": {"type": "string"},
                     "query": {"type": "string", "description": "关键词 / @账号 / 链接 / ID，视接口而定"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 30, "description": "默认 8"},
-                    "profile": {"type": "string", "description": "可选：指定指纹窗口名称；不填则自动使用独立的 cli- 采集窗口（公共直连接口不需要窗口）"},
-                    "allow_account_window": {"type": "boolean", "description": "仅当用户明确要求、或已用 @ 绑定该窗口时才设为 true；用于允许使用绑定了社媒账号的运营窗口"},
+                    "profile": {"type": "string", "description": "可选：用户选定的采集窗口名称。不填时：若已记住采集窗口就直接用，否则会返回候选窗口让你先问用户（公共直连接口不需要窗口）"},
+                    "new_window": {"type": "boolean", "description": "用户选择新建采集窗口时设为 true：使用（必要时创建）名为「数据采集」的共用窗口"},
+                    "allow_account_window": {"type": "boolean", "description": "仅当用户明确同意使用绑定了社媒账号的运营窗口时才设为 true"},
                 },
                 "required": ["platform", "action"],
             },
@@ -2369,31 +2370,102 @@ def _tool_search_scrape_endpoints(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
-    from . import scraper_ops
+SETTING_SCRAPE_WINDOW = "agent_scrape_window"
+DEFAULT_SCRAPE_WINDOW_NAME = "数据采集"
 
+
+def _scrape_window_candidates() -> list[dict[str, Any]]:
+    """Windows a user may pick for browser-based collection (store-guarded windows are excluded)."""
+    with db.session() as conn:
+        guarded = {r["id"] for r in conn.execute("SELECT id FROM profiles WHERE store_guard_enabled=1").fetchall()}
+    out = []
+    for p in _ordered_profiles_with_seq():
+        if p["id"] in guarded:
+            continue
+        out.append(
+            {
+                "name": p["name"],
+                "id": p["id"],
+                "running": p["status"] == "running",
+                "ops_account": bool(p["social_platform"] or p["account_username"]),
+            }
+        )
+    return out
+
+
+def _find_scrape_window(ref: str) -> dict[str, Any] | None:
+    needle = (ref or "").strip().lower()
+    if not needle:
+        return None
+    for c in _scrape_window_candidates():
+        if needle in (str(c["name"]).lower(), str(c["id"]).lower()):
+            return c
+    return None
+
+
+def _scrape_result(result: dict[str, Any], summary: str) -> dict[str, Any]:
+    return {"result": result, "summary": summary, "preview_image": None, "window_frames": [], "card": None}
+
+
+def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
     from ... import site_cli
+    from . import scraper_ops
 
     plat = site_cli.resolve_platform(str(args.get("platform") or ""))
     action = str(args.get("action") or "").strip().lower()
+    spec = site_cli.SITE_SPECS.get(plat)
+    if spec is None or action not in spec["actions"]:
+        valid = ", ".join(spec["actions"]) if spec else ", ".join(site_cli.SITE_SPECS)
+        return _scrape_result(
+            {"ok": False, "error": f"不支持的采集目标 {plat}/{action}。可用：{valid}", "next": "用 search_scrape_endpoints 查找正确的 platform 与 action。"},
+            "采集失败：接口不存在",
+        )
+    needs_window = (plat, action) not in scraper_ops.SITE_CLI_FAST_API
     profile_arg = str(args.get("profile") or "").strip()
-    if profile_arg and not args.get("allow_account_window"):
-        needle = profile_arg.lower()
-        for item in _ordered_profiles_with_seq():
-            if needle in (str(item["name"]).lower(), str(item["id"]).lower()) and (item["social_platform"] or item["account_username"]):
-                return {
-                    "result": {
+    new_window = bool(args.get("new_window"))
+
+    if needs_window:
+        if new_window:
+            profile_arg = DEFAULT_SCRAPE_WINDOW_NAME  # created on first use, then reused: one shared window
+        elif profile_arg:
+            chosen = _find_scrape_window(profile_arg)
+            if chosen and chosen["ops_account"] and not args.get("allow_account_window"):
+                return _scrape_result(
+                    {
                         "ok": False,
-                        "error": f"窗口「{item['name']}」绑定了社媒账号，默认不用于数据采集（会增加账号风控风险）。",
-                        "next": "请询问用户是否允许使用该窗口；用户明确同意或已 @ 绑定后，再带 allow_account_window=true 重试。也可以不指定 profile，改用独立的 cli- 采集窗口。",
+                        "error": f"窗口「{chosen['name']}」绑定了社媒账号，默认不用于数据采集（会增加账号风控风险）。",
+                        "next": "请向用户确认是否使用这个运营号窗口；用户明确同意后带 allow_account_window=true 重试，或改用新建的采集窗口（new_window=true）。",
                     },
-                    "summary": f"已拦截：{item['name']} 是运营号窗口",
-                    "preview_image": None,
-                    "window_frames": [],
-                    "card": None,
-                }
-    if not profile_arg and (plat, action) not in scraper_ops.SITE_CLI_FAST_API:
-        profile_arg = f"cli-{plat}"  # isolated collection window; fast_api endpoints need no window at all
+                    f"已拦截：{chosen['name']} 是运营号窗口",
+                )
+        else:
+            saved = db.get_setting(SETTING_SCRAPE_WINDOW, "")
+            chosen = _find_scrape_window(str(saved)) if saved else None
+            if chosen is None:
+                cands = _scrape_window_candidates()
+                has_default = any(c["name"] == DEFAULT_SCRAPE_WINDOW_NAME for c in cands)
+                return _scrape_result(
+                    {
+                        "ok": False,
+                        "needs_window_choice": True,
+                        "candidates": cands[:20],
+                        "default_new_window": DEFAULT_SCRAPE_WINDOW_NAME,
+                        "next": (
+                            "这个采集接口需要在浏览器窗口里运行。请用一两句话问用户：用哪个窗口采集？"
+                            "列出候选窗口（标注 ops_account=true 的是运营号窗口，不建议）"
+                            + ("，或直接使用已有的「数据采集」窗口" if has_default else "，或新建一个「数据采集」窗口（推荐，所有平台共用这一个）")
+                            + "。用户选定后：选已有窗口就传 profile=窗口名；选新建就传 new_window=true；"
+                            "若选了运营号窗口，还要带 allow_account_window=true。选择会被记住，之后不再询问。"
+                        ),
+                    },
+                    "需要先选择采集窗口",
+                )
+            profile_arg = chosen["name"]
+        if profile_arg:
+            db.set_setting(SETTING_SCRAPE_WINDOW, profile_arg)  # remember the single shared collection window
+    else:
+        profile_arg = ""  # public API path needs no window and keeps the sub-second fast path
+
     payload = {
         "platform": plat,
         "action": action,

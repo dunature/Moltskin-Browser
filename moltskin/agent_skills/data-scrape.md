@@ -18,10 +18,14 @@ tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_br
    - `isolated_browser` / `network_intercept`：打开页面抓取，较慢，字段可能不齐。
 3. 数据质量差或没有对应接口时，才退回 `run_browser_steps` 手动抓取。
 
-## 用哪个窗口
-- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`。
-- 需要浏览器的接口默认走独立的 `cli-平台名` 采集窗口，**不要**用已绑定社媒账号的运营窗口。
-- 接口要求登录（`login=required`）而采集窗口没登录时，会返回 `login_required`：告诉用户，由用户决定是否允许用某个窗口；同意或已 @ 绑定后再带 `allow_account_window=true`。
+## 用哪个窗口（全局只用一个）
+- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`，也不要问用户。
+- 需要浏览器的接口：不指定 `profile` 直接 `run_scrape`。
+  - 已有记住的采集窗口 → 直接用，不再询问；
+  - 还没有 → 工具返回 `needs_window_choice` 和候选窗口，**先问用户**：用哪个已有窗口，还是新建「数据采集」窗口（推荐，所有平台共用这一个）。
+- 用户选定后：选已有窗口传 `profile=窗口名`；选新建传 `new_window=true`。选择会被记住。
+- 候选里 `ops_account=true` 是绑定了社媒账号的运营窗口，不建议用于采集；用户明确同意才带 `allow_account_window=true`。
+- 接口要求登录（`login=required`）而采集窗口没登录时，会返回 `login_required`：告诉用户去该窗口里登录一次，不要自己换窗口重试。用户想换窗口，直接按新选的传 `profile` 即可，会覆盖记住的选择。
 
 ## 红线
 - 返回 `login_required` / 验证码 / 限流提示时**立即停止**，告诉用户去可见窗口处理，不要换窗口重试或绕过。
