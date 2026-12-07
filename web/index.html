@@ -2160,47 +2160,54 @@
       <header class="page-head">
         <div class="page-title">
           <h1>采集接口市场</h1>
-          <p>多平台 CLI 采集的全部接口一览：按平台和类型筛选，点开即可在线调试、复制 CLI / cURL / Python 调用代码</p>
+          <p>按平台与能力筛选采集接口，点开即可在线调试、复制 CLI / cURL / Python 代码</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="scliGotoResultsBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>采集结果库</span><span class="scli-head-count" id="scliRecCount" hidden>0</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:32px">
-        <div class="smk-hero">
-          <div class="smk-stats" id="scliStats"></div>
-          <div class="smk-search">
-            <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
-            <input class="input" id="scliSearchInput" type="search" placeholder="搜索接口，例如「字幕」「粉丝」「amazon」，或直接粘贴任意平台链接…" aria-label="搜索采集接口">
-            <kbd>/</kbd>
+        <div class="smk-toolbar">
+          <div class="smk-toolbar-top">
+            <div class="smk-search">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <input class="input" id="scliSearchInput" type="search" placeholder="搜索接口名称、路径、字段，或直接粘贴任意平台链接…" aria-label="搜索采集接口">
+              <kbd>/</kbd>
+            </div>
+            <div class="smk-toggles">
+              <div class="smk-toggle" data-scli-toggle="route" role="group" aria-label="执行通道">
+                <span class="smk-toggle-tag">通道</span>
+                <button type="button" data-v="all" class="active">全部</button>
+                <button type="button" data-v="api">公共直连</button>
+                <button type="button" data-v="browser">指纹窗口</button>
+              </div>
+              <div class="smk-toggle" data-scli-toggle="login" role="group" aria-label="登录要求">
+                <span class="smk-toggle-tag">登录</span>
+                <button type="button" data-v="all" class="active">全部</button>
+                <button type="button" data-v="none">免登录</button>
+                <button type="button" data-v="login">需登录</button>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div class="smk-filters">
-          <div class="smk-filter-label">平台</div>
-          <div class="smk-pills" id="scliPlatformGrid" role="tablist" aria-label="按平台筛选"></div>
-          <div class="smk-filter-label">类型</div>
-          <div class="smk-pills" id="scliCategoryRow" role="tablist" aria-label="按接口类型筛选"></div>
-          <div class="smk-toggles">
-            <div class="smk-toggle" data-scli-toggle="route" role="group" aria-label="执行通道">
-              <span class="smk-toggle-tag"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>通道</span>
-              <button type="button" data-v="all" class="active">全部</button>
-              <button type="button" data-v="api">公共接口</button>
-              <button type="button" data-v="browser">指纹窗口</button>
-            </div>
-            <div class="smk-toggle" data-scli-toggle="login" role="group" aria-label="登录要求">
-              <span class="smk-toggle-tag"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>登录</span>
-              <button type="button" data-v="all" class="active">全部</button>
-              <button type="button" data-v="none">免登录</button>
-              <button type="button" data-v="login">需登录</button>
-            </div>
+          <div class="smk-filter-row">
+            <span class="smk-filter-label">平台</span>
+            <div class="smk-pills" id="scliPlatformGrid" role="tablist" aria-label="按平台筛选"></div>
+          </div>
+
+          <div class="smk-filter-row smk-filter-row-cats">
+            <span class="smk-filter-label">类型</span>
+            <div class="smk-pills smk-pills-cats" id="scliCategoryRow" role="tablist" aria-label="按接口类型筛选"></div>
           </div>
         </div>
 
         <div class="smk-recent" id="scliHistoryRow" hidden></div>
 
         <div class="smk-grid-head">
-          <span id="scliResultCount">共 41 个接口</span>
+          <div class="smk-grid-meta">
+            <span class="smk-grid-count" id="scliResultCount">共 41 个接口</span>
+            <span class="smk-stats-inline" id="scliStats"></span>
+          </div>
           <button type="button" class="smk-reset" id="scliResetFilters" hidden>清除筛选</button>
         </div>
         <div class="smk-grid" id="scliEndpointGrid"></div>

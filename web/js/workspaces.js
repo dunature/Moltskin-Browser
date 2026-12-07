@@ -2212,13 +2212,14 @@
   function renderScliStats() {
     const el = $("scliStats");
     if (!el) return;
-    const total = scliEndpoints.length;
     const api = scliEndpoints.filter((e) => e.route === "api").length;
     const free = scliEndpoints.filter((e) => e.login === "none").length;
     const plats = new Set(scliEndpoints.map((e) => e.platform)).size;
     el.innerHTML = [
-      [plats, "覆盖平台"], [total, "可调用接口"], [api, "公共接口直连"], [free, "免登录可用"], ["¥0", "本地执行 / 次"],
-    ].map(([v, k]) => `<div class="smk-stat"><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join("");
+      `${plats} 平台`,
+      `${api} 公共直连`,
+      `${free} 免登录`,
+    ].map((t) => `<span>${esc(t)}</span>`).join(`<i aria-hidden="true">·</i>`);
   }
 
   function renderScliFilters() {
@@ -2260,24 +2261,29 @@
     const run = scliRuns.get(key);
     const lastMs = scliPrefs.lastMsByKey[key];
     const latency = typeof lastMs === "number"
-      ? `<span class="smk-lat" title="你本机上次实测耗时">上次 ${lastMs} ms</span>`
-      : (ep.benchmark_ms ? `<span class="smk-lat" title="docs/platform-cli-benchmark.md 真机实测">实测 ${ep.benchmark_ms} ms</span>` : "");
+      ? `<span class="smk-lat" title="本机上次实测耗时">${lastMs} ms</span>`
+      : (ep.benchmark_ms ? `<span class="smk-lat" title="真机实测参考耗时">${ep.benchmark_ms} ms</span>` : "");
     const state = run?.status === "running" ? `<span class="smk-state busy">运行中</span>`
       : run?.status === "ok" ? `<span class="smk-state ok">已有结果</span>`
-      : run?.status === "error" ? `<span class="smk-state err">失败</span>` : "";
+      : run?.status === "error" ? `<span class="smk-state err">失败</span>`
+      : `<span class="smk-card-cta">调试 <span aria-hidden="true">→</span></span>`;
     return `<button type="button" class="smk-card" data-scli-open="${esc(key)}">
       <div class="smk-card-top">
         ${renderScliPlatIcon(ep.platform, "sm")}
         <span class="smk-card-plat">${esc(ep.siteLabel.replace(/\s*\(.*\)$/, ""))}</span>
-        <span class="smk-route ${ep.route}">${ep.route === "api" ? "API 直连" : "指纹窗口"}</span>
+        <span class="smk-route ${ep.route}">${ep.route === "api" ? "公共直连" : "指纹窗口"}</span>
       </div>
-      <code class="smk-card-path">${esc(ep.endpoint)}</code>
-      <div class="smk-card-title">${esc(ep.title)}</div>
+      <div class="smk-card-head">
+        <div class="smk-card-title">${esc(ep.title)}</div>
+        <code class="smk-card-path">${esc(ep.endpoint)}</code>
+      </div>
       <div class="smk-card-desc">${esc(ep.description)}</div>
       <div class="smk-card-foot">
-        <span class="smk-price">¥0 · 本地</span>
-        <span class="smk-login ${ep.login}">${esc(SCLI_LOGIN_TEXT[ep.login] || "")}</span>
-        ${latency}${state}
+        <div class="smk-card-meta">
+          <span class="smk-login ${ep.login}"><i></i>${esc(SCLI_LOGIN_TEXT[ep.login] || "")}</span>
+          ${latency}
+        </div>
+        ${state}
       </div>
     </button>`;
   }
@@ -2342,9 +2348,8 @@
     if ($("scliDrawerDesc")) $("scliDrawerDesc").textContent = ep.description;
     if ($("scliDrawerBadges")) {
       $("scliDrawerBadges").innerHTML = [
-        `<span class="smk-route ${ep.route}">${ep.route === "api" ? "API 直连" : "指纹窗口"}</span>`,
-        `<span class="smk-login ${ep.login}">${esc(SCLI_LOGIN_TEXT[ep.login])}</span>`,
-        `<span class="smk-price">¥0 · 本地执行</span>`,
+        `<span class="smk-route ${ep.route}">${ep.route === "api" ? "公共直连" : "指纹窗口"}</span>`,
+        `<span class="smk-login ${ep.login}"><i></i>${esc(SCLI_LOGIN_TEXT[ep.login])}</span>`,
         ep.benchmark_ms ? `<span class="smk-lat">实测 ${ep.benchmark_ms} ms</span>` : "",
       ].join("");
     }
