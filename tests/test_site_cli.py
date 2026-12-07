@@ -322,3 +322,69 @@ def test_site_cli_passive_network_falls_back_to_dom_without_double_navigate():
     assert sess.dom_calls == 1
     assert res["mode"] == "isolated_browser"
     assert res["items"][0]["title"] == "SSR Fallback Video"
+
+
+def test_window_fetch_allowlist_proxy_safe_and_circuit_breaker(monkeypatch):
+    """Option 1: allowlisted unsigned endpoints run in isolated world and trip breaker on 429/403."""
+    site_cli._window_fetch_last_at.clear()
+    site_cli._window_fetch_cooldown_until.clear()
+    monkeypatch.setattr(site_cli, "_WINDOW_FETCH_MIN_INTERVAL_SEC", 0.0)
+
+    assert site_cli._is_allowed_window_fetch_url("https://www.reddit.com/r/LocalLLaMA/hot.json")
+    assert site_cli._is_allowed_window_fetch_url("https://api.bilibili.com/x/web-interface/popular")
+    assert not site_cli._is_allowed_window_fetch_url("https://www.douyin.com/aweme/v1/web/aweme/post/")
+    assert not site_cli._is_allowed_window_fetch_url("http://www.reddit.com/r/LocalLLaMA/hot.json")
+
+    class _WindowFetchSession:
+        def __init__(self, reply):
+            self._reply = reply
+            self.isolated_flags = []
+
+        def list_profiles(self):
+            return [{"id": "p_rd", "name": "Reddit · 社区口碑号", "proxy_id": "px_1"}]
+
+        def use_profile(self, name, **_kw):
+            return {"id": "p_rd", "name": name}
+
+        def open_or_reuse_tab(self, url, **_kw):
+            return {"target_id": "t_rd", "url": url}
+
+        def js(self, _expr, *, isolated=False, **_kw):
+            self.isolated_flags.append(isolated)
+            return {"result": self._reply}
+
+    # 1. Success path returns mode='window_fetch' strictly inside isolated world
+    ok_sess = _WindowFetchSession({
+        "ok": True,
+        "payloads": [{
+            "data": {
+                "children": [{
+                    "data": {
+                        "title": "Local LLM Benchmark",
+                        "author": "dev_user",
+                        "subreddit_name_prefixed": "r/LocalLLaMA",
+                        "score": 842,
+                        "num_comments": 95,
+                        "permalink": "/r/LocalLLaMA/comments/abc/local_llm/",
+                    }
+                }]
+            }
+        }],
+    })
+    res = site_cli.run_site_action(ok_sess, "reddit", "hot", query="LocalLLaMA", limit=5)
+    assert res["mode"] == "window_fetch"
+    assert ok_sess.isolated_flags == [True]
+    assert res["items"][0]["title"] == "Local LLM Benchmark"
+    assert res["items"][0]["points"] == 842
+
+    # 2. HTTP 429 trips circuit breaker and returns login_required=True cleanly
+    rl_sess = _WindowFetchSession({"blocked_status": 429, "url": "https://www.reddit.com/r/LocalLLaMA/hot.json"})
+    res_429 = site_cli.run_site_action(rl_sess, "reddit", "hot", query="LocalLLaMA", limit=5)
+    assert res_429["mode"] == "window_fetch"
+    assert res_429["login_required"] is True
+    assert "429" in res_429["hint"]
+    assert "reddit:p_rd" in site_cli._window_fetch_cooldown_until
+
+    # Clean up global breaker state for subsequent tests
+    site_cli._window_fetch_last_at.clear()
+    site_cli._window_fetch_cooldown_until.clear()

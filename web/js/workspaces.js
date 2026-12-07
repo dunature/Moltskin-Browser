@@ -2539,9 +2539,11 @@
       badges.innerHTML = [
         res.mode === "fast_api"
           ? `<span class="ops-badge ok">API 直连</span>`
-          : res.mode === "network_intercept"
-            ? `<span class="ops-badge ok" title="CDP Network 旁路截获原始 JSON（零逆向、零 DOM 解析）">⚡ 旁路 JSON · ${esc(res.profile || "isolated")}</span>`
-            : `<span class="ops-badge ok" title="隔离指纹窗口 DOM 提取">窗口 · ${esc(res.profile || "isolated")}</span>`,
+          : res.mode === "window_fetch"
+            ? `<span class="ops-badge ok" title="隔离世界白名单 fetch 直连（走窗口代理与 Cookie，零页面渲染）">⚡ 窗口直连 · ${esc(res.profile || "isolated")}</span>`
+            : res.mode === "network_intercept"
+              ? `<span class="ops-badge ok" title="CDP Network 旁路截获原始 JSON（零逆向、零 DOM 解析）">⚡ 旁路 JSON · ${esc(res.profile || "isolated")}</span>`
+              : `<span class="ops-badge ok" title="隔离指纹窗口 DOM 提取">窗口 · ${esc(res.profile || "isolated")}</span>`,
         `<span class="ops-badge">${Number(res.elapsed_ms || 0)} ms</span>`,
         typeof res.count === "number" ? `<span class="ops-badge">${res.count} 条</span>` : "",
         res.hibernated_after ? `<span class="ops-badge warn">已休眠</span>` : "",

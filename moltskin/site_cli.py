@@ -15,7 +15,7 @@ import re
 import shutil
 import time
 from typing import Any
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, urlparse
 from urllib.request import Request, urlopen
 
 
@@ -1176,6 +1176,344 @@ def _is_stale_navigation(cur_url: str, previous_url: str, target_url: str) -> bo
 
 
 # ---------------------------------------------------------------------------
+# Tier 1B: Allowlisted Isolated-World Window Fetch (100-350ms, respects
+# profile proxy + Chromium TLS + cookies, zero main-world / signing bypass)
+# ---------------------------------------------------------------------------
+
+_WINDOW_FETCH_ALLOWED_HOSTS: frozenset[str] = frozenset({
+    "hn.algolia.com",
+    "api.bilibili.com",
+    "api.github.com",
+    "www.reddit.com",
+})
+_WINDOW_FETCH_MIN_INTERVAL_SEC: float = 0.8
+_WINDOW_FETCH_COOLDOWN_SEC: float = 120.0
+_window_fetch_last_at: dict[str, float] = {}
+_window_fetch_cooldown_until: dict[str, float] = {}
+
+
+def _build_window_fetch_spec(
+    platform: str,
+    action: str,
+    query: str,
+    limit: int,
+) -> dict[str, Any] | None:
+    """Return hardcoded unsigned public JSON spec for isolated-world fetch, or None."""
+    lim = max(1, min(30, int(limit or 8)))
+    q = (query or "").strip()
+
+    if platform == "hn" and action in ("top", "search"):
+        api_url = (
+            f"https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage={lim}"
+            if action == "top"
+            else f"https://hn.algolia.com/api/v1/search?query={quote_plus(q)}&tags=story&hitsPerPage={lim}"
+        )
+        return {"origin": "https://news.ycombinator.com/", "urls": [api_url]}
+
+    if platform == "bilibili" and action == "hot":
+        return {
+            "origin": "https://www.bilibili.com/",
+            "urls": [f"https://api.bilibili.com/x/web-interface/popular?ps={lim}&pn=1"],
+        }
+
+    if platform == "bilibili" and action == "video":
+        bvid = _extract_bvid(q)
+        if bvid.startswith("BV"):
+            return {
+                "origin": "https://www.bilibili.com/",
+                "urls": [f"https://api.bilibili.com/x/web-interface/view?bvid={quote_plus(bvid)}"],
+            }
+
+    if platform == "bilibili" and action == "user":
+        m = re.search(r"(\d{3,})", q)
+        if m:
+            uid = m.group(1)
+            return {
+                "origin": "https://www.bilibili.com/",
+                "urls": [
+                    f"https://api.bilibili.com/x/web-interface/card?mid={uid}",
+                    f"https://api.bilibili.com/x/relation/stat?vmid={uid}",
+                ],
+            }
+
+    if platform == "github" and action == "search" and q:
+        return {
+            "origin": "https://github.com/",
+            "urls": [f"https://api.github.com/search/repositories?q={quote_plus(q)}&sort=stars&per_page={lim}"],
+        }
+
+    if platform == "github" and action == "repo" and q:
+        slug = re.sub(r"^https?://github\.com/", "", q).strip("/")
+        parts = slug.split("/")
+        if len(parts) >= 2:
+            return {
+                "origin": "https://github.com/",
+                "urls": [f"https://api.github.com/repos/{parts[0]}/{parts[1]}"],
+            }
+
+    if platform == "reddit" and action == "hot":
+        sub = re.sub(r"^/?r/", "", q).strip("/") or "popular"
+        return {
+            "origin": "https://www.reddit.com/",
+            "urls": [f"https://www.reddit.com/r/{quote_plus(sub)}/hot.json?limit={lim}&raw_json=1"],
+        }
+
+    if platform == "reddit" and action == "search" and q:
+        return {
+            "origin": "https://www.reddit.com/",
+            "urls": [f"https://www.reddit.com/search.json?q={quote_plus(q)}&limit={lim}&sort=relevance&raw_json=1"],
+        }
+
+    return None
+
+
+def _is_allowed_window_fetch_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        return parsed.scheme == "https" and (parsed.hostname or "").lower() in _WINDOW_FETCH_ALLOWED_HOSTS
+    except Exception:
+        return False
+
+
+def _parse_window_fetch_responses(
+    platform: str,
+    action: str,
+    payloads: list[Any],
+    limit: int,
+) -> dict[str, Any] | None:
+    lim = max(1, min(30, int(limit or 8)))
+    if not payloads or not isinstance(payloads[0], dict):
+        return None
+    data = payloads[0]
+
+    if platform == "hn" and action in ("top", "search"):
+        hits = data.get("hits") or []
+        if not hits:
+            return None
+        items = [
+            {
+                "title": h.get("title") or "",
+                "author": h.get("author") or "",
+                "points": h.get("points") or 0,
+                "comments": h.get("num_comments") or 0,
+                "url": h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID', '')}",
+            }
+            for h in hits[:lim]
+        ]
+        return {"items": items}
+
+    if platform == "bilibili" and action == "hot":
+        raw_list = (data.get("data") or {}).get("list") or []
+        if not raw_list:
+            return None
+        items = [
+            {
+                "title": v.get("title") or "",
+                "author": (v.get("owner") or {}).get("name") or "",
+                "bvid": v.get("bvid") or "",
+                "views": (v.get("stat") or {}).get("view") or 0,
+                "likes": (v.get("stat") or {}).get("like") or 0,
+                "url": f"https://www.bilibili.com/video/{v.get('bvid', '')}",
+            }
+            for v in raw_list[:lim]
+        ]
+        return {"items": items}
+
+    if platform == "bilibili" and action == "video":
+        d = data.get("data")
+        if not isinstance(d, dict) or not d.get("bvid"):
+            return None
+        st = d.get("stat") or {}
+        return {
+            "video": {
+                "bvid": d.get("bvid") or "",
+                "title": d.get("title") or "",
+                "author": (d.get("owner") or {}).get("name") or "",
+                "views": st.get("view") or 0,
+                "likes": st.get("like") or 0,
+                "coins": st.get("coin") or 0,
+                "favorites": st.get("favorite") or 0,
+                "comments": st.get("reply") or 0,
+                "desc": (d.get("desc") or "")[:400],
+                "url": f"https://www.bilibili.com/video/{d.get('bvid', '')}",
+            }
+        }
+
+    if platform == "bilibili" and action == "user":
+        card = (data.get("data") or {}).get("card") or {}
+        rel = (payloads[1].get("data") or {}) if len(payloads) > 1 and isinstance(payloads[1], dict) else {}
+        if not card and not rel:
+            return None
+        return {
+            "profile_meta": {
+                "name": card.get("name") or "",
+                "followers": rel.get("follower") or card.get("fans") or 0,
+                "following": rel.get("following") or card.get("attention") or 0,
+                "videos": (data.get("data") or {}).get("archive_count") or 0,
+                "likes": (data.get("data") or {}).get("like_num") or 0,
+                "bio": (card.get("sign") or "")[:240],
+            }
+        }
+
+    if platform == "github" and action == "search":
+        raw = data.get("items") or []
+        if not raw:
+            return None
+        items = [
+            {
+                "repo": r.get("full_name") or "",
+                "stars": r.get("stargazers_count") or 0,
+                "language": r.get("language") or "",
+                "description": (r.get("description") or "")[:180],
+                "url": r.get("html_url") or "",
+            }
+            for r in raw[:lim]
+        ]
+        return {"items": items}
+
+    if platform == "github" and action == "repo":
+        if not data.get("full_name"):
+            return None
+        return {
+            "items": [
+                {
+                    "repo": data.get("full_name") or "",
+                    "stars": data.get("stargazers_count") or 0,
+                    "forks": data.get("forks_count") or 0,
+                    "language": data.get("language") or "",
+                    "description": (data.get("description") or "")[:240],
+                    "url": data.get("html_url") or "",
+                }
+            ]
+        }
+
+    if platform == "reddit" and action in ("hot", "search"):
+        children = (data.get("data") or {}).get("children") or []
+        if not children:
+            return None
+        items = []
+        for ch in children[:lim]:
+            post = ch.get("data") if isinstance(ch, dict) else None
+            if not isinstance(post, dict) or not post.get("title"):
+                continue
+            permalink = str(post.get("permalink") or "")
+            items.append({
+                "title": str(post.get("title") or ""),
+                "author": str(post.get("author") or ""),
+                "subreddit": str(post.get("subreddit_name_prefixed") or ""),
+                "points": post.get("score") or 0,
+                "comments": post.get("num_comments") or 0,
+                "url": f"https://www.reddit.com{permalink}" if permalink.startswith("/") else str(post.get("url") or ""),
+            })
+        return {"items": items} if items else None
+
+    return None
+
+
+def _try_window_fetch_path(
+    session: Any,
+    platform: str,
+    action: str,
+    query: str,
+    limit: int,
+    *,
+    profile_info: dict[str, Any],
+    chosen_profile: str,
+    target_url: str,
+    t0: float,
+) -> dict[str, Any] | None:
+    """Execute allowlisted unsigned JSON fetch inside isolated world with rate-limit & circuit breaker."""
+    spec = _build_window_fetch_spec(platform, action, query, limit)
+    if spec is None or not hasattr(session, "js"):
+        return None
+    urls = [u for u in spec["urls"] if _is_allowed_window_fetch_url(u)]
+    if len(urls) != len(spec["urls"]):
+        return None
+
+    breaker_key = f"{platform}:{profile_info.get('id') or chosen_profile}"
+    now = time.monotonic()
+    if now < _window_fetch_cooldown_until.get(breaker_key, 0.0):
+        return None
+
+    last_at = _window_fetch_last_at.get(breaker_key, 0.0)
+    gap = now - last_at
+    if last_at > 0 and gap < _WINDOW_FETCH_MIN_INTERVAL_SEC:
+        time.sleep(_WINDOW_FETCH_MIN_INTERVAL_SEC - gap)
+    _window_fetch_last_at[breaker_key] = time.monotonic()
+
+    # Ensure a tab exists on the seed origin (only navigates if no tab on this origin is open)
+    if hasattr(session, "open_or_reuse_tab"):
+        try:
+            session.open_or_reuse_tab(spec["origin"], wait=False)
+        except Exception:
+            pass
+
+    fetch_js = f"""
+    (async () => {{
+      const urls = {json.dumps(urls)};
+      const out = [];
+      for (const u of urls) {{
+        const r = await fetch(u, {{ credentials: "include", headers: {{ "Accept": "application/json" }} }});
+        if (r.status === 429 || r.status === 401 || r.status === 403) {{
+          return {{ blocked_status: r.status, url: u }};
+        }}
+        if (!r.ok) return {{ error_status: r.status, url: u }};
+        out.push(await r.json());
+      }}
+      return {{ ok: true, payloads: out }};
+    }})()
+    """
+    try:
+        res = session.js(fetch_js, isolated=True, await_promise=True)
+        payload = res.get("result") if isinstance(res, dict) and isinstance(res.get("result"), dict) else res
+    except Exception:
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("blocked_status") in (401, 403, 429):
+        _window_fetch_cooldown_until[breaker_key] = time.monotonic() + _WINDOW_FETCH_COOLDOWN_SEC
+        return {
+            "platform": platform,
+            "action": action,
+            "query": query,
+            "mode": "window_fetch",
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "profile": profile_info.get("name") or chosen_profile,
+            "profile_id": profile_info.get("id") or "",
+            "url": target_url,
+            "count": 0,
+            "items": [],
+            "login_required": True,
+            "hint": f"触发平台限流或访问校验（HTTP {payload['blocked_status']}），已自动冷却熔断 {_WINDOW_FETCH_COOLDOWN_SEC:.0f}s，请在可见指纹窗口手动验证。",
+        }
+    if not payload.get("ok"):
+        return None
+
+    parsed = _parse_window_fetch_responses(platform, action, payload.get("payloads") or [], limit)
+    if parsed is None:
+        return None
+
+    result: dict[str, Any] = {
+        "platform": platform,
+        "action": action,
+        "query": query,
+        "mode": "window_fetch",
+        "elapsed_ms": int((time.monotonic() - t0) * 1000),
+        "profile": profile_info.get("name") or chosen_profile,
+        "profile_id": profile_info.get("id") or "",
+        "url": target_url,
+    }
+    for k in ("profile_meta", "video", "note"):
+        if k in parsed:
+            result[k] = parsed[k]
+    if "items" in parsed:
+        result["count"] = len(parsed["items"])
+        result["items"] = parsed["items"]
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Tier 2A: Passive CDP Network JSON Interception (zero signature cracking,
 # observes responses already fetched by Chromium, falls back to DOM cleanly)
 # ---------------------------------------------------------------------------
@@ -1557,9 +1895,26 @@ def run_site_action(
         if fast is not None:
             return fast
 
-    # Tier 2: Isolated browser (2A: passive CDP Network JSON capture -> 2B: isolated DOM fallback)
+    # Tier 2: Isolated browser
+    #   1B: Allowlisted unsigned public JSON fetch inside isolated world (100-350ms, proxy-safe)
+    #   2A: Passive CDP Network JSON capture
+    #   2B: Isolated-world DOM fallback
     target_url = build_site_url(p, a, query)
     prof_info = session.use_profile(chosen_profile, create=True, kernel=kernel, proxy=proxy)
+
+    win_fetch_res = _try_window_fetch_path(
+        session,
+        p,
+        a,
+        query,
+        limit,
+        profile_info=prof_info,
+        chosen_profile=chosen_profile,
+        target_url=target_url,
+        t0=t0,
+    )
+    if win_fetch_res is not None:
+        return win_fetch_res
 
     already_navigated = False
     net_rule = NETWORK_JSON_RULES.get((p, a))
