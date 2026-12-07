@@ -5031,6 +5031,28 @@
   $("saStateFilter")?.addEventListener("change", renderSocialAccounts);
   $("saRows")?.addEventListener("click", handleProfileAction);
 
+  /* 社媒运营账号窗口 / 采集窗口也支持直接拖入右侧 AI 对话引用 */
+  for (const tbId of ["saRows", "swRows"]) {
+    const tb = $(tbId);
+    if (!tb) continue;
+    let blocked = false;
+    tb.addEventListener("pointerdown", (e) => {
+      blocked = Boolean(e.target.closest("input, button, a, select, textarea"));
+    });
+    tb.addEventListener("dragstart", (e) => {
+      const tr = e.target.closest("tr[data-profile-id]");
+      if (!tr || blocked || !e.dataTransfer) {
+        if (blocked) e.preventDefault();
+        return;
+      }
+      const pid = tr.dataset.profileId;
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/plain", pid);
+      e.dataTransfer.setData("application/x-moltskin-agent-drop", JSON.stringify({ type: "profile", id: pid }));
+    });
+    tb.addEventListener("dragend", () => { blocked = false; });
+  }
+
   /* 「管理指纹窗口」刷新列表时，同步刷新这两页（启动 / 关闭 / 改设置后立即生效） */
   const baseRenderList = renderList;
   renderList = function renderListWithRolePages(...args) {

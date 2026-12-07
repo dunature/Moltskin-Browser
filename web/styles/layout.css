@@ -1752,8 +1752,8 @@ dialog.smk-drawer::backdrop { background: rgb(15 23 42 / 32%); }
 .module-pills-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 
 /* 窗口列表拖拽排序 */
-#rows tr[draggable="true"] { cursor: grab; }
-#rows tr[draggable="true"]:active { cursor: grabbing; }
+#rows tr[draggable="true"], .rw-table tbody tr[draggable="true"] { cursor: grab; }
+#rows tr[draggable="true"]:active, .rw-table tbody tr[draggable="true"]:active { cursor: grabbing; }
 #rows tr.is-dragging { opacity: .45; background: var(--accent-soft); }
 #rows tr.drag-over-top td { box-shadow: inset 0 2px 0 var(--accent); }
 #rows tr.drag-over-bottom td { box-shadow: inset 0 -2px 0 var(--accent); }
