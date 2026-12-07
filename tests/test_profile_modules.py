@@ -1,6 +1,7 @@
 """所属模块：新增窗口选择模块、各模块只看到自己的窗口、旧窗口自动归类。"""
 
 from __future__ import annotations
+from moltskin.services.core.web_templates import render_index_html
 
 import pytest
 from fastapi.testclient import TestClient
@@ -244,7 +245,7 @@ def test_system_update_check_detects_newer_github_release(api, monkeypatch):
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 
-    html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    html = render_index_html()
     assert 'id="fModule"' in html and 'id="bModule"' in html and 'id="fGroup"' not in html
     assert 'id="chooseMulti"' in html
     assert 'id="page-groups"' not in html and 'href="#/groups"' not in html

@@ -51,6 +51,7 @@ from . import (
     social_accounts,
     updater,
     vault as secret_vault,
+    web_templates,
     workbench_location,
     workspace_defaults,
 )
@@ -721,7 +722,7 @@ PANEL_CSP = (
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    html = web_templates.render_index_html()
     return HTMLResponse(
         html.replace("__MOLTSKIN_TOKEN__", get_token()),
         headers={"Cache-Control": "no-store", "Content-Security-Policy": PANEL_CSP},
