@@ -8,10 +8,10 @@ import pytest
 from moltskin import site_cli
 
 
-def test_site_directory_has_12_platforms_and_41_actions():
+def test_site_directory_has_12_platforms_and_90_actions():
     directory = site_cli.list_site_directory()
     assert directory["platforms_count"] == 12
-    assert directory["actions_count"] == 41
+    assert directory["actions_count"] == 90
     keys = {s["platform"] for s in directory["builtin_sites"]}
     assert keys == {
         "youtube", "x", "tiktok", "instagram", "linkedin", "bilibili",
@@ -80,7 +80,7 @@ def test_format_site_output_json_md_table():
     assert "AI Agents Explained" in as_table
 
     dir_md = site_cli.format_site_output(site_cli.list_site_directory(), "md")
-    assert "12 Platforms · 41 Actions" in dir_md
+    assert "12 Platforms · 90 Actions" in dir_md
 
 
 def test_run_site_action_validation_errors():
