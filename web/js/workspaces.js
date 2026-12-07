@@ -4943,41 +4943,61 @@
         const seq = profileSeq(defaultProf.id);
         const curPolicy = candMap.get(defaultProf.id)?.policy || "ask";
         const policyNote = curPolicy === "allow"
-          ? "已授权直接调用 · AI 助手与采集接口将优先静默使用此窗口"
+          ? "已授权直接调用 · AI 助手与接口优先使用"
           : curPolicy === "deny"
-            ? "当前已禁用采集 · 切换为「允许完全使用」即可恢复直接调用"
-            : "采集前弹窗确认 · 设为「允许完全使用」可免询问直跑";
+            ? "当前已禁用采集 · 切换为「允许」即可恢复直接调用"
+            : "采集前弹窗确认 · 设为「允许」可免询问直跑";
         hero.hidden = false;
+        const running = defaultProf.status === "running";
+        const stLabel = (STATUS[defaultProf.status] || ["已关闭"])[0];
+        const opens = Number(defaultProf.open_count || 0);
+        const lastUsed = defaultProf.last_opened_at ? relTime(defaultProf.last_opened_at) : "尚未使用";
+        const regionFull = (proxy.geo || "").split(" · ")[0] || proxy.text;
+        const region = regionFull.replace(/\s*[(（][^)）]*[)）]\s*$/, "") || regionFull;
+        const regionCode = (regionFull.match(/[(（]([^)）]+)[)）]\s*$/) || [])[1] || "";
+        const exitIp = (proxy.geo || "").split(" · ")[1] || (proxy.text !== region ? proxy.text : "");
+        const seg = (val, label, tip) =>
+          `<button type="button" class="sw-seg-btn${curPolicy === val ? " active" : ""}${curPolicy === val ? ` is-${val}` : ""}" data-sw-seg="${val}" data-id="${esc(defaultProf.id)}" role="radio" aria-checked="${curPolicy === val}" title="${esc(tip)}">${label}</button>`;
         hero.innerHTML = `
           <div class="sw-hero-card" draggable="true" data-profile-id="${esc(defaultProf.id)}" title="可直接拖入右侧 AI 对话引用">
             <div class="sw-hero-head">
-              <div class="sw-hero-icon" aria-hidden="true">${icon("bolt")}</div>
-              <div class="sw-hero-main">
-                <div class="sw-hero-top">
-                  <button type="button" class="sw-hero-name" data-action="detail" data-id="${esc(defaultProf.id)}">${esc(defaultProf.name)}</button>
-                  <span class="sw-default-badge">默认免登录</span>
-                  <span class="sw-hero-seq">#${esc(seq)}</span>
-                  ${statusHtml(defaultProf)}
+              <div class="sw-hero-id">
+                <span class="sw-hero-mark" aria-hidden="true">${icon("bolt")}</span>
+                <div class="sw-hero-titles">
+                  <div class="sw-hero-eyebrow"><span>DEFAULT</span><i></i><span>免登录采集窗口</span></div>
+                  <div class="sw-hero-top">
+                    <button type="button" class="sw-hero-name" data-action="detail" data-id="${esc(defaultProf.id)}">${esc(defaultProf.name)}</button>
+                    <span class="sw-hero-seq">#${esc(seq)}</span>
+                    <span class="sw-hero-state${running ? " is-running" : ""}"><b></b>${esc(stLabel)}</span>
+                  </div>
+                  <p class="sw-hero-desc">${esc(policyNote)}</p>
                 </div>
-                <p class="sw-hero-desc">${esc(policyNote)}</p>
               </div>
-              <div class="sw-hero-actions">
-                ${policySelect(defaultProf)}
-                ${openBtn(defaultProf)}
-                <button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>
+              <div class="sw-hero-controls">
+                <div class="sw-hero-policy">
+                  <span class="sw-hero-policy-label">采集权限</span>
+                  <div class="sw-seg" role="radiogroup" aria-label="采集权限">
+                    ${seg("ask", "询问", "使用前询问：采集前弹卡片，由你确认")}${seg("allow", "允许", "允许完全使用：直接调用，不再询问")}${seg("deny", "拒绝", "拒绝作为采集窗口")}
+                  </div>
+                </div>
+                <div class="sw-hero-btns">
+                  ${openBtn(defaultProf)}
+                  <button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>
+                </div>
               </div>
             </div>
             <dl class="sw-hero-facts">
-              <div class="sw-fact"><dt>账号要求</dt><dd>${icon("check")}无需账号密码</dd></div>
-              <div class="sw-fact"><dt>环境隔离</dt><dd>${icon("check")}独立指纹与会话</dd></div>
-              <div class="sw-fact"><dt>调用方式</dt><dd>${icon("check")}直连 / 拖入 AI 对话</dd></div>
+              <div class="sw-fact"><dt>累计打开</dt><dd><strong>${opens.toLocaleString("zh-CN")}</strong><em>次</em></dd><small>每次启动独立会话</small></div>
+              <div class="sw-fact"><dt>最近使用</dt><dd><strong class="is-text">${esc(lastUsed)}</strong></dd><small>AI 与接口优先调用</small></div>
+              <div class="sw-fact"><dt>账号要求</dt><dd><strong class="is-text">无需登录</strong></dd><small>独立指纹隔离</small></div>
               <div class="sw-fact sw-fact-net">
                 <dt>网络出口</dt>
                 <dd>
                   ${proxy.badgeHtml || `<span class="badge">${proxy.flag || icon("globe")}</span>`}
-                  <span class="sw-fact-net-text">${esc(proxy.text)}${proxy.geo ? ` · ${esc(proxy.geo)}` : ""}</span>
+                  <strong class="is-text">${esc(region)}</strong>
                   <button type="button" class="ip-edit-btn" data-action="quick-proxy" data-id="${esc(defaultProf.id)}" data-seq="${esc(seq)}" aria-label="修改代理" title="修改代理">${icon("edit")}</button>
                 </dd>
+                <small class="mono">${esc([regionCode, exitIp].filter(Boolean).join(" · ") || "系统网络直连")}</small>
               </div>
             </dl>
           </div>`;
@@ -5037,7 +5057,16 @@
   $("swRows")?.addEventListener("change", handleSwPolicyChange);
   $("swRows")?.addEventListener("click", handleProfileAction);
   $("swDefaultCard")?.addEventListener("change", handleSwPolicyChange);
-  $("swDefaultCard")?.addEventListener("click", handleProfileAction);
+  $("swDefaultCard")?.addEventListener("click", (e) => {
+    const seg = e.target.closest("[data-sw-seg]");
+    if (seg) {
+      const policy = seg.dataset.swSeg;
+      if (seg.classList.contains("active")) return;
+      saveCollect({ profile_id: seg.dataset.id, policy }, `已设为「${POLICY_LABEL[policy]}」`);
+      return;
+    }
+    handleProfileAction(e);
+  });
   {
     const heroBox = $("swDefaultCard");
     let heroBlocked = false;
