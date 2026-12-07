@@ -2247,8 +2247,9 @@ async function openModulePicker(ids) {
     dropTargetId = null;
     tr.classList.add("is-dragging");
     if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.effectAllowed = "copyMove";
       e.dataTransfer.setData("text/plain", dragId);
+      e.dataTransfer.setData("application/x-moltskin-agent-drop", JSON.stringify({ type: "profile", id: dragId }));
     }
   });
 

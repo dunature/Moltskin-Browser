@@ -2131,7 +2131,8 @@
       : run?.status === "ok" ? `<span class="smk-state ok">已有结果</span>`
       : run?.status === "error" ? `<span class="smk-state err">失败</span>`
       : `<span class="smk-card-cta">调试 <span aria-hidden="true">→</span></span>`;
-    return `<button type="button" class="smk-card" data-scli-open="${esc(key)}">
+    const epAction = ep.action || ep.cmd || String(ep.endpoint || "").split("/").filter(Boolean).pop() || "";
+    return `<button type="button" class="smk-card" draggable="true" data-scli-open="${esc(key)}" data-ep-platform="${esc(ep.platform)}" data-ep-action="${esc(epAction)}" data-ep-endpoint="${esc(ep.endpoint)}" data-ep-title="${esc(ep.title)}" title="点击调试，或拖入右侧 AI 对话直接调用">
       <div class="smk-card-top">
         ${renderScliPlatIcon(ep.platform, "sm")}
         <span class="smk-card-plat">${esc(ep.siteLabel.replace(/\s*\(.*\)$/, ""))}</span>
@@ -2163,6 +2164,23 @@
           <strong>没有匹配的接口</strong>
           <span>换个关键词，或者<button type="button" class="smk-link" data-scli-reset="1">清除全部筛选</button></span>
         </div>`;
+    if (!grid.dataset.dragBound) {
+      grid.dataset.dragBound = "1";
+      grid.addEventListener("dragstart", (e) => {
+        const card = e.target.closest(".smk-card[data-ep-platform]");
+        if (!card || !e.dataTransfer) return;
+        const payload = JSON.stringify({
+          type: "endpoint",
+          platform: card.dataset.epPlatform || "",
+          action: card.dataset.epAction || "",
+          endpoint: card.dataset.epEndpoint || "",
+          title: card.dataset.epTitle || "",
+        });
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("application/x-moltskin-agent-drop", payload);
+        e.dataTransfer.setData("text/plain", payload);
+      });
+    }
   }
 
   function renderScliHistory() {

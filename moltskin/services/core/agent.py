@@ -1874,6 +1874,7 @@ def build_scoped_llm_messages(
     pinned_profile_ids: list[str],
     touched_profile_ids: set[str],
     workspace: str = "",
+    attached_endpoints: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Construct LLM messages with dynamic per-window memory injection and stale DOM snapshot compaction."""
     relevant_ids: list[str] = []
@@ -1899,8 +1900,24 @@ def build_scoped_llm_messages(
         ws_hint = agent_skills.workspace_hint(workspace)
         if ws_hint:
             ctx_blocks.append(ws_hint)
+        ctx_blocks.append(
+            "## 全局能力说明\n"
+            "- 你默认掌握 Moltskin 全部业务模块（基础指纹窗口、社媒运营、数据采集 / 211 个采集接口、跨境电商、AI 网页）的能力，无需用户手动切换或拖入模块即可直接调度。\n"
+            "- 调用 `run_scrape` 成功后，界面会自动渲染「本次调用 + 表格/JSON 预览 + 一键导出 Excel/CSV/JSON/Markdown」卡片，因此回复时给出清晰结论与亮点摘要即可，不必粘贴冗长原始 JSON。"
+        )
     except Exception:  # noqa: BLE001 - skill catalog must never break chat
         pass
+
+    if attached_endpoints:
+        ep_lines = []
+        for ep in attached_endpoints[:8]:
+            plat = str(ep.get("platform") or "").strip()
+            act = str(ep.get("action") or "").strip()
+            title = str(ep.get("title") or ep.get("endpoint") or f"{plat}/{act}").strip()
+            if plat and act:
+                ep_lines.append(f"- `{plat}/{act}` · {title}（优先直接调用 `run_scrape(platform={plat!r}, action={act!r}, ...)`）")
+        if ep_lines:
+            ctx_blocks.append("## 用户本次从左侧拖入的指定采集接口\n" + "\n".join(ep_lines))
 
     if pinned_profile_ids:
         pinned_labels = []
@@ -2551,12 +2568,34 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
     items = res.get("items") if isinstance(res.get("items"), list) else []
     compact["items"] = [{k: _clip(v) for k, v in it.items()} for it in items[:12] if isinstance(it, dict)]
     blocked = bool(res.get("login_required"))
+    card_rows: list[dict[str, Any]] = [it for it in items[:200] if isinstance(it, dict)]
+    if not card_rows and not blocked:
+        for meta_key in ("profile_meta", "video", "product", "note"):
+            if isinstance(res.get(meta_key), dict) and res[meta_key]:
+                card_rows = [res[meta_key]]
+                break
+    scrape_card = None
+    if not blocked and (card_rows or compact):
+        scrape_card = {
+            "card_type": "scrape_data",
+            "title": f"{spec.get('label', plat).split('(')[0].strip()} · {action}",
+            "platform": plat,
+            "action": action,
+            "endpoint": f"{plat}/{action}",
+            "query": payload["query"],
+            "profile": res.get("profile") or profile_arg or "",
+            "mode": res.get("mode") or "",
+            "elapsed_ms": int(res.get("elapsed_ms") or 0),
+            "count": int(res.get("count") or len(card_rows)),
+            "rows": card_rows,
+            "raw": res,
+        }
     return {
         "result": compact,
         "summary": ("触发登录墙/限流，已停止" if blocked else f"采集完成：{res.get('count', len(items))} 条 · {res.get('mode', '')} · {res.get('elapsed_ms', 0)}ms"),
         "preview_image": None,
         "window_frames": [],
-        "card": None,
+        "card": scrape_card,
     }
 
 
@@ -4206,6 +4245,7 @@ class AgentSession:
     title: str = "新对话"
     title_custom: bool = False
     pinned_profile_ids: list[str] = field(default_factory=list)
+    attached_endpoints: list[dict[str, Any]] = field(default_factory=list)
     workspace: str = ""
     scrape_window: str = ""  # collection window chosen via the card in this conversation
     scrape_allow_ops: bool = False
@@ -4365,12 +4405,14 @@ class AgentOrchestrator:
         mode: str = "",
         model: str = "",
         pinned_profile_ids: list[str] | None = None,
+        attached_endpoints: list[dict[str, Any]] | None = None,
         workspace: str = "",
         completion_fn: Callable[..., Iterator[dict[str, Any]]] | None = None,
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
         sess = self.get_or_create_session(session_id)
         sess.workspace = (workspace or "").strip().lower()[:32]
+        sess.attached_endpoints = list(attached_endpoints or [])
         # Signal any in-flight turn on this session to abort before acquiring the turn lock
         sess.cancel_event.set()
         with sess.turn_lock:
@@ -4662,6 +4704,7 @@ class AgentOrchestrator:
                     pinned_profile_ids=sess.pinned_profile_ids,
                     touched_profile_ids=sess.touched_profile_ids,
                     workspace=sess.workspace,
+                    attached_endpoints=sess.attached_endpoints,
                 )
 
                 assistant_msg: dict[str, Any] | None = None

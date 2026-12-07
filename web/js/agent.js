@@ -139,6 +139,7 @@ const agentState = {
   streaming: false,
   abortCtrl: null,
   pinnedIds: [],
+  attachedEndpoints: [],
   windowFrames: new Map(), // profile_id -> { profile, preview_image }
   activeMonitorPid: "",
   monitorGrid: false,
@@ -335,17 +336,30 @@ function renderPinnedWindowChips() {
   const box = $("agentPinnedChips");
   const addBtn = $("agentPinAddBtn");
   if (!box) return;
-  if (addBtn) addBtn.classList.toggle("compact", agentState.pinnedIds.length > 0);
-  box.innerHTML = agentState.pinnedIds.map((pid) => {
+  const totalCount = agentState.pinnedIds.length + agentState.attachedEndpoints.length;
+  if (addBtn) addBtn.classList.toggle("compact", totalCount > 0);
+  const winChips = agentState.pinnedIds.map((pid) => {
     const p = state.profiles.find((x) => x.id === pid);
     const seq = p ? `#${profileSeq(pid)}` : "";
     const name = p ? p.name : pid;
     const full = seq ? `${seq} ${name}` : name;
     return `<span class="agent-pin-chip" title="${esc(full)}">${agentAvatar(p || { name: pid }, true)}${seq ? `<em class="pin-seq">${esc(seq)}</em>` : ""}<span class="pin-name">${esc(name)}</span><button type="button" data-unpin="${esc(pid)}" aria-label="移除绑定"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></span>`;
   }).join("");
+  const epChips = agentState.attachedEndpoints.map((ep) => {
+    const key = ep.endpoint || `${ep.platform}/${ep.action}`;
+    return `<span class="agent-pin-chip is-endpoint" title="${esc(ep.title)} (${esc(key)})"><span class="pin-ep-ico" aria-hidden="true">⚡</span><span class="pin-name">${esc(ep.title || key)}</span><button type="button" data-unpin-ep="${esc(key)}" aria-label="移除接口"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></span>`;
+  }).join("");
+  box.innerHTML = winChips + epChips;
   box.querySelectorAll("[data-unpin]").forEach((btn) => {
     btn.onclick = () => {
       agentState.pinnedIds = agentState.pinnedIds.filter((x) => x !== btn.dataset.unpin);
+      renderPinnedWindowChips();
+    };
+  });
+  box.querySelectorAll("[data-unpin-ep]").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.unpinEp;
+      agentState.attachedEndpoints = agentState.attachedEndpoints.filter((x) => (x.endpoint || `${x.platform}/${x.action}`) !== k);
       renderPinnedWindowChips();
     };
   });
@@ -2193,8 +2207,111 @@ function agentStepSummary(ev) {
   return summary;
 }
 
+async function downloadAgentDataset(fmt, card) {
+  try {
+    const res = await fetch("/api/v1/agent/export-data", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + TOKEN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        format: fmt,
+        title: card.title || card.endpoint || "moltskin-data",
+        rows: Array.isArray(card.rows) ? card.rows : [],
+        raw: card.raw ?? null,
+        summary: `接口：${card.endpoint || ""}${card.query ? ` · 关键词：${card.query}` : ""}${card.profile ? ` · 窗口：${card.profile}` : ""}`,
+      }),
+    });
+    if (!res.ok) throw new Error(`导出失败 (${res.status})`);
+    const blob = await res.blob();
+    const disp = res.headers.get("Content-Disposition") || "";
+    const m = disp.match(/filename\*=UTF-8''([^;]+)/i);
+    const filename = m ? decodeURIComponent(m[1]) : `${(card.endpoint || "data").replace(/[^\w-]+/g, "_")}.${fmt}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast(`已导出 ${filename}`);
+  } catch (err) {
+    toast(err.message || "导出失败", true);
+  }
+}
+
 function renderStructuredCard(card) {
   const el = document.createElement("div");
+  if (card.card_type === "scrape_data") {
+    el.className = "agent-data-card";
+    const rows = Array.isArray(card.rows) ? card.rows : [];
+    const cols = [];
+    const colSeen = new Set();
+    for (const r of rows.slice(0, 20)) {
+      if (!r || typeof r !== "object") continue;
+      for (const k of Object.keys(r)) {
+        if (!colSeen.has(k) && cols.length < 8) { colSeen.add(k); cols.push(k); }
+      }
+    }
+    const fmtCell = (v) => {
+      if (v == null) return "";
+      const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+      return s.length > 80 ? s.slice(0, 80) + "…" : s;
+    };
+    const previewRows = rows.slice(0, 10);
+    const tableHtml = cols.length && previewRows.length
+      ? `<div class="agent-data-table-wrap"><table class="agent-data-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${previewRows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}">${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > 10 ? `<div class="agent-data-more">仅预览前 10 条（共 ${rows.length} 条），导出文件包含全部数据</div>` : ""}`
+      : `<div class="agent-data-empty">暂无表格行，请切换 JSON 视图查看原始返回</div>`;
+    const jsonText = JSON.stringify(card.raw ?? rows, null, 2);
+    const metaBadges = [
+      `<span class="agent-data-pill ep">${esc(card.endpoint || card.title)}</span>`,
+      card.profile ? `<span class="agent-data-pill">窗口 · ${esc(card.profile)}</span>` : `<span class="agent-data-pill">公共直连</span>`,
+      `<span class="agent-data-pill">${Number(card.count || rows.length)} 条</span>`,
+      card.elapsed_ms ? `<span class="agent-data-pill">${Number(card.elapsed_ms)}ms</span>` : "",
+    ].filter(Boolean).join("");
+    el.innerHTML = `
+      <div class="agent-data-head">
+        <div class="agent-data-title"><strong>本次调用</strong>${metaBadges}</div>
+        <div class="agent-data-tabs" role="tablist">
+          <button type="button" class="agent-data-tab active" data-view="table">表格预览</button>
+          <button type="button" class="agent-data-tab" data-view="json">JSON</button>
+        </div>
+      </div>
+      <div class="agent-data-pane" data-pane="table">${tableHtml}</div>
+      <div class="agent-data-pane" data-pane="json" hidden>
+        <div class="agent-data-json-bar"><button type="button" class="btn small" data-copy-json="1">复制 JSON</button></div>
+        <pre class="agent-data-json">${esc(jsonText.length > 24000 ? jsonText.slice(0, 24000) + "\n…（已截断，请点击下方 JSON 按钮导出完整文件）" : jsonText)}</pre>
+      </div>
+      <div class="agent-data-foot">
+        <span class="agent-data-foot-label">导出：</span>
+        <button type="button" class="btn small primary" data-export="xlsx">Excel (.xlsx)</button>
+        <button type="button" class="btn small" data-export="csv">CSV</button>
+        <button type="button" class="btn small" data-export="json">JSON</button>
+        <button type="button" class="btn small" data-export="md">Markdown</button>
+      </div>`;
+    el.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.onclick = () => {
+        const v = btn.dataset.view;
+        el.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+        el.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== v; });
+      };
+    });
+    el.querySelector("[data-copy-json]")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(jsonText);
+        toast("已复制 JSON 到剪贴板");
+      } catch {
+        toast("复制失败，请使用导出 JSON 按钮", true);
+      }
+    });
+    el.querySelectorAll("[data-export]").forEach((btn) => {
+      btn.onclick = () => downloadAgentDataset(btn.dataset.export, card);
+    });
+    return el;
+  }
+
   if (card.card_type === "memory_saved") {
     el.className = "agent-memory-card";
     const p = card.profile || {};
@@ -2638,11 +2755,19 @@ function syncAgentComposerInputState() {
 async function sendAgentPrompt(customText) {
   if (voiceState.recording) stopVoiceDictation();
   if (agentState.streaming) return;
-  const text = (typeof customText === "string" ? customText : $("agentInput").value).trim();
+  let text = (typeof customText === "string" ? customText : $("agentInput").value).trim();
+  const sentEndpoints = [...agentState.attachedEndpoints];
+  if (!text && sentEndpoints.length) {
+    text = `请帮我调用已拖入的采集接口（${sentEndpoints.map((e) => e.title || e.endpoint).join("、")}）并整理结果`;
+  }
   if (!text) return;
   if (typeof customText !== "string") {
     $("agentInput").value = "";
     syncAgentComposerInputState();
+  }
+  if (sentEndpoints.length) {
+    agentState.attachedEndpoints = [];
+    renderPinnedWindowChips();
   }
   agentState.awaitingConfirmPids.clear();
   $("agentWelcome").hidden = true;
@@ -2650,12 +2775,15 @@ async function sendAgentPrompt(customText) {
   const timeline = $("agentTimeline");
   const uBubble = document.createElement("div");
   uBubble.className = "agent-msg-user";
-  if (agentState.pinnedIds.length) {
-    const pinsHtml = agentState.pinnedIds.map((pid) => {
+  if (agentState.pinnedIds.length || sentEndpoints.length) {
+    const winPinsHtml = agentState.pinnedIds.map((pid) => {
       const p = state.profiles.find((x) => x.id === pid);
       return `<span class="agent-user-pin">@ ${esc(p ? `#${profileSeq(pid)} ${p.name}` : pid)}</span>`;
     }).join("");
-    uBubble.innerHTML = `<div class="agent-user-pins">${pinsHtml}</div><div class="agent-msg-user-text">${esc(text)}</div>`;
+    const epPinsHtml = sentEndpoints.map((ep) =>
+      `<span class="agent-user-pin is-endpoint">⚡ ${esc(ep.title || ep.endpoint)}</span>`
+    ).join("");
+    uBubble.innerHTML = `<div class="agent-user-pins">${winPinsHtml}${epPinsHtml}</div><div class="agent-msg-user-text">${esc(text)}</div>`;
   } else {
     const txtDiv = document.createElement("div");
     txtDiv.className = "agent-msg-user-text";
@@ -2679,9 +2807,87 @@ async function sendAgentPrompt(customText) {
     mode: agentState.mode,
     model: `${agentState.provider}::${agentState.model}`,
     pinned_profile_ids: agentState.pinnedIds,
+    attached_endpoints: sentEndpoints,
     workspace: localStorage.getItem("moltskin.ws_mode") || "base",
   }, botBox);
 }
+
+/* ---------------- 左侧拖入右侧 AI 对话（采集接口卡片 / 浏览器窗口） ---------------- */
+(function initAgentDropZone() {
+  const dock = $("agentDock");
+  const overlay = $("agentDropOverlay");
+  if (!dock || !overlay) return;
+  let depth = 0;
+
+  const isAgentDrop = (e) => {
+    const types = Array.from(e.dataTransfer?.types || []);
+    return types.includes("application/x-moltskin-agent-drop");
+  };
+
+  dock.addEventListener("dragenter", (e) => {
+    if (!isAgentDrop(e)) return;
+    e.preventDefault();
+    depth += 1;
+    overlay.hidden = false;
+    dock.classList.add("is-drop-active");
+  });
+
+  dock.addEventListener("dragover", (e) => {
+    if (!isAgentDrop(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    overlay.hidden = false;
+    dock.classList.add("is-drop-active");
+  });
+
+  dock.addEventListener("dragleave", (e) => {
+    if (!dock.classList.contains("is-drop-active")) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0 || !dock.contains(e.relatedTarget)) {
+      depth = 0;
+      overlay.hidden = true;
+      dock.classList.remove("is-drop-active");
+    }
+  });
+
+  dock.addEventListener("drop", (e) => {
+    depth = 0;
+    overlay.hidden = true;
+    dock.classList.remove("is-drop-active");
+    const raw = e.dataTransfer?.getData("application/x-moltskin-agent-drop");
+    if (!raw) return;
+    e.preventDefault();
+    let item;
+    try { item = JSON.parse(raw); } catch { return; }
+    if (!item || typeof item !== "object") return;
+
+    if (item.type === "profile" && item.id) {
+      if (!agentState.pinnedIds.includes(item.id)) {
+        agentState.pinnedIds.push(item.id);
+        renderPinnedWindowChips();
+      }
+      const p = state.profiles.find((x) => x.id === item.id);
+      toast(`已引用窗口「${p ? p.name : item.id}」到 AI 对话`);
+      $("agentInput")?.focus();
+      return;
+    }
+
+    if (item.type === "endpoint" && item.platform && item.action) {
+      const key = item.endpoint || `${item.platform}/${item.action}`;
+      if (!agentState.attachedEndpoints.some((x) => (x.endpoint || `${x.platform}/${x.action}`) === key)) {
+        agentState.attachedEndpoints.push({
+          platform: item.platform,
+          action: item.action,
+          endpoint: key,
+          title: item.title || key,
+        });
+        renderPinnedWindowChips();
+      }
+      toast(`已拖入采集接口「${item.title || key}」`);
+      $("agentInput")?.focus();
+    }
+  });
+})();
 
 $("agentSendBtn").onclick = () => sendAgentPrompt();
 $("agentInput").addEventListener("input", (e) => {
