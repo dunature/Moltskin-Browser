@@ -1900,3 +1900,140 @@ def apply_session_cookies_and_open(
                 for u in urls:
                     session.call("Target.createTarget", {"url": u})
     return len(params)
+
+
+def _match_url_patterns(url: str, patterns: list[str] | tuple[str, ...]) -> bool:
+    if not url:
+        return False
+    low = url.lower()
+    return any(p.lower() in low for p in patterns if p)
+
+
+def capture_network_json(
+    profile_dir: str | Path,
+    url: str,
+    url_patterns: list[str] | tuple[str, ...],
+    *,
+    target_id: str = "",
+    timeout: float = 8.0,
+    min_captures: int = 1,
+    max_captures: int = 6,
+    settle_seconds: float = 0.35,
+) -> dict[str, Any]:
+    """Passively observe JSON responses already fetched by Chromium during normal navigation.
+
+    Enables only CDP ``Network`` (never ``Runtime.enable`` / ``Debugger.enable`` /
+    ``Console.enable``), navigates to ``url``, captures JSON bodies whose URL matches
+    ``url_patterns``, and disables ``Network`` before returning.
+    """
+    clean_url = (url or "").strip()
+    if not clean_url:
+        raise CDPError("INVALID_URL", "导航地址不能为空", 422)
+    pats = [str(p).strip() for p in (url_patterns or []) if str(p).strip()]
+    if not pats:
+        raise CDPError("INVALID_PATTERNS", "url_patterns 不能为空", 422)
+
+    wait_sec = max(1.0, min(float(timeout), 30.0))
+    min_c = max(1, int(min_captures))
+    max_c = max(min_c, min(int(max_captures), 20))
+    settle = max(0.0, min(float(settle_seconds), 2.0))
+
+    with CDPBrowserSession(profile_dir, timeout=max(wait_sec + 4.0, 10.0)) as session:
+        sid, target = session.attach_page(target_id)
+        pending_events: list[dict[str, Any]] = []
+
+        def _call_preserving_events(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+            call_id = session.send_async(method, params, session_id=sid)
+            while True:
+                incoming = session._ws.recv_json()
+                if incoming.get("id") == call_id:
+                    if "error" in incoming:
+                        err = incoming["error"] or {}
+                        raise CDPError("CDP_COMMAND_ERROR", f"{method} 调用失败：{err.get('message', err)}", 422)
+                    return incoming.get("result") or {}
+                if "method" in incoming:
+                    pending_events.append(incoming)
+
+        _call_preserving_events(
+            "Network.enable",
+            {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": 5_000_000},
+        )
+        tracked: dict[str, dict[str, Any]] = {}
+        captured: list[dict[str, Any]] = []
+        started = time.monotonic()
+        deadline = started + wait_sec
+        first_hit_at: float | None = None
+
+        try:
+            nav = _call_preserving_events("Page.navigate", {"url": clean_url})
+            if nav.get("errorText"):
+                raise CDPError("NAVIGATION_FAILED", f"页面加载失败：{nav['errorText']}", 502)
+
+            session._ws._sock.settimeout(0.2)
+            while time.monotonic() < deadline and len(captured) < max_c:
+                if first_hit_at is not None and len(captured) >= min_c and (time.monotonic() - first_hit_at) >= settle:
+                    break
+                if pending_events:
+                    ev = pending_events.pop(0)
+                else:
+                    try:
+                        ev = session._ws.recv_json()
+                    except socket.timeout:
+                        continue
+                    except (CDPError, OSError):
+                        break
+
+                if ev.get("sessionId") and ev.get("sessionId") != sid:
+                    continue
+                method = ev.get("method")
+                params = ev.get("params") or {}
+                if method == "Network.responseReceived":
+                    resp = params.get("response") or {}
+                    r_url = str(resp.get("url") or "")
+                    status = int(resp.get("status") or 0)
+                    req_id = str(params.get("requestId") or "")
+                    if req_id and 200 <= status < 300 and _match_url_patterns(r_url, pats):
+                        tracked[req_id] = {
+                            "url": r_url,
+                            "status": status,
+                            "mime_type": str(resp.get("mimeType") or ""),
+                        }
+                elif method == "Network.loadingFinished":
+                    req_id = str(params.get("requestId") or "")
+                    meta = tracked.pop(req_id, None)
+                    if not meta:
+                        continue
+                    try:
+                        session._ws._sock.settimeout(3.0)
+                        body_res = _call_preserving_events("Network.getResponseBody", {"requestId": req_id})
+                    except (CDPError, OSError):
+                        continue
+                    finally:
+                        session._ws._sock.settimeout(0.2)
+                    raw_body = body_res.get("body") or ""
+                    if body_res.get("base64Encoded"):
+                        try:
+                            raw_body = base64.b64decode(raw_body).decode("utf-8", errors="replace")
+                        except Exception:
+                            continue
+                    try:
+                        parsed = json.loads(raw_body)
+                    except (ValueError, TypeError):
+                        continue
+                    captured.append({**meta, "data": parsed})
+                    if first_hit_at is None:
+                        first_hit_at = time.monotonic()
+        finally:
+            try:
+                session._ws._sock.settimeout(2.0)
+                _call_preserving_events("Network.disable")
+            except Exception:
+                pass
+
+        return {
+            "target_id": target["target_id"],
+            "url": clean_url,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "captured_count": len(captured),
+            "captures": captured,
+        }

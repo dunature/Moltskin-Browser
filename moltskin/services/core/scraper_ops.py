@@ -1914,6 +1914,47 @@ class _DirectSiteSession:
             await_promise=await_promise,
         )
 
+    def capture_network_json(
+        self,
+        url: str,
+        url_patterns: list[str] | tuple[str, ...],
+        *,
+        timeout: float = 8.0,
+        min_captures: int = 1,
+        max_captures: int = 6,
+        settle_seconds: float = 0.35,
+    ) -> dict[str, Any]:
+        from ...browser_cli import _normalize_url_match
+
+        assert self.profile_dir is not None
+        pages = cdp.list_pages(self.profile_dir)
+        chosen_tid = ""
+        for t in pages:
+            t_url = str(t.get("url") or "")
+            if _normalize_url_match(t_url, url):
+                chosen_tid = str(t.get("target_id") or "")
+                break
+        if not chosen_tid:
+            for t in pages:
+                t_url = str(t.get("url") or "")
+                if t_url in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/"):
+                    chosen_tid = str(t.get("target_id") or "")
+                    break
+        if not chosen_tid:
+            created = cdp.new_page(self.profile_dir, url="about:blank")
+            chosen_tid = str(created.get("target_id") or "")
+        self.active_target_id = chosen_tid
+        return cdp.capture_network_json(
+            self.profile_dir,
+            url,
+            url_patterns,
+            target_id=chosen_tid,
+            timeout=timeout,
+            min_captures=min_captures,
+            max_captures=max_captures,
+            settle_seconds=settle_seconds,
+        )
+
     def close(self) -> None:
         if self._lease_held and self.profile_id:
             memory_governor.release_lease(self.profile_id)

@@ -138,6 +138,7 @@ def test_page_control_routes_are_non_blocking_coroutines():
         page_control.scroll_profile_page,
         page_control.wait_profile_page,
         page_control.history_profile_page,
+        page_control.capture_profile_page_network,
     ]
     for fn in route_fns:
         assert inspect.iscoroutinefunction(fn), f"{fn.__name__} must be async def"
@@ -207,3 +208,113 @@ def test_dispatch_respects_sync_monkeypatch(monkeypatch, tmp_path):
     assert res["target_id"] == "t_mock"
     assert called["dir"] == tmp_path
     assert called["kw"]["max_elements"] == 50
+
+
+def test_async_and_sync_capture_network_json_loopback(tmp_path):
+    """Both cdp.capture_network_json and cdp_async.capture_network_json passively read JSON without Runtime.enable."""
+    async def _run():
+        forbidden_seen: list[str] = []
+
+        async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                raw_req = await reader.readuntil(b"\r\n\r\n")
+                headers = {}
+                for line in raw_req.decode("latin-1").split("\r\n")[1:]:
+                    k, _, v = line.partition(":")
+                    headers[k.strip().lower()] = v.strip()
+                key = headers["sec-websocket-key"]
+                accept = base64.b64encode(hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()).decode("ascii")
+                writer.write(
+                    (
+                        "HTTP/1.1 101 Switching Protocols\r\n"
+                        "Upgrade: websocket\r\n"
+                        "Connection: Upgrade\r\n"
+                        f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                    ).encode("latin-1")
+                )
+                await writer.drain()
+
+                while True:
+                    opcode, data = await _recv_client_frame(reader)
+                    if opcode == 0x8:
+                        break
+                    msg = json.loads(data.decode("utf-8"))
+                    method = msg.get("method")
+                    cid = msg.get("id")
+                    if method in ("Runtime.enable", "Debugger.enable", "Console.enable"):
+                        forbidden_seen.append(method)
+                    result: dict = {}
+                    if method == "Target.getTargets":
+                        result = {"targetInfos": [{"targetId": "tab_net", "type": "page", "title": "", "url": "about:blank"}]}
+                    elif method == "Target.attachToTarget":
+                        result = {"sessionId": "sid_net"}
+                    elif method == "Page.navigate":
+                        result = {"frameId": "f1"}
+                        await _send_server_frame(writer, json.dumps({"id": cid, "result": result}).encode("utf-8"))
+                        # Emit matching XHR responseReceived + loadingFinished events
+                        await _send_server_frame(
+                            writer,
+                            json.dumps({
+                                "sessionId": "sid_net",
+                                "method": "Network.responseReceived",
+                                "params": {
+                                    "requestId": "req_42",
+                                    "response": {
+                                        "url": "https://api.bilibili.com/x/web-interface/wbi/search/type?keyword=ai",
+                                        "status": 200,
+                                        "mimeType": "application/json",
+                                    },
+                                },
+                            }).encode("utf-8"),
+                        )
+                        await _send_server_frame(
+                            writer,
+                            json.dumps({
+                                "sessionId": "sid_net",
+                                "method": "Network.loadingFinished",
+                                "params": {"requestId": "req_42"},
+                            }).encode("utf-8"),
+                        )
+                        continue
+                    elif method == "Network.getResponseBody":
+                        payload_json = json.dumps({"data": {"result": [{"bvid": "BV1xx", "title": "Async Net"}]}})
+                        result = {
+                            "body": base64.b64encode(payload_json.encode("utf-8")).decode("ascii"),
+                            "base64Encoded": True,
+                        }
+                    await _send_server_frame(writer, json.dumps({"id": cid, "result": result}).encode("utf-8"))
+            except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
+                pass
+            finally:
+                writer.close()
+
+        server = await asyncio.start_server(_handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        (tmp_path / "DevToolsActivePort").write_text(f"{port}\n/devtools/browser/mock\n", encoding="utf-8")
+        try:
+            res_async = await cdp_async.capture_network_json(
+                tmp_path,
+                "https://search.bilibili.com/all?keyword=ai",
+                ["/x/web-interface/wbi/search/type"],
+                timeout=4.0,
+                settle_seconds=0.05,
+            )
+            assert res_async["captured_count"] == 1
+            assert res_async["captures"][0]["data"]["data"]["result"][0]["bvid"] == "BV1xx"
+
+            res_sync = await asyncio.to_thread(
+                cdp.capture_network_json,
+                tmp_path,
+                "https://search.bilibili.com/all?keyword=ai",
+                ["/x/web-interface/wbi/search/type"],
+                timeout=4.0,
+                settle_seconds=0.05,
+            )
+            assert res_sync["captured_count"] == 1
+            assert res_sync["captures"][0]["data"]["data"]["result"][0]["title"] == "Async Net"
+            assert forbidden_seen == []
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    asyncio.run(_run())

@@ -363,6 +363,46 @@ class MoltskinBrowserSession:
         self._refs.clear()
         return nav
 
+    def capture_network_json(
+        self,
+        url: str,
+        url_patterns: list[str] | tuple[str, ...],
+        *,
+        timeout: float = 8.0,
+        min_captures: int = 1,
+        max_captures: int = 6,
+        settle_seconds: float = 0.35,
+    ) -> dict[str, Any]:
+        pid = self._require_profile()
+        tabs = self.client.list_pages(pid)
+        chosen_tid = ""
+        for t in tabs:
+            t_url = str(t.get("url") or "")
+            if _normalize_url_match(t_url, url):
+                chosen_tid = str(t.get("target_id") or t.get("id") or "")
+                break
+        if not chosen_tid:
+            for t in tabs:
+                t_url = str(t.get("url") or "")
+                if t_url in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/"):
+                    chosen_tid = str(t.get("target_id") or t.get("id") or "")
+                    break
+        if not chosen_tid:
+            tab = self.client.new_page(pid, url="about:blank")
+            chosen_tid = str(tab.get("target_id") or tab.get("id") or "")
+        self.active_target_id = chosen_tid
+        self._refs.clear()
+        return self.client.capture_network_json(
+            pid,
+            url,
+            url_patterns,
+            target_id=chosen_tid,
+            timeout=timeout,
+            min_captures=min_captures,
+            max_captures=max_captures,
+            settle_seconds=settle_seconds,
+        )
+
     # ---- Snapshot & Element Resolver ---------------------------------------
 
     def snapshot_text(

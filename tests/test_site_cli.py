@@ -201,3 +201,124 @@ def test_chromium_patch_orthogonality_and_geolocation_ownership():
     assert file_owners["content/child/runtime_features.cc"] == "0010-cdp-and-automation-stealth.patch"
     p07_text = (patch_dir / "0007-webrtc-geolocation-and-network.patch").read_text(encoding="utf-8")
     assert "current_result_->get_position()->timestamp = base::Time::Now();" in p07_text
+
+
+def test_site_cli_passive_network_intercept_douyin_and_bilibili():
+    """Passive CDP Network JSON interception returns rich exact integers with mode='network_intercept'."""
+    class _NetInterceptSession:
+        def __init__(self, captures):
+            self._captures = captures
+            self.dom_called = 0
+
+        def list_profiles(self):
+            return [{"id": "p1", "name": "cli-douyin"}]
+
+        def use_profile(self, name, **_kw):
+            return {"id": "p1", "name": name}
+
+        def capture_network_json(self, url, patterns, **_kw):
+            return {"target_id": "t1", "url": url, "captures": self._captures}
+
+        def open_or_reuse_tab(self, url, **_kw):
+            raise AssertionError("Should not re-navigate when network capture succeeds")
+
+        def js(self, _expr, **_kw):
+            self.dom_called += 1
+            return {"result": {"items": []}}
+
+    # 1. Douyin profile: user/profile/other + aweme/post
+    dy_sess = _NetInterceptSession([
+        {
+            "url": "https://www.douyin.com/aweme/v1/web/user/profile/other/?sec_user_id=abc",
+            "data": {
+                "user": {
+                    "nickname": "数码测评师",
+                    "unique_id": "tech_demo",
+                    "follower_count": 128450,
+                    "following_count": 42,
+                    "total_favorited": 3910200,
+                    "aweme_count": 88,
+                    "signature": "真实测评",
+                }
+            },
+        },
+        {
+            "url": "https://www.douyin.com/aweme/v1/web/aweme/post/?sec_user_id=abc",
+            "data": {
+                "aweme_list": [
+                    {
+                        "aweme_id": "73000123456",
+                        "desc": "实测 USB-C 扩展坞",
+                        "statistics": {"digg_count": 12483, "comment_count": 412, "play_count": 983412},
+                    }
+                ]
+            },
+        },
+    ])
+    dy_res = site_cli.run_site_action(dy_sess, "douyin", "profile", query="https://www.douyin.com/user/abc", limit=5)
+    assert dy_res["mode"] == "network_intercept"
+    assert dy_sess.dom_called == 0
+    assert dy_res["profile_meta"]["followers"] == 128450
+    assert dy_res["items"][0]["likes"] == 12483
+    assert dy_res["items"][0]["url"] == "https://www.douyin.com/video/73000123456"
+
+    # 2. Bilibili comments: extracts exact author, text, and like counts
+    bili_sess = _NetInterceptSession([
+        {
+            "url": "https://api.bilibili.com/x/v2/reply/wbi/main?oid=123",
+            "data": {
+                "data": {
+                    "replies": [
+                        {
+                            "member": {"uname": "热评用户A"},
+                            "content": {"message": "非常实用的工具"},
+                            "like": 1520,
+                            "rcount": 34,
+                        }
+                    ]
+                }
+            },
+        }
+    ])
+    bili_res = site_cli.run_site_action(bili_sess, "bilibili", "comments", query="BV1ypkyzWEus", limit=5)
+    assert bili_res["mode"] == "network_intercept"
+    assert bili_res["items"][0]["author"] == "热评用户A"
+    assert bili_res["items"][0]["likes"] == 1520
+
+
+def test_site_cli_passive_network_falls_back_to_dom_without_double_navigate():
+    """When passive Network capture yields 0 matching JSONs, fall back to DOM without re-navigating."""
+    class _FallbackSession:
+        def __init__(self):
+            self.nav_calls = 0
+            self.dom_calls = 0
+
+        def list_profiles(self):
+            return [{"id": "p_yt", "name": "YouTube · 频道主号"}]
+
+        def use_profile(self, name, **_kw):
+            return {"id": "p_yt", "name": name}
+
+        def capture_network_json(self, url, patterns, **_kw):
+            return {"target_id": "t1", "url": url, "captures": []}
+
+        def open_or_reuse_tab(self, url, **_kw):
+            self.nav_calls += 1
+            return {"target_id": "t1", "url": url}
+
+        def js(self, _expr, **_kw):
+            self.dom_calls += 1
+            return {
+                "result": {
+                    "url": "https://www.youtube.com/results?search_query=ai",
+                    "title": "ai - YouTube",
+                    "items": [{"title": "SSR Fallback Video", "url": "https://www.youtube.com/watch?v=123"}],
+                }
+            }
+
+    sess = _FallbackSession()
+    res = site_cli.run_site_action(sess, "douyin", "search", query="ai", wait_seconds=2.0)
+    assert sess.nav_calls == 0
+    assert sess.dom_calls == 1
+    assert res["mode"] == "isolated_browser"
+    assert res["items"][0]["title"] == "SSR Fallback Video"

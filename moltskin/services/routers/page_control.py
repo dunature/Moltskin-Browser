@@ -464,3 +464,27 @@ async def history_profile_page(profile_id: str, payload: dict[str, Any]):
         }
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/capture-network")
+async def capture_profile_page_network(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    raw_pats = payload.get("url_patterns") or []
+    if isinstance(raw_pats, str):
+        raw_pats = [raw_pats]
+    try:
+        return {
+            "data": await cdp_async.dispatch(
+                "capture_network_json",
+                directory,
+                str(payload.get("url") or ""),
+                [str(p) for p in raw_pats if str(p).strip()],
+                target_id=str(payload.get("target_id") or ""),
+                timeout=float(payload.get("timeout") or 8.0),
+                min_captures=int(payload.get("min_captures") or 1),
+                max_captures=int(payload.get("max_captures") or 6),
+                settle_seconds=float(payload.get("settle_seconds") if payload.get("settle_seconds") is not None else 0.35),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)

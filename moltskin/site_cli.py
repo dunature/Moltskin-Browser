@@ -1175,6 +1175,354 @@ def _is_stale_navigation(cur_url: str, previous_url: str, target_url: str) -> bo
     return False
 
 
+# ---------------------------------------------------------------------------
+# Tier 2A: Passive CDP Network JSON Interception (zero signature cracking,
+# observes responses already fetched by Chromium, falls back to DOM cleanly)
+# ---------------------------------------------------------------------------
+
+NETWORK_JSON_RULES: dict[tuple[str, str], dict[str, Any]] = {
+    # Note: SSR-initial-load search pages (e.g. bilibili/youtube search) embed page-1 results in HTML
+    # and do not fire XHR on initial load, so they stay on fast isolated-world DOM extraction.
+    ("bilibili", "comments"): {"patterns": ("/x/v2/reply/wbi/main", "/x/v2/reply/main"), "min_captures": 1},
+    ("douyin", "profile"): {"patterns": ("/aweme/v1/web/user/profile/other", "/aweme/v1/web/aweme/post"), "min_captures": 2, "settle_seconds": 0.6},
+    ("douyin", "search"): {"patterns": ("/aweme/v1/web/general/search", "/aweme/v1/web/search/item"), "min_captures": 1},
+    ("douyin", "video"): {"patterns": ("/aweme/v1/web/aweme/detail",), "min_captures": 1},
+    ("douyin", "hot"): {"patterns": ("/aweme/v1/web/hot/search/list",), "min_captures": 1},
+    ("xhs", "search"): {"patterns": ("/api/sns/web/v1/search/notes",), "min_captures": 1},
+    ("xhs", "explore"): {"patterns": ("/api/sns/web/v1/homefeed",), "min_captures": 1},
+    ("xhs", "user"): {"patterns": ("/api/sns/web/v1/user_posted",), "min_captures": 1},
+    ("xhs", "note"): {"patterns": ("/api/sns/web/v1/feed",), "min_captures": 1},
+    ("tiktok", "profile"): {"patterns": ("/api/post/item_list", "/api/user/detail"), "min_captures": 2, "settle_seconds": 0.6},
+    ("tiktok", "search"): {"patterns": ("/api/search/general/full", "/api/search/item/full"), "min_captures": 1},
+    ("tiktok", "feed"): {"patterns": ("/api/recommend/item_list",), "min_captures": 1},
+    ("tiktok", "video"): {"patterns": ("/api/item/detail",), "min_captures": 1},
+    ("x", "search"): {"patterns": ("/i/api/graphql/", "SearchTimeline"), "min_captures": 1},
+    ("x", "profile"): {"patterns": ("/i/api/graphql/", "UserTweets", "UserByScreenName"), "min_captures": 2, "settle_seconds": 0.5},
+    ("x", "home"): {"patterns": ("/i/api/graphql/", "HomeTimeline"), "min_captures": 1},
+    ("x", "thread"): {"patterns": ("/i/api/graphql/", "TweetDetail"), "min_captures": 1},
+    ("youtube", "comments"): {"patterns": ("/youtubei/v1/next",), "min_captures": 1},
+}
+
+
+def _strip_html_tags(text: str) -> str:
+    return re.sub(r"<[^>]+>", "", str(text or "")).strip()
+
+
+def _parse_network_json(
+    platform: str,
+    action: str,
+    captures: list[dict[str, Any]],
+    *,
+    limit: int = 8,
+) -> dict[str, Any] | None:
+    """Extract rich structured items/profile/video/note from passively captured JSON responses."""
+    if not captures:
+        return None
+    lim = max(1, min(30, int(limit or 8)))
+    items: list[dict[str, Any]] = []
+    profile_meta: dict[str, Any] = {}
+    detail_video: dict[str, Any] = {}
+    detail_note: dict[str, Any] = {}
+
+    if platform == "bilibili" and action == "search":
+        for cap in captures:
+            rows = (cap.get("data") or {}).get("data", {}).get("result") or []
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                bvid = str(r.get("bvid") or "")
+                title = _strip_html_tags(r.get("title") or "")
+                if not title:
+                    continue
+                items.append({
+                    "title": title,
+                    "author": str(r.get("author") or ""),
+                    "bvid": bvid,
+                    "play": r.get("play"),
+                    "danmaku": r.get("video_review"),
+                    "likes": r.get("like"),
+                    "duration": str(r.get("duration") or ""),
+                    "url": f"https://www.bilibili.com/video/{bvid}" if bvid else str(r.get("arcurl") or ""),
+                })
+                if len(items) >= lim:
+                    break
+
+    elif platform == "bilibili" and action == "comments":
+        for cap in captures:
+            replies = (cap.get("data") or {}).get("data", {}).get("replies") or []
+            for r in replies:
+                if not isinstance(r, dict):
+                    continue
+                text = str((r.get("content") or {}).get("message") or "").strip()
+                if not text:
+                    continue
+                items.append({
+                    "author": str((r.get("member") or {}).get("uname") or ""),
+                    "text": text,
+                    "likes": r.get("like", 0),
+                    "comments": r.get("rcount", 0),
+                })
+                if len(items) >= lim:
+                    break
+
+    elif platform == "douyin":
+        for cap in captures:
+            data = cap.get("data") or {}
+            if not isinstance(data, dict):
+                continue
+            if action == "profile":
+                user = data.get("user")
+                if isinstance(user, dict) and user.get("nickname"):
+                    profile_meta = {
+                        "name": str(user.get("nickname") or ""),
+                        "handle": str(user.get("unique_id") or user.get("short_id") or ""),
+                        "followers": user.get("follower_count") or user.get("mplatform_followers_count"),
+                        "following": user.get("following_count"),
+                        "likes": user.get("total_favorited"),
+                        "videos": user.get("aweme_count"),
+                        "bio": str(user.get("signature") or "").strip(),
+                    }
+                for aw in data.get("aweme_list") or []:
+                    if not isinstance(aw, dict):
+                        continue
+                    aid = str(aw.get("aweme_id") or "")
+                    stats = aw.get("statistics") or {}
+                    items.append({
+                        "title": str(aw.get("desc") or "").strip() or f"视频 {aid}",
+                        "author": str((aw.get("author") or {}).get("nickname") or profile_meta.get("name") or ""),
+                        "likes": stats.get("digg_count"),
+                        "comments": stats.get("comment_count"),
+                        "views": stats.get("play_count"),
+                        "url": f"https://www.douyin.com/video/{aid}" if aid else "",
+                    })
+                    if len(items) >= lim:
+                        break
+            elif action == "search":
+                raw_list = data.get("data") or data.get("aweme_list") or []
+                for entry in raw_list:
+                    aw = (entry.get("aweme_info") if isinstance(entry, dict) else None) or entry
+                    if not isinstance(aw, dict) or not aw.get("aweme_id"):
+                        continue
+                    aid = str(aw.get("aweme_id"))
+                    stats = aw.get("statistics") or {}
+                    items.append({
+                        "title": str(aw.get("desc") or "").strip() or f"视频 {aid}",
+                        "author": str((aw.get("author") or {}).get("nickname") or ""),
+                        "likes": stats.get("digg_count"),
+                        "comments": stats.get("comment_count"),
+                        "url": f"https://www.douyin.com/video/{aid}",
+                    })
+                    if len(items) >= lim:
+                        break
+            elif action == "video":
+                aw = data.get("aweme_detail")
+                if isinstance(aw, dict):
+                    aid = str(aw.get("aweme_id") or "")
+                    stats = aw.get("statistics") or {}
+                    detail_video = {
+                        "aweme_id": aid,
+                        "title": str(aw.get("desc") or "").strip(),
+                        "author": str((aw.get("author") or {}).get("nickname") or ""),
+                        "likes": stats.get("digg_count"),
+                        "comments": stats.get("comment_count"),
+                        "shares": stats.get("share_count"),
+                        "collects": stats.get("collect_count"),
+                        "url": f"https://www.douyin.com/video/{aid}" if aid else "",
+                    }
+            elif action == "hot":
+                words = (data.get("data") or {}).get("word_list") or data.get("word_list") or []
+                for w in words:
+                    if not isinstance(w, dict) or not w.get("word"):
+                        continue
+                    word = str(w["word"])
+                    items.append({
+                        "title": word,
+                        "points": w.get("hot_value"),
+                        "url": f"https://www.douyin.com/search/{quote_plus(word)}",
+                    })
+                    if len(items) >= lim:
+                        break
+
+    elif platform == "xhs":
+        for cap in captures:
+            d = (cap.get("data") or {}).get("data") or {}
+            if not isinstance(d, dict):
+                continue
+            if action == "note":
+                cards = d.get("items") or []
+                if cards and isinstance(cards[0], dict):
+                    nc = cards[0].get("note_card") or {}
+                    interact = nc.get("interact_info") or {}
+                    detail_note = {
+                        "note_id": str(cards[0].get("id") or ""),
+                        "title": str(nc.get("title") or ""),
+                        "desc": str(nc.get("desc") or ""),
+                        "author": str((nc.get("user") or {}).get("nickname") or ""),
+                        "likes": interact.get("liked_count"),
+                        "comments": interact.get("comment_count"),
+                        "collects": interact.get("collected_count"),
+                    }
+            else:
+                raw_items = d.get("items") or d.get("notes") or []
+                for it in raw_items:
+                    if not isinstance(it, dict):
+                        continue
+                    nc = it.get("note_card") or it
+                    nid = str(it.get("id") or nc.get("note_id") or "")
+                    title = str(nc.get("display_title") or nc.get("title") or "").strip()
+                    if not title and not nid:
+                        continue
+                    interact = nc.get("interact_info") or {}
+                    items.append({
+                        "title": title or f"笔记 {nid}",
+                        "author": str((nc.get("user") or {}).get("nickname") or ""),
+                        "likes": interact.get("liked_count"),
+                        "url": f"https://www.xiaohongshu.com/explore/{nid}" if nid else "",
+                    })
+                    if len(items) >= lim:
+                        break
+
+    elif platform == "tiktok":
+        for cap in captures:
+            data = cap.get("data") or {}
+            if not isinstance(data, dict):
+                continue
+            if action == "profile":
+                ui = data.get("userInfo") or {}
+                if isinstance(ui, dict) and ui.get("user"):
+                    u = ui.get("user") or {}
+                    st = ui.get("stats") or {}
+                    profile_meta = {
+                        "name": str(u.get("nickname") or ""),
+                        "handle": f"@{u.get('uniqueId')}" if u.get("uniqueId") else "",
+                        "followers": st.get("followerCount"),
+                        "following": st.get("followingCount"),
+                        "likes": st.get("heartCount"),
+                        "videos": st.get("videoCount"),
+                        "bio": str(u.get("signature") or "").strip(),
+                    }
+            if action == "video":
+                it = (data.get("itemInfo") or {}).get("itemStruct")
+                if isinstance(it, dict):
+                    st = it.get("stats") or {}
+                    author = (it.get("author") or {}).get("uniqueId") or ""
+                    vid = str(it.get("id") or "")
+                    detail_video = {
+                        "id": vid,
+                        "title": str(it.get("desc") or "").strip(),
+                        "author": f"@{author}" if author else "",
+                        "views": st.get("playCount"),
+                        "likes": st.get("diggCount"),
+                        "comments": st.get("commentCount"),
+                        "shares": st.get("shareCount"),
+                        "url": f"https://www.tiktok.com/@{author}/video/{vid}" if author and vid else "",
+                    }
+            else:
+                raw_list = data.get("itemList") or data.get("item_list") or []
+                if not raw_list and isinstance(data.get("data"), list):
+                    raw_list = [x.get("item") for x in data["data"] if isinstance(x, dict) and isinstance(x.get("item"), dict)]
+                for it in raw_list:
+                    if not isinstance(it, dict) or not it.get("id"):
+                        continue
+                    vid = str(it["id"])
+                    author = str((it.get("author") or {}).get("uniqueId") or "")
+                    st = it.get("stats") or {}
+                    items.append({
+                        "title": str(it.get("desc") or "").strip() or f"TikTok {vid}",
+                        "author": f"@{author}" if author else "",
+                        "views": st.get("playCount"),
+                        "likes": st.get("diggCount"),
+                        "comments": st.get("commentCount"),
+                        "url": f"https://www.tiktok.com/@{author}/video/{vid}" if author else "",
+                    })
+                    if len(items) >= lim:
+                        break
+
+    elif platform == "x":
+        def _walk_tweets(obj: Any) -> None:
+            if len(items) >= lim:
+                return
+            if isinstance(obj, dict):
+                legacy = obj.get("legacy")
+                if isinstance(legacy, dict) and legacy.get("full_text") and legacy.get("id_str"):
+                    tid = str(legacy["id_str"])
+                    core_u = ((obj.get("core") or {}).get("user_results") or {}).get("result") or {}
+                    u_leg = core_u.get("legacy") or {}
+                    screen = str(u_leg.get("screen_name") or "")
+                    items.append({
+                        "author": f"@{screen}" if screen else "",
+                        "text": str(legacy.get("full_text") or "").strip(),
+                        "likes": legacy.get("favorite_count"),
+                        "comments": legacy.get("reply_count"),
+                        "views": (obj.get("views") or {}).get("count"),
+                        "url": f"https://x.com/{screen}/status/{tid}" if screen else f"https://x.com/i/web/status/{tid}",
+                    })
+                    return
+                if not profile_meta and isinstance(legacy, dict) and legacy.get("screen_name") and "followers_count" in legacy:
+                    profile_meta.update({
+                        "name": str(legacy.get("name") or ""),
+                        "handle": f"@{legacy.get('screen_name')}",
+                        "followers": legacy.get("followers_count"),
+                        "following": legacy.get("friends_count"),
+                        "posts": legacy.get("statuses_count"),
+                        "bio": str(legacy.get("description") or "").strip(),
+                    })
+                for v in obj.values():
+                    _walk_tweets(v)
+            elif isinstance(obj, list):
+                for el in obj:
+                    _walk_tweets(el)
+
+        for cap in captures:
+            _walk_tweets(cap.get("data"))
+
+    elif platform == "youtube":
+        def _walk_yt(obj: Any) -> None:
+            if len(items) >= lim:
+                return
+            if isinstance(obj, dict):
+                vr = obj.get("videoRenderer")
+                if isinstance(vr, dict) and vr.get("videoId"):
+                    vid = str(vr["videoId"])
+                    runs = (vr.get("title") or {}).get("runs") or []
+                    title = "".join(str(r.get("text") or "") for r in runs).strip()
+                    author_runs = (vr.get("ownerText") or {}).get("runs") or []
+                    author = "".join(str(r.get("text") or "") for r in author_runs).strip()
+                    views = str((vr.get("viewCountText") or {}).get("simpleText") or "")
+                    dur = str((vr.get("lengthText") or {}).get("simpleText") or "")
+                    if title:
+                        items.append({
+                            "title": title,
+                            "author": author,
+                            "views": views,
+                            "duration": dur,
+                            "url": f"https://www.youtube.com/watch?v={vid}",
+                        })
+                    return
+                for v in obj.values():
+                    _walk_yt(v)
+            elif isinstance(obj, list):
+                for el in obj:
+                    _walk_yt(el)
+
+        for cap in captures:
+            _walk_yt(cap.get("data"))
+
+    has_data = bool(items or (profile_meta and any(profile_meta.values())) or detail_video or detail_note)
+    if not has_data:
+        return None
+    out: dict[str, Any] = {}
+    if items:
+        out["items"] = items[:lim]
+    if profile_meta and any(profile_meta.values()):
+        out["profile_meta"] = profile_meta
+    if detail_video:
+        out["video"] = detail_video
+    if detail_note:
+        out["note"] = detail_note
+    return out
+
+
 def run_site_action(
     session: Any,
     platform: str,
@@ -1187,7 +1535,7 @@ def run_site_action(
     proxy: str = "",
     wait_seconds: float = 10.0,
 ) -> dict[str, Any]:
-    """Execute a built-in platform CLI action (fast API path or fast isolated browser)."""
+    """Execute a built-in platform CLI action (fast API, passive Network JSON, or DOM)."""
     t0 = time.monotonic()
     p = resolve_platform(platform)
     a = (action or "").strip().lower()
@@ -1209,11 +1557,52 @@ def run_site_action(
         if fast is not None:
             return fast
 
-    # Tier 2: Fast isolated browser path (non-blocking navigation + 200ms polling)
+    # Tier 2: Isolated browser (2A: passive CDP Network JSON capture -> 2B: isolated DOM fallback)
     target_url = build_site_url(p, a, query)
     prof_info = session.use_profile(chosen_profile, create=True, kernel=kernel, proxy=proxy)
-    nav_info = session.open_or_reuse_tab(target_url, wait=False)
-    previous_url = str(nav_info.get("previous_url") or "") if isinstance(nav_info, dict) else ""
+
+    already_navigated = False
+    net_rule = NETWORK_JSON_RULES.get((p, a))
+    if net_rule and hasattr(session, "capture_network_json"):
+        try:
+            cap_res = session.capture_network_json(
+                target_url,
+                net_rule["patterns"],
+                timeout=min(max(2.5, float(wait_seconds)), 4.5),
+                min_captures=int(net_rule.get("min_captures", 1)),
+                max_captures=int(net_rule.get("max_captures", 6)),
+                settle_seconds=float(net_rule.get("settle_seconds", 0.35)),
+            )
+            already_navigated = True
+            captures = cap_res.get("captures") if isinstance(cap_res, dict) else []
+            parsed = _parse_network_json(p, a, captures or [], limit=limit)
+            if parsed is not None:
+                elapsed_ms = int((time.monotonic() - t0) * 1000)
+                result: dict[str, Any] = {
+                    "platform": p,
+                    "action": a,
+                    "query": query,
+                    "mode": "network_intercept",
+                    "elapsed_ms": elapsed_ms,
+                    "profile": prof_info.get("name") or chosen_profile,
+                    "profile_id": prof_info.get("id") or "",
+                    "url": target_url,
+                    "captured_apis": [str(c.get("url") or "") for c in (captures or [])[:6]],
+                }
+                for k in ("profile_meta", "video", "note"):
+                    if k in parsed:
+                        result[k] = parsed[k]
+                if "items" in parsed:
+                    result["count"] = len(parsed["items"])
+                    result["items"] = parsed["items"]
+                return result
+        except Exception:
+            pass
+
+    previous_url = ""
+    if not already_navigated:
+        nav_info = session.open_or_reuse_tab(target_url, wait=False)
+        previous_url = str(nav_info.get("previous_url") or "") if isinstance(nav_info, dict) else ""
 
     extractor = _extractor_js(p, a, limit)
     deadline = time.monotonic() + max(2.0, float(wait_seconds))

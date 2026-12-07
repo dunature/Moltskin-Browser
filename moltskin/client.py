@@ -622,6 +622,32 @@ class MoltskinClient:
             },
         )
 
+    def capture_network_json(
+        self,
+        profile_id: str,
+        url: str,
+        url_patterns: list[str] | tuple[str, ...],
+        *,
+        target_id: str = "",
+        timeout: float = 8.0,
+        min_captures: int = 1,
+        max_captures: int = 6,
+        settle_seconds: float = 0.35,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/capture-network",
+            json={
+                "url": url,
+                "url_patterns": list(url_patterns),
+                "target_id": target_id,
+                "timeout": timeout,
+                "min_captures": min_captures,
+                "max_captures": max_captures,
+                "settle_seconds": settle_seconds,
+            },
+        )
+
     def navigate_history(
         self,
         profile_id: str,

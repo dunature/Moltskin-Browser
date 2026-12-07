@@ -1529,6 +1529,128 @@ async def screenshot(
         }
 
 
+async def capture_network_json(
+    profile_dir: str | Path,
+    url: str,
+    url_patterns: list[str] | tuple[str, ...],
+    *,
+    target_id: str = "",
+    timeout: float = 8.0,
+    min_captures: int = 1,
+    max_captures: int = 6,
+    settle_seconds: float = 0.35,
+) -> dict[str, Any]:
+    """Non-blocking asyncio passive Network JSON response capture (zero Runtime.enable)."""
+    clean_url = (url or "").strip()
+    if not clean_url:
+        raise CDPError("INVALID_URL", "导航地址不能为空", 422)
+    pats = [str(p).strip() for p in (url_patterns or []) if str(p).strip()]
+    if not pats:
+        raise CDPError("INVALID_PATTERNS", "url_patterns 不能为空", 422)
+
+    wait_sec = max(1.0, min(float(timeout), 30.0))
+    min_c = max(1, int(min_captures))
+    max_c = max(min_c, min(int(max_captures), 20))
+    settle = max(0.0, min(float(settle_seconds), 2.0))
+
+    async with AsyncCDPBrowserSession(profile_dir, timeout=max(wait_sec + 4.0, 10.0)) as session:
+        sid, target = await session.attach_page(target_id)
+        assert session._ws is not None
+        pending_events: list[dict[str, Any]] = []
+
+        async def _call_preserving_events(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+            call_id = await session.send_async(method, params, session_id=sid)
+            while True:
+                incoming = await session._ws.recv_json()
+                if incoming.get("id") == call_id:
+                    if "error" in incoming:
+                        err = incoming["error"] or {}
+                        raise CDPError("CDP_COMMAND_ERROR", f"{method} 调用失败：{err.get('message', err)}", 422)
+                    return incoming.get("result") or {}
+                if "method" in incoming:
+                    pending_events.append(incoming)
+
+        await _call_preserving_events(
+            "Network.enable",
+            {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": 5_000_000},
+        )
+        tracked: dict[str, dict[str, Any]] = {}
+        captured: list[dict[str, Any]] = []
+        started = time.monotonic()
+        deadline = started + wait_sec
+        first_hit_at: float | None = None
+
+        try:
+            nav = await _call_preserving_events("Page.navigate", {"url": clean_url})
+            if nav.get("errorText"):
+                raise CDPError("NAVIGATION_FAILED", f"页面加载失败：{nav['errorText']}", 502)
+
+            while time.monotonic() < deadline and len(captured) < max_c:
+                if first_hit_at is not None and len(captured) >= min_c and (time.monotonic() - first_hit_at) >= settle:
+                    break
+                if pending_events:
+                    ev = pending_events.pop(0)
+                else:
+                    rem = max(0.05, min(0.25, deadline - time.monotonic()))
+                    try:
+                        ev = await asyncio.wait_for(session._ws.recv_json(), timeout=rem)
+                    except asyncio.TimeoutError:
+                        continue
+                    except CDPError:
+                        break
+
+                if ev.get("sessionId") and ev.get("sessionId") != sid:
+                    continue
+                method = ev.get("method")
+                params = ev.get("params") or {}
+                if method == "Network.responseReceived":
+                    resp = params.get("response") or {}
+                    r_url = str(resp.get("url") or "")
+                    status = int(resp.get("status") or 0)
+                    req_id = str(params.get("requestId") or "")
+                    if req_id and 200 <= status < 300 and sync_cdp._match_url_patterns(r_url, pats):
+                        tracked[req_id] = {
+                            "url": r_url,
+                            "status": status,
+                            "mime_type": str(resp.get("mimeType") or ""),
+                        }
+                elif method == "Network.loadingFinished":
+                    req_id = str(params.get("requestId") or "")
+                    meta = tracked.pop(req_id, None)
+                    if not meta:
+                        continue
+                    try:
+                        body_res = await _call_preserving_events("Network.getResponseBody", {"requestId": req_id})
+                    except CDPError:
+                        continue
+                    raw_body = body_res.get("body") or ""
+                    if body_res.get("base64Encoded"):
+                        try:
+                            raw_body = base64.b64decode(raw_body).decode("utf-8", errors="replace")
+                        except Exception:
+                            continue
+                    try:
+                        parsed = json.loads(raw_body)
+                    except (ValueError, TypeError):
+                        continue
+                    captured.append({**meta, "data": parsed})
+                    if first_hit_at is None:
+                        first_hit_at = time.monotonic()
+        finally:
+            try:
+                await asyncio.wait_for(_call_preserving_events("Network.disable"), timeout=2.0)
+            except Exception:
+                pass
+
+        return {
+            "target_id": target["target_id"],
+            "url": clean_url,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "captured_count": len(captured),
+            "captures": captured,
+        }
+
+
 # Preserve original sync function identities so FastAPI routes can detect unit-test monkeypatches.
 _SYNC_ORIGINALS: dict[str, Any] = {
     name: getattr(sync_cdp, name)
@@ -1550,6 +1672,7 @@ _SYNC_ORIGINALS: dict[str, Any] = {
         "scroll",
         "wait_for",
         "navigate_history",
+        "capture_network_json",
     )
 }
 
@@ -1571,6 +1694,7 @@ _ASYNC_HANDLERS: dict[str, Any] = {
     "scroll": scroll,
     "wait_for": wait_for,
     "navigate_history": navigate_history,
+    "capture_network_json": capture_network_json,
 }
 
 

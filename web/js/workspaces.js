@@ -2537,7 +2537,11 @@
     const badges = $("scliTelemetryBadges");
     if (badges) {
       badges.innerHTML = [
-        res.mode === "fast_api" ? `<span class="ops-badge ok">API 直连</span>` : `<span class="ops-badge ok" title="隔离指纹窗口采集">窗口 · ${esc(res.profile || "isolated")}</span>`,
+        res.mode === "fast_api"
+          ? `<span class="ops-badge ok">API 直连</span>`
+          : res.mode === "network_intercept"
+            ? `<span class="ops-badge ok" title="CDP Network 旁路截获原始 JSON（零逆向、零 DOM 解析）">⚡ 旁路 JSON · ${esc(res.profile || "isolated")}</span>`
+            : `<span class="ops-badge ok" title="隔离指纹窗口 DOM 提取">窗口 · ${esc(res.profile || "isolated")}</span>`,
         `<span class="ops-badge">${Number(res.elapsed_ms || 0)} ms</span>`,
         typeof res.count === "number" ? `<span class="ops-badge">${res.count} 条</span>` : "",
         res.hibernated_after ? `<span class="ops-badge warn">已休眠</span>` : "",
