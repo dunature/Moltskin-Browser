@@ -48,6 +48,9 @@ PLATFORM_ALIASES: dict[str, str] = {
     "hackernews": "hn",
     "amz": "amazon",
     "li": "linkedin",
+    "fb": "facebook",
+    "meta": "facebook",
+    "th": "threads",
 }
 
 
@@ -168,6 +171,26 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site github repo yushui2022/Moltskin-Browser',
             'moltskin-browser site github issues yushui2022/Moltskin-Browser --limit 8',
             'moltskin-browser site github search "fingerprint browser" --limit 6',
+        ],
+    },
+    "threads": {
+        "label": "Threads",
+        "actions": ("profile", "replies", "reposts", "post", "search", "recent", "search_users"),
+        "default_profile": "Threads · 话题运营号",
+        "examples": [
+            'moltskin-browser site threads profile "@zuck" --limit 6',
+            'moltskin-browser site threads search "AI agent" --limit 8',
+            'moltskin-browser site threads post "https://www.threads.com/@zuck/post/..."',
+        ],
+    },
+    "facebook": {
+        "label": "Facebook",
+        "actions": ("page", "videos", "reels", "post", "search", "search_pages", "search_groups", "marketplace"),
+        "default_profile": "Facebook · 主页运营号",
+        "examples": [
+            'moltskin-browser site facebook page "nasa" --limit 6',
+            'moltskin-browser site fb search "ai tools" --limit 8',
+            'moltskin-browser site fb marketplace "iphone 15" --limit 8',
         ],
     },
     "hn": {
@@ -878,6 +901,40 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return q if q.startswith("http") else f"https://github.com/{q.strip('/')}/graphs/contributors"
         if a == "user":
             return q if q.startswith("http") else f"https://github.com/{_normalize_handle(q)}"
+    elif p == "threads":
+        handle = _normalize_handle(q)
+        if a == "profile":
+            return q if q.startswith("http") else f"https://www.threads.com/@{handle}"
+        if a == "replies":
+            return f"https://www.threads.com/@{handle}/replies"
+        if a == "reposts":
+            return f"https://www.threads.com/@{handle}/reposts"
+        if a == "post":
+            return q if q.startswith("http") else f"https://www.threads.com/post/{q.strip('/')}"
+        if a == "search":
+            return f"https://www.threads.com/search?q={enc}&serp_type=default"
+        if a == "recent":
+            return f"https://www.threads.com/search?q={enc}&serp_type=default&filter=recent"
+        if a == "search_users":
+            return f"https://www.threads.com/search?q={enc}&serp_type=accounts"
+    elif p == "facebook":
+        slug = q.strip("/").lstrip("@")
+        if a == "page":
+            return q if q.startswith("http") else f"https://www.facebook.com/{slug}"
+        if a == "videos":
+            return q.rstrip("/") + "/videos" if q.startswith("http") else f"https://www.facebook.com/{slug}/videos"
+        if a == "reels":
+            return q.rstrip("/") + "/reels" if q.startswith("http") else f"https://www.facebook.com/{slug}/reels"
+        if a == "post":
+            return q if q.startswith("http") else f"https://www.facebook.com/{slug}"
+        if a == "search":
+            return f"https://www.facebook.com/search/posts?q={enc}"
+        if a == "search_pages":
+            return f"https://www.facebook.com/search/pages?q={enc}"
+        if a == "search_groups":
+            return f"https://www.facebook.com/search/groups?q={enc}"
+        if a == "marketplace":
+            return f"https://www.facebook.com/marketplace/search?query={enc}"
     elif p == "hn":
         if a == "top":
             return "https://news.ycombinator.com/"
@@ -1246,6 +1303,54 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     out.push({{ asin, title: title.slice(0, 180), price, rating, reviews, sponsored, url: href }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
+}})()"""
+
+    if p == "threads":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('a[href*="/post/"]')) {{
+    if (out.length >= lim) break;
+    const href = a.href.split('?')[0];
+    if (!/\\/@[^/]+\\/post\\/[^/]+$/.test(href) || seen.has(href)) continue;
+    seen.add(href);
+    const card = a.closest('div[data-pressable-container], article') || a.parentElement?.parentElement?.parentElement;
+    const text = (card?.innerText || '').replace(/\\n+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+    const author = (href.match(/\\/@([^/]+)\\//) || [])[1] || '';
+    out.push({{ author, text, time: a.querySelector('time')?.getAttribute('datetime') || '', url: href }});
+  }}
+  const name = (document.querySelector('h1, h2')?.textContent || '').trim();
+  const followers = (Array.from(document.querySelectorAll('span, a')).find(e => /followers?$/i.test((e.textContent || '').trim()))?.textContent || '').trim();
+  const bio = (document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '').slice(0, 240);
+  const login = /login/i.test(location.pathname) || Boolean(document.querySelector('input[name="username"][type="text"]'));
+  const isProfile = {json.dumps(a)} === 'profile';
+  return {{ url: location.href, title: document.title, login_required: login,
+    profile_meta: isProfile && name ? {{ name, followers, bio }} : null, items: out }};
+}})()"""
+
+    if p == "facebook":
+        return f"""(() => {{
+  const lim = {lim};
+  const out = [];
+  const seen = new Set();
+  const pick = (sel) => Array.from(document.querySelectorAll(sel));
+  const cards = pick('[role="article"], [data-pagelet*="Feed"] > div, [role="feed"] > div, a[href*="/marketplace/item/"]');
+  for (const el of cards) {{
+    if (out.length >= lim) break;
+    const link = el.tagName === 'A' ? el : el.querySelector('a[href*="/posts/"], a[href*="/videos/"], a[href*="/reel/"], a[href*="/permalink"], a[href*="/marketplace/item/"], a[href*="/groups/"], a[role="link"][href*="facebook.com/"]');
+    const href = (link?.href || '').split('?')[0];
+    const text = (el.innerText || '').replace(/\\n+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+    if (!text || seen.has(href || text)) continue;
+    seen.add(href || text);
+    out.push({{ text, url: href || location.href }});
+  }}
+  const name = (document.querySelector('h1')?.textContent || '').trim();
+  const bio = (document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '').slice(0, 240);
+  const login = /\\/login|checkpoint/i.test(location.pathname) || Boolean(document.querySelector('form[action*="login"] input[name="pass"]'));
+  const isPage = {json.dumps(a)} === 'page';
+  return {{ url: location.href, title: document.title, login_required: login && out.length === 0,
+    profile_meta: isPage && name ? {{ name, bio }} : null, items: out }};
 }})()"""
 
     if p == "x" and a == "profile":

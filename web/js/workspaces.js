@@ -1987,7 +1987,7 @@
     }
   });
 
-  /* ---------------- 5.5 多平台 CLI 极速采集工作台（12 平台 · 90 动作） ---------------- */
+  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 105 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
     youtube: {
       bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
@@ -2033,6 +2033,14 @@
     github: {
       bg: "#181717", fg: "#ffffff", svg: "b-github",
       desc: "支持开源仓库 Star/Fork 详情、关键词搜索与 Trending 趋势榜",
+    },
+    threads: {
+      bg: "#000000", fg: "#ffffff", svg: "b-threads",
+      desc: "支持 Threads 用户主页与帖子、回复转发、关键词搜索与账号发现",
+    },
+    facebook: {
+      bg: "#1877F2", fg: "#ffffff", svg: "b-facebook", sizeCls: "full-bleed",
+      desc: "支持公共主页动态、视频与 Reels、帖子搜索、小组发现与 Marketplace 商品",
     },
     hn: {
       bg: "#FF6600", fg: "#ffffff", svg: "b-ycombinator", sizeCls: "full-bleed",
@@ -2088,6 +2096,14 @@
       { action: "repo", query: "yushui2022/Moltskin-Browser", label: "查本仓库：Moltskin-Browser" },
       { action: "trending", query: "", label: "看 GitHub Trending" },
     ],
+    threads: [
+      { action: "profile", query: "@zuck", label: "查主页：@zuck" },
+      { action: "search", query: "AI agent", label: "搜帖子：AI agent" },
+    ],
+    facebook: [
+      { action: "page", query: "nasa", label: "查主页：nasa" },
+      { action: "search", query: "ai tools", label: "搜帖子：ai tools" },
+    ],
     hn: [
       { action: "top", query: "", label: "看 HN 首页热榜" },
       { action: "search", query: "chromium", label: "搜技术帖：chromium" },
@@ -2096,7 +2112,7 @@
 
   const SCLI_STORE_KEY = "moltskin.scli.state.v3";
   const SCLI_HISTORY_KEY = "moltskin.scli.history.v1";
-  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "xhs", "bilibili", "x", "instagram", "amazon", "linkedin", "reddit", "github", "hn"];
+  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "xhs", "bilibili", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
   const SCLI_CAT_ICON = { search: "search", trending: "bolt", user_info: "at", post: "window", comment: "send", transcript: "list", shop: "tag", jobs: "folder", hashtag: "at", discover: "globe", media: "window" };
   const SCLI_LOGIN_TEXT = { none: "免登录", recommended: "建议登录", required: "需登录" };
   const SCLI_ITEM_METRICS = [
@@ -2185,6 +2201,14 @@
     if (h.endsWith("linkedin.com") && /^\/(in|company)\//.test(path)) return { platform: "linkedin", action: "profile" };
     if (h.endsWith("reddit.com") && /^\/r\/[^/]+/.test(path)) return { platform: "reddit", action: "hot", query: path.split("/")[2] };
     if (h === "github.com" && /^\/[^/]+\/[^/]+/.test(path)) return { platform: "github", action: "repo", query: path.split("/").slice(1, 3).join("/") };
+    if (h === "threads.com" || h === "threads.net") {
+      if (/\/post\//.test(path)) return { platform: "threads", action: "post" };
+      if (path.startsWith("/@")) return { platform: "threads", action: "profile" };
+    }
+    if (h === "facebook.com" || h === "fb.com" || h === "fb.watch") {
+      if (/\/(posts|videos|reel|permalink)/.test(path)) return { platform: "facebook", action: "post" };
+      if (/^\/[A-Za-z0-9.]+\/?$/.test(path)) return { platform: "facebook", action: "page" };
+    }
     if (h === "news.ycombinator.com") return { platform: "hn", action: "top", query: "" };
     return null;
   }
@@ -2320,7 +2344,7 @@
     renderScliFilters();
     renderScliHistory();
     renderScliGrid();
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 90);
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 105);
   }
 
   /* ---------- 调试抽屉 ---------- */

@@ -1851,6 +1851,48 @@ SITE_CLI_ENDPOINT_META.update({
     ("hn", "item"): ("comment", "帖子与评论", "单帖标题与顶层评论", "none", ["title", "author", "items"]),
 })
 
+SITE_CLI_ACTION_LABELS.update({
+    "replies": "回复记录", "reposts": "转发记录", "recent": "最新搜索", "page": "主页与动态",
+    "search_pages": "主页搜索", "search_groups": "小组搜索", "marketplace": "商品市场",
+})
+
+_E = SITE_CLI_PLACEHOLDERS  # noqa: N816
+_E.update({
+    ("threads", "profile"): "输入 Threads 用户名，例如 @zuck",
+    ("threads", "replies"): "输入 Threads 用户名，例如 @zuck",
+    ("threads", "reposts"): "输入 Threads 用户名，例如 @zuck",
+    ("threads", "post"): "输入 Threads 帖子完整链接",
+    ("threads", "search"): "输入搜索词，例如 AI agent",
+    ("threads", "recent"): "输入搜索词，按时间排序，例如 AI agent",
+    ("threads", "search_users"): "输入用户关键词，例如 founder",
+    ("facebook", "page"): "输入主页用户名或链接，例如 nasa",
+    ("facebook", "videos"): "输入主页用户名或链接，例如 nasa",
+    ("facebook", "reels"): "输入主页用户名或链接，例如 nasa",
+    ("facebook", "post"): "输入 Facebook 帖子完整链接",
+    ("facebook", "search"): "输入搜索词，例如 ai tools",
+    ("facebook", "search_pages"): "输入主页关键词，例如 skincare",
+    ("facebook", "search_groups"): "输入小组关键词，例如 dropshipping",
+    ("facebook", "marketplace"): "输入商品关键词，例如 iphone 15",
+})
+
+SITE_CLI_ENDPOINT_META.update({
+    ("threads", "profile"): ("user_info", "用户主页与帖子", "粉丝、简介与最新帖子", "none", ["name", "followers", "bio", "items"]),
+    ("threads", "replies"): ("user_info", "用户回复", "用户发表的回复列表", "recommended", ["author", "text", "url"]),
+    ("threads", "reposts"): ("user_info", "用户转发", "用户转发的帖子", "recommended", ["author", "text", "url"]),
+    ("threads", "post"): ("post", "帖子详情与回复", "单帖正文及回复", "none", ["author", "text", "url"]),
+    ("threads", "search"): ("search", "热门搜索", "按关键词返回热门帖子", "recommended", ["author", "text", "url"]),
+    ("threads", "recent"): ("search", "最新搜索", "按关键词返回最新帖子", "recommended", ["author", "text", "time", "url"]),
+    ("threads", "search_users"): ("search", "用户搜索", "按关键词发现账号", "recommended", ["author", "text", "url"]),
+    ("facebook", "page"): ("user_info", "主页与动态", "公共主页简介与最新动态", "recommended", ["name", "bio", "items"]),
+    ("facebook", "videos"): ("media", "主页视频", "主页发布的视频列表", "recommended", ["text", "url"]),
+    ("facebook", "reels"): ("media", "主页 Reels", "主页发布的 Reels 短片", "recommended", ["text", "url"]),
+    ("facebook", "post"): ("post", "帖子详情", "单帖正文与互动", "recommended", ["text", "url"]),
+    ("facebook", "search"): ("search", "公共帖子搜索", "按关键词搜索公开帖子", "required", ["text", "url"]),
+    ("facebook", "search_pages"): ("search", "主页搜索", "按关键词发现公共主页", "required", ["text", "url"]),
+    ("facebook", "search_groups"): ("search", "小组搜索", "按关键词发现公开小组", "required", ["text", "url"]),
+    ("facebook", "marketplace"): ("shop", "商品市场搜索", "Marketplace 商品、价格与地点", "required", ["text", "url"]),
+})
+
 # 内置 Tier 1 公共接口直连（无需浏览器渲染）的接口
 SITE_CLI_FAST_API: set[tuple[str, str]] = {
     ("hn", "new"), ("hn", "ask"), ("hn", "show"), ("hn", "item"),
