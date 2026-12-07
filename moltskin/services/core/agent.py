@@ -1019,9 +1019,11 @@ def _clean_auto_title(raw_text: str, max_len: int = 44) -> str:
 
 
 def _clean_markdown_snippet(raw_text: str, max_len: int = 76) -> str:
+    """First meaningful line of a markdown reply; label-only lines ("当前进度：") merge with the next line."""
     if not raw_text:
         return ""
     cleaned = re.sub(r"```[\s\S]*?```", " ", raw_text)
+    label = ""
     for raw_line in cleaned.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("|") or line.startswith("---") or line.startswith("> [!"):
@@ -1032,8 +1034,15 @@ def _clean_markdown_snippet(raw_text: str, max_len: int = 76) -> str:
         line = re.sub(r"`([^`]+)`", r"\1", line)
         line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
         line = re.sub(r"\s+", " ", line).strip()
-        if len(line) >= 3:
-            return line if len(line) <= max_len else line[: max_len - 1].rstrip() + "…"
+        if len(line) < 3:
+            continue
+        if re.search(r"[:：]$", line) and len(line) <= 24:
+            # Heading/label with no body yet (e.g. "当前进度与阻塞点:") — keep it as a prefix.
+            label = line.rstrip(":： ")
+            continue
+        if label:
+            line = f"{label}：{line}"
+        return line if len(line) <= max_len else line[: max_len - 1].rstrip() + "…"
     return ""
 
 

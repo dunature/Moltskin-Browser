@@ -1080,6 +1080,26 @@ let historySelection = 0;
 let renamingThreadId = null;
 let confirmDeleteThreadId = null;
 const expandedThreadScopes = new Set();
+const expandedHistoryGroups = new Set();
+const HISTORY_GROUP_LIMIT = { "近 7 天": 10, "更早": 6 };
+const escapeRegExp = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+let historySearchTimer = 0;
+
+function historyHighlight(text, terms) {
+  const raw = String(text ?? "");
+  if (!terms.length) return esc(raw);
+  const re = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi");
+  return raw.split(re).map((part, i) => (i % 2 ? `<mark class="thread-hit">${esc(part)}</mark>` : esc(part))).join("");
+}
+
+function threadWindowLabels(thread) {
+  return (thread.scope_profiles || [])
+    .map(id => {
+      const p = state.profiles.find(profile => profile.id === id);
+      return p ? `#${profileSeq(id)} ${p.name}` : "";
+    })
+    .filter(Boolean);
+}
 
 function placeThreadHistory() {
   const bar = $("agentThreadsBtn").closest(".agent-head").getBoundingClientRect();
@@ -1104,7 +1124,7 @@ function renderThreadHistory() {
   if (!historyItems) return;
   const rawQuery = historySearch.value.trim();
   if (historyClearBtn) historyClearBtn.hidden = !rawQuery;
-  const query = rawQuery.toLocaleLowerCase();
+  const terms = rawQuery.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const today = new Date();
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const yesterdayStart = todayStart - 86400000;
@@ -1117,16 +1137,10 @@ function renderThreadHistory() {
   for (const thread of historyItems) {
     const title = thread.title || "新对话";
     const preview = (thread.preview || "").trim();
-    const searchText = (thread.search_text || "").trim();
-    const windows = (thread.scope_profiles || [])
-      .map(id => {
-        const p = state.profiles.find(profile => profile.id === id);
-        return p ? `#${profileSeq(id)} ${p.name}` : "";
-      })
-      .filter(Boolean);
-
-    if (query && ![title, preview, searchText, ...windows].some(s => s.toLocaleLowerCase().includes(query))) {
-      continue;
+    const windows = thread._wins || (thread._wins = threadWindowLabels(thread));
+    if (terms.length) {
+      const hay = thread._hay || (thread._hay = [title, preview, thread.search_text || "", ...windows].join("\n").toLocaleLowerCase());
+      if (!terms.every(t => hay.includes(t))) continue;
     }
     matches++;
 
@@ -1170,12 +1184,12 @@ function renderThreadHistory() {
         <span class="thread-history-top">
           <span class="thread-history-title-wrap">
             ${thread.pinned && group !== "置顶" ? `<span class="thread-history-pin-mark" aria-hidden="true">${icon("pin")}</span>` : ""}
-            <span class="thread-history-title" title="${esc(title)}">${esc(title)}</span>
+            <span class="thread-history-title" title="${esc(title)}">${historyHighlight(title, terms)}</span>
             ${current ? '<span class="thread-history-badge">当前</span>' : ""}
           </span>
           ${time ? `<time class="thread-history-time" datetime="${esc(tsRaw)}">${esc(time)}</time>` : '<span class="thread-history-time"></span>'}
         </span>
-        ${preview ? `<span class="thread-history-preview">${esc(preview)}</span>` : ""}
+        ${preview ? `<span class="thread-history-preview">${historyHighlight(preview, terms)}</span>` : ""}
       </button>
       ${hasMeta ? `<div class="thread-history-meta" data-meta-load="${esc(thread.id)}">
         ${turnCount > 1 ? `<span class="thread-meta-turns">${turnCount} 轮</span>` : ""}
@@ -1197,11 +1211,22 @@ function renderThreadHistory() {
 
   const sectionsHtml = groupOrder
     .filter(label => groups.get(label).length > 0)
-    .map(label => `<section class="thread-history-section"><h3 class="thread-history-group">${esc(label)}</h3>${groups.get(label).join("")}</section>`)
+    .map(label => {
+      const rows = groups.get(label);
+      const limit = terms.length ? Infinity : (HISTORY_GROUP_LIMIT[label] || Infinity);
+      const folded = !expandedHistoryGroups.has(label) && rows.length > limit;
+      const shown = folded ? rows.slice(0, limit) : rows;
+      const more = folded
+        ? `<button type="button" class="thread-history-more" data-expand-group="${esc(label)}">展开其余 ${rows.length - limit} 段</button>`
+        : "";
+      return `<section class="thread-history-section"><h3 class="thread-history-group">${esc(label)}<span class="thread-history-group-count">${rows.length}</span></h3>${shown.join("")}${more}</section>`;
+    })
     .join("");
 
-  historyList.innerHTML = sectionsHtml || `<p class="thread-history-state" role="status">${query ? "未找到匹配的对话记录" : "暂无历史对话，发送消息后将自动保存"}</p>`;
-  $("agentHistoryCount").textContent = query ? `匹配 ${matches} / ${historyItems.length} 段` : `共 ${matches} 段对话`;
+  historyList.innerHTML = sectionsHtml || (terms.length
+    ? `<p class="thread-history-state" role="status">没有找到「${esc(rawQuery)}」相关的对话<br><button type="button" class="btn small" data-history-clear-search>清除搜索</button></p>`
+    : '<p class="thread-history-state" role="status">暂无历史对话，发送消息后将自动保存</p>');
+  $("agentHistoryCount").textContent = terms.length ? `匹配 ${matches} / ${historyItems.length} 段` : `共 ${matches} 段对话`;
 
   if (renamingThreadId) {
     const inp = historyList.querySelector(".thread-rename-input");
@@ -1236,6 +1261,7 @@ threadHistory.addEventListener("beforetoggle", event => {
   if (open) {
     placeThreadHistory();
     historySearch.value = "";
+    expandedHistoryGroups.clear();
     if (historyClearBtn) historyClearBtn.hidden = true;
     fetchThreadHistory();
   } else {
@@ -1247,7 +1273,8 @@ threadHistory.addEventListener("beforetoggle", event => {
 
 historySearch.addEventListener("input", () => {
   confirmDeleteThreadId = null;
-  renderThreadHistory();
+  clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(renderThreadHistory, 90);
 });
 if (historyClearBtn) {
   historyClearBtn.addEventListener("click", event => {
@@ -1332,6 +1359,17 @@ historyList.addEventListener("click", async event => {
   const button = event.target.closest("button");
   if (button?.hasAttribute("data-history-retry")) {
     fetchThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-expand-group")) {
+    expandedHistoryGroups.add(button.dataset.expandGroup);
+    renderThreadHistory();
+    return;
+  }
+  if (button?.hasAttribute("data-history-clear-search")) {
+    historySearch.value = "";
+    renderThreadHistory();
+    historySearch.focus();
     return;
   }
   const row = event.target.closest(".thread-history-row");
