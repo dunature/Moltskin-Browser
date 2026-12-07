@@ -160,6 +160,28 @@ def test_custom_website_url_persists_in_platform_accounts(api):
     assert updated["platform_accounts"]["custom"]["site_url"] == "https://portal.demo.io"
 
 
+def test_default_module_presets_seed_without_duplicating_existing_platforms(api):
+    # Pre-create one TikTok social window and one Amazon ecommerce window
+    _make(api, "我的 TikTok", module="social", social_platform="tiktok")
+    _make(api, "我的 Amazon", module="ecommerce", social_platform="amazon")
+
+    with db.session() as conn:
+        inserted = db.ensure_default_module_presets(conn, force=True)
+        # 10 social (minus 1 existing tiktok) + 6 ai_web + 4 ecommerce (minus 1 existing amazon) = 18
+        assert inserted == 18
+        # Second pass without force is a no-op
+        assert db.ensure_default_module_presets(conn) == 0
+
+    items = api.get("/api/v1/profiles?page_size=200").json()["data"]["items"]
+    by_mod = {m: [p for p in items if m in p["modules"]] for m in ("social", "ai_web", "ecommerce")}
+    assert len(by_mod["social"]) == 10
+    assert len(by_mod["ai_web"]) == 6
+    assert len(by_mod["ecommerce"]) == 4
+    # Ecommerce preset windows have store_guard_enabled=True
+    ecom_presets = [p for p in by_mod["ecommerce"] if p["name"] != "我的 Amazon"]
+    assert all(p["store_guard_enabled"] is True for p in ecom_presets)
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 

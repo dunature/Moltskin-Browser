@@ -646,6 +646,7 @@ def init_db() -> None:
         ensure_default_social_profiles(conn)
         ensure_profile_modules(conn)
         ensure_default_collect_window(conn)
+        ensure_default_module_presets(conn)
 
 
 DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
@@ -756,6 +757,92 @@ DEFAULT_STARTER_SOCIAL_PROFILES: tuple[dict[str, Any], ...] = (
         "tags": ["频道", "私域"],
         "startup_url": "https://web.telegram.org/",
         "remark": "Telegram 订阅频道与群组广播环境",
+    },
+)
+
+DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "pf_starter_ai_01",
+        "name": "ChatGPT · 防封稳定窗",
+        "social_platform": "chatgpt",
+        "tags": ["AI 网页", "防封稳定"],
+        "startup_url": "https://chatgpt.com/",
+        "remark": "ChatGPT 独立指纹与会话稳定环境",
+    },
+    {
+        "id": "pf_starter_ai_02",
+        "name": "Claude · 防封稳定窗",
+        "social_platform": "claude",
+        "tags": ["AI 网页", "防封稳定"],
+        "startup_url": "https://claude.ai/new",
+        "remark": "Claude 独立指纹与防降智稳定环境",
+    },
+    {
+        "id": "pf_starter_ai_03",
+        "name": "Gemini · 防封稳定窗",
+        "social_platform": "gemini",
+        "tags": ["AI 网页", "防封稳定"],
+        "startup_url": "https://gemini.google.com/app",
+        "remark": "Google Gemini 独立登录与工作环境",
+    },
+    {
+        "id": "pf_starter_ai_04",
+        "name": "DeepSeek · 对话稳定窗",
+        "social_platform": "deepseek",
+        "tags": ["AI 网页"],
+        "startup_url": "https://chat.deepseek.com/",
+        "remark": "DeepSeek 网页版独立会话环境",
+    },
+    {
+        "id": "pf_starter_ai_05",
+        "name": "Perplexity · 检索研究窗",
+        "social_platform": "perplexity",
+        "tags": ["AI 网页", "检索"],
+        "startup_url": "https://www.perplexity.ai/",
+        "remark": "Perplexity AI 调研与资料检索环境",
+    },
+    {
+        "id": "pf_starter_ai_06",
+        "name": "Grok · 实时洞察窗",
+        "social_platform": "grok",
+        "tags": ["AI 网页"],
+        "startup_url": "https://grok.com/",
+        "remark": "Grok 实时热点与对话环境",
+    },
+)
+
+DEFAULT_STARTER_ECOMMERCE_PROFILES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "pf_starter_ecom_01",
+        "name": "Amazon · 卖家中心模版",
+        "social_platform": "amazon",
+        "tags": ["跨境电商", "店铺模版"],
+        "startup_url": "https://sellercentral.amazon.com/",
+        "remark": "Amazon 独立店铺防关联环境模版（建议绑定固定住宅 IP）",
+    },
+    {
+        "id": "pf_starter_ecom_02",
+        "name": "TikTok Shop · 卖家中心模版",
+        "social_platform": "tiktok_shop",
+        "tags": ["跨境电商", "店铺模版"],
+        "startup_url": "https://seller-us.tiktok.com/",
+        "remark": "TikTok Shop 独立店铺运营环境模版",
+    },
+    {
+        "id": "pf_starter_ecom_03",
+        "name": "Shopify · 独立站后台模版",
+        "social_platform": "shopify",
+        "tags": ["跨境电商", "独立站"],
+        "startup_url": "https://admin.shopify.com/",
+        "remark": "Shopify 独立站后台管理与投放环境模版",
+    },
+    {
+        "id": "pf_starter_ecom_04",
+        "name": "Shopee · 店铺运营模版",
+        "social_platform": "shopee",
+        "tags": ["跨境电商", "店铺模版"],
+        "startup_url": "https://seller.shopee.com/",
+        "remark": "Shopee 跨境店铺独立登录环境模版",
     },
 )
 
@@ -907,6 +994,94 @@ def ensure_default_collect_window(conn: sqlite3.Connection, *, force: bool = Fal
         (json.dumps(True),),
     )
     return pid
+
+
+def ensure_default_module_presets(conn: sqlite3.Connection, *, force: bool = False) -> int:
+    """One-time seed of ready-to-use window templates per module (social / ai_web / ecommerce).
+
+    Skips any platform already present in the user's DB for that module so existing windows are
+    never duplicated, and records a one-time flag so user deletions are respected.
+    """
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return 0
+    seeded = conn.execute("SELECT value FROM settings WHERE key='default_module_presets_v1'").fetchone()
+    if seeded and not force:
+        return 0
+
+    existing_names = {
+        str(r["name"]).strip()
+        for r in conn.execute("SELECT name FROM profiles").fetchall()
+    }
+    existing_by_mod: dict[str, set[str]] = {m: set() for m in PROFILE_MODULES}
+    for r in conn.execute(
+        "SELECT p.social_platform, COALESCE(pm.module, '') AS mod "
+        "FROM profiles p LEFT JOIN profile_modules pm ON pm.profile_id = p.id"
+    ).fetchall():
+        plats = {x.strip().lower() for x in str(r["social_platform"] or "").split(",") if x.strip()}
+        for m in parse_profile_modules(r["mod"]):
+            existing_by_mod[m].update(plats)
+
+    max_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM profiles").fetchone()[0])
+    ts = now()
+    inserted = 0
+
+    plan: list[tuple[str, tuple[dict[str, Any], ...]]] = [
+        ("social", DEFAULT_STARTER_SOCIAL_PROFILES),
+        ("ai_web", DEFAULT_STARTER_AI_PROFILES),
+        ("ecommerce", DEFAULT_STARTER_ECOMMERCE_PROFILES),
+    ]
+    for mod_key, items in plan:
+        for item in items:
+            plat = str(item["social_platform"]).strip().lower()
+            name = str(item["name"]).strip()
+            if name in existing_names or plat in existing_by_mod[mod_key]:
+                continue
+            pid = str(item["id"])
+            if conn.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():
+                pid = f"pf_{os.urandom(6).hex()}"
+            udd = config.PROFILES_DIR / pid
+            udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+            max_ord += 1
+            conn.execute(
+                """
+                INSERT INTO profiles (
+                  id, name, group_id, proxy_id, tags, remark, os, engine,
+                  startup_page, startup_urls, social_platform,
+                  chromium_canvas_noise, chromium_audio_noise,
+                  store_guard_enabled, sort_order,
+                  user_data_dir, status, created_at, updated_at
+                ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, 1, 1, ?, ?, ?, 'ready', ?, ?)
+                """,
+                (
+                    pid,
+                    name,
+                    json.dumps(item.get("tags") or [], ensure_ascii=False),
+                    item.get("remark") or "",
+                    json.dumps([item["startup_url"]], ensure_ascii=False),
+                    plat,
+                    1 if mod_key == "ecommerce" else 0,
+                    max_ord,
+                    str(udd),
+                    ts,
+                    ts,
+                ),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO profile_modules(profile_id, module) VALUES (?, ?)",
+                (pid, mod_key),
+            )
+            existing_names.add(name)
+            existing_by_mod[mod_key].add(plat)
+            inserted += 1
+
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('default_module_presets_v1', ?)",
+        (json.dumps(True),),
+    )
+    return inserted
 
 
 def ensure_default_groups(conn: sqlite3.Connection, *, force: bool = False) -> int:
