@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### Trình duyệt Antidetect Nhân Chromium Riêng · Studio AI Đa Cửa Sổ Local-First
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** là trình duyệt antidetect mã nguồn mở và studio tự động hóa AI đa cửa sổ được xây dựng trên nhân **Chromium `159.0.8154.59`** với **10 bản vá C++ có thể kiểm chứng**. Toàn bộ hồ sơ, mật khẩu mã hóa `Fernet`, khóa 2FA, Cookie và bộ nhớ AI đều lưu **100% cục bộ trên máy** (`SQLite WAL`), hỗ trợ giao diện bản địa hóa hoàn chỉnh bằng **20 ngôn ngữ** bao gồm **Tiếng Việt**.
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon (`.dmg` đã công chứng Apple)**: Tải [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg), kéo vào `Applications` và chọn **Tiếng Việt** trong phần Cài đặt.
 - **Windows 10 / 11 x64 (bản portable `.zip`)**: Giải nén [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) và chạy `Moltskin.exe`.
-- **Chạy từ mã nguồn & Tài liệu kiến trúc / MCP**: Xem [README.md](README.md) và [docs/API.md](docs/API.md).
+- **Chạy từ mã nguồn & Tài liệu kiến trúc / MCP**: Xem [README.md](../../README.md) và [docs/API.md](../API.md).
 
 ## Giấy phép & Miễn trừ trách nhiệm
 
-MIT License ([LICENSE](LICENSE)). Dự án chỉ phục vụ nghiên cứu bảo mật quyền riêng tư trình duyệt và kiểm thử/tự động hóa hợp pháp; không bao gồm dịch vụ VPN hay proxy.
+MIT License ([LICENSE](../../LICENSE)). Dự án chỉ phục vụ nghiên cứu bảo mật quyền riêng tư trình duyệt và kiểm thử/tự động hóa hợp pháp; không bao gồm dịch vụ VPN hay proxy.

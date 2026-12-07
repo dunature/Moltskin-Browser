@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### Yerel Anti-Detect Parmak İzi Tarayıcısı · Local-First Çoklu Pencere YZ Stüdyosu
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin**, özel yamalı **Chromium `159.0.8154.59`** (**10 denetlenebilir C++ çekirdek yaması**) üzerine inşa edilmiş açık kaynaklı, yerel öncelikli bir anti-detect tarayıcı ve çoklu pencere yapay zeka otomasyon stüdyosudur. Tüm profiller, `Fernet` ile şifrelenmiş parolalar, 2FA anahtarları, çerezler ve YZ belleği **%100 yerel cihazınızda** (`SQLite WAL`) saklanır ve **Türkçe** dahil **20 dilde** eksiksiz arayüz sunar.
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon (Apple onaylı `.dmg`)**: [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) dosyasını indirip `Applications` klasörüne sürükleyin ve Ayarlar bölümünden **Türkçe** dilini seçin.
 - **Windows 10 / 11 x64 (taşınabilir `.zip`)**: [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) arşivini çıkarın ve `Moltskin.exe` dosyasını çalıştırın.
-- **Kaynaktan Çalıştırma ve Mimari / MCP Belgeleri**: [README.md](README.md) ve [docs/API.md](docs/API.md) dosyalarına göz atın.
+- **Kaynaktan Çalıştırma ve Mimari / MCP Belgeleri**: [README.md](../../README.md) ve [docs/API.md](../API.md) dosyalarına göz atın.
 
 ## Lisans ve Sorumluluk Reddi
 
-MIT Lisansı ([LICENSE](LICENSE)). Bu proje yalnızca tarayıcı gizliliği mühendisliği ve yasal QA/otomasyon araştırmaları içindir; herhangi bir VPN veya proxy hizmeti içermez.
+MIT Lisansı ([LICENSE](../../LICENSE)). Bu proje yalnızca tarayıcı gizliliği mühendisliği ve yasal QA/otomasyon araştırmaları içindir; herhangi bir VPN veya proxy hizmeti içermez.

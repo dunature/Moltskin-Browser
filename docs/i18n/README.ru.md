@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### Нативный антидетект-браузер · Локальная мультиоконная AI-студия
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** — это open-source антидетект-браузер и мультиоконная студия AI-автоматизации на базе кастомного **Chromium `159.0.8154.59`** (**10 открытый C++ патч ядра**). Все профили, зашифрованные `Fernet` пароли, ключи 2FA, Cookies и память ИИ хранятся **на 100% локально** (`SQLite WAL`), а интерфейс полностью переведён на **20 языков**, включая **русский**.
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon (подписанный Apple `.dmg`)**: Скачайте [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg), перетащите в `Applications` и выберите **Русский** в настройках.
 - **Windows 10 / 11 x64 (портативный `.zip`)**: Распакуйте [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) и запустите `Moltskin.exe`.
-- **Запуск из исходников и документация MCP / API**: См. [README.md](README.md) и [docs/API.md](docs/API.md).
+- **Запуск из исходников и документация MCP / API**: См. [README.md](../../README.md) и [docs/API.md](../API.md).
 
 ## Лицензия и отказ от ответственности
 
-MIT License ([LICENSE](LICENSE)). Проект предназначен исключительно для исследований приватности браузеров и легитимного тестирования/автоматизации. Программа не включает прокси или VPN-сервисы.
+MIT License ([LICENSE](../../LICENSE)). Проект предназначен исключительно для исследований приватности браузеров и легитимного тестирования/автоматизации. Программа не включает прокси или VPN-сервисы.

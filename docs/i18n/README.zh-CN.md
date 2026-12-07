@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### 面向多账号与 AI Agent 的开源指纹浏览器
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.12.0-beta"><img src="https://img.shields.io/badge/版本-v0.12.0--beta-2563eb?style=flat-square" alt="v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
 </p>
 
 <p>
-  <a href="README.md">English</a> · <strong>简体中文</strong>
+  <a href="../../README.md">English</a> · <strong>简体中文</strong>
 </p>
 
 <details>
@@ -45,9 +45,9 @@
   <a href="#快速开始">快速开始与下载</a> ·
   <a href="#核心一可审计的-chromium-1590815459-内核补丁">Chromium 内核补丁</a> ·
   <a href="#核心二本地优先环境管理与自动化控制">本地控制与 MCP</a> ·
-  <a href="chromium/UPSTREAM_SLA.md">上游安全 SLA</a> ·
-  <a href="SECURITY.md">安全说明</a> ·
-  <a href="docs/API.md">API 文档</a>
+  <a href="../../chromium/UPSTREAM_SLA.md">上游安全 SLA</a> ·
+  <a href="../../SECURITY.md">安全说明</a> ·
+  <a href="../API.md">API 文档</a>
 </p>
 
 </div>
@@ -57,10 +57,10 @@
 **Moltskin** 是一款基于定制 Chromium 内核的**开源防关联指纹浏览器**。每个窗口拥有完全隔离的独立运行环境、可定制的硬件/Canvas/WebGL/WebRTC 一致指纹、独立 Cookie 与专属代理，既支持多账号安全隔离，也可直接接入 **Antigravity**、**Claude Code**、**Codex（GPT）**、**Cursor**、**MCP** 或使用内置 AI 中控多窗协同。
 
 <p align="center">
-  <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
+  <img src="../screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
 </p>
 
-> **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](SECURITY.md)。
+> **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](../../chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](../../SECURITY.md)。
 
 ### 平台成熟度与验证范围
 
@@ -89,15 +89,15 @@
 | `0009` | **语言、时区与语音** | 按窗口同步 `Accept-Language`、Blink/ICU 区域、Windows 进程级 ICU `TZ` 覆盖与默认 `SpeechSynthesis` 语音对齐。 |
 | `0010` | **自动化标志抑制** | 92 行、2 个文件的小型补丁，在 Blink/Content 层关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`）并抑制自动化提示栏。 |
 
-> **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md)。
+> **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](../../chromium/README.md) · [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)。
 
 ### 公开指纹检测平台实测报告（`2026-12-06` · Chromium `159.0.8154.59`）
 
-同宿主原生 GPU 画像 + 出口 IP 时区对齐（`Asia/Tokyo`）+ 开启 Canvas/Audio 微扰，完整指标与适用边界见 [docs/fingerprint-verification-report.md](docs/fingerprint-verification-report.md)：
+同宿主原生 GPU 画像 + 出口 IP 时区对齐（`Asia/Tokyo`）+ 开启 Canvas/Audio 微扰，完整指标与适用边界见 [docs/fingerprint-verification-report.md](../fingerprint-verification-report.md)：
 
 | BrowserScan — 真实度 `100%` · `Bot Detection: No` | CreepJS — `0% Headless` · `0% Stealth` · 主线程/Worker 一致 |
 | :---: | :---: |
-| <img src="docs/screenshots/browserscan-159.png" alt="BrowserScan 100% 实测截图"> | <img src="docs/screenshots/creepjs-159.png" alt="CreepJS 0% headless 0% stealth 实测截图"> |
+| <img src="../screenshots/browserscan-159.png" alt="BrowserScan 100% 实测截图"> | <img src="../screenshots/creepjs-159.png" alt="CreepJS 0% headless 0% stealth 实测截图"> |
 
 ---
 
@@ -141,7 +141,7 @@ flowchart TB
 - **后台实时视口中继（`live_view.py`）**：通过本地二进制 WebSocket 转发页面帧和鼠标/滚轮/键盘/输入法事件，可在控制台内查看或接管多个窗口，减少频繁切换外部窗口的干扰。
 
 <p align="center">
-  <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="多窗口并发控制与内嵌实时视口演示">
+  <img src="../screenshots/live-multi-window-demo.gif" width="100%" alt="多窗口并发控制与内嵌实时视口演示">
 </p>
 
 ### 内置工作台模块
@@ -158,11 +158,11 @@ flowchart TB
 
 | 环境与指纹配置 | 多窗口同步器 |
 | :---: | :---: |
-| <img src="docs/screenshots/create-profile.png" alt="环境与指纹配置"> | <img src="docs/screenshots/synchronizer.png" alt="多窗口同步器"> |
+| <img src="../screenshots/create-profile.png" alt="环境与指纹配置"> | <img src="../screenshots/synchronizer.png" alt="多窗口同步器"> |
 
 | 本地加密凭证库与 2FA | 代理池与代理命令解析 |
 | :---: | :---: |
-| <img src="docs/screenshots/social-vault.png" alt="本地加密凭证库"> | <img src="docs/screenshots/proxies.png" alt="代理池"> |
+| <img src="../screenshots/social-vault.png" alt="本地加密凭证库"> | <img src="../screenshots/proxies.png" alt="代理池"> |
 
 </details>
 
@@ -174,14 +174,14 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
 
 ### 1. 一键安装 Skill 与批处理 CLI（`moltskin-browser`，推荐）
 
-通过 [`moltskin-browser`](moltskin/browser_cli.py) 与 [`skills/moltskin-browser/SKILL.md`](skills/moltskin-browser/SKILL.md)，让 **Google Antigravity**、**Claude Code**、**OpenAI Codex（GPT）**、**Cursor** 直接操控你的隔离指纹窗口与独立登录态：
+通过 [`moltskin-browser`](../../moltskin/browser_cli.py) 与 [`skills/moltskin-browser/SKILL.md`](../../skills/moltskin-browser/SKILL.md)，让 **Google Antigravity**、**Claude Code**、**OpenAI Codex（GPT）**、**Cursor** 直接操控你的隔离指纹窗口与独立登录态：
 
 - **界面一键安装**：打开控制台 **设置 → 外部 AI Agent 接入**，一键安装 `~/.local/bin/moltskin-browser` 并自动写入 Antigravity、Claude Code、Codex（GPT）与 Cursor 的 Skill 目录。
 - **或命令行安装**：
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **内置 12 大平台多账号快捷 CLI（`moltskin-browser site`）**：覆盖 **YouTube、X、TikTok、Instagram、LinkedIn、B站、抖音、小红书、Amazon、Reddit、GitHub、Hacker News** 共 41 条垂直命令（公开接口毫秒级直连 + 隔离窗口极速提取，支持 `--format json|md|table`，相比拉整页 DOM 省约 90% Token — 详见 [CLI 命令大全](docs/cli-reference.md) 与 [实测耗时报告](docs/platform-cli-benchmark.md)）：
+- **内置 12 大平台多账号快捷 CLI（`moltskin-browser site`）**：覆盖 **YouTube、X、TikTok、Instagram、LinkedIn、B站、抖音、小红书、Amazon、Reddit、GitHub、Hacker News** 共 41 条垂直命令（公开接口毫秒级直连 + 隔离窗口极速提取，支持 `--format json|md|table`，相比拉整页 DOM 省约 90% Token — 详见 [CLI 命令大全](../cli-reference.md) 与 [实测耗时报告](../platform-cli-benchmark.md)）：
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
   moltskin-browser site bilibili hot --limit 8 --format table
@@ -200,7 +200,7 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
 
 ### 2. MCP 服务（`mcp_server.py`）
 
-也可通过标准 MCP 协议将 **Google Antigravity、Claude Code、OpenAI Codex（GPT）、Cursor、Claude Desktop** 接入 [`mcp_server.py`](moltskin/services/core/mcp_server.py)：
+也可通过标准 MCP 协议将 **Google Antigravity、Claude Code、OpenAI Codex（GPT）、Cursor、Claude Desktop** 接入 [`mcp_server.py`](../../moltskin/services/core/mcp_server.py)：
 
 ```bash
 # Claude Code 一行接入（自动读取本地运行端口与 api.token）
@@ -263,8 +263,8 @@ with MoltskinClient() as client:
 - **项目背景与长期维护**：本项目由头部社媒运营公司 **Socialydia** 的技术负责人主导发起并长期维护，脱胎于真实多账号生产业务需求，并非一次性玩具或“野鸡魔改”。
 - **解决 Chromium Fork「跟不上上游安全更新」的行业痛点**：历史上不少开源指纹浏览器因手动合并补丁和全量编译成本过高而停更，Moltskin 从工程架构上将跟进成本降到最低：
   - **10 组正交 C++ 补丁**（每个上游文件最多仅被 1 个补丁修改），大幅降低跨大版本 Rebase 冲突；
-  - **自动化拉取与快速增量编译管线**（[`chromium/rebase_upstream.py`](chromium/rebase_upstream.py) + [`chromium/schedule_rebase.sh`](chromium/schedule_rebase.sh)）：支持定时自动拉取上游最新 Chromium 稳定版与安全补丁、自动重放补丁、基于本地编译缓存做 **Ninja 快速增量编译**（小版本安全更新数分钟即可完成构建），并自动跑完 `31/31` 项 C++ 能力探针验收；
-  - **多版本内核仓库在线切换**（[`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)）：当前已同步维护 **Chromium `159`（Stable）、`158`（Previous Stable）与 `156`（Extended Stable）** 三大主线内核，可在控制台内一键下载切换。
+  - **自动化拉取与快速增量编译管线**（[`chromium/rebase_upstream.py`](../../chromium/rebase_upstream.py) + [`chromium/schedule_rebase.sh`](../../chromium/schedule_rebase.sh)）：支持定时自动拉取上游最新 Chromium 稳定版与安全补丁、自动重放补丁、基于本地编译缓存做 **Ninja 快速增量编译**（小版本安全更新数分钟即可完成构建），并自动跑完 `31/31` 项 C++ 能力探针验收；
+  - **多版本内核仓库在线切换**（[`chromium/kernels_catalog.json`](../../chromium/kernels_catalog.json)）：当前已同步维护 **Chromium `159`（Stable）、`158`（Previous Stable）与 `156`（Extended Stable）** 三大主线内核，可在控制台内一键下载切换。
 
 ---
 
@@ -335,7 +335,7 @@ Moltskin/
 
 ## 开源协议
 
-MIT License — 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+MIT License — 详见 [LICENSE](../../LICENSE) 与 [NOTICE](../../NOTICE)。
 
 ---
 

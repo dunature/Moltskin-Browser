@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### ネイティブアンチディテクト指紋ブラウザ · ローカルファースト複数ウィンドウ AI スタジオ
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <strong>日本語</strong> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** は、独自パッチ適用済みの **Chromium `159.0.8154.59`**（**10 個の監査可能な C++ パッチ**）を基盤とするオープンソース・ローカルファーストのアンチディテクトブラウザおよびマルチウィンドウ AI 自動化スタジオです。プロファイル、Fernet 暗号化された認証情報、2FA シークレット、Cookie、AI メモリはすべてローカル（`SQLite WAL`）に保存され、**日本語・英語・中国語・スペイン語・ポルトガル語・フランス語**の 20 言語 UI を標準搭載しています。
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon（Apple 公証済み `.dmg`）**：[`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) をダウンロードし、`Applications` にドラッグして起動（設定 → 表示言語から **日本語** に切替可能）。
 - **Windows 10 / 11 x64（ポータブル `.zip`）**：[`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) を展開し、`Moltskin.exe` を起動。
-- **ソースから起動 / 詳細なアーキテクチャ・MCP リファレンス**：デフォルトの英語版 [README.md](README.md) および [docs/API.md](docs/API.md) をご参照ください。
+- **ソースから起動 / 詳細なアーキテクチャ・MCP リファレンス**：デフォルトの英語版 [README.md](../../README.md) および [docs/API.md](../API.md) をご参照ください。
 
 ## ライセンスと免責事項
 
-MIT License（[LICENSE](LICENSE)）。本プロジェクトはブラウザプライバシー工学および正当な QA・自動化研究のみを目的としており、適用される法令および第三者利用規約に違反する使用を固く禁じます。VPN やプロキシサービス自体は含まれません。
+MIT License（[LICENSE](../../LICENSE)）。本プロジェクトはブラウザプライバシー工学および正当な QA・自動化研究のみを目的としており、適用される法令および第三者利用規約に違反する使用を固く禁じます。VPN やプロキシサービス自体は含まれません。

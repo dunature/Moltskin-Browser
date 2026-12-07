@@ -2,7 +2,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### متصفح البصمة الرقمية المضاد للكشف · استوديو ذكاء اصطناعي متعدد النوافذ محلي بالكامل
@@ -11,11 +11,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -42,7 +42,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** هو متصفح مضاد للكشف (Anti-Detect) مفتوح المصدر واستوديو أتمتة بالذكاء الاصطناعي متعدد النوافذ مبني على نواة **Chromium `159.0.8154.59`** المخصصة (**10 رقعة C++ قابلة للتدقيق**). تُحفظ جميع الملفات الشخصية وكلمات المرور المشفرة بـ `Fernet` ومفاتيح 2FA وملفات تعريف الارتباط وذاكرة الذكاء الاصطناعي **محلياً بنسبة 100%** (`SQLite WAL`)، مع دعم أصلي لـ **20 لغة واجهة** بما فيها **العربية (بتخطيط كامل من اليمين إلى اليسار RTL)**.
@@ -63,10 +63,10 @@
 
 - **macOS Apple Silicon (ملف `.dmg` موثّق من Apple)**: حمّل [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) واسحبه إلى `Applications` ثم اختر **العربية** من الإعدادات.
 - **Windows 10 / 11 x64 (نسخة محمولة `.zip`)**: فك ضغط [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) وشغّل `Moltskin.exe`.
-- **التشغيل من المصدر ومرجع المعمارية / MCP الكامل**: راجع [README.md](README.md) و[docs/API.md](docs/API.md).
+- **التشغيل من المصدر ومرجع المعمارية / MCP الكامل**: راجع [README.md](../../README.md) و[docs/API.md](../API.md).
 
 ## الترخيص وإخلاء المسؤولية
 
-رخصة MIT ([LICENSE](LICENSE)). هذا المشروع مخصص حصرياً لأبحاث هندسة خصوصية المتصفحات واختبارات الجودة والأتمتة المشروعة، ولا يتضمن أي خدمات VPN أو بروكسي.
+رخصة MIT ([LICENSE](../../LICENSE)). هذا المشروع مخصص حصرياً لأبحاث هندسة خصوصية المتصفحات واختبارات الجودة والأتمتة المشروعة، ولا يتضمن أي خدمات VPN أو بروكسي.
 
 </div>

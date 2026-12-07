@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### เบราว์เซอร์ป้องกันการตรวจจับลายนิ้วมือระดับเคอร์เนล · สตูดิโอ AI หลายหน้าต่างแบบ Local-First
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** คือเบราว์เซอร์แอนตี้ดีเทกต์แบบโอเพนซอร์สและสตูดิโออัตโนมัติ AI หลายหน้าต่างที่พัฒนาบน **Chromium `159.0.8154.59`** รุ่นปรับแต่งพิเศษ (**แพตช์ C++ ที่ตรวจสอบได้ 42 รายการ**) ข้อมูลโปรไฟล์ รหัสผ่านเข้ารหัส `Fernet` รหัส 2FA คุกกี้ และหน่วยความจำ AI ทั้งหมดจัดเก็บ **ในเครื่องของคุณ 100%** (`SQLite WAL`) พร้อมรองรับอินเทอร์เฟซ **20 ภาษา** รวมถึง **ภาษาไทย** อย่างสมบูรณ์
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon (`.dmg` รับรองโดย Apple)**: ดาวน์โหลด [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg) ลากเข้า `Applications` แล้วเลือกภาษา **ไทย** ในการตั้งค่า
 - **Windows 10 / 11 x64 (แบบพกพา `.zip`)**: แตกไฟล์ [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) แล้วเปิด `Moltskin.exe`
-- **รันจากซอร์สโค้ดและเอกสารสถาปัตยกรรม / MCP**: ดูที่ [README.md](README.md) และ [docs/API.md](docs/API.md)
+- **รันจากซอร์สโค้ดและเอกสารสถาปัตยกรรม / MCP**: ดูที่ [README.md](../../README.md) และ [docs/API.md](../API.md)
 
 ## สัญญาอนุญาตและข้อจำกัดความรับผิดชอบ
 
-สัญญาอนุญาต MIT ([LICENSE](LICENSE)) โครงการนี้จัดทำขึ้นเพื่อการวิจัยวิศวกรรมความเป็นส่วนตัวของเบราว์เซอร์และระบบอัตโนมัติ/QA ที่ถูกกฎหมายเท่านั้น ไม่รวมบริการ VPN หรือพร็อกซี
+สัญญาอนุญาต MIT ([LICENSE](../../LICENSE)) โครงการนี้จัดทำขึ้นเพื่อการวิจัยวิศวกรรมความเป็นส่วนตัวของเบราว์เซอร์และระบบอัตโนมัติ/QA ที่ถูกกฎหมายเท่านั้น ไม่รวมบริการ VPN หรือพร็อกซี

@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="docs/logo-wordmark.svg" width="290" alt="Moltskin">
+  <img src="../logo-wordmark.svg" width="290" alt="Moltskin">
 </picture>
 
 ### Navigateur Anti-Détection Natif · Studio IA Multi-Fenêtres Local-First
@@ -10,11 +10,11 @@
   <a href="https://github.com/yushui2022/Moltskin/releases"><img src="https://img.shields.io/badge/Release-v0.12.0--beta-2563eb?style=flat-square" alt="Release v0.12.0-beta"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p dir="ltr">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
+  <img src="../screenshots/en/overview.png" width="100%" alt="Moltskin v0.11 Studio Overview">
 </p>
 
 **Moltskin** est un navigateur anti-détection open source et un studio d'automatisation IA multi-fenêtres basé sur **Chromium `159.0.8154.59`** (**10 patchs C++ auditables**). Tous vos profils, identifiants chiffrés via `Fernet`, secrets 2FA, Cookies et mémoires IA restent **100 % en local sur votre machine** (`SQLite WAL`), avec une interface intégrée en **20 langues** (**English, Français, Español, Português, 简体中文, 日本語**).
@@ -62,8 +62,8 @@
 
 - **macOS Apple Silicon (`.dmg` notarié par Apple)** : Téléchargez [`Moltskin-0.12.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin/releases/download/v0.12.0-beta/Moltskin-0.12.0-beta-macOS-arm64.dmg), glissez **`Moltskin`** dans **`Applications`** et sélectionnez **Français** dans *Paramètres → Langue*.
 - **Windows 10 / 11 x64 (`.zip` portable)** : Téléchargez [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extrayez l'archive et lancez **`Moltskin.exe`**.
-- **Documentation complète & SDK Python** : Consultez la documentation principale en anglais dans [README.md](README.md) et [docs/API.md](docs/API.md).
+- **Documentation complète & SDK Python** : Consultez la documentation principale en anglais dans [README.md](../../README.md) et [docs/API.md](../API.md).
 
 ## Licence & Mentions Légales
 
-MIT License ([LICENSE](LICENSE)). Développé exclusivement pour la recherche en ingénierie de confidentialité web, les tests QA multi-environnements et l'étude légitime d'automatisation. Aucun service VPN ou proxy n'est inclus.
+MIT License ([LICENSE](../../LICENSE)). Développé exclusivement pour la recherche en ingénierie de confidentialité web, les tests QA multi-environnements et l'étude légitime d'automatisation. Aucun service VPN ou proxy n'est inclus.
