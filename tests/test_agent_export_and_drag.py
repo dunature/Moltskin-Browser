@@ -127,3 +127,32 @@ def test_run_scrape_attaches_inline_screenshot_on_empty_browser_result(api, monk
     ok_out = agent._tool_run_scrape({"platform": "amazon", "action": "movers_shakers", "profile": "111"})
     assert ok_out["card"]["screenshot"] == fake_shot
     assert len(ok_out["card"]["rows"]) == 1
+    assert "diagnosis_required" not in ok_out["result"]
+
+
+def test_agent_export_data_table_and_create_profile_tools(api):
+    # 1) export_data_table produces a scrape_data card with rows for Excel/CSV/JSON/MD export
+    tbl = agent.execute_agent_tool(
+        "export_data_table",
+        {
+            "title": "Amazon Kitchen BestSellers",
+            "rows": [
+                {"rank": 1, "title": "HydroJug 40oz", "price": "31.99"},
+                {"rank": 2, "title": "Owala 24oz", "price": "27.99"},
+            ],
+            "summary": "浏览器手动采集整理",
+        },
+    )
+    assert tbl["result"]["ok"] is True
+    assert tbl["card"]["card_type"] == "scrape_data"
+    assert tbl["card"]["count"] == 2 and len(tbl["card"]["rows"]) == 2
+
+    # 2) create_profile creates a fresh isolated scraper window (and deduplicates names)
+    c1 = agent.execute_agent_tool("create_profile", {"name": "AI 新建采集窗", "module": "scraper"})
+    assert c1["result"]["ok"] is True
+    p1 = c1["result"]["profile"]
+    assert p1["name"] == "AI 新建采集窗"
+    assert c1["profile"]["id"] == p1["id"]
+
+    c2 = agent.execute_agent_tool("create_profile", {"name": "AI 新建采集窗", "module": "scraper"})
+    assert c2["result"]["profile"]["name"] == "AI 新建采集窗-2"

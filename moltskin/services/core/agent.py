@@ -169,6 +169,8 @@ READ_ONLY_TOOLS = frozenset(
         "load_skill",
         "search_scrape_endpoints",
         "run_scrape",
+        "export_data_table",
+        "create_profile",
     }
 )
 
@@ -1388,6 +1390,47 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "export_data_table",
+            "description": "将任意结构化数据渲染为对话内的交互式数据卡片，提供表格预览、JSON 视图以及一键导出 Excel (.xlsx) / CSV / JSON / Markdown 文件。无论数据来自 run_scrape、run_browser_steps 手动抓取还是你的整理汇总，只要用户需要表格、Excel、CSV 或 JSON 导出，必须调用此工具（切勿回复无法生成 .xlsx 或只贴纯文本 CSV）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "数据表标题 / 导出文件名前缀，例如 Amazon_Kitchen_BestSellers"},
+                    "rows": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "结构化数据行列表，每行是一个键值对字典（列名 -> 值）",
+                    },
+                    "summary": {"type": "string", "description": "可选：数据来源或简要说明"},
+                },
+                "required": ["title", "rows"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_profile",
+            "description": "由 AI 自动创建一个全新的独立指纹浏览器窗口（自动开启 Canvas/Audio 指纹噪声隔离，默认归入指定模块），适用于当前窗口被风控/地区受限或用户希望用干净新窗口执行采集/操作时。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "新窗口名称，例如 亚马逊采集-新窗"},
+                    "module": {
+                        "type": "string",
+                        "enum": ["scraper", "social", "ai_web", "ecommerce"],
+                        "description": "所属模块，默认 scraper（数据采集）",
+                    },
+                    "startup_url": {"type": "string", "description": "可选：窗口启动页网址"},
+                    "allow_collect": {"type": "boolean", "description": "是否同时允许直接用于数据采集（默认 true）"},
+                },
+                "required": ["name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "launch_profile",
             "description": "在后台静默启动单个指定的指纹浏览器环境，并将实时画面回传到控制台内嵌小窗口（保持后台不动，不跳到前台覆盖控制台）。",
             "parameters": {
@@ -1903,7 +1946,8 @@ def build_scoped_llm_messages(
         ctx_blocks.append(
             "## 全局能力说明\n"
             "- 你默认掌握 Moltskin 全部业务模块（基础指纹窗口、社媒运营、数据采集 / 211 个采集接口、跨境电商、AI 网页）的能力，无需用户手动切换或拖入模块即可直接调度。\n"
-            "- 调用 `run_scrape` 成功后，界面会自动渲染「本次调用 + 表格/JSON 预览 + 一键导出 Excel/CSV/JSON/Markdown」卡片，因此回复时给出清晰结论与亮点摘要即可，不必粘贴冗长原始 JSON。"
+            "- 调用 `run_scrape` 成功后，界面会自动渲染「本次调用 + 表格/JSON 预览 + 一键导出 Excel/CSV/JSON/Markdown」卡片；如果是通过 `run_browser_steps` 手动读取或自行整理的数据，且用户需要表格 / Excel / CSV / JSON 导出，**务必调用 `export_data_table(title, rows)` 生成一键导出卡片**，绝不要回复「无法生成 .xlsx」。\n"
+            "- 当采集返回 0 条或触发风控/验证/地区限制时（界面已自动附上现场截图）：先结合页面标题、URL 与状态分析原因（是否窗口被风控、IP 地区受限、需要登录或验证码），不要盲目用同一窗口重试，而是明确提供 3 个选择让用户决定：① 换一个已有窗口重试；② 由你调用 `create_profile` 生成一个全新独立指纹窗口再试；③ 用户自行打开该窗口处理（如切地区、登录或过验证）后再继续。"
         )
     except Exception:  # noqa: BLE001 - skill catalog must never break chat
         pass
@@ -2187,6 +2231,11 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         return ("检索采集接口", " · ".join(bits) or "全部", None)
     if tool_name == "run_scrape":
         return (f"运行采集 · {args.get('platform', '')}/{args.get('action', '')}", str(args.get("query") or "")[:72], None)
+    if tool_name == "export_data_table":
+        rows = args.get("rows") if isinstance(args.get("rows"), list) else []
+        return (f"生成数据表 · {args.get('title', '数据导出')}", f"共 {len(rows)} 条 · 支持 Excel / CSV / JSON / MD", None)
+    if tool_name == "create_profile":
+        return (f"新建独立指纹窗口 · {args.get('name', '新窗口')}", f"模块：{args.get('module') or 'scraper'}", None)
     if tool_name == "read_window_memory":
         return (f"读取窗口独立记忆 · {p_tag}", "", prof)
     if tool_name == "save_window_memory":
@@ -2601,9 +2650,18 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
             "rows": card_rows,
             "raw": res,
         }
+    if blocked or not card_rows:
+        compact["diagnosis_required"] = True
+        compact["next"] = (
+            "页面已打开但未抓到数据（已自动在对话卡片附上现场截图）。请不要盲目用同一窗口重试："
+            "先分析可能原因（如窗口指纹/IP被风控、地区/语言限制、登录墙/验证码或页面结构变化），"
+            "然后明确询问用户下一步选哪一项：① 切换其他已有窗口重试；② 由 AI 调用 create_profile 新建一个独立指纹的干净窗口再试；③ 用户自己打开该窗口查看/处理后再继续。"
+        )
+    prof_brief = _strip_dir(_profile_brief(res_pid)) if res_pid else None
     return {
         "result": compact,
         "summary": ("触发登录墙/限流，已停止" if blocked else f"采集完成：{res.get('count', len(items))} 条 · {res.get('mode', '')} · {res.get('elapsed_ms', 0)}ms"),
+        "profile": prof_brief,
         "preview_image": preview_img,
         "window_frames": [],
         "card": scrape_card,
@@ -2656,6 +2714,86 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if tool_name == "run_scrape":
         return _tool_run_scrape(args)
+
+    if tool_name == "export_data_table":
+        title = str(args.get("title") or "Moltskin 数据表").strip()[:80]
+        raw_rows = args.get("rows") if isinstance(args.get("rows"), list) else []
+        rows = [r if isinstance(r, dict) else {"value": r} for r in raw_rows[:500]]
+        summary_txt = str(args.get("summary") or "").strip()
+        if not rows:
+            return {
+                "result": {"ok": False, "error": "rows 不能为空，请传入至少 1 条结构化数据行"},
+                "summary": "生成表格失败：数据为空",
+                "preview_image": None,
+                "window_frames": [],
+                "card": None,
+            }
+        card = {
+            "card_type": "scrape_data",
+            "title": title,
+            "endpoint": title,
+            "query": summary_txt,
+            "profile": "",
+            "mode": "agent_table",
+            "elapsed_ms": 0,
+            "count": len(rows),
+            "blocked": False,
+            "rows": rows,
+            "raw": rows,
+        }
+        return {
+            "result": {"ok": True, "title": title, "count": len(rows), "formats": ["xlsx", "csv", "json", "md"]},
+            "summary": f"已生成可导出数据表：{len(rows)} 条（支持 Excel / CSV / JSON / MD）",
+            "preview_image": None,
+            "window_frames": [],
+            "card": card,
+        }
+
+    if tool_name == "create_profile":
+        from . import main as _main
+        from . import scraper_ops
+
+        base_name = str(args.get("name") or "AI 采集窗口").strip()[:80] or "AI 采集窗口"
+        mod = str(args.get("module") or "scraper").strip().lower()
+        if mod not in db.PROFILE_MODULES:
+            mod = "scraper"
+        startup_url = str(args.get("startup_url") or "").strip()
+        allow_collect = bool(args.get("allow_collect", True))
+
+        # Auto-deduplicate name if it already exists
+        with db.session() as conn:
+            existing = {str(r["name"]).strip() for r in conn.execute("SELECT name FROM profiles").fetchall()}
+        final_name = base_name
+        idx = 2
+        while final_name in existing:
+            final_name = f"{base_name}-{idx}"
+            idx += 1
+
+        new_req = _main.NewProfile(
+            name=final_name,
+            engine="chromium",
+            module=mod,
+            chromium_canvas_noise=True,
+            chromium_audio_noise=True,
+            startup_page="custom" if startup_url else "blank",
+            startup_urls=[startup_url] if startup_url else [],
+            remark="由 AI 助手自动生成的独立指纹窗口",
+        )
+        created = _main.create_profile(new_req)["data"]
+        if mod == "scraper" and allow_collect:
+            try:
+                scraper_ops.set_collect_window({"profile_id": created["id"], "policy": "allow"})
+            except Exception:  # noqa: BLE001
+                pass
+        brief = _strip_dir(_profile_brief(created["id"]))
+        return {
+            "result": {"ok": True, "profile": brief},
+            "summary": f"已创建新窗口：#{brief['seq']} {brief['name']}（{mod}）" if brief else f"已创建新窗口：{final_name}",
+            "profile": brief,
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
 
     if tool_name == "read_window_memory":
         pid = str(args["profile_id"])
@@ -5084,6 +5222,7 @@ class AgentOrchestrator:
                             "ok": True,
                             "result": out["result"],
                             "summary": out["summary"],
+                            "profile": out.get("profile"),
                             "preview_image": out.get("preview_image"),
                             "window_frames": out.get("window_frames") or [],
                             "cursors": out.get("cursors") or {},
@@ -5113,7 +5252,7 @@ class AgentOrchestrator:
                             "ok": single_out["ok"],
                             "title": m0["title"],
                             "summary": single_out["summary"],
-                            "profile": m0["public_prof"],
+                            "profile": single_out.get("profile") or m0["public_prof"],
                             "preview_image": single_out["preview_image"],
                             "window_frames": single_out["window_frames"],
                             "cursors": single_out["cursors"],
@@ -5142,7 +5281,7 @@ class AgentOrchestrator:
                                     "ok": item_out["ok"],
                                     "title": mw["title"],
                                     "summary": item_out["summary"],
-                                    "profile": mw["public_prof"],
+                                    "profile": item_out.get("profile") or mw["public_prof"],
                                     "preview_image": item_out["preview_image"],
                                     "window_frames": item_out["window_frames"],
                                     "cursors": item_out["cursors"],

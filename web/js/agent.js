@@ -746,11 +746,11 @@ function clearAllAiActing() {
 }
 
 function upsertMonitorFrame(prof, imgDataUrl) {
-  if (!prof?.id && !imgDataUrl) return;
-  const pid = prof?.id || "default";
+  if (!prof?.id) return;
+  const pid = prof.id;
   const prev = agentState.windowFrames.get(pid);
   agentState.windowFrames.set(pid, {
-    profile: prof || prev?.profile || { id: pid, seq: 1, name: "当前窗口" },
+    profile: prof || prev?.profile,
     preview_image: imgDataUrl || prev?.preview_image || "",
   });
   if (!agentState.activeMonitorPid || !agentState.windowFrames.has(agentState.activeMonitorPid)) {
@@ -2703,7 +2703,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
           if (ev.card) {
             botContainer.appendChild(renderStructuredCard(ev.card));
           }
-          if (["launch_profile", "batch_launch_profiles", "batch_dispatch_windows", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
+          if (["create_profile", "launch_profile", "batch_launch_profiles", "batch_dispatch_windows", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
             refresh({ silent: true }).catch(() => {});
           }
         } else if (ev.type === "confirm_required") {
