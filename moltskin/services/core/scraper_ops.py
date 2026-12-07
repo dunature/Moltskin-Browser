@@ -2328,7 +2328,7 @@ class _DirectSiteSession:
 COLLECT_WINDOW_SETTING = "agent_scrape_window"  # last window actually used; preselected in the agent's card
 COLLECT_POLICY_SETTING = "scrape_window_policies"  # {profile_id: "allow" | "deny"}; absent = "ask"
 COLLECT_WINDOW_NAME = "数据采集"
-COLLECT_POLICIES = ("ask", "allow", "deny")
+COLLECT_POLICIES = ("ask", "allow", "default", "deny")
 
 
 def get_collect_policies() -> dict[str, str]:
@@ -2376,6 +2376,8 @@ def get_collect_window() -> dict[str, Any]:
         )
     allowed = [c for c in candidates if c["policy"] == "allow"]
     primary = next((c for c in allowed if last in (str(c["name"]).lower(), str(c["id"]).lower())), None) or (allowed[0] if allowed else None)
+    for c in candidates:
+        c["is_default"] = bool(primary is not None and c["id"] == primary["id"])
     return {
         "selected": primary,  # the window used silently when several are allowed: last used, else the first
         "allowed": allowed,
@@ -2419,18 +2421,28 @@ def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
     if not pid:
         raise ValueError("请指定窗口 profile_id")
     if policy not in COLLECT_POLICIES:
-        raise ValueError("policy 只能是 ask / allow / deny")
-    match = next((c for c in get_collect_window()["candidates"] if c["id"] == pid), None)
+        raise ValueError("policy 只能是 ask / allow / default / deny")
+    current = get_collect_window()
+    match = next((c for c in current["candidates"] if c["id"] == pid), None)
     if match is None:
         raise ValueError("该窗口不存在，或已开启店铺防关联保护，不能作为采集窗口")
     policies = get_collect_policies()
     if policy == "ask":
         policies.pop(pid, None)
+    elif policy == "default":
+        policies[pid] = "allow"
     else:
         policies[pid] = policy
     db.set_setting(COLLECT_POLICY_SETTING, policies)
-    if policy == "allow":
+    if policy == "default":
         db.set_setting(COLLECT_WINDOW_SETTING, match["name"])
+    elif policy == "allow":
+        if not current.get("selected"):
+            db.set_setting(COLLECT_WINDOW_SETTING, match["name"])
+    else:
+        cur_win = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip().lower()
+        if cur_win in (str(match["id"]).lower(), str(match["name"]).lower()):
+            db.set_setting(COLLECT_WINDOW_SETTING, "")
     return get_collect_window()
 
 

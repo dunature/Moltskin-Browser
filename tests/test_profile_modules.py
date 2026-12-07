@@ -182,6 +182,24 @@ def test_default_module_presets_seed_without_duplicating_existing_platforms(api)
     assert all(p["store_guard_enabled"] is True for p in ecom_presets)
 
 
+def test_collect_window_default_policy_promotes_and_switches_exclusively(api):
+    a = _make(api, "采集窗A", module="scraper")
+    b = _make(api, "采集窗B", module="scraper")
+
+    r1 = api.put("/api/v1/scraper-ops/collect-window", json={"profile_id": a["id"], "policy": "default"}).json()["data"]
+    assert r1["selected"]["id"] == a["id"]
+    cands1 = {c["id"]: c for c in r1["candidates"]}
+    assert cands1[a["id"]]["is_default"] is True and cands1[a["id"]]["policy"] == "allow"
+    assert cands1[b["id"]]["is_default"] is False
+
+    # Promote B to default -> B becomes selected/is_default, A remains allow but not default
+    r2 = api.put("/api/v1/scraper-ops/collect-window", json={"profile_id": b["id"], "policy": "default"}).json()["data"]
+    assert r2["selected"]["id"] == b["id"]
+    cands2 = {c["id"]: c for c in r2["candidates"]}
+    assert cands2[b["id"]]["is_default"] is True and cands2[b["id"]]["policy"] == "allow"
+    assert cands2[a["id"]]["is_default"] is False and cands2[a["id"]]["policy"] == "allow"
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 

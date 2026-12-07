@@ -4913,10 +4913,16 @@
 
   /* ---------------- 采集窗口：每个窗口一个采集权限 ---------------- */
   let collect = null;
-  const POLICY_LABEL = { ask: "使用前询问", allow: "允许完全使用", deny: "拒绝作为采集窗口" };
+  const POLICY_LABEL = {
+    default: "作为默认且允许完全使用",
+    ask: "使用前询问",
+    allow: "允许完全使用",
+    deny: "拒绝作为采集窗口",
+  };
 
   function policySelect(p) {
-    const cur = collect?.candidates?.find((c) => c.id === p.id)?.policy || "ask";
+    const cand = collect?.candidates?.find((c) => c.id === p.id);
+    const cur = cand?.is_default ? "default" : (cand?.policy || "ask");
     const opts = Object.entries(POLICY_LABEL).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${v}</option>`).join("");
     return `<select class="select pick-select policy-${cur}" data-sw-policy="${esc(p.id)}" data-sw-ops="${isOpsWindow(p) ? "1" : ""}" data-sw-prev="${cur}" aria-label="采集权限">${opts}</select>`;
   }
@@ -4933,12 +4939,13 @@
     const allList = state.profiles
       .filter((p) => candMap.has(p.id))
       .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
-    const defaultProf = allList.find((p) => candMap.get(p.id)?.is_default_clean) || null;
+    const defaultProf = allList.find((p) => candMap.get(p.id)?.is_default) || null;
     const otherList = defaultProf ? allList.filter((p) => p.id !== defaultProf.id) : allList;
 
     const hero = $("swDefaultCard");
     if (hero) {
       if (defaultProf) {
+        const isClean = Boolean(candMap.get(defaultProf.id)?.is_default_clean);
         const opens = Number(defaultProf.open_count || 0);
         const lastUsed = defaultProf.last_opened_at ? relTime(defaultProf.last_opened_at) : "尚未使用";
         hero.hidden = false;
@@ -4946,14 +4953,14 @@
           <div class="card rw-card sw-default-card">
             <div class="rw-toolbar">
               <strong>默认采集窗口</strong>
-              <span class="sw-default-badge">默认免登录</span>
-              <span class="muted sw-default-sub">无需账号密码 · AI 助手与采集接口可直接调用</span>
+              <span class="sw-default-badge">${isClean ? "默认免登录" : "优先调用"}</span>
+              <span class="muted sw-default-sub">${isClean ? "无需账号密码 · AI 助手与采集接口优先直接调用" : "优先在此窗口直接调用数据采集，不再询问"}</span>
               <span class="muted" style="margin-left:auto;font-size:12px">打开 ${opens} 次 · ${esc(lastUsed)}</span>
             </div>
             <div class="list-scroll">
               <table class="grid rw-table">
-                <caption class="sr-only">默认免登录采集窗口</caption>
-                <thead><tr>${roleThead(330)}</tr></thead>
+                <caption class="sr-only">默认采集窗口</caption>
+                <thead><tr>${roleThead(360)}</tr></thead>
                 <tbody>${roleRow(defaultProf, `${policySelect(defaultProf)}${openBtn(defaultProf)}<button class="icon-btn" data-menu="${esc(defaultProf.id)}" aria-label="更多操作">${icon("more")}</button>`)}</tbody>
               </table>
             </div>
@@ -4968,7 +4975,7 @@
     const denyN = collect.candidates.filter((c) => c.policy === "deny").length;
     if ($("swListTitle")) $("swListTitle").textContent = defaultProf ? "其他可选窗口" : "可选窗口";
     $("swCount").textContent = `共 ${allList.length} 个窗口 · 允许 ${allowN} · 拒绝 ${denyN}`;
-    $("swHead").innerHTML = roleThead(330);
+    $("swHead").innerHTML = roleThead(360);
     $("swRows").innerHTML = otherList.length
       ? otherList.map((p) => roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`)).join("")
       : `<tr><td colspan="9" class="panel-empty">${defaultProf ? "暂无其他采集窗口；可点右上角「新建采集窗口」添加更多备用窗口" : "还没有可用窗口，点右上角新建采集窗口"}</td></tr>`;
@@ -5005,7 +5012,7 @@
     const sel = e.target.closest("[data-sw-policy]");
     if (!sel) return;
     const policy = sel.value;
-    if (policy === "allow" && sel.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口。设为「允许完全使用」后，助手采集时会直接使用它已登录的账号，不再询问，可能增加账号风控风险。确定吗？")) {
+    if ((policy === "allow" || policy === "default") && sel.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口。设为允许后，助手采集时会直接使用它已登录的账号，不再询问，可能增加账号风控风险。确定吗？")) {
       sel.value = sel.dataset.swPrev || "ask";
       return;
     }
