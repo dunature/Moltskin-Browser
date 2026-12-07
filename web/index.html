@@ -154,8 +154,8 @@
           <span class="count" id="navWindows" hidden>0</span>
         </a>
         <a class="nav-item" href="#/groups" data-page="groups">
-          <svg class="i"><use href="#i-folder"/></svg><span>分组管理</span>
-          <span class="count" id="navGroups" hidden>0</span>
+          <svg class="i"><use href="#i-folder"/></svg><span>所属模块</span>
+          <span class="count" id="navGroups" hidden title="还没选择所属模块的窗口数">0</span>
         </a>
         <a class="nav-item" href="#/proxies" data-page="proxies">
           <svg class="i"><use href="#i-globe"/></svg><span>代理 IP</span>
@@ -357,7 +357,7 @@
               <option value="name">窗口名称</option>
               <option value="remark">备注</option>
               <option value="proxy">代理 IP</option>
-              <option value="group">分组</option>
+              <option value="group">所属模块</option>
             </select>
             <select class="select" id="searchOp" style="width:96px" aria-label="匹配方式">
               <option value="contains">包含</option>
@@ -366,7 +366,7 @@
             </select>
           </div>
           <div class="field-row filter-pickers" id="filterPickers">
-            <button class="btn" id="groupFilterBtn"><svg class="i"><use href="#i-folder"/></svg>分组</button>
+            <button class="btn" id="groupFilterBtn"><svg class="i"><use href="#i-folder"/></svg>所属模块</button>
           </div>
           <span id="filterChips" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"></span>
         </div>
@@ -377,7 +377,7 @@
           <button class="btn small" data-batch="launch"><svg class="i"><use href="#i-play"/></svg>打开</button>
           <button class="btn small" data-batch="stop"><svg class="i"><use href="#i-stop"/></svg>关闭</button>
           <button class="btn small" data-batch="warmup"><svg class="i"><use href="#i-cookie"/></svg>自动养号</button>
-          <button class="btn small" data-batch="move">移动分组</button>
+          <button class="btn small" data-batch="move">设置所属模块</button>
           <button class="btn small" data-batch="export">导出</button>
           <button class="btn small" data-batch="trash"><svg class="i"><use href="#i-trash"/></svg>移入回收站</button>
           <button class="btn small ghost" data-batch="clear">取消选择</button>
@@ -411,18 +411,22 @@
       </div>
     </section>
 
-    <!-- ============ 分组 ============ -->
+    <!-- ============ 所属模块（窗口归属）+ 分组（高级） ============ -->
     <section class="page" id="page-groups" data-page="groups">
       <header class="page-head">
         <div class="page-title">
-          <h1>分组管理</h1>
-          <p>按业务线、平台赛道或团队矩阵归类浏览器环境，支持一键筛选与批量迁移</p>
+          <h1>所属模块</h1>
+          <p>每个窗口新建时都要选择所属模块；各模块页面只显示属于自己的窗口</p>
         </div>
         <div class="head-actions">
-          <button class="btn primary" id="newGroupBtn"><svg class="i"><use href="#i-plus"/></svg>新建分组</button>
+          <button class="btn primary" type="button" id="moduleNewWindowBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建窗口</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
+        <div class="module-cards" id="moduleCards"></div>
+        <h2 class="module-sub-title">分组（高级）</h2>
+        <p class="muted module-sub-hint">分组仍用于定时任务、扩展挂载与书签预设，和所属模块互不影响。</p>
+        <div class="module-group-actions"><button class="btn" id="newGroupBtn"><svg class="i"><use href="#i-plus"/></svg>新建分组</button></div>
         <section class="quota in-scroll" id="groupsQuota" aria-label="分组统计概览"></section>
         <div class="card group-card">
           <div class="group-toolbar">
@@ -3474,8 +3478,9 @@
           <summary><strong>基本信息</strong><span class="editor-summary" id="fBasicSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
           <div class="editor-fields">
             <div class="field full"><label for="fName">窗口名称 <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="fName" required aria-describedby="fNameError" placeholder="例如：店铺-菲律宾-01" data-initial-focus><span id="fNameError" class="hint field-error" hidden></span></div>
-            <div class="field"><label for="fGroup">分组</label>
-              <div class="field-row"><select class="select" id="fGroup"><option value="">未分组</option></select><button class="btn" type="button" id="newGroupInline">新建</button></div>
+            <div class="field full"><label id="fModuleLabel">所属模块（支持多选） <span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="module-check-grid" id="fModule" role="group" aria-labelledby="fModuleLabel" aria-describedby="fModuleHint"></div>
+              <span class="hint" id="fModuleHint">决定这个窗口出现在哪些模块里，可多选，新建时至少选 1 个</span>
             </div>
             <div class="field full"><label for="fRemark">备注</label><input class="input" id="fRemark" placeholder="可选"></div>
           </div>
@@ -3800,7 +3805,9 @@
       <div class="field"><label for="bHeadless">启动方式</label>
         <select class="select" id="bHeadless"><option value="0">有头（显示窗口）</option><option value="1">无头（后台）</option></select>
       </div>
-      <div class="field"><label for="bGroup">分组</label><select class="select" id="bGroup"><option value="">未分组</option></select></div>
+      <div class="field full"><label id="bModuleLabel">所属模块（支持多选） <span class="required-mark" aria-hidden="true">*</span></label>
+        <div class="module-check-grid" id="bModule" role="group" aria-labelledby="bModuleLabel"></div>
+      </div>
       <div class="field"><label for="bProxy">窗口代理</label><select class="select" id="bProxy" aria-describedby="bProxyHint"><option value="">不使用代理</option></select><span class="hint" id="bProxyHint"></span></div>
       <div class="field"><label for="bStartupPage">启动页面</label>
         <select class="select" id="bStartupPage" aria-describedby="bDashboardHint">
@@ -4312,7 +4319,11 @@
   <div class="modal" style="width:420px">
     <div class="head"><span id="chooseTitle">选择</span><button class="x" data-close="chooseMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="body single">
-      <div class="field"><label id="chooseLabel" for="chooseSelect">选项</label><select class="select" id="chooseSelect"></select></div>
+      <div class="field">
+        <label id="chooseLabel" for="chooseSelect">选项</label>
+        <select class="select" id="chooseSelect"></select>
+        <div class="choose-multi-list" id="chooseMulti" hidden></div>
+      </div>
       <div class="field" id="chooseExtra" style="margin-top:8px;display:none"><label for="chooseInput">新分组名称</label><input class="input" id="chooseInput" placeholder="留空则使用所选分组"></div>
     </div>
     <div class="foot">

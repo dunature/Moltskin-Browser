@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS groups (
   updated_at  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS profile_modules (
+  profile_id  TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  module      TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS proxies (
   id              TEXT PRIMARY KEY,
   name            TEXT NOT NULL,
@@ -638,6 +643,7 @@ def init_db() -> None:
             )
         ensure_default_groups(conn)
         ensure_default_social_profiles(conn)
+        ensure_profile_modules(conn)
 
 
 DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
@@ -750,6 +756,67 @@ DEFAULT_STARTER_SOCIAL_PROFILES: tuple[dict[str, Any], ...] = (
         "remark": "Telegram 订阅频道与群组广播环境",
     },
 )
+
+
+PROFILE_MODULES: tuple[str, ...] = ("social", "ai_web", "ecommerce", "scraper")
+_MODULE_SOCIAL = {"x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest"}
+_MODULE_AI = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
+_MODULE_SHOP = {"amazon", "tiktok_shop", "shopify", "shopee", "temu", "ebay", "etsy", "walmart"}
+
+
+def parse_profile_modules(raw: str | Iterable[str] | None) -> list[str]:
+    """Normalize a single module key, comma-separated string, or list into canonical order."""
+    if raw is None:
+        return []
+    tokens: list[str] = []
+    if isinstance(raw, str):
+        tokens = [part.strip().lower() for part in raw.split(",") if part.strip()]
+    else:
+        for item in raw:
+            for part in str(item or "").split(","):
+                tok = part.strip().lower()
+                if tok:
+                    tokens.append(tok)
+    invalid = [tok for tok in tokens if tok not in PROFILE_MODULES]
+    if invalid:
+        raise ValueError(f"所属模块只能包含 {', '.join(PROFILE_MODULES)}，无效值：{', '.join(invalid)}")
+    chosen = set(tokens)
+    return [m for m in PROFILE_MODULES if m in chosen]
+
+
+def format_profile_modules(raw: str | Iterable[str] | None) -> str:
+    return ",".join(parse_profile_modules(raw))
+
+
+def infer_profile_module(name: str, platforms: str, username: str, group_name: str, store_guard: bool) -> str:
+    """Best-effort module for a window that predates the 所属模块 field ("" when nothing matches)."""
+    plats = {p.strip().lower() for p in (platforms or "").split(",") if p.strip()}
+    label = f"{name} {group_name}".lower()
+    if store_guard or plats & _MODULE_SHOP or "电商" in label or "店铺" in label:
+        return "ecommerce"
+    if plats & _MODULE_AI or label.startswith("ai ") or "防封稳定" in label:
+        return "ai_web"
+    if str(name).lower().startswith("cli-") or name == "数据采集" or "采集" in group_name:
+        return "scraper"
+    if plats & _MODULE_SOCIAL or username:
+        return "social"
+    return ""
+
+
+def ensure_profile_modules(conn: sqlite3.Connection) -> int:
+    """Give every window that has no 所属模块 row one (inferred). Idempotent; never overwrites a user's choice."""
+    rows = conn.execute(
+        "SELECT p.id, p.name, p.social_platform, p.account_username, p.store_guard_enabled, g.name AS group_name "
+        "FROM profiles p LEFT JOIN groups g ON g.id = p.group_id "
+        "WHERE p.id NOT IN (SELECT profile_id FROM profile_modules)"
+    ).fetchall()
+    for r in rows:
+        module = infer_profile_module(
+            r["name"] or "", r["social_platform"] or "", r["account_username"] or "",
+            r["group_name"] or "", bool(r["store_guard_enabled"]),
+        )
+        conn.execute("INSERT OR IGNORE INTO profile_modules(profile_id, module) VALUES (?, ?)", (r["id"], module))
+    return len(rows)
 
 
 def ensure_default_groups(conn: sqlite3.Connection, *, force: bool = False) -> int:

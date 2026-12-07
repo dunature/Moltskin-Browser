@@ -1,0 +1,101 @@
+"""所属模块：新增窗口选择模块、各模块只看到自己的窗口、旧窗口自动归类。"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from moltskin.services.core import db, main
+from moltskin.services.core.security import get_token
+
+
+@pytest.fixture
+def api(data_dir):
+    db.init_db()
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        yield client
+
+
+def _make(api, name, **extra):
+    r = api.post("/api/v1/profiles", json={"name": name, "headless": True, **extra})
+    r.raise_for_status()
+    return r.json()["data"]
+
+
+def test_module_is_saved_returned_filterable_and_validated(api):
+    a = _make(api, "社媒甲", module="social")
+    b = _make(api, "采集乙", module="scraper")
+    c = _make(api, "未选丙")
+    d = _make(api, "双模块丁", modules=["scraper", "social"])
+    assert (a["module"], b["module"], c["module"], d["module"]) == ("social", "scraper", "", "social,scraper")
+    assert (a["modules"], b["modules"], c["modules"], d["modules"]) == (["social"], ["scraper"], [], ["social", "scraper"])
+
+    items = {p["name"]: p["modules"] for p in api.get("/api/v1/profiles?page_size=200").json()["data"]["items"]}
+    assert items == {"社媒甲": ["social"], "采集乙": ["scraper"], "未选丙": [], "双模块丁": ["social", "scraper"]}
+
+    assert api.post("/api/v1/profiles", json={"name": "坏模块", "headless": True, "module": "nope"}).status_code == 422
+    assert api.post("/api/v1/profiles", json={"name": "坏多选", "headless": True, "modules": ["social", "nope"]}).status_code == 422
+
+    # module-only PATCH must persist (both single string and multi-select list)
+    patched = api.patch(f"/api/v1/profiles/{c['id']}", json={"modules": ["ecommerce", "scraper"]}).json()["data"]
+    assert patched["module"] == "ecommerce,scraper"
+    assert patched["modules"] == ["ecommerce", "scraper"]
+    assert api.get(f"/api/v1/profiles/{c['id']}").json()["data"]["modules"] == ["ecommerce", "scraper"]
+    assert api.patch(f"/api/v1/profiles/{c['id']}", json={"module": "bogus"}).status_code == 422
+
+
+def test_batch_module_move_and_duplicate_keeps_module(api):
+    a = _make(api, "批量一", module="social")
+    b = _make(api, "批量二", module="social")
+    res = api.post("/api/v1/profiles/batch", json={"action": "module", "ids": [a["id"], b["id"]], "modules": ["ai_web", "scraper"]}).json()["data"]
+    assert res["ok"] == 2 and res["failed"] == 0
+    assert {api.get(f"/api/v1/profiles/{p['id']}").json()["data"]["module"] for p in (a, b)} == {"ai_web,scraper"}
+    assert api.post("/api/v1/profiles/batch", json={"action": "module", "ids": [a["id"]], "module": "zzz"}).status_code == 422
+
+    dup = api.post(f"/api/v1/profiles/{a['id']}/duplicate").json()["data"]
+    assert dup["modules"] == ["ai_web", "scraper"]
+
+
+def test_existing_windows_are_classified_once_and_choices_survive(api):
+    # simulate windows created before the field existed: rows without a profile_modules entry
+    shop = _make(api, "旧店铺", social_platform="amazon")
+    _make(api, "旧AI窗", social_platform="chatgpt")
+    _make(api, "旧社媒", social_platform="tiktok", account_username="@u")
+    plain = _make(api, "旧普通")
+    _make(api, "cli-bilibili")
+    with db.session() as conn:
+        conn.execute("DELETE FROM profile_modules")
+        conn.execute("UPDATE profiles SET store_guard_enabled=1 WHERE id=?", (shop["id"],))
+        assert db.ensure_profile_modules(conn) == 5
+        # the user later changes one: a second pass must not overwrite it
+        conn.execute("UPDATE profile_modules SET module='scraper' WHERE profile_id=?", (plain["id"],))
+        assert db.ensure_profile_modules(conn) == 0
+
+    mods = {p["name"]: p["module"] for p in api.get("/api/v1/profiles?page_size=200").json()["data"]["items"]}
+    assert mods == {"旧店铺": "ecommerce", "旧AI窗": "ai_web", "旧社媒": "social", "旧普通": "scraper", "cli-bilibili": "scraper"}
+
+
+def test_collect_window_only_lists_scraper_module_windows(api):
+    s = _make(api, "采集窗", module="scraper")
+    both = _make(api, "社媒兼采集", modules=["social", "scraper"])
+    _make(api, "社媒窗", module="social")
+    _make(api, "无模块窗")
+    cands = api.get("/api/v1/scraper-ops/collect-window").json()["data"]["candidates"]
+    assert [c["id"] for c in cands] == [s["id"], both["id"]]
+    # the seq shown matches the global window numbering (4 windows, scraper ones are #1 and #2)
+    assert [c["seq"] for c in cands] == [1, 2]
+    made = api.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True}).json()["data"]
+    shared = next(c for c in made["candidates"] if c["name"] == "数据采集")
+    assert api.get(f"/api/v1/profiles/{shared['id']}").json()["data"]["modules"] == ["scraper"]
+
+
+def test_module_ui_wiring_in_static_assets():
+    from moltskin.services.core import config
+
+    html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="fModule"' in html and 'id="bModule"' in html and 'id="fGroup"' not in html
+    assert 'id="chooseMulti"' in html
+    assert "<span>所属模块</span>" in html and 'id="moduleCards"' in html
+    js = (config.WEB_DIR / "js" / "profiles.js").read_text(encoding="utf-8")
+    core_js = (config.WEB_DIR / "js" / "core.js").read_text(encoding="utf-8")
+    assert "请至少选择 1 个所属模块" in js and "profileModulesOf" in core_js and "defaultNewWindowModule" in core_js

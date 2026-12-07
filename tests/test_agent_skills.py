@@ -241,7 +241,7 @@ def test_chat_shows_window_card_before_scraping_and_reuses_choice_in_conversatio
     monkeypatch.setattr(side_agent, "stream_deepseek_completion", fake_stream)
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
         client.put("/api/v1/agent/config", json={"api_key": "sk-scrape-card-test-0001", "model": "deepseek-chat", "mode": "auto"}).raise_for_status()
-        pid = client.post("/api/v1/profiles", json={"name": "我的采集号", "headless": True}).raise_for_status().json()["data"]["id"]
+        pid = client.post("/api/v1/profiles", json={"name": "我的采集号", "headless": True, "module": "scraper"}).raise_for_status().json()["data"]["id"]
 
         chat = client.post("/api/v1/agent/chat", json={"message": "采集 tiktok ai", "mode": "auto", "workspace": "social"})
         events = _parse_sse(chat.text)
@@ -324,7 +324,7 @@ def test_chat_with_allowed_window_scrapes_without_card(data_dir, monkeypatch):
     monkeypatch.setattr(side_agent, "stream_deepseek_completion", lambda messages, *, model, api_key, cancel_event: iter([{"type": "_assistant_done", "message": next(script)}]))
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
         client.put("/api/v1/agent/config", json={"api_key": "sk-scrape-card-test-0003", "model": "deepseek-chat", "mode": "auto"}).raise_for_status()
-        pid = client.post("/api/v1/profiles", json={"name": "放心用", "headless": True}).raise_for_status().json()["data"]["id"]
+        pid = client.post("/api/v1/profiles", json={"name": "放心用", "headless": True, "module": "scraper"}).raise_for_status().json()["data"]["id"]
         client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": pid, "policy": "allow"}).raise_for_status()
         events = _parse_sse(client.post("/api/v1/agent/chat", json={"message": "采集", "mode": "auto"}).text)
         assert not any(e.get("confirm_kind") == "scrape_window" for e in events)
@@ -343,9 +343,9 @@ def test_collect_window_api_policies_create_clear_and_guard(data_dir):
         base = client.get("/api/v1/scraper-ops/collect-window").json()["data"]
         assert base["selected"] is None and base["shared_exists"] is False and base["allowed"] == []
 
-        ops = client.post("/api/v1/profiles", json={"name": "运营号A", "headless": True, "social_platform": "x", "account_username": "@a"}).json()["data"]["id"]
-        plain = client.post("/api/v1/profiles", json={"name": "普通窗口", "headless": True}).json()["data"]["id"]
-        shop = client.post("/api/v1/profiles", json={"name": "店铺窗口", "headless": True}).json()["data"]["id"]
+        ops = client.post("/api/v1/profiles", json={"name": "运营号A", "headless": True, "social_platform": "x", "account_username": "@a", "module": "scraper"}).json()["data"]["id"]
+        plain = client.post("/api/v1/profiles", json={"name": "普通窗口", "headless": True, "module": "scraper"}).json()["data"]["id"]
+        shop = client.post("/api/v1/profiles", json={"name": "店铺窗口", "headless": True, "module": "scraper"}).json()["data"]["id"]
         with db.session() as conn:
             conn.execute("UPDATE profiles SET store_guard_enabled=1 WHERE id=?", (shop,))
 

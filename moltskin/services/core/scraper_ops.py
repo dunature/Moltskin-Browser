@@ -2340,12 +2340,18 @@ def get_collect_window() -> dict[str, Any]:
     """Per-window collection policy (ask / allow / deny) for every window that may ever be used for collection."""
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, name, status, social_platform, account_username, store_guard_enabled FROM profiles ORDER BY created_at ASC, id ASC"
+            "SELECT p.id, p.name, p.status, p.social_platform, p.account_username, p.store_guard_enabled "
+            "FROM profiles p JOIN profile_modules pm ON pm.profile_id = p.id "
+            "AND (',' || pm.module || ',') LIKE '%,scraper,%' "
+            "ORDER BY p.created_at ASC, p.id ASC"
         ).fetchall()
     policies = get_collect_policies()
     last = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip().lower()
+    with db.session() as conn:
+        order = {r["id"]: i for i, r in enumerate(conn.execute("SELECT id FROM profiles ORDER BY created_at ASC, id ASC").fetchall(), start=1)}
     candidates: list[dict[str, Any]] = []
-    for seq, r in enumerate(rows, start=1):
+    for r in rows:
+        seq = order.get(r["id"], 0)  # same window number as the 管理指纹窗口 list
         if int(r["store_guard_enabled"] or 0) == 1:
             continue  # shop-guarded windows can never be used for collection
         candidates.append(
@@ -2380,7 +2386,18 @@ def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
         if not current["shared_exists"]:
             from . import main as _main
 
-            _main.create_profile(_main.NewProfile(name=COLLECT_WINDOW_NAME, engine="chromium"))
+            with db.session() as conn:
+                existing = conn.execute("SELECT id FROM profiles WHERE name=?", (COLLECT_WINDOW_NAME,)).fetchone()
+                if existing is not None:  # a window of that name exists in another module: add scraper without losing its other modules
+                    cur_row = conn.execute("SELECT module FROM profile_modules WHERE profile_id=?", (existing["id"],)).fetchone()
+                    merged = db.format_profile_modules([*db.parse_profile_modules(cur_row["module"] if cur_row else ""), "scraper"])
+                    conn.execute(
+                        "INSERT INTO profile_modules(profile_id, module) VALUES (?, ?) "
+                        "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
+                        (existing["id"], merged),
+                    )
+            if existing is None:
+                _main.create_profile(_main.NewProfile(name=COLLECT_WINDOW_NAME, engine="chromium", module="scraper"))
         shared = next(c for c in get_collect_window()["candidates"] if c["name"] == COLLECT_WINDOW_NAME)
         policies = get_collect_policies()
         policies[shared["id"]] = "allow"

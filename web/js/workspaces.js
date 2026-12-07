@@ -4860,11 +4860,7 @@
   const SOCIAL_OPS_KEYS = ["x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest"];
 
   const platformsOf = (p) => (typeof parseProfilePlatforms === "function" ? parseProfilePlatforms(p) : []);
-  const isSocialOps = (p) => {
-    const plats = platformsOf(p);
-    if (plats.length) return plats.some((k) => SOCIAL_OPS_KEYS.includes(k));
-    return Boolean(p.account_username);
-  };
+  const isSocialOps = (p) => profileModulesOf(p).includes("social");
   const isOpsWindow = (p) => platformsOf(p).length > 0 || Boolean(p.account_username);
 
   /** 与「管理指纹窗口」相同的列（去掉勾选与排序，这里没有批量操作）。 */

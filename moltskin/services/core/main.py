@@ -124,6 +124,8 @@ class ProfileCreate(ChromiumWindowSettings):
     platform_credentials: list[dict[str, Any]] | None = None
     name: str = Field(min_length=1, max_length=120)
     group_id: str | None = None
+    module: str = Field(default="", max_length=64)
+    modules: list[str] | None = None
     proxy_id: str | None = None
     tags: list[str] = Field(default_factory=list)
     remark: str = ""
@@ -146,6 +148,8 @@ class ProfileUpdate(ChromiumWindowSettings):
     platform_credentials: list[dict[str, Any]] | None = None
     name: str | None = None
     group_id: str | None = None
+    module: str | None = Field(default=None, max_length=64)
+    modules: list[str] | None = None
     proxy_id: str | None = None
     tags: list[str] | None = None
     remark: str | None = None
@@ -203,6 +207,8 @@ class BatchRequest(BaseModel):
     action: str
     ids: list[str] = Field(min_length=1)
     group_id: str | None = None
+    module: str | None = None
+    modules: list[str] | None = None
     tags: list[str] | None = None
     delete_data: bool = True
 
@@ -234,6 +240,7 @@ def profile_query() -> str:
     return """
         SELECT p.*,
                g.name  AS group_name,
+               COALESCE(pm.module, '') AS module_key,
                px.name AS proxy_name,
                px.exit_ip AS proxy_exit_ip,
                px.country AS proxy_country,
@@ -244,6 +251,7 @@ def profile_query() -> str:
                px.status AS proxy_status
         FROM profiles p
         LEFT JOIN groups g ON g.id = p.group_id
+        LEFT JOIN profile_modules pm ON pm.profile_id = p.id
         LEFT JOIN proxies px ON px.id = p.proxy_id
     """
 
@@ -376,6 +384,8 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "store_guard_enabled": bool(row["store_guard_enabled"]) if "store_guard_enabled" in row.keys() else False,
         "bound_exit_ip": row["bound_exit_ip"] if "bound_exit_ip" in row.keys() else "",
         "group": {"id": row["group_id"], "name": row["group_name"]} if row["group_id"] else None,
+        "module": db.format_profile_modules(row["module_key"]) if "module_key" in row.keys() else "",
+        "modules": db.parse_profile_modules(row["module_key"]) if "module_key" in row.keys() else [],
         "tags": json.loads(row["tags"] or "[]"),
         "remark": row["remark"],
         "os": row["os"],
@@ -436,6 +446,25 @@ def serialize_proxy(row: sqlite3.Row) -> dict[str, Any]:
         "last_checked_at": row["last_checked_at"],
         "created_at": row["created_at"],
     }
+
+
+PROFILE_MODULE_KEYS = ("social", "ai_web", "ecommerce", "scraper")
+
+
+def _normalize_modules(modules: list[str] | None = None, module: str | None = None) -> str:
+    raw = modules if modules is not None else module
+    try:
+        return db.format_profile_modules(raw)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_MODULE", "message": str(exc)}) from exc
+
+
+def _set_profile_module(conn: sqlite3.Connection, profile_id: str, module: str) -> None:
+    conn.execute(
+        "INSERT INTO profile_modules(profile_id, module) VALUES (?, ?) "
+        "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
+        (profile_id, module),
+    )
 
 
 def get_profile_row(profile_id: str) -> sqlite3.Row:
@@ -1061,6 +1090,7 @@ def list_profiles(q: str = "", status: str = "", group_id: str = "",
         total = conn.execute(
             "SELECT COUNT(*) AS n FROM profiles p "
             "LEFT JOIN groups g ON g.id = p.group_id "
+            "LEFT JOIN profile_modules pm ON pm.profile_id = p.id "
             "LEFT JOIN proxies px ON px.id = p.proxy_id" + clause,
             params,
         ).fetchone()["n"]
@@ -1268,6 +1298,8 @@ def create_profile(payload: NewProfile):
             )
         except (ValueError, social_accounts.TOTPError) as exc:
             raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
+    with db.session() as conn:  # always write a row so the one-time inference never overrides this choice
+        _set_profile_module(conn, profile_id, _normalize_modules(effective.modules, effective.module))
     db.log("profile.create", profile_id, {"name": effective.name})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
@@ -1379,8 +1411,17 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
         except (ValueError, social_accounts.TOTPError) as exc:
             raise HTTPException(422, detail={"code": "INVALID_TOTP_SECRET", "message": str(exc)}) from exc
 
+    module_changed = (
+        ("modules" in provided and provided["modules"] is not None)
+        or ("module" in provided and provided["module"] is not None)
+    )
+    if module_changed:
+        with db.session() as conn:
+            _set_profile_module(conn, profile_id, _normalize_modules(provided.get("modules"), provided.get("module")))
     if not fields and not has_plat_creds:
-        return {"data": serialize_profile(row)}
+        if module_changed:
+            db.log("profile.update", profile_id, {"fields": ["module"]})
+        return {"data": serialize_profile(get_profile_row(profile_id))}
 
     if fields:
         fields["updated_at"] = db.now()
@@ -1417,7 +1458,7 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
         secret_vault.sync_profile_platform_credentials(
             profile_id, eff_name, payload.platform_credentials or []
         )
-    db.log("profile.update", profile_id, {"fields": list(fields) + (["platform_credentials"] if has_plat_creds else [])})
+    db.log("profile.update", profile_id, {"fields": list(fields) + (["platform_credentials"] if has_plat_creds else []) + (["module"] if module_changed else [])})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
 
@@ -1555,6 +1596,9 @@ def duplicate_profile(profile_id: str):
             user_data_dir.mkdir(mode=0o700)
             cleanup.callback(user_data_dir.rmdir)
         cleanup.pop_all()
+    with db.session() as conn:
+        src = conn.execute("SELECT module FROM profile_modules WHERE profile_id=?", (profile_id,)).fetchone()
+        _set_profile_module(conn, new_profile_id, src["module"] if src else "")
     db.log("profile.duplicate", new_profile_id, {"from": profile_id})
     return {"data": serialize_profile(get_profile_row(new_profile_id))}
 
@@ -1564,7 +1608,7 @@ def batch_profiles(payload: BatchRequest):
     if len(payload.ids) > 500:
         raise HTTPException(422, detail={"code": "BATCH_TOO_LARGE", "message": "一次最多操作 500 个环境"})
     action = payload.action
-    if action not in ("launch", "stop", "delete", "trash", "move", "tag"):
+    if action not in ("launch", "stop", "delete", "trash", "move", "module", "tag"):
         raise HTTPException(422, detail={"code": "INVALID_ACTION", "message": "不支持的操作"})
 
     results: list[dict[str, Any]] = []
@@ -1613,6 +1657,13 @@ def batch_profiles(payload: BatchRequest):
                     "UPDATE profiles SET group_id=?, updated_at=? WHERE id=?",
                     (target_gid, db.now(), profile_id),
                 )
+                results.append({"id": profile_id, "ok": True})
+
+    elif action == "module":
+        target_module = _normalize_modules(payload.modules, payload.module)
+        with db.session() as conn:
+            for profile_id in payload.ids:
+                _set_profile_module(conn, profile_id, target_module)
                 results.append({"id": profile_id, "ok": True})
 
     elif action == "tag":
