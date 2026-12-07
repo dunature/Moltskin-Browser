@@ -105,7 +105,7 @@
       applyWsModeDom("ecommerce");
     } else if (["scraper-windows", "scraper-hub", "scraper-cli", "scraper-results"].includes(page)) {
       applyWsModeDom("scraper");
-    } else if (["groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
+    } else if (["windows", "groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
       applyWsModeDom("base");
     }
   };
