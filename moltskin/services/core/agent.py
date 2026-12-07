@@ -166,6 +166,9 @@ READ_ONLY_TOOLS = frozenset(
         "parse_proxy_text",
         "read_window_memory",
         "save_window_memory",
+        "load_skill",
+        "search_scrape_endpoints",
+        "run_scrape",
     }
 )
 
@@ -1337,6 +1340,52 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "load_skill",
+            "description": "读取某个业务模块的操作手册（详细流程、该模块可用的工具清单、红线与注意事项）。接到属于某个模块的任务时先调用一次；可用技能名见系统提示里的「可用技能目录」。",
+            "parameters": {
+                "type": "object",
+                "properties": {"name": {"type": "string", "description": "技能名，如 data-scrape、social-ops、base-env、ecommerce、ai-web、memory"}},
+                "required": ["name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_scrape_endpoints",
+            "description": "在「采集接口市场」里查找可用的数据采集接口（覆盖 YouTube/TikTok/Instagram/X/Reddit/Amazon/Facebook/Bilibili 等 14 个平台、200+ 接口）。按平台、类型或关键词筛选，最多返回 15 条，返回每个接口的 action、是否需要参数、登录要求。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "可选：关键词，如 字幕、粉丝、评论、热榜、商品"},
+                    "platform": {"type": "string", "description": "可选：平台，如 youtube、tiktok、instagram、reddit、amazon、facebook、bilibili、threads、hn、github"},
+                    "category": {"type": "string", "description": "可选：类型 key，如 search、trending、user_info、post、comment、transcript、shop、jobs、hashtag、live、ads、relation、utility"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 15},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_scrape",
+            "description": "运行一个采集接口并返回结构化结果（先用 search_scrape_endpoints 确认 platform 与 action）。遇到登录墙、验证码或限流会返回提示，此时必须停止并告知用户，不要重试或绕过。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "platform": {"type": "string"},
+                    "action": {"type": "string"},
+                    "query": {"type": "string", "description": "关键词 / @账号 / 链接 / ID，视接口而定"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 30, "description": "默认 8"},
+                    "profile": {"type": "string", "description": "可选：指定指纹窗口名称；不填则自动选默认采集窗口"},
+                },
+                "required": ["platform", "action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "launch_profile",
             "description": "在后台静默启动单个指定的指纹浏览器环境，并将实时画面回传到控制台内嵌小窗口（保持后台不动，不跳到前台覆盖控制台）。",
             "parameters": {
@@ -1838,6 +1887,14 @@ def build_scoped_llm_messages(
                     break
 
     ctx_blocks: list[str] = [BASE_SYSTEM_PROMPT]
+    try:
+        from . import agent_skills
+
+        skill_index = agent_skills.index_prompt()
+        if skill_index:
+            ctx_blocks.append(skill_index)
+    except Exception:  # noqa: BLE001 - skill catalog must never break chat
+        pass
 
     if pinned_profile_ids:
         pinned_labels = []
@@ -2100,6 +2157,13 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         return ("检索浏览器环境列表", f"筛选条件：{q}", None)
     if tool_name == "ask_account_choice":
         return ("请求用户选择目标账号窗口", str(args.get("question") or ""), prof)
+    if tool_name == "load_skill":
+        return ("加载技能手册", str(args.get("name") or ""), None)
+    if tool_name == "search_scrape_endpoints":
+        bits = [str(args.get(k)) for k in ("platform", "category", "query") if args.get(k)]
+        return ("检索采集接口", " · ".join(bits) or "全部", None)
+    if tool_name == "run_scrape":
+        return (f"运行采集 · {args.get('platform', '')}/{args.get('action', '')}", str(args.get("query") or "")[:72], None)
     if tool_name == "read_window_memory":
         return (f"读取窗口独立记忆 · {p_tag}", "", prof)
     if tool_name == "save_window_memory":
@@ -2248,6 +2312,100 @@ def _apply_draft_overrides(remaining_calls: list[dict[str, Any]], overrides: dic
 # ---------------------------------------------------------------------------
 
 
+def _tool_search_scrape_endpoints(args: dict[str, Any]) -> dict[str, Any]:
+    from ... import site_cli
+    from . import scraper_ops
+
+    plat = site_cli.resolve_platform(str(args.get("platform") or "")) if args.get("platform") else ""
+    cat = str(args.get("category") or "").strip().lower()
+    terms = [t for t in str(args.get("query") or "").lower().split() if t]
+    limit = max(1, min(15, int(args.get("limit") or 10)))
+
+    directory = scraper_ops.get_site_cli_directory()
+    cat_labels = {c["key"]: c["label"] for c in directory.get("categories", [])}
+    matched: list[dict[str, Any]] = []
+    for site in directory.get("sites", []):
+        if plat and site["platform"] != plat:
+            continue
+        for ep in site.get("actions_meta", []):
+            if cat and cat not in (ep["category"], str(ep.get("category_label", "")).lower()):
+                continue
+            hay = " ".join(
+                [site["platform"], site["label"], ep["key"], ep["title"], ep["description"], ep["category_label"], " ".join(ep.get("fields") or [])]
+            ).lower()
+            if terms and not all(t in hay for t in terms):
+                continue
+            matched.append(
+                {
+                    "platform": site["platform"],
+                    "action": ep["key"],
+                    "title": ep["title"],
+                    "category": ep["category"],
+                    "login": ep["login"],
+                    "route": ep["route"],
+                    "needs_query": ep["requires_query"],
+                    "accepts_query": ep["accepts_query"],
+                    "query_hint": ep["placeholder"],
+                }
+            )
+    shown = matched[:limit]
+    return {
+        "result": {
+            "total_matched": len(matched),
+            "shown": len(shown),
+            "endpoints": shown,
+            "categories": cat_labels,
+            "tip": "total_matched 大于 shown 时，请加平台/类型/关键词继续缩小范围。",
+        },
+        "summary": f"匹配 {len(matched)} 个采集接口，返回 {len(shown)} 个",
+        "preview_image": None,
+        "window_frames": [],
+        "card": None,
+    }
+
+
+def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
+    from . import scraper_ops
+
+    payload = {
+        "platform": str(args.get("platform") or ""),
+        "action": str(args.get("action") or ""),
+        "query": str(args.get("query") or ""),
+        "limit": int(args.get("limit") or 8),
+        "profile": str(args.get("profile") or ""),
+    }
+    try:
+        res = scraper_ops.execute_site_cli_action(payload)
+    except (ValueError, KeyError) as exc:
+        return {
+            "result": {"ok": False, "error": str(exc)},
+            "summary": f"采集失败：{str(exc)[:80]}",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
+
+    def _clip(v: Any) -> Any:
+        return v[:160] if isinstance(v, str) else v
+
+    compact: dict[str, Any] = {
+        k: res.get(k) for k in ("platform", "action", "query", "mode", "elapsed_ms", "count", "url", "title", "login_required", "hint") if res.get(k) not in (None, "")
+    }
+    for key in ("profile_meta", "video", "product", "note"):
+        if isinstance(res.get(key), dict):
+            compact[key] = {k: _clip(v) for k, v in res[key].items()}
+    items = res.get("items") if isinstance(res.get("items"), list) else []
+    compact["items"] = [{k: _clip(v) for k, v in it.items()} for it in items[:12] if isinstance(it, dict)]
+    blocked = bool(res.get("login_required"))
+    return {
+        "result": compact,
+        "summary": ("触发登录墙/限流，已停止" if blocked else f"采集完成：{res.get('count', len(items))} 条 · {res.get('mode', '')} · {res.get('elapsed_ms', 0)}ms"),
+        "preview_image": None,
+        "window_frames": [],
+        "card": None,
+    }
+
+
 def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Execute one agent tool and return structured execution result + UI metadata."""
     if tool_name == "list_profiles":
@@ -2276,6 +2434,24 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "window_frames": [],
             "card": None,
         }
+
+    if tool_name == "load_skill":
+        from . import agent_skills
+
+        data = agent_skills.render_for_tool(str(args.get("name") or ""))
+        return {
+            "result": data,
+            "summary": f"已加载技能「{data.get('title')}」" if data.get("found") else "未找到该技能",
+            "preview_image": None,
+            "window_frames": [],
+            "card": None,
+        }
+
+    if tool_name == "search_scrape_endpoints":
+        return _tool_search_scrape_endpoints(args)
+
+    if tool_name == "run_scrape":
+        return _tool_run_scrape(args)
 
     if tool_name == "read_window_memory":
         pid = str(args["profile_id"])
