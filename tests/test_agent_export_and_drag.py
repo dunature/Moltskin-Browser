@@ -93,6 +93,7 @@ def test_run_scrape_attaches_inline_screenshot_on_empty_browser_result(api, monk
             "mode": "isolated_browser",
             "profile": "111",
             "profile_id": "pf_test_111",
+            "target_id": "tab_movers_99",
             "url": "https://www.amazon.com/gp/movers-and-shakers/",
             "title": "亚马逊 销售飙升榜",
             "count": 0,
@@ -100,9 +101,14 @@ def test_run_scrape_attaches_inline_screenshot_on_empty_browser_result(api, monk
             "elapsed_ms": 1200,
         },
     )
-    monkeypatch.setattr(agent, "_capture_preview_jpeg", lambda pid, **kw: fake_shot if pid == "pf_test_111" else None)
+    captured_calls = []
+    def _fake_shot(pid, target_id=""):
+        captured_calls.append((pid, target_id))
+        return fake_shot if pid == "pf_test_111" else None
+    monkeypatch.setattr(agent, "_capture_preview_jpeg", _fake_shot)
 
     out = agent._tool_run_scrape({"platform": "amazon", "action": "movers_shakers", "profile": "111"})
+    assert captured_calls[0] == ("pf_test_111", "tab_movers_99")
     assert out["preview_image"] == fake_shot
     assert out["result"].get("screenshot_captured") is True
     assert out["card"] is not None

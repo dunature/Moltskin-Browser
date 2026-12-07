@@ -2623,11 +2623,14 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
             if isinstance(res.get(meta_key), dict) and res[meta_key]:
                 card_rows = [res[meta_key]]
                 break
-    # Whenever a browser window was used for scraping (normal rows, 0 rows, login wall, or CAPTCHA), capture a live screenshot
+    # Whenever a browser window was used for scraping (normal rows, 0 rows, login wall, or CAPTCHA), capture a live screenshot of the actual scraped tab
     res_pid = str(res.get("profile_id") or "").strip()
+    res_tid = str(res.get("target_id") or "").strip()
     preview_img: str | None = None
     if res_pid:
-        preview_img = _capture_preview_jpeg(res_pid)
+        preview_img = _capture_preview_jpeg(res_pid, target_id=res_tid)
+        if not preview_img and res_tid:
+            preview_img = _capture_preview_jpeg(res_pid)
         if preview_img:
             compact["screenshot_captured"] = True
     scrape_card = None

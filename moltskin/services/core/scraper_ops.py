@@ -2533,6 +2533,8 @@ def execute_site_cli_action(payload: dict[str, Any]) -> dict[str, Any]:
     )
     res["markdown_preview"] = site_cli.format_site_output(res, "md")
     res["hibernated_after"] = bool(swap_out_after and sess.profile_id)
+    if sess.active_target_id:
+        res["target_id"] = sess.active_target_id
     return res
 
 
