@@ -12,7 +12,6 @@ READ_ONLY_TOOLS = frozenset(
         "snapshot_page",
         "screenshot_page",
         "compare_windows_snapshots",
-        "get_profile_totp",
         "parse_proxy_text",
         "read_window_memory",
         "save_window_memory",
