@@ -97,13 +97,13 @@
     if (currentWsMode && document.querySelector(`.nav-group[data-ws-group="${currentWsMode}"] [data-page="${page}"]`)) {
       return;
     }
-    if (["social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
+    if (["social-accounts", "social-analytics", "social-calendar", "social-warmup", "social-radar"].includes(page)) {
       applyWsModeDom("social");
     } else if (page === "ai-web-hub") {
       applyWsModeDom("ai_web");
     } else if (["ecommerce-hub", "ecommerce-preflight", "ecommerce-migration", "ecommerce-listings", "ecommerce-profit", "ecommerce-voc"].includes(page)) {
       applyWsModeDom("ecommerce");
-    } else if (["scraper-hub", "scraper-cli", "scraper-results"].includes(page)) {
+    } else if (["scraper-windows", "scraper-hub", "scraper-cli", "scraper-results"].includes(page)) {
       applyWsModeDom("scraper");
     } else if (["groups", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
       applyWsModeDom("base");
@@ -2409,7 +2409,8 @@
       const opt = (p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.proxy_id ? " · 已绑代理" : ""}</option>`;
       const running = profs.filter((p) => p.is_running);
       const idle = profs.filter((p) => !p.is_running);
-      profSel.innerHTML = `<option value="">自动匹配（${esc(site?.default_profile || `cli-${ep.platform}`)}）</option>`
+      const collectName = scliDirectory?.collect_window || "";
+      profSel.innerHTML = `<option value="">${collectName ? `采集窗口（${esc(collectName)}）` : "未指定（运行时选择）"}</option>`
         + (running.length ? `<optgroup label="运行中 · 秒级复用">${running.map(opt).join("")}</optgroup>` : "")
         + (idle.length ? `<optgroup label="待命窗口">${idle.map(opt).join("")}</optgroup>` : "");
       const want = scliPrefs.profileByPlat[ep.platform] || "";
@@ -2431,7 +2432,7 @@
       platform: scliPlatform,
       action: scliAction,
       query: ep?.accepts_query ? ($("scliQueryInput")?.value || "").trim() : "",
-      profile: $("scliProfileSelect")?.value || "",
+      profile: $("scliProfileSelect")?.value || (scliEndpoint()?.route !== "api" ? (scliDirectory?.collect_window || "") : ""),
       limit: Number($("scliLimitSelect")?.value || 8),
       swap_out_after: Boolean($("scliSwapOutCheck")?.checked),
     };
@@ -2657,6 +2658,10 @@
     if (ep.requires_query && !params.query) {
       $("scliQueryInput")?.setAttribute("aria-invalid", "true");
       $("scliQueryInput")?.focus();
+      return;
+    }
+    if (ep.route !== "api" && !params.profile) {
+      toast("这个接口需要在浏览器窗口里运行：请先在左侧「采集窗口」里指定窗口，或在下方「执行窗口」里选择一个", true);
       return;
     }
     scliPrefs.queryByKey[key] = params.query;
@@ -5004,4 +5009,164 @@
     go(state.page);
   }
   setInterval(refreshSideMemSummary, 15000);
+})();
+
+
+/* ============================================================================
+ * 角色窗口页：数据采集 · 采集窗口（全局唯一）  /  社媒运营 · 账号窗口
+ * ============================================================================ */
+(function initRoleWindowPages() {
+  /* ---------------- 采集窗口 ---------------- */
+  let collect = null;
+
+  function winCell(p) {
+    const prof = state.profiles.find((x) => x.id === p.id) || { id: p.id, name: p.name, seq: p.seq, status: p.running ? "running" : "stopped" };
+    const tag = p.ops_account ? `<span class="agent-pill warn" title="绑定了社媒账号，不建议用于采集">运营号</span>` : "";
+    return `<div class="rw-win">${typeof agentAvatar === "function" ? agentAvatar(prof) : ""}
+      <div class="rw-win-main"><div class="rw-win-name"><span class="rw-seq">#${esc(p.seq ?? profileSeq(p.id))}</span><strong>${esc(p.name)}</strong>${tag}</div></div></div>`;
+  }
+
+  function renderCollect() {
+    if (!collect) return;
+    const sel = collect.selected;
+    const cur = $("swCurrent");
+    if (cur) {
+      cur.innerHTML = sel
+        ? `<div class="rw-current-card">
+            <div class="rw-current-label"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>当前采集窗口</div>
+            ${winCell(sel)}
+            <div class="rw-current-actions">
+              <span class="rw-state ${sel.running ? "on" : ""}">${sel.running ? "运行中" : "未打开"}</span>
+              ${sel.running
+                ? `<button class="btn small" type="button" data-sw-stop="${esc(sel.id)}">关闭</button>`
+                : `<button class="btn small primary" type="button" data-sw-open="${esc(sel.id)}">打开</button>`}
+              <button class="btn small" type="button" data-sw-clear>取消指定</button>
+            </div>
+          </div>`
+        : `<div class="rw-current-card empty">
+            <div>
+              <strong>${collect.stale ? `指定的窗口「${esc(collect.saved_name)}」已不存在` : "还没有指定采集窗口"}</strong>
+              <p class="muted">不指定也可以：采集需要浏览器的接口时，助手会先弹卡片让你选。想省去这一步，可以在下方选一个，或直接新建「${esc(collect.shared_name)}」窗口。</p>
+            </div>
+          </div>`;
+    }
+    const create = $("swCreateBtn");
+    if (create) {
+      create.querySelector("span").textContent = collect.shared_exists ? `使用「${collect.shared_name}」窗口` : `新建「${collect.shared_name}」窗口`;
+      create.hidden = Boolean(sel && sel.name === collect.shared_name);
+    }
+    const list = collect.candidates || [];
+    $("swCount").textContent = `共 ${list.length} 个窗口`;
+    $("swRows").innerHTML = list.length
+      ? list.map((p) => {
+          const isCur = sel && sel.id === p.id;
+          return `<tr>
+            <td>${winCell(p)}</td>
+            <td><span class="rw-state ${p.running ? "on" : ""}">${p.running ? "运行中" : "未打开"}</span></td>
+            <td style="text-align:right;white-space:nowrap">
+              ${isCur ? `<span class="agent-pill ok">当前</span>` : `<button class="btn small" type="button" data-sw-pick="${esc(p.id)}" data-sw-ops="${p.ops_account ? "1" : ""}">设为采集窗口</button>`}
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="3" class="panel-empty">还没有可用窗口，先点右上角新建「数据采集」窗口</td></tr>`;
+  }
+
+  window.loadScraperWindows = async function loadScraperWindows() {
+    try {
+      collect = await api("/scraper-ops/collect-window");
+      renderCollect();
+    } catch (err) {
+      toast(err.message || "加载采集窗口失败", true);
+    }
+  };
+
+  async function saveCollect(body, okMsg) {
+    try {
+      collect = await api("/scraper-ops/collect-window", { method: "PUT", body: JSON.stringify(body) });
+      if (body.create_shared && typeof refresh === "function") await refresh({ silent: true });
+      renderCollect();
+      if (okMsg) toast(okMsg);
+    } catch (err) {
+      toast(err.message || "保存失败", true);
+    }
+  }
+
+  $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "已指定「数据采集」为采集窗口"));
+  $("swManageBtn")?.addEventListener("click", () => go("windows"));
+  $("page-scraper-windows")?.addEventListener("click", async (e) => {
+    const pick = e.target.closest("[data-sw-pick]");
+    if (pick) {
+      if (pick.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口，用来采集会增加账号风控风险。确定仍要设为采集窗口吗？")) return;
+      return saveCollect({ profile_id: pick.dataset.swPick }, "已指定采集窗口");
+    }
+    if (e.target.closest("[data-sw-clear]")) return saveCollect({ clear: true }, "已取消指定，采集前会再询问");
+    const open = e.target.closest("[data-sw-open]");
+    if (open) { await startProfile(open.dataset.swOpen, { background: true }); return window.loadScraperWindows(); }
+    const stop = e.target.closest("[data-sw-stop]");
+    if (stop) { await stopProfile(stop.dataset.swStop); return window.loadScraperWindows(); }
+  });
+
+  /* ---------------- 社媒运营账号窗口 ---------------- */
+  const isSocial = (p) => (typeof parseProfilePlatforms === "function" ? parseProfilePlatforms(p).length > 0 : Boolean(p.social_platform)) || Boolean(p.account_username);
+
+  function renderSocialAccounts() {
+    const all = state.profiles.filter(isSocial);
+    const platSel = $("saPlatFilter");
+    if (platSel) {
+      const keep = platSel.value || "all";
+      const keys = [...new Set(all.flatMap((p) => parseProfilePlatforms(p)))];
+      platSel.innerHTML = `<option value="all">全部平台</option>` + keys.map((k) => `<option value="${esc(k)}">${esc(AGENT_PLATFORM_NAMES?.[k] || k)}</option>`).join("");
+      platSel.value = keys.includes(keep) ? keep : "all";
+    }
+    const plat = platSel?.value || "all";
+    const st = $("saStateFilter")?.value || "all";
+    const rows = all.filter((p) => {
+      if (plat !== "all" && !parseProfilePlatforms(p).includes(plat)) return false;
+      if (st === "running") return p.status === "running";
+      if (st === "idle") return p.status !== "running";
+      if (st === "nocred") return !p.has_account_password;
+      return true;
+    });
+    const nav = $("navSocialAccounts");
+    if (nav) { nav.textContent = String(all.length); nav.hidden = !all.length; }
+    $("saCount").textContent = `共 ${rows.length} 个账号窗口${rows.length !== all.length ? ` / ${all.length}` : ""}`;
+    $("saRows").innerHTML = rows.length
+      ? rows.map((p) => {
+          const running = p.status === "running";
+          const proxy = p.proxy?.country ? `${flagOf(p.proxy.country)} ${esc(p.proxy.country)}` : (p.proxy?.name ? esc(p.proxy.name) : "系统网络");
+          const needCred = !p.has_account_password;
+          return `<tr>
+            <td style="max-width:260px">
+              <div class="rw-win">${agentAvatar(p)}${agentProfileMain(p)}</div>
+            </td>
+            <td class="muted" style="font-size:12.5px">${proxy}${p.account_username ? `<div class="mono" style="font-size:11.5px">${esc(p.account_username)}</div>` : ""}</td>
+            <td><span class="rw-state ${running ? "on" : ""}">${running ? "运行中" : "未打开"}</span>${needCred ? `<span class="cred-pending-pill" data-sa-cred="${esc(p.id)}" role="button" tabindex="0" title="点击填写账号与密码">账号密码待输入</span>` : ""}</td>
+            <td style="text-align:right;white-space:nowrap">
+              <button class="btn small" type="button" data-sa-settings="${esc(p.id)}">账号设置</button>
+              ${running
+                ? `<button class="btn small" type="button" data-sa-stop="${esc(p.id)}">关闭</button>`
+                : `<button class="btn small primary" type="button" data-sa-open="${esc(p.id)}">打开</button>`}
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="4" class="panel-empty">${all.length ? "没有匹配的账号窗口" : "还没有绑定社媒账号的窗口。点右上角「新建账号窗口」，在「社媒与账号」里选择平台并填写账号"}</td></tr>`;
+  }
+
+  window.loadSocialAccountWindows = function loadSocialAccountWindows() {
+    renderSocialAccounts();
+  };
+
+  $("saNewBtn")?.addEventListener("click", () => openProfileModal(null, { section: "profileSocial" }));
+  $("saPlatFilter")?.addEventListener("change", renderSocialAccounts);
+  $("saStateFilter")?.addEventListener("change", renderSocialAccounts);
+  $("saRows")?.addEventListener("click", async (e) => {
+    const settings = e.target.closest("[data-sa-settings]") || e.target.closest("[data-sa-cred]");
+    if (settings) return openProfileModal(settings.dataset.saSettings || settings.dataset.saCred, { section: "profileSocial" });
+    const open = e.target.closest("[data-sa-open]");
+    if (open) { await startProfile(open.dataset.saOpen, { background: true }); return renderSocialAccounts(); }
+    const stop = e.target.closest("[data-sa-stop]");
+    if (stop) { await stopProfile(stop.dataset.saStop); return renderSocialAccounts(); }
+  });
+  document.addEventListener("moltskin:profiles-updated", () => { if (state.page === "social-accounts") renderSocialAccounts(); });
+  setInterval(() => { if (state.page === "social-accounts" && !document.hidden) renderSocialAccounts(); }, 4000);
 })();

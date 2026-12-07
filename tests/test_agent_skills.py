@@ -272,3 +272,40 @@ def test_chat_scrape_card_cancel_does_not_scrape(data_dir, monkeypatch):
         sid = next(e["session_id"] for e in events if e.get("type") == "session")
         client.post("/api/v1/agent/confirm", json={"session_id": sid, "confirm_id": card["confirm_id"], "approved": False})
         assert ran == []
+
+
+def test_collect_window_api_designate_create_clear_and_guard(data_dir):
+    from fastapi.testclient import TestClient
+
+    from moltskin.services.core import main, scraper_ops
+    from moltskin.services.core.security import get_token
+
+    assert scraper_ops.COLLECT_WINDOW_SETTING == side_agent.SETTING_SCRAPE_WINDOW  # page and agent card share one setting
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        base = client.get("/api/v1/scraper-ops/collect-window").json()["data"]
+        assert base["selected"] is None and base["shared_exists"] is False and base["stale"] is False
+
+        ops = client.post("/api/v1/profiles", json={"name": "运营号A", "headless": True, "social_platform": "x", "account_username": "@a"}).json()["data"]["id"]
+        shop = client.post("/api/v1/profiles", json={"name": "店铺窗口", "headless": True}).json()["data"]["id"]
+        with db.session() as conn:
+            conn.execute("UPDATE profiles SET store_guard_enabled=1 WHERE id=?", (shop,))
+
+        cands = {c["name"]: c for c in client.get("/api/v1/scraper-ops/collect-window").json()["data"]["candidates"]}
+        assert "店铺窗口" not in cands and cands["运营号A"]["ops_account"] is True  # guarded window never selectable
+        assert client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": shop}).status_code == 422
+
+        picked = client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": ops}).json()["data"]
+        assert picked["selected"]["name"] == "运营号A"
+        assert db.get_setting(side_agent.SETTING_SCRAPE_WINDOW) == "运营号A"  # agent card preselects it
+
+        made = client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True}).json()["data"]
+        assert made["selected"]["name"] == "数据采集" and made["shared_exists"] is True
+        again = client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True}).json()["data"]
+        assert [c["name"] for c in again["candidates"]].count("数据采集") == 1  # reused, not duplicated
+
+        cleared = client.put("/api/v1/scraper-ops/collect-window", json={"clear": True}).json()["data"]
+        assert cleared["selected"] is None
+        directory = client.get("/api/v1/scraper-ops/site-cli/directory").json()["data"]
+        assert directory["collect_window"] == ""
+        client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True})
+        assert client.get("/api/v1/scraper-ops/site-cli/directory").json()["data"]["collect_window"] == "数据采集"

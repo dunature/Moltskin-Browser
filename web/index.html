@@ -188,6 +188,10 @@
 
       <div class="nav-group" data-ws-group="social">
         <div class="nav-sec-label">社媒运营工作台</div>
+        <a class="nav-item" href="#/social-accounts" data-page="social-accounts">
+          <svg class="i"><use href="#i-window"/></svg><span>社媒运营账号窗口</span>
+          <span class="count" id="navSocialAccounts" hidden>0</span>
+        </a>
         <a class="nav-item" href="#/social-analytics" data-page="social-analytics">
           <svg class="i"><use href="#i-sliders"/></svg><span>账号数据看板</span>
         </a>
@@ -256,6 +260,9 @@
 
       <div class="nav-group" data-ws-group="scraper">
         <div class="nav-sec-label">数据采集工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
+        <a class="nav-item" href="#/scraper-windows" data-page="scraper-windows">
+          <svg class="i"><use href="#i-window"/></svg><span>采集窗口</span>
+        </a>
         <a class="nav-item" href="#/scraper-cli" data-page="scraper-cli">
           <svg class="i"><use href="#i-grid2"/></svg><span>采集接口市场</span>
           <span class="count" id="navScraperCliSites">211</span>
@@ -2150,6 +2157,66 @@
                 </tr>
               </thead>
               <tbody id="scraperJobsRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 数据采集工作台：采集窗口（全局共用一个） ============ -->
+    <section class="page" id="page-scraper-windows" data-page="scraper-windows">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>采集窗口</h1>
+          <p>数据采集共用一个指纹窗口，不分平台。采集前助手会弹卡片让你确认；在这里提前指定后，卡片会默认选中它</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" id="swManageBtn"><svg class="i" aria-hidden="true"><use href="#i-window"/></svg>管理指纹窗口</button>
+          <button class="btn primary" type="button" id="swCreateBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建「数据采集」窗口</span></button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="rw-current" id="swCurrent"></div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="vault-toolbar">
+            <strong style="font-size:13px">全部可选窗口</strong>
+            <span class="muted" id="swCount" style="margin-left:auto;font-size:12px"></span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="grid" style="min-width:0" aria-label="可作为采集窗口的指纹窗口">
+              <thead><tr><th>窗口</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody id="swRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="muted rw-note">开启「店铺防关联保护」的窗口不会出现在这里。绑定了社媒账号的运营号窗口不建议用来采集，会增加账号风控风险。</p>
+      </div>
+    </section>
+
+    <!-- ============ 社媒运营：账号窗口 ============ -->
+    <section class="page" id="page-social-accounts" data-page="social-accounts">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>社媒运营账号窗口</h1>
+          <p>绑定了社媒平台或账号的指纹窗口：一处查看状态、打开关闭、修改账号设置</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn primary" type="button" id="saNewBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建账号窗口</span></button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="vault-toolbar">
+            <select class="select" id="saPlatFilter" style="width:auto;min-width:136px" aria-label="按平台筛选"><option value="all">全部平台</option></select>
+            <select class="select" id="saStateFilter" style="width:auto;min-width:112px" aria-label="按状态筛选">
+              <option value="all">全部状态</option><option value="running">运行中</option><option value="idle">未打开</option><option value="nocred">待填账号密码</option>
+            </select>
+            <span class="muted" id="saCount" style="margin-left:auto;font-size:12px"></span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="grid" style="min-width:0" aria-label="社媒运营账号窗口">
+              <thead><tr><th>窗口</th><th>出口 / 账号</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody id="saRows"></tbody>
             </table>
           </div>
         </div>

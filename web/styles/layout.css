@@ -1649,3 +1649,28 @@ dialog.smk-drawer::backdrop { background: rgb(15 23 42 / 32%); }
   .scli-opt-check { margin-left: 0; }
   .smk-dr-badges { margin-left: 0; }
 }
+
+/* 角色窗口页（采集窗口 / 社媒运营账号窗口） */
+.rw-current { margin-bottom: 14px; }
+.rw-current-card {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px;
+  background: var(--panel); border: 1px solid var(--accent-border); border-radius: 12px; box-shadow: var(--shadow-sm);
+}
+.rw-current-card.empty { border-style: dashed; border-color: var(--border); background: var(--panel-2); box-shadow: none; }
+.rw-current-card.empty strong { font-size: 13.5px; }
+.rw-current-card.empty p { margin: 4px 0 0; font-size: 12px; line-height: 1.55; max-width: 62ch; }
+.rw-current-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--accent-strong); }
+.rw-current-label .i { width: 13px; height: 13px; }
+.rw-current-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.rw-win { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rw-win-main { min-width: 0; }
+.rw-win-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.rw-win-name strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-seq { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; flex: none; }
+.rw-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.rw-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+.rw-state.on { color: var(--ok); }
+.rw-state.on::before { background: #16a34a; box-shadow: 0 0 0 3px rgb(22 163 74 / 16%); }
+.rw-note { font-size: 11.5px; margin: 10px 2px 0; line-height: 1.5; }
+.rw-win .agent-prof-main { min-width: 0; }
+.cred-pending-pill[data-sa-cred] { margin-left: 8px; cursor: pointer; }

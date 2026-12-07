@@ -2325,6 +2325,65 @@ class _DirectSiteSession:
                 pass
 
 
+COLLECT_WINDOW_SETTING = "agent_scrape_window"  # same key the agent's pre-scrape card preselects from
+COLLECT_WINDOW_NAME = "数据采集"
+
+
+def get_collect_window() -> dict[str, Any]:
+    """The single shared collection window (if the user designated one) plus selectable windows."""
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT id, name, status, social_platform, account_username, store_guard_enabled FROM profiles ORDER BY created_at ASC, id ASC"
+        ).fetchall()
+    saved = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip()
+    candidates: list[dict[str, Any]] = []
+    selected: dict[str, Any] | None = None
+    for seq, r in enumerate(rows, start=1):
+        if int(r["store_guard_enabled"] or 0) == 1:
+            continue  # shop-guarded windows can never be used for collection
+        item = {
+            "id": r["id"],
+            "seq": seq,
+            "name": r["name"],
+            "running": r["status"] == "running",
+            "ops_account": bool(r["social_platform"] or r["account_username"]),
+        }
+        candidates.append(item)
+        if saved and saved.lower() in (str(r["name"]).lower(), str(r["id"]).lower()):
+            selected = item
+    return {
+        "selected": selected,
+        "saved_name": saved,
+        "stale": bool(saved and selected is None),
+        "shared_name": COLLECT_WINDOW_NAME,
+        "shared_exists": any(c["name"] == COLLECT_WINDOW_NAME for c in candidates),
+        "candidates": candidates,
+    }
+
+
+def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
+    """Designate (``profile_id``), create-and-designate (``create_shared``) or clear (``clear``) the collection window."""
+    if payload.get("clear"):
+        db.set_setting(COLLECT_WINDOW_SETTING, "")
+        return get_collect_window()
+    if payload.get("create_shared"):
+        current = get_collect_window()
+        if not current["shared_exists"]:
+            from . import main as _main
+
+            _main.create_profile(_main.NewProfile(name=COLLECT_WINDOW_NAME, engine="chromium"))
+        db.set_setting(COLLECT_WINDOW_SETTING, COLLECT_WINDOW_NAME)
+        return get_collect_window()
+    pid = str(payload.get("profile_id") or "").strip()
+    if not pid:
+        raise ValueError("请指定要作为采集窗口的 profile_id")
+    match = next((c for c in get_collect_window()["candidates"] if c["id"] == pid), None)
+    if match is None:
+        raise ValueError("该窗口不存在，或已开启店铺防关联保护，不能作为采集窗口")
+    db.set_setting(COLLECT_WINDOW_SETTING, match["name"])
+    return get_collect_window()
+
+
 def get_site_cli_directory() -> dict[str, Any]:
     """Return enriched 12-platform directory + eligible browser profiles for the Web UI."""
     from ... import site_cli
@@ -2372,6 +2431,7 @@ def get_site_cli_directory() -> dict[str, Any]:
         "run_endpoint": "/api/v1/scraper-ops/site-cli/run",
         "external_official_clis": raw.get("external_official_clis") or [],
         "eligible_profiles": dash.get("eligible_profiles") or [],
+        "collect_window": (get_collect_window().get("selected") or {}).get("name", ""),
     }
 
 
