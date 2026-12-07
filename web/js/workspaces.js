@@ -2094,16 +2094,65 @@
     ],
   };
 
-  let scliDirectory = null;
-  let scliPlatform = "youtube";
-  let scliAction = "search";
-  let scliResult = null;
-  let scliViewMode = "table";
-  let scliRunning = false;
+  const SCLI_STORE_KEY = "moltskin.scli.state.v2";
+  const SCLI_HISTORY_KEY = "moltskin.scli.history.v1";
+  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "x", "instagram", "xhs", "douyin", "bilibili", "amazon", "linkedin", "reddit", "github", "hn"];
+  const SCLI_ITEM_METRICS = [
+    ["views", "播放"], ["play", "播放"], ["likes", "赞"], ["points", "热度"], ["stars", "Stars"],
+    ["stars_today", "今日"], ["comments", "评论"], ["danmaku", "弹幕"], ["price", "价格"], ["rating", "评分"],
+    ["reviews", "评价"], ["location", "地点"], ["published", "时间"], ["duration", "时长"],
+  ];
+  const SCLI_META_LABELS = {
+    name: "账号名称", handle: "账号标识", subscribers: "订阅 / 粉丝", followers: "粉丝数", following: "关注数",
+    likes: "获赞总数", videos: "作品数", posts: "帖子数", notes: "笔记数", bio: "主页简介", description: "简介",
+  };
 
-  function renderScliPlatIcon(p) {
+  function scliLoadJson(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || "") || fallback; } catch (_) { return fallback; }
+  }
+  const scliPrefs = Object.assign(
+    { platform: "youtube", actionByPlat: {}, queryByKey: {}, profileByPlat: {}, limit: 8, swap: false, fmt: "table", view: "table" },
+    scliLoadJson(SCLI_STORE_KEY, {}),
+  );
+  let scliHistory = scliLoadJson(SCLI_HISTORY_KEY, []);
+  function scliSavePrefs() {
+    try { localStorage.setItem(SCLI_STORE_KEY, JSON.stringify(scliPrefs)); } catch (_) { /* quota */ }
+  }
+
+  let scliDirectory = null;
+  let scliPlatform = scliPrefs.platform || "youtube";
+  let scliAction = scliPrefs.actionByPlat[scliPlatform] || "";
+  let scliViewMode = scliPrefs.view || "table";
+  // 每个「平台:动作」一份运行态：{ status: "running" | "ok" | "error", result, error, startedAt, query }
+  const scliRuns = new Map();
+  let scliTicker = null;
+
+  const scliKey = (p = scliPlatform, a = scliAction) => `${p}:${a}`;
+  const scliCurrentRun = () => scliRuns.get(scliKey()) || null;
+  const scliCurrentResult = () => {
+    const run = scliCurrentRun();
+    return run && run.status === "ok" ? run.result : null;
+  };
+
+  function getActiveScliSite() {
+    const sites = scliDirectory?.sites || [];
+    return sites.find((s) => s.platform === scliPlatform) || sites[0] || null;
+  }
+
+  function getActiveScliActionMeta(site = getActiveScliSite()) {
+    if (!site) return null;
+    const metas = site.actions_meta || [];
+    return metas.find((m) => m.key === scliAction) || metas[0] || null;
+  }
+
+  function scliQueryAllowed(site, meta) {
+    if (!meta) return false;
+    return Boolean(meta.requires_query) || (site?.platform === "reddit" && meta.key === "hot");
+  }
+
+  function renderScliPlatIcon(p, extraCls = "") {
     const st = SCLI_PLATFORM_STYLE[p] || { bg: "#475569", fg: "#ffffff", short: p.slice(0, 1).toUpperCase() };
-    const cls = st.sizeCls ? `scli-plat-ico ${st.sizeCls}` : "scli-plat-ico";
+    const cls = ["scli-plat-ico", st.sizeCls, extraCls].filter(Boolean).join(" ");
     const bg = st.bg || "#475569";
     const fg = st.fg || "#ffffff";
     if (st.svg) {
@@ -2112,472 +2161,577 @@
     return `<span class="${cls}" style="background:${bg};color:${fg}">${esc(st.short || "S")}</span>`;
   }
 
-  function getActiveScliSite() {
-    const sites = scliDirectory?.sites || [];
-    return sites.find((s) => s.platform === scliPlatform) || sites[0] || null;
+  /* ---------- 粘贴链接自动识别平台与动作 ---------- */
+  function scliDetectFromInput(raw) {
+    const v = String(raw || "").trim();
+    if (!v) return null;
+    if (/^BV[0-9A-Za-z]{10}$/.test(v)) return { platform: "bilibili", action: "video" };
+    if (/^B0[0-9A-Z]{8}$/.test(v)) return { platform: "amazon", action: "product" };
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch (_) { return null; }
+    if (!/\./.test(u.hostname)) return null;
+    const h = u.hostname.replace(/^www\.|^m\./, "");
+    const path = u.pathname;
+    const keepIf = (cands) => (cands.includes(scliAction) ? scliAction : cands[0]);
+    if (h === "youtu.be" || (h.endsWith("youtube.com") && (path.startsWith("/watch") || path.startsWith("/shorts/")))) {
+      return { platform: "youtube", action: keepIf(["transcript", "comments", "video"]) };
+    }
+    if (h.endsWith("youtube.com") && /^\/(@|c\/|channel\/)/.test(path)) return { platform: "youtube", action: "channel" };
+    if (h === "x.com" || h === "twitter.com") {
+      if (/\/status\/\d+/.test(path)) return { platform: "x", action: "thread" };
+      if (/^\/[A-Za-z0-9_]{1,15}\/?$/.test(path)) return { platform: "x", action: "profile" };
+    }
+    if (h.endsWith("tiktok.com") && path.startsWith("/@")) return { platform: "tiktok", action: "profile" };
+    if (h.endsWith("instagram.com")) {
+      if (/^\/(p|reel)\//.test(path)) return { platform: "instagram", action: "post" };
+      if (/^\/[A-Za-z0-9_.]+\/?$/.test(path)) return { platform: "instagram", action: "profile" };
+    }
+    if (h.endsWith("xiaohongshu.com")) {
+      if (/\/(explore|discovery\/item)\//.test(path)) return { platform: "xhs", action: "note" };
+      if (path.startsWith("/user/profile")) return { platform: "xhs", action: "profile" };
+    }
+    if (h.endsWith("douyin.com")) {
+      if (path.startsWith("/video/")) return { platform: "douyin", action: "video" };
+      if (path.startsWith("/user/")) return { platform: "douyin", action: "profile" };
+    }
+    if (h === "space.bilibili.com") return { platform: "bilibili", action: "user" };
+    if (h.endsWith("bilibili.com") && /\/video\/BV/.test(path)) return { platform: "bilibili", action: keepIf(["video", "comments"]) };
+    if (/(^|\.)amazon\./.test(h) && /\/(dp|gp\/product)\//.test(path)) return { platform: "amazon", action: "product" };
+    if (h.endsWith("linkedin.com") && /^\/(in|company)\//.test(path)) return { platform: "linkedin", action: "profile" };
+    if (h.endsWith("reddit.com") && /^\/r\/[^/]+/.test(path)) {
+      return { platform: "reddit", action: "hot", query: path.split("/")[2] };
+    }
+    if (h === "github.com" && /^\/[^/]+\/[^/]+/.test(path)) {
+      return { platform: "github", action: "repo", query: path.split("/").slice(1, 3).join("/") };
+    }
+    if (h === "news.ycombinator.com") return { platform: "hn", action: "top" };
+    return null;
   }
 
-  function getActiveScliActionMeta(site) {
-    if (!site) return null;
-    const metas = site.actions_meta || [];
-    return metas.find((m) => m.key === scliAction) || metas[0] || null;
+  function scliApplyDetection(raw) {
+    const det = scliDetectFromInput(raw);
+    if (!det || !scliDirectory) return false;
+    const site = (scliDirectory.sites || []).find((s) => s.platform === det.platform);
+    if (!site || !(site.actions || []).includes(det.action)) return false;
+    if (det.platform === scliPlatform && det.action === scliAction && !det.query) return false;
+    scliSelect(det.platform, det.action, { query: det.query ?? String(raw).trim() });
+    const meta = (site.actions_meta || []).find((m) => m.key === det.action);
+    toast(`已识别为 ${site.label} · ${meta ? meta.label : det.action}`);
+    return true;
   }
 
-  function updateScliCommandPreview() {
+  /* ---------- 状态切换 ---------- */
+  function scliSelect(platform, action, { query } = {}) {
+    const qInput = $("scliQueryInput");
+    // 先保存当前动作下用户已输入的参数，切回来时自动恢复
+    if (qInput && scliAction) scliPrefs.queryByKey[scliKey()] = qInput.value;
+    scliPlatform = platform;
     const site = getActiveScliSite();
-    if (!site) return;
-    const actMeta = getActiveScliActionMeta(site);
+    const valid = (site?.actions || []);
+    scliAction = valid.includes(action) ? action : (scliPrefs.actionByPlat[platform] && valid.includes(scliPrefs.actionByPlat[platform]) ? scliPrefs.actionByPlat[platform] : valid[0] || "search");
+    scliPrefs.platform = scliPlatform;
+    scliPrefs.actionByPlat[scliPlatform] = scliAction;
+    if (qInput) qInput.value = query !== undefined ? query : (scliPrefs.queryByKey[scliKey()] || "");
+    scliSavePrefs();
+    renderScliControls();
+    renderScliResult();
+  }
+
+  function scliBuildCommand() {
+    const site = getActiveScliSite();
+    if (!site) return "";
+    const meta = getActiveScliActionMeta(site);
     const q = ($("scliQueryInput")?.value || "").trim();
     const prof = ($("scliProfileSelect")?.value || "").trim();
     const lim = Number($("scliLimitSelect")?.value || 8);
     const fmt = $("scliCmdFmtSelect")?.value || "table";
-
-    const parts = ["moltskin-browser", "site", site.platform, actMeta ? actMeta.key : scliAction];
-    if (q) {
-      const escQ = q.replace(/"/g, '\\"');
-      parts.push(/[\s@/]/.test(q) ? `"${escQ}"` : escQ);
-    }
-    if (prof) {
-      parts.push("--profile", `"${prof.replace(/"/g, '\\"')}"`);
-    }
-    if (lim !== 8) {
-      parts.push("--limit", String(lim));
-    }
-    if (fmt && fmt !== "json") {
-      parts.push("--format", fmt);
-    }
-    if ($("scliCmdPreview")) $("scliCmdPreview").textContent = parts.join(" ");
+    const quote = (s) => (/[\s@/"'&|;<>()$]/.test(s) ? `"${s.replace(/(["\\$`])/g, "\\$1")}"` : s);
+    const parts = ["moltskin-browser", "site", site.platform, meta ? meta.key : scliAction];
+    if (q) parts.push(quote(q));
+    else if (meta?.requires_query) parts.push('"<关键词/链接>"');
+    if (prof) parts.push("--profile", quote(prof));
+    if (lim !== 8) parts.push("--limit", String(lim));
+    if (fmt !== "json") parts.push("--format", fmt);
+    return parts.join(" ");
   }
 
+  function updateScliCommandPreview() {
+    if ($("scliCmdPreview")) $("scliCmdPreview").textContent = scliBuildCommand();
+  }
+
+  function updateScliRunButton() {
+    const site = getActiveScliSite();
+    const meta = getActiveScliActionMeta(site);
+    const runBtn = $("scliRunBtn");
+    const runLbl = $("scliRunBtnLabel");
+    const qInput = $("scliQueryInput");
+    const run = scliCurrentRun();
+    const q = (qInput?.value || "").trim();
+    if ($("scliClearQueryBtn")) $("scliClearQueryBtn").hidden = !q || qInput?.disabled;
+    if (!runBtn || !runLbl) return;
+    if (run?.status === "running") {
+      runBtn.disabled = true;
+      runLbl.textContent = `采集中 ${((Date.now() - run.startedAt) / 1000).toFixed(1)}s`;
+      return;
+    }
+    const missing = Boolean(meta?.requires_query) && !q;
+    runBtn.disabled = missing;
+    runBtn.title = missing ? `请先输入「${meta.label}」所需参数` : "回车也可立即采集";
+    runLbl.textContent = run?.status === "ok" ? "重新采集" : "立即采集";
+  }
+
+  function scliSyncTicker() {
+    const anyRunning = [...scliRuns.values()].some((r) => r.status === "running");
+    if (anyRunning && !scliTicker) {
+      scliTicker = setInterval(() => {
+        updateScliRunButton();
+        const run = scliCurrentRun();
+        const el = $("scliRunningElapsed");
+        if (run?.status === "running" && el) el.textContent = ((Date.now() - run.startedAt) / 1000).toFixed(1);
+      }, 100);
+    } else if (!anyRunning && scliTicker) {
+      clearInterval(scliTicker);
+      scliTicker = null;
+    }
+  }
+
+  /* ---------- 渲染：控制区 ---------- */
   function renderScliControls() {
     if (!scliDirectory) return;
-    const sites = scliDirectory.sites || [];
-    const order = ["youtube", "tiktok", "x", "instagram", "xhs", "douyin", "bilibili", "amazon", "linkedin", "reddit", "github", "hn"];
-    const sortedSites = [...sites].sort((a, b) => order.indexOf(a.platform) - order.indexOf(b.platform));
-
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(sortedSites.length || 12);
+    const sites = [...(scliDirectory.sites || [])].sort((a, b) => SCLI_PLAT_ORDER.indexOf(a.platform) - SCLI_PLAT_ORDER.indexOf(b.platform));
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(sites.length || 12);
 
     const grid = $("scliPlatformGrid");
     if (grid) {
-      grid.innerHTML = sortedSites.map((s) => {
+      grid.innerHTML = sites.map((s) => {
         const active = s.platform === scliPlatform;
-        return `<button type="button" class="scli-plat-chip${active ? " active" : ""}" data-scli-plat="${esc(s.platform)}" role="tab" aria-selected="${active ? "true" : "false"}">
+        const busy = [...scliRuns.entries()].some(([k, r]) => r.status === "running" && k.startsWith(`${s.platform}:`));
+        const done = [...scliRuns.entries()].some(([k, r]) => r.status === "ok" && k.startsWith(`${s.platform}:`));
+        const dot = busy ? `<span class="scli-plat-dot busy" title="采集中"></span>` : (done ? `<span class="scli-plat-dot ok" title="已有结果"></span>` : "");
+        return `<button type="button" class="scli-plat-chip${active ? " active" : ""}" data-scli-plat="${esc(s.platform)}" role="tab" aria-selected="${active}">
           ${renderScliPlatIcon(s.platform)}
           <div class="scli-plat-txt">
             <div class="scli-plat-nm">${esc(s.label)}</div>
             <div class="scli-plat-cnt">${(s.actions || []).length} 个采集动作</div>
-          </div>
+          </div>${dot}
         </button>`;
       }).join("");
     }
 
     const site = getActiveScliSite();
     if (!site) return;
-    const validActions = (site.actions_meta || []).map((m) => m.key);
-    if (!validActions.includes(scliAction)) {
-      scliAction = validActions[0] || "search";
-    }
-    const actMeta = getActiveScliActionMeta(site);
+    if (!(site.actions || []).includes(scliAction)) scliAction = (site.actions || [])[0] || "search";
+    const meta = getActiveScliActionMeta(site);
     const st = SCLI_PLATFORM_STYLE[site.platform] || {};
 
-    if ($("scliActivePlatLabel")) $("scliActivePlatLabel").textContent = `${site.label} (${site.platform})`;
-    if ($("scliActivePlatHint")) $("scliActivePlatHint").textContent = st.desc || `默认窗口：${site.default_profile}`;
+    if ($("scliActivePlatIco")) $("scliActivePlatIco").innerHTML = renderScliPlatIcon(site.platform, "lg");
+    if ($("scliActivePlatLabel")) $("scliActivePlatLabel").textContent = site.label;
+    if ($("scliActivePlatHint")) $("scliActivePlatHint").textContent = st.desc || "";
 
     const actTabs = $("scliActionTabs");
     if (actTabs) {
       actTabs.innerHTML = (site.actions_meta || []).map((m) => {
         const isAct = m.key === scliAction;
-        return `<button type="button" class="scli-action-pill${isAct ? " active" : ""}" data-scli-act="${esc(m.key)}" role="tab" aria-selected="${isAct ? "true" : "false"}">
-          <span>${esc(m.label)}</span>
-          <code>${esc(m.key)}</code>
+        const run = scliRuns.get(scliKey(site.platform, m.key));
+        const mark = run?.status === "running" ? `<span class="scli-pill-dot busy"></span>` : (run?.status === "ok" ? `<span class="scli-pill-dot ok"></span>` : "");
+        const noArg = !m.requires_query && !(site.platform === "reddit" && m.key === "hot");
+        return `<button type="button" class="scli-action-pill${isAct ? " active" : ""}" data-scli-act="${esc(m.key)}" role="tab" aria-selected="${isAct}" title="${noArg ? "无需参数，可直接采集" : "需要填写关键词 / 账号 / 链接"}">
+          ${mark}<span>${esc(m.label)}</span><code>${esc(m.key)}</code>${noArg ? `<em>免参数</em>` : ""}
         </button>`;
       }).join("");
     }
 
     const qInput = $("scliQueryInput");
-    if (qInput && actMeta) {
-      const needsQ = Boolean(actMeta.requires_query);
-      qInput.placeholder = actMeta.placeholder || "输入关键词或链接…";
-      qInput.disabled = !needsQ && !(site.platform === "reddit" && actMeta.key === "hot");
-      if (qInput.disabled) qInput.value = "";
+    if (qInput && meta) {
+      const allowed = scliQueryAllowed(site, meta);
+      qInput.disabled = !allowed;
+      qInput.placeholder = allowed ? (meta.placeholder || "输入关键词或链接…") : "该动作无需参数，直接点击「立即采集」";
+      if (!allowed) qInput.value = "";
+      qInput.setAttribute("aria-invalid", "false");
     }
 
     const profSel = $("scliProfileSelect");
     if (profSel) {
-      const prevVal = profSel.value;
-      const profs = scliDirectory.eligible_profiles || [];
-      profSel.innerHTML = `<option value="">自动匹配窗口（默认：${esc(site.default_profile)}）</option>` + profs.map((p) => {
-        const tag = p.is_running ? "🟢 运行中·秒级复用" : (p.proxy_id ? "🔒 已绑代理" : "待命");
-        return `<option value="${esc(p.name)}">${esc(p.name)} (${tag})</option>`;
-      }).join("");
-      if ([...profSel.options].some((o) => o.value === prevVal)) profSel.value = prevVal;
+      const profs = [...(scliDirectory.eligible_profiles || [])].sort((a, b) => Number(Boolean(b.is_running)) - Number(Boolean(a.is_running)));
+      const running = profs.filter((p) => p.is_running);
+      const idle = profs.filter((p) => !p.is_running);
+      const opt = (p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.proxy_id ? " · 已绑代理" : ""}</option>`;
+      profSel.innerHTML = `<option value="">自动匹配（默认：${esc(site.default_profile || `cli-${site.platform}`)}）</option>`
+        + (running.length ? `<optgroup label="运行中 · 秒级复用">${running.map(opt).join("")}</optgroup>` : "")
+        + (idle.length ? `<optgroup label="待命窗口">${idle.map(opt).join("")}</optgroup>` : "");
+      const want = scliPrefs.profileByPlat[site.platform] || "";
+      profSel.value = [...profSel.options].some((o) => o.value === want) ? want : "";
     }
+    if ($("scliLimitSelect")) $("scliLimitSelect").value = String(scliPrefs.limit || 8);
+    if ($("scliSwapOutCheck")) $("scliSwapOutCheck").checked = Boolean(scliPrefs.swap);
+    if ($("scliCmdFmtSelect")) $("scliCmdFmtSelect").value = scliPrefs.fmt || "table";
 
     const exRow = $("scliExamplesRow");
     if (exRow) {
       const exs = SCLI_QUICK_EXAMPLES[site.platform] || [];
       exRow.innerHTML = exs.length
-        ? `<span>一键填入示例：</span>` + exs.map((ex, idx) =>
-          `<button type="button" class="scli-ex-chip" data-scli-ex="${idx}">${esc(ex.label)}</button>`
-        ).join("")
+        ? `<span class="scli-row-label">示例</span>` + exs.map((ex, idx) => `<button type="button" class="scli-ex-chip" data-scli-ex="${idx}">${esc(ex.label)}</button>`).join("")
         : "";
     }
-
+    renderScliHistory();
     updateScliCommandPreview();
+    updateScliRunButton();
+  }
+
+  function renderScliHistory() {
+    const row = $("scliHistoryRow");
+    if (!row) return;
+    const items = scliHistory.slice(0, 6);
+    row.hidden = !items.length;
+    if (!items.length) { row.innerHTML = ""; return; }
+    const siteLabel = (p) => (scliDirectory?.sites || []).find((s) => s.platform === p)?.label || p;
+    row.innerHTML = `<span class="scli-row-label">最近</span>` + items.map((h, idx) => `
+      <button type="button" class="scli-ex-chip scli-hist-chip" data-scli-hist="${idx}" title="${esc(siteLabel(h.p))} · ${esc(h.a)}${h.q ? ` · ${esc(h.q)}` : ""}">
+        ${renderScliPlatIcon(h.p, "xs")}<span>${esc(h.q || h.a)}</span>${typeof h.count === "number" ? `<em>${h.count}</em>` : ""}
+      </button>`).join("") + `<button type="button" class="scli-hist-clear" id="scliHistoryClearBtn">清空</button>`;
+  }
+
+  function scliPushHistory(entry) {
+    scliHistory = [entry, ...scliHistory.filter((h) => !(h.p === entry.p && h.a === entry.a && h.q === entry.q))].slice(0, 12);
+    try { localStorage.setItem(SCLI_HISTORY_KEY, JSON.stringify(scliHistory)); } catch (_) { /* quota */ }
+  }
+
+  /* ---------- 渲染：结果区 ---------- */
+  function scliEmptyHtml(icon, title, sub, extra = "") {
+    return `<div class="panel-empty-clean" style="padding:40px 20px">
+      <span class="empty-badge"><svg class="i"><use href="#i-${icon}"/></svg></span>
+      <strong>${title}</strong><span>${sub}</span>${extra}
+    </div>`;
   }
 
   function renderScliResult() {
     const toolbar = $("scliResultToolbar");
     const body = $("scliResultBody");
-    const saveBtn = $("scliSaveRecordsBtn");
     if (!body) return;
+    const site = getActiveScliSite();
+    const meta = getActiveScliActionMeta(site);
+    const run = scliCurrentRun();
+    const res = scliCurrentResult();
 
-    if (!scliResult) {
-      if (toolbar) toolbar.hidden = true;
-      if (saveBtn) saveBtn.disabled = true;
-      body.innerHTML = `<div class="panel-empty-clean" style="padding:42px 20px">
-        <span class="empty-badge"><svg class="i"><use href="#i-globe"/></svg></span>
-        <strong>选择上方平台与采集动作，一键获取结构化数据</strong>
-        <span>支持查询达人主页粉丝与作品列表、关键词搜索、全站热榜、视频字幕、高赞评论与 Amazon 商品详情</span>
+    if (toolbar) toolbar.hidden = !res;
+    if ($("scliSaveRecordsBtn")) $("scliSaveRecordsBtn").disabled = !res || Boolean(run?.saved);
+
+    if (!run) {
+      body.innerHTML = scliEmptyHtml(
+        "globe",
+        `${esc(site?.label || "")} · ${esc(meta?.label || "")}`,
+        meta?.requires_query ? "填写上方参数后回车或点击「立即采集」，结果会在这里展示" : "该动作无需参数，直接点击「立即采集」即可",
+      );
+      return;
+    }
+    if (run.status === "running") {
+      body.innerHTML = `<div class="scli-loading">
+        <div class="scli-spinner" aria-hidden="true"></div>
+        <strong>正在执行 ${esc(site?.label || "")} · ${esc(meta?.label || "")}${run.query ? ` · ${esc(run.query)}` : ""}</strong>
+        <span>已用时 <b id="scliRunningElapsed">0.0</b>s · 优先走公共接口直连，必要时复用隔离指纹窗口提取页面数据</span>
+        <span class="muted" style="font-size:11.5px">可以先切换到其他平台继续操作，完成后会自动提示</span>
       </div>`;
       return;
     }
-
-    if (toolbar) {
-      toolbar.hidden = false;
-      toolbar.querySelectorAll("[data-scli-view]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.scliView === scliViewMode);
-      });
+    if (run.status === "error") {
+      body.innerHTML = scliEmptyHtml(
+        "x",
+        "采集失败",
+        esc(run.error || "未知错误"),
+        `<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn small primary" data-scli-retry="1">重试</button><button type="button" class="btn small" data-scli-goto-windows="1">检查指纹窗口</button></div>`,
+      );
+      return;
     }
-    if (saveBtn) saveBtn.disabled = false;
+
+    toolbar?.querySelectorAll("[data-scli-view]").forEach((b) => b.classList.toggle("active", b.dataset.scliView === scliViewMode));
+    const items = Array.isArray(res.items) ? res.items : [];
+    if ($("scliCopyLinksBtn")) $("scliCopyLinksBtn").hidden = !items.some((it) => it && it.url);
 
     const badges = $("scliTelemetryBadges");
     if (badges) {
-      const isFast = scliResult.mode === "fast_api";
-      const modeBadge = isFast
-        ? `<span class="ops-badge ok">⚡ Tier 1 公共接口直连 (fast_api)</span>`
-        : `<span class="ops-badge ok">🛡️ Tier 2 指纹窗口隔离采集 (${esc(scliResult.profile || "isolated")})</span>`;
-      const timeBadge = `<span class="ops-badge">${Number(scliResult.elapsed_ms || 0)} ms</span>`;
-      const cntBadge = typeof scliResult.count === "number"
-        ? `<span class="ops-badge">提取 ${scliResult.count} 条</span>`
-        : "";
-      const hibBadge = scliResult.hibernated_after
-        ? `<span class="ops-badge warn">已自动休眠省内存</span>`
-        : "";
-      const loginBadge = scliResult.login_required
-        ? `<span class="ops-badge danger">需在指纹窗口完成登录/验证</span>`
-        : "";
-      badges.innerHTML = [modeBadge, timeBadge, cntBadge, hibBadge, loginBadge].filter(Boolean).join("");
+      const isFast = res.mode === "fast_api";
+      badges.innerHTML = [
+        isFast ? `<span class="ops-badge ok">公共接口直连</span>` : `<span class="ops-badge ok" title="隔离指纹窗口采集">窗口 · ${esc(res.profile || "isolated")}</span>`,
+        `<span class="ops-badge">${Number(res.elapsed_ms || 0)} ms</span>`,
+        typeof res.count === "number" ? `<span class="ops-badge">${res.count} 条</span>` : "",
+        res.hibernated_after ? `<span class="ops-badge warn">已休眠</span>` : "",
+        res.login_required ? `<span class="ops-badge danger">需登录验证</span>` : "",
+        run.saved ? `<span class="ops-badge ok">已存入结果库</span>` : "",
+      ].filter(Boolean).join("");
     }
 
     if (scliViewMode === "md") {
-      body.innerHTML = `<pre class="scli-code-view">${esc(scliResult.markdown_preview || "")}</pre>`;
+      body.innerHTML = `<pre class="scli-code-view">${esc(res.markdown_preview || "")}</pre>`;
       return;
     }
     if (scliViewMode === "json") {
-      const clone = { ...scliResult };
+      const clone = { ...res };
       delete clone.markdown_preview;
       body.innerHTML = `<pre class="scli-code-view">${esc(JSON.stringify(clone, null, 2))}</pre>`;
       return;
     }
 
     const sections = [];
-
-    if (scliResult.login_required && scliResult.hint) {
-      sections.push(`<div style="padding:12px 16px;background:#fef2f2;border-bottom:1px solid #fecaca;color:#991b1b;font-size:12.5px">
-        <strong>提示：</strong>当前平台触发了登录墙或验证拦截，请先在「管理指纹窗口」打开对应平台窗口登录一次账号，后续即可免登录秒级复用采集。
-      </div>`);
+    if (res.login_required) {
+      sections.push(`<div class="scli-warn-bar">该平台触发了登录墙或验证。请到「管理指纹窗口」打开 <b>${esc(res.profile || site?.default_profile || "")}</b> 手动登录一次，之后即可免登录复用采集。</div>`);
     }
-
-    // 1. Creator / User / Channel Profile Meta Banner
-    const pm = scliResult.profile_meta;
+    const pm = res.profile_meta;
     if (pm && typeof pm === "object" && Object.values(pm).some(Boolean)) {
-      const cards = [];
-      const labelMap = {
-        name: "账号名称",
-        handle: "账号标识",
-        subscribers: "订阅 / 粉丝数",
-        followers: "粉丝数",
-        following: "关注数",
-        likes: "获赞总数",
-        videos: "作品 / 视频数",
-        posts: "帖子数",
-        notes: "笔记数",
-        bio: "主页简介",
-        description: "频道简介",
-      };
-      for (const [k, v] of Object.entries(pm)) {
-        if (!v) continue;
-        cards.push(`<div class="scli-stat-box">
-          <div class="k">${esc(labelMap[k] || k)}</div>
-          <div class="v">${esc(String(v).slice(0, 180))}</div>
-        </div>`);
-      }
-      if (cards.length) {
-        sections.push(`<div class="scli-meta-banner">${cards.join("")}</div>`);
-      }
+      const cards = Object.entries(pm).filter(([, v]) => v).map(([k, v]) => `<div class="scli-stat-box${["bio", "description"].includes(k) ? " wide" : ""}">
+        <div class="k">${esc(SCLI_META_LABELS[k] || k)}</div><div class="v">${esc(String(v).slice(0, 240))}</div></div>`);
+      if (cards.length) sections.push(`<div class="scli-meta-banner">${cards.join("")}</div>`);
     }
-
-    // 2. Single Detail Object (Amazon product / Bilibili or Douyin video / XHS note)
-    const detailObj = scliResult.product || scliResult.video || scliResult.note;
+    const detailObj = res.product || res.video || res.note;
     if (detailObj && typeof detailObj === "object") {
-      const detailCards = Object.entries(detailObj)
+      const cards = Object.entries(detailObj)
         .filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
         .map(([k, v]) => {
-          const valStr = Array.isArray(v) ? v.join(" · ") : String(v);
-          return `<div class="scli-stat-box">
-            <div class="k">${esc(k)}</div>
-            <div class="v" style="font-size:12.5px;font-weight:500">${esc(valStr.slice(0, 260))}</div>
-          </div>`;
+          const val = Array.isArray(v) ? v.join(" · ") : (typeof v === "object" ? JSON.stringify(v) : String(v));
+          return `<div class="scli-stat-box${val.length > 60 ? " wide" : ""}"><div class="k">${esc(k)}</div><div class="v" style="font-size:12.5px;font-weight:500">${esc(val.slice(0, 320))}</div></div>`;
         });
-      if (detailCards.length) {
-        sections.push(`<div class="scli-meta-banner">${detailCards.join("")}</div>`);
-      }
+      if (cards.length) sections.push(`<div class="scli-meta-banner">${cards.join("")}</div>`);
     }
-
-    // 3. Transcript Text Viewer
-    if (scliResult.transcript_text) {
+    if (res.transcript_text) {
       sections.push(`<div style="padding:12px 16px;border-bottom:1px solid var(--border-soft)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-          <strong style="font-size:12.5px">提取到视频字幕（共 ${Number(scliResult.segment_count || 0)} 段 · 语言：${esc(scliResult.language || "auto")}）</strong>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px">
+          <strong style="font-size:12.5px">视频字幕 · ${Number(res.segment_count || 0)} 段 · ${esc(res.language || "auto")}</strong>
           <button type="button" class="btn small" data-scli-copy-transcript="1">复制全部字幕</button>
         </div>
-        <pre class="scli-code-view" style="border-radius:8px;border:1px solid var(--border-soft);max-height:260px">${esc(scliResult.transcript_text)}</pre>
+        <pre class="scli-code-view" style="border-radius:8px;border:1px solid var(--border-soft);max-height:260px">${esc(res.transcript_text)}</pre>
       </div>`);
     }
-
-    // 4. Items Table
-    const items = Array.isArray(scliResult.items) ? scliResult.items : [];
     if (items.length) {
-      const rowsHtml = items.map((it, i) => {
-        const mainTitle = it.title || it.text || it.name || it.repo || `条目 #${i + 1}`;
+      const rows = items.map((it, i) => {
+        const title = String(it.title || it.text || it.name || it.repo || `条目 #${i + 1}`).slice(0, 200);
         const url = it.url || "";
-        const author = it.author || it.channel || it.owner || it.company || "";
-        const metrics = [];
-        for (const [mk, ml] of [
-          ["views", "播放/浏览"],
-          ["play", "播放"],
-          ["likes", "赞"],
-          ["points", "热度"],
-          ["stars", "Stars"],
-          ["stars_today", "今日新增"],
-          ["comments", "评论"],
-          ["danmaku", "弹幕"],
-          ["price", "价格"],
-          ["rating", "评分"],
-          ["reviews", "评价"],
-          ["location", "地点"],
-          ["published", "时间"],
-          ["duration", "时长"],
-        ]) {
-          if (it[mk] !== undefined && it[mk] !== null && it[mk] !== "") {
-            metrics.push(`${ml}: ${it[mk]}`);
-          }
-        }
+        const author = String(it.author || it.channel || it.owner || it.company || "").slice(0, 60);
+        const metrics = SCLI_ITEM_METRICS.filter(([k]) => it[k] !== undefined && it[k] !== null && it[k] !== "")
+          .map(([k, l]) => `<span class="scli-metric"><i>${l}</i>${esc(String(it[k]))}</span>`).join("");
+        const desc = it.description || it.snippet;
         return `<tr>
-          <td style="width:42px;color:var(--muted);font-variant-numeric:tabular-nums">${i + 1}</td>
+          <td class="scli-td-idx">${i + 1}</td>
           <td>
-            <div style="font-weight:560;color:var(--text);line-height:1.4;word-break:break-word">
-              ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${esc(String(mainTitle).slice(0, 180))}</a>` : esc(String(mainTitle).slice(0, 180))}
-            </div>
-            ${it.description || it.snippet ? `<div class="muted" style="font-size:11.5px;margin-top:2px">${esc(String(it.description || it.snippet).slice(0, 160))}</div>` : ""}
+            <div class="scli-item-title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>` : esc(title)}</div>
+            ${desc ? `<div class="muted scli-item-desc">${esc(String(desc).slice(0, 180))}</div>` : ""}
           </td>
-          <td style="width:18%;font-size:12px;color:var(--muted)">${esc(String(author).slice(0, 60) || "—")}</td>
-          <td style="width:26%;font-size:11.5px;color:var(--muted)">${esc(metrics.join(" · ") || "—")}</td>
-          <td style="width:88px;text-align:right;white-space:nowrap">
-            ${url ? `<button type="button" class="btn small" data-scli-copy-url="${esc(url)}">复制链接</button>` : ""}
-          </td>
+          <td class="scli-td-author">${esc(author || "—")}</td>
+          <td class="scli-td-metrics">${metrics || `<span class="muted">—</span>`}</td>
+          <td class="scli-td-act">${url ? `<button type="button" class="icon-btn" data-scli-copy-url="${esc(url)}" title="复制链接" aria-label="复制链接">${icon("copy")}</button>` : ""}</td>
         </tr>`;
       }).join("");
-
-      sections.push(`<div>
-        <table class="grid aiw-table" aria-label="多平台 CLI 采集结果表">
-          <thead>
-            <tr>
-              <th style="width:42px">#</th>
-              <th>标题 / 内容摘要</th>
-              <th style="width:18%">作者 / 来源</th>
-              <th style="width:26%">互动与核心指标</th>
-              <th style="width:88px;text-align:right">操作</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>`);
+      sections.push(`<table class="grid aiw-table scli-items-table" aria-label="多平台 CLI 采集结果表">
+        <thead><tr><th class="scli-td-idx">#</th><th>标题 / 内容</th><th class="scli-td-author">作者 / 来源</th><th class="scli-td-metrics">核心指标</th><th class="scli-td-act"></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`);
     }
-
     if (!sections.length) {
-      sections.push(`<div class="panel-empty-clean" style="padding:36px 20px">
-        <span class="empty-badge"><svg class="i"><use href="#i-search"/></svg></span>
-        <strong>当前页面暂未匹配到条目</strong>
-        <span>可尝试更换关键词，或先在目标指纹窗口完成平台登录状态预热后再试</span>
-      </div>`);
+      sections.push(scliEmptyHtml("search", "没有提取到条目", "可以换个关键词，或先在对应指纹窗口登录 / 预热该平台后再试",
+        `<div style="margin-top:12px"><button type="button" class="btn small" data-scli-retry="1">重试</button></div>`));
     }
-
     body.innerHTML = sections.join("");
   }
 
+  /* ---------- 执行 ---------- */
   async function runScliActionNow() {
-    if (scliRunning) return;
     const site = getActiveScliSite();
     if (!site) return;
-    const actMeta = getActiveScliActionMeta(site);
-    const q = ($("scliQueryInput")?.value || "").trim();
-    if (actMeta?.requires_query && !q) {
-      toast(`请先输入「${actMeta.label}」所需的关键词、账号或链接`, true);
-      $("scliQueryInput")?.focus();
+    const meta = getActiveScliActionMeta(site);
+    const key = scliKey();
+    if (scliRuns.get(key)?.status === "running") return;
+    const qInput = $("scliQueryInput");
+    const q = (qInput?.value || "").trim();
+    if (meta?.requires_query && !q) {
+      qInput?.setAttribute("aria-invalid", "true");
+      qInput?.focus();
       return;
     }
+    const platform = site.platform;
+    const action = scliAction;
+    scliPrefs.queryByKey[key] = q;
+    scliSavePrefs();
 
-    scliRunning = true;
-    const runBtn = $("scliRunBtn");
-    const runLbl = $("scliRunBtnLabel");
-    if (runBtn) runBtn.disabled = true;
-    if (runLbl) runLbl.textContent = "采集中…";
-    if ($("scliResultBody")) {
-      $("scliResultBody").innerHTML = `<div class="panel-empty-clean" style="padding:42px 20px">
-        <span class="empty-badge"><svg class="i"><use href="#i-bolt"/></svg></span>
-        <strong>正在执行 ${esc(site.label)} · ${esc(actMeta ? actMeta.label : scliAction)}…</strong>
-        <span>自动检测 Tier 1 极速接口或复用隔离指纹窗口提取 DOM 结构化数据</span>
-      </div>`;
-    }
+    scliRuns.set(key, { status: "running", startedAt: Date.now(), query: q });
+    scliSyncTicker();
+    renderScliControls();
+    renderScliResult();
 
     try {
-      scliResult = await api("/scraper-ops/site-cli/run", {
+      const result = await api("/scraper-ops/site-cli/run", {
         method: "POST",
         body: JSON.stringify({
-          platform: site.platform,
-          action: scliAction,
+          platform,
+          action,
           query: q,
           profile: $("scliProfileSelect")?.value || "",
           limit: Number($("scliLimitSelect")?.value || 8),
           swap_out_after: Boolean($("scliSwapOutCheck")?.checked),
         }),
       });
-      renderScliResult();
-      toast(`${site.label} 采集完成（耗时 ${scliResult.elapsed_ms || 0} ms）`);
+      scliRuns.set(key, { status: "ok", result, query: q, finishedAt: Date.now() });
+      scliPushHistory({ p: platform, a: action, q, count: typeof result?.count === "number" ? result.count : undefined, ts: Date.now() });
+      const label = `${site.label} · ${meta?.label || action}`;
+      toast(`${label} 完成：${typeof result?.count === "number" ? `${result.count} 条 · ` : ""}${result?.elapsed_ms || 0} ms`);
     } catch (err) {
-      renderScliResult();
-      toast(err.message || "采集失败", true);
+      scliRuns.set(key, { status: "error", error: err.message || "采集失败", query: q });
+      if (key !== scliKey()) toast(`${site.label} 采集失败：${err.message || ""}`, true);
     } finally {
-      scliRunning = false;
-      if (runBtn) runBtn.disabled = false;
-      if (runLbl) runLbl.textContent = "立即采集";
+      scliSyncTicker();
+      renderScliControls();
+      if (key === scliKey()) renderScliResult();
     }
+  }
+
+  async function scliSaveCurrent() {
+    const run = scliCurrentRun();
+    if (!run || run.status !== "ok" || run.saved) return;
+    const btn = $("scliSaveRecordsBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const saved = await api("/scraper-ops/site-cli/save-records", { method: "POST", body: JSON.stringify(run.result) });
+      run.saved = true;
+      toast(`已存入「${saved.job_name}」${saved.saved_count} 条，可在结果库导出 CSV / Markdown`);
+      scliRefreshRecCount(true);
+      renderScliResult();
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      toast(err.message || "存入结果库失败", true);
+    }
+  }
+
+  async function scliRefreshRecCount(reloadHub = false) {
+    try {
+      if (reloadHub && typeof window.loadScraperHub === "function") await window.loadScraperHub();
+      const dash = await api("/scraper-ops/dashboard");
+      const total = Number(dash?.summary?.total_records || 0);
+      const el = $("scliRecCount");
+      if (el) { el.textContent = String(total); el.hidden = total <= 0; }
+    } catch (_) { /* ignore */ }
   }
 
   window.loadScraperCliHub = async function loadScraperCliHub() {
     try {
       scliDirectory = await api("/scraper-ops/site-cli/directory");
+      if (!(scliDirectory.sites || []).some((s) => s.platform === scliPlatform)) scliPlatform = "youtube";
+      const qInput = $("scliQueryInput");
+      const site = getActiveScliSite();
+      if (!(site?.actions || []).includes(scliAction)) scliAction = (site?.actions || [])[0] || "search";
+      if (qInput && !qInput.value) qInput.value = scliPrefs.queryByKey[scliKey()] || "";
       renderScliControls();
       renderScliResult();
+      scliRefreshRecCount();
     } catch (err) {
       toast(err.message || "加载多平台 CLI 目录失败", true);
     }
   };
 
-  function copyCurrentScliCommand() {
-    updateScliCommandPreview();
-    const cmd = $("scliCmdPreview")?.textContent || "";
-    if (!cmd) return;
-    navigator.clipboard.writeText(cmd).catch(() => {});
-    toast("已复制终端 CLI 命令");
+  function scliDownloadCurrent() {
+    const res = scliCurrentResult();
+    if (!res) return;
+    const asMd = scliViewMode === "md";
+    const clone = { ...res };
+    delete clone.markdown_preview;
+    const blob = asMd
+      ? new Blob([res.markdown_preview || ""], { type: "text/markdown;charset=utf-8" })
+      : new Blob([JSON.stringify(clone, null, 2)], { type: "application/json;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `moltskin-${res.platform}-${res.action}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "")}.${asMd ? "md" : "json"}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  $("scliQueryInput")?.addEventListener("input", updateScliCommandPreview);
-  $("scliQueryInput")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      runScliActionNow();
-    }
+  /* ---------- 事件绑定 ---------- */
+  $("scliForm")?.addEventListener("submit", (e) => { e.preventDefault(); runScliActionNow(); });
+  $("scliQueryInput")?.addEventListener("input", () => {
+    $("scliQueryInput").setAttribute("aria-invalid", "false");
+    updateScliCommandPreview();
+    updateScliRunButton();
   });
-  $("scliProfileSelect")?.addEventListener("change", updateScliCommandPreview);
-  $("scliLimitSelect")?.addEventListener("change", updateScliCommandPreview);
-  $("scliCmdFmtSelect")?.addEventListener("change", updateScliCommandPreview);
-  $("scliRunBtn")?.addEventListener("click", runScliActionNow);
-  $("scliCopyCmdBtn")?.addEventListener("click", copyCurrentScliCommand);
-  $("scliCopyCmdTopBtn")?.addEventListener("click", copyCurrentScliCommand);
+  $("scliQueryInput")?.addEventListener("paste", () => {
+    setTimeout(() => scliApplyDetection($("scliQueryInput")?.value || ""), 0);
+  });
+  $("scliClearQueryBtn")?.addEventListener("click", () => {
+    const qi = $("scliQueryInput");
+    if (!qi) return;
+    qi.value = "";
+    qi.focus();
+    updateScliCommandPreview();
+    updateScliRunButton();
+  });
+  $("scliProfileSelect")?.addEventListener("change", (e) => {
+    scliPrefs.profileByPlat[scliPlatform] = e.target.value;
+    scliSavePrefs();
+    updateScliCommandPreview();
+  });
+  $("scliLimitSelect")?.addEventListener("change", (e) => { scliPrefs.limit = Number(e.target.value) || 8; scliSavePrefs(); updateScliCommandPreview(); });
+  $("scliSwapOutCheck")?.addEventListener("change", (e) => { scliPrefs.swap = e.target.checked; scliSavePrefs(); });
+  $("scliCmdFmtSelect")?.addEventListener("change", (e) => { scliPrefs.fmt = e.target.value; scliSavePrefs(); updateScliCommandPreview(); });
+  $("scliCopyCmdBtn")?.addEventListener("click", () => {
+    navigator.clipboard.writeText(scliBuildCommand()).catch(() => {});
+    toast("已复制终端命令");
+  });
   $("scliGotoResultsBtn")?.addEventListener("click", () => go("scraper-results"));
-
-  $("scliSaveRecordsBtn")?.addEventListener("click", async () => {
-    if (!scliResult) return;
-    try {
-      const saved = await api("/scraper-ops/site-cli/save-records", {
-        method: "POST",
-        body: JSON.stringify(scliResult),
-      });
-      await window.loadScraperHub();
-      toast(`已将 ${saved.saved_count} 条记录存入「${saved.job_name}」，可导出 CSV / Markdown`);
-    } catch (err) {
-      toast(err.message || "存入结果库失败", true);
-    }
-  });
-
-  $("scliDownloadJsonBtn")?.addEventListener("click", () => {
-    if (!scliResult) return;
-    const clone = { ...scliResult };
-    delete clone.markdown_preview;
-    const blob = new Blob([JSON.stringify(clone, null, 2)], { type: "application/json;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `moltskin-${scliResult.platform}-${scliResult.action}-${Date.now()}.json`;
-    a.click();
-  });
-
-  $("scliDownloadMdBtn")?.addEventListener("click", () => {
-    if (!scliResult) return;
-    const blob = new Blob([scliResult.markdown_preview || ""], { type: "text/markdown;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `moltskin-${scliResult.platform}-${scliResult.action}-${Date.now()}.md`;
-    a.click();
+  $("scliSaveRecordsBtn")?.addEventListener("click", scliSaveCurrent);
+  $("scliDownloadBtn")?.addEventListener("click", scliDownloadCurrent);
+  $("scliCopyLinksBtn")?.addEventListener("click", () => {
+    const links = (scliCurrentResult()?.items || []).map((it) => it?.url).filter(Boolean);
+    if (!links.length) return;
+    navigator.clipboard.writeText(links.join("\n")).catch(() => {});
+    toast(`已复制 ${links.length} 条链接`);
   });
 
   $("page-scraper-cli")?.addEventListener("click", (e) => {
     const platBtn = e.target.closest("[data-scli-plat]");
-    if (platBtn) {
-      scliPlatform = platBtn.dataset.scliPlat;
-      const nextSite = getActiveScliSite();
-      scliAction = (nextSite?.actions || [])[0] || "search";
-      if ($("scliQueryInput")) $("scliQueryInput").value = "";
-      renderScliControls();
-      return;
-    }
+    if (platBtn) { if (platBtn.dataset.scliPlat !== scliPlatform) scliSelect(platBtn.dataset.scliPlat); return; }
     const actBtn = e.target.closest("[data-scli-act]");
     if (actBtn) {
-      scliAction = actBtn.dataset.scliAct;
-      renderScliControls();
+      if (actBtn.dataset.scliAct !== scliAction) scliSelect(scliPlatform, actBtn.dataset.scliAct);
+      if (!$("scliQueryInput")?.disabled) $("scliQueryInput").focus();
       return;
     }
     const exBtn = e.target.closest("[data-scli-ex]");
     if (exBtn) {
-      const site = getActiveScliSite();
-      const ex = (SCLI_QUICK_EXAMPLES[site?.platform] || [])[Number(exBtn.dataset.scliEx)];
-      if (ex) {
-        scliAction = ex.action;
-        renderScliControls();
-        if ($("scliQueryInput")) $("scliQueryInput").value = ex.query || "";
-        updateScliCommandPreview();
-      }
+      const ex = (SCLI_QUICK_EXAMPLES[scliPlatform] || [])[Number(exBtn.dataset.scliEx)];
+      if (ex) scliSelect(scliPlatform, ex.action, { query: ex.query || "" });
+      return;
+    }
+    const histBtn = e.target.closest("[data-scli-hist]");
+    if (histBtn) {
+      const h = scliHistory[Number(histBtn.dataset.scliHist)];
+      if (h) scliSelect(h.p, h.a, { query: h.q || "" });
+      return;
+    }
+    if (e.target.closest("#scliHistoryClearBtn")) {
+      scliHistory = [];
+      try { localStorage.removeItem(SCLI_HISTORY_KEY); } catch (_) { /* ignore */ }
+      renderScliHistory();
       return;
     }
     const viewBtn = e.target.closest("[data-scli-view]");
-    if (viewBtn) {
-      scliViewMode = viewBtn.dataset.scliView;
-      renderScliResult();
-      return;
-    }
+    if (viewBtn) { scliViewMode = viewBtn.dataset.scliView; scliPrefs.view = scliViewMode; scliSavePrefs(); renderScliResult(); return; }
+    if (e.target.closest("[data-scli-retry]")) { runScliActionNow(); return; }
+    if (e.target.closest("[data-scli-goto-windows]")) { go("windows"); return; }
     const copyUrl = e.target.closest("[data-scli-copy-url]");
-    if (copyUrl) {
-      navigator.clipboard.writeText(copyUrl.dataset.scliCopyUrl || "").catch(() => {});
-      toast("已复制条目链接");
-      return;
+    if (copyUrl) { navigator.clipboard.writeText(copyUrl.dataset.scliCopyUrl || "").catch(() => {}); toast("已复制链接"); return; }
+    if (e.target.closest("[data-scli-copy-transcript]")) {
+      const t = scliCurrentResult()?.transcript_text;
+      if (t) { navigator.clipboard.writeText(t).catch(() => {}); toast("已复制完整字幕"); }
     }
-    const copyTrans = e.target.closest("[data-scli-copy-transcript]");
-    if (copyTrans && scliResult?.transcript_text) {
-      navigator.clipboard.writeText(scliResult.transcript_text).catch(() => {});
-      toast("已复制完整视频字幕");
-    }
+  });
+
+  // 方向键在平台卡片 / 动作胶囊之间快速切换
+  $("page-scraper-cli")?.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const inPlat = e.target.closest("[data-scli-plat]");
+    const inAct = e.target.closest("[data-scli-act]");
+    if (!inPlat && !inAct) return;
+    e.preventDefault();
+    const sel = inPlat ? "[data-scli-plat]" : "[data-scli-act]";
+    const all = [...document.querySelectorAll(`#page-scraper-cli ${sel}`)];
+    const idx = all.indexOf(inPlat || inAct);
+    const next = all[(idx + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+    next?.click();
+    document.querySelector(`#page-scraper-cli ${sel}.active`)?.focus();
   });
 
   /* ---------------- 6. 跨境电商工作台（我的跨境店铺 · 代理 IP 检测 · 导入 Cookie 免登录） ---------------- */
