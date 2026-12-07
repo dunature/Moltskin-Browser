@@ -60,6 +60,10 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
         "actions": (
             "search", "trending", "channel", "video", "shorts",
             "transcript", "comments", "search_channels", "playlist", "live",
+            "search_shorts", "search_playlists", "search_live", "search_recent", "suggest", "oembed",
+            "thumbnails", "channel_rss", "playlist_rss", "channel_about", "channel_playlists",
+            "channel_community", "hashtag", "shorts_feed", "trending_music", "trending_gaming",
+            "home", "subscriptions", "liked", "watch_later", "chapters",
         ),
         "default_profile": "YouTube · 频道主号",
         "examples": [
@@ -156,7 +160,12 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "amazon": {
         "label": "Amazon",
-        "actions": ("search", "product", "reviews", "bestsellers", "new_releases", "deals"),
+        "actions": (
+            "search", "product", "reviews", "bestsellers", "new_releases", "deals",
+            "movers_shakers", "most_wished", "most_gifted", "offers", "questions", "seller",
+            "seller_products", "brand", "category", "wishlist", "suggest", "search_prime",
+            "search_used", "search_low_price", "search_top_rated",
+        ),
         "default_profile": "cli-amazon",
         "examples": [
             'moltskin-browser site amazon search "usb c hub" --limit 8',
@@ -201,7 +210,12 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
     },
     "facebook": {
         "label": "Facebook",
-        "actions": ("page", "videos", "reels", "post", "search", "search_pages", "search_groups", "marketplace"),
+        "actions": (
+            "page", "videos", "reels", "post", "search", "search_pages", "search_groups", "marketplace",
+            "about", "photos", "reviews", "events", "group", "group_members", "search_people",
+            "search_videos", "search_events", "search_photos", "search_places", "marketplace_item",
+            "marketplace_category", "watch", "reels_feed", "live_now", "ad_library", "ad_library_page",
+        ),
         "default_profile": "Facebook · 主页运营号",
         "examples": [
             'moltskin-browser site facebook page "nasa" --limit 6',
@@ -226,10 +240,13 @@ NO_QUERY_ACTIONS: frozenset[str] = frozenset({
     "trending", "top", "hot", "home", "feed", "explore", "ranking", "weekly", "new", "ask", "show",
     "discover", "bestsellers", "new_releases", "deals", "live_recommend", "trending_hashtags",
     "trending_songs", "trending_creators", "trending_videos", "top_ads", "shop_hot", "recommended_reels",
+    "shorts_feed", "trending_music", "trending_gaming", "home", "subscriptions", "liked", "watch_later",
+    "watch", "reels_feed", "live_now",
 })
 OPTIONAL_QUERY_ACTIONS: frozenset[tuple[str, str]] = frozenset({
     ("reddit", "hot"), ("reddit", "new"), ("reddit", "top"), ("reddit", "popular"), ("reddit", "rising"),
     ("reddit", "controversial"), ("amazon", "bestsellers"), ("amazon", "new_releases"),
+    ("amazon", "movers_shakers"), ("amazon", "most_wished"), ("amazon", "most_gifted"),
 })
 
 
@@ -274,6 +291,70 @@ def _try_direct_fast_path(
     q = (query or "").strip()
 
     try:
+        if p == "youtube" and a == "suggest":
+            data = _http_get_json(f"https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q={quote_plus(q)}")
+            sugg = data[1] if isinstance(data, list) and len(data) > 1 else []
+            items = [{"title": str(x), "url": f"https://www.youtube.com/results?search_query={quote_plus(str(x))}"} for x in sugg[:lim]]
+            return {"platform": "youtube", "action": a, "query": q, "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000), "count": len(items), "items": items}
+
+        if p == "youtube" and a == "oembed":
+            data = _http_get_json(f"https://www.youtube.com/oembed?url={quote_plus(_normalize_yt_url(q))}&format=json")
+            return {"platform": "youtube", "action": a, "query": q, "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                    "video": {"title": data.get("title") or "", "author": data.get("author_name") or "",
+                              "author_url": data.get("author_url") or "", "thumbnail": data.get("thumbnail_url") or "",
+                              "url": _normalize_yt_url(q)}}
+
+        if p == "youtube" and a == "thumbnails":
+            m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([\w-]{11})", q) or re.fullmatch(r"([\w-]{11})", q)
+            if not m:
+                raise ValueError("youtube thumbnails expects a video ID or URL.")
+            vid = m.group(1)
+            sizes = [("maxresdefault", "1280x720"), ("sddefault", "640x480"), ("hqdefault", "480x360"),
+                     ("mqdefault", "320x180"), ("default", "120x90")]
+            items = [{"title": f"{name} ({res})", "resolution": res, "url": f"https://img.youtube.com/vi/{vid}/{name}.jpg"} for name, res in sizes]
+            return {"platform": "youtube", "action": a, "query": vid, "mode": "local_compute",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000), "count": len(items), "items": items}
+
+        if p == "youtube" and a in ("channel_rss", "playlist_rss"):
+            if a == "channel_rss":
+                m = re.search(r"(UC[\w-]{22})", q)
+                if not m:
+                    raise ValueError("youtube channel_rss expects a channel ID (UC…) or a /channel/UC… URL.")
+                feed = f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1)}"
+            else:
+                m = re.search(r"(?:list=)?((?:PL|UU|OL|FL)[\w-]{10,})", q)
+                if not m:
+                    raise ValueError("youtube playlist_rss expects a playlist ID (PL…) or URL with list=.")
+                feed = f"https://www.youtube.com/feeds/videos.xml?playlist_id={m.group(1)}"
+            import xml.etree.ElementTree as ET
+
+            req = Request(feed, headers={"User-Agent": "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36"})
+            with urlopen(req, timeout=8.0) as resp:  # noqa: S310
+                root = ET.fromstring(resp.read())
+            ns = {"a": "http://www.w3.org/2005/Atom", "m": "http://search.yahoo.com/mrss/", "y": "http://www.youtube.com/xml/schemas/2015"}
+            items = []
+            for e in root.findall("a:entry", ns)[:lim]:
+                stat = e.find("m:group/m:community/m:statistics", ns)
+                items.append({
+                    "title": (e.findtext("a:title", "", ns) or "").strip(),
+                    "author": (e.findtext("a:author/a:name", "", ns) or "").strip(),
+                    "published": (e.findtext("a:published", "", ns) or "")[:10],
+                    "views": int(stat.get("views", 0)) if stat is not None else 0,
+                    "url": (e.find("a:link", ns).get("href") if e.find("a:link", ns) is not None else ""),
+                })
+            return {"platform": "youtube", "action": a, "query": q, "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                    "title": (root.findtext("a:title", "", ns) or "").strip(), "count": len(items), "items": items}
+
+        if p == "amazon" and a == "suggest":
+            data = _http_get_json(f"https://completion.amazon.com/api/2017/suggestions?mid=ATVPDKIKX0DER&alias=aps&prefix={quote_plus(q)}&limit=11&lop=en_US")
+            items = [{"title": str(x.get("value") or ""), "url": f"https://www.amazon.com/s?k={quote_plus(str(x.get('value') or ''))}"}
+                     for x in (data.get("suggestions") or [])[:lim] if x.get("value")]
+            return {"platform": "amazon", "action": a, "query": q, "mode": "fast_api",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000), "count": len(items), "items": items}
+
         if p == "instagram" and a in ("shortcode_to_id", "id_to_shortcode"):
             alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
             raw = re.sub(r"^https?://(www\.)?instagram\.com/(p|reel|tv)/", "", q).strip("/").split("/")[0].split("?")[0]
@@ -791,8 +872,42 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.youtube.com/{handle}/streams"
         if a == "playlist":
             return q if q.startswith("http") else f"https://www.youtube.com/playlist?list={quote(q)}"
-        if a in ("video", "transcript", "comments"):
+        if a in ("video", "transcript", "comments", "chapters", "oembed", "thumbnails"):
             return _normalize_yt_url(q)
+        if a == "search_shorts":
+            return f"https://www.youtube.com/results?search_query={quote_plus(q + ' #shorts')}"
+        if a == "search_playlists":
+            return f"https://www.youtube.com/results?search_query={enc}&sp=EgIQAw%253D%253D"
+        if a == "search_live":
+            return f"https://www.youtube.com/results?search_query={enc}&sp=EgJAAQ%253D%253D"
+        if a == "search_recent":
+            return f"https://www.youtube.com/results?search_query={enc}&sp=CAI%253D"
+        if a == "suggest":
+            return f"https://www.youtube.com/results?search_query={enc}"
+        if a in ("channel_rss", "playlist_rss"):
+            return "https://www.youtube.com/"
+        if a in ("channel_about", "channel_playlists", "channel_community"):
+            suffix = {"channel_about": "/about", "channel_playlists": "/playlists", "channel_community": "/community"}[a]
+            if q.startswith("http"):
+                return q.rstrip("/") + suffix
+            handle = q if q.startswith("@") else f"@{q}"
+            return f"https://www.youtube.com/{handle}{suffix}"
+        if a == "hashtag":
+            return f"https://www.youtube.com/hashtag/{quote(q.lstrip('#'))}"
+        if a == "shorts_feed":
+            return "https://www.youtube.com/shorts"
+        if a == "trending_music":
+            return "https://www.youtube.com/feed/trending?bp=4gINGgt5dG1hX2NoYXJ0cw%3D%3D"
+        if a == "trending_gaming":
+            return "https://www.youtube.com/feed/trending?bp=4gIcGhpnYW1pbmdfY29ycHVzX21vc3RfcG9wdWxhcg%3D%3D"
+        if a == "home":
+            return "https://www.youtube.com/"
+        if a == "subscriptions":
+            return "https://www.youtube.com/feed/subscriptions"
+        if a == "liked":
+            return "https://www.youtube.com/playlist?list=LL"
+        if a == "watch_later":
+            return "https://www.youtube.com/playlist?list=WL"
     elif p == "amazon":
         if a == "search":
             return f"https://www.amazon.com/s?k={enc}"
@@ -810,6 +925,36 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.amazon.com/gp/new-releases/{quote(slug)}" if slug else "https://www.amazon.com/gp/new-releases/"
         if a == "deals":
             return "https://www.amazon.com/deals"
+        if a in ("movers_shakers", "most_wished", "most_gifted"):
+            seg = {"movers_shakers": "movers-and-shakers", "most_wished": "most-wished-for", "most_gifted": "most-gifted"}[a]
+            slug = q.strip("/")
+            return f"https://www.amazon.com/gp/{seg}/{quote(slug)}" if slug else f"https://www.amazon.com/gp/{seg}/"
+        if a == "offers":
+            asin = re.search(r"([A-Z0-9]{10})", q.upper())
+            return q if q.startswith("http") else f"https://www.amazon.com/dp/{asin.group(1) if asin else q}?aod=1"
+        if a == "questions":
+            asin = re.search(r"([A-Z0-9]{10})", q.upper())
+            return f"https://www.amazon.com/ask/questions/asin/{asin.group(1) if asin else q}"
+        if a == "seller":
+            return q if q.startswith("http") else f"https://www.amazon.com/sp?seller={quote(q)}"
+        if a == "seller_products":
+            return f"https://www.amazon.com/s?me={quote(q)}"
+        if a == "brand":
+            return f"https://www.amazon.com/s?k={enc}&rh=p_89%3A{enc}"
+        if a == "category":
+            return q if q.startswith("http") else (f"https://www.amazon.com/b?node={q}" if q.isdigit() else f"https://www.amazon.com/s?k={enc}")
+        if a == "wishlist":
+            return q if q.startswith("http") else f"https://www.amazon.com/hz/wishlist/ls/{quote(q)}"
+        if a == "suggest":
+            return f"https://www.amazon.com/s?k={enc}"
+        if a == "search_prime":
+            return f"https://www.amazon.com/s?k={enc}&rh=p_85%3A2470955011"
+        if a == "search_used":
+            return f"https://www.amazon.com/s?k={enc}&rh=p_n_condition-type%3A2224371011"
+        if a == "search_low_price":
+            return f"https://www.amazon.com/s?k={enc}&s=price-asc-rank"
+        if a == "search_top_rated":
+            return f"https://www.amazon.com/s?k={enc}&s=review-rank"
     elif p == "x":
         if a == "search":
             return f"https://x.com/search?q={enc}&src=typed_query&f=live"
@@ -1061,6 +1206,30 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return f"https://www.facebook.com/search/groups?q={enc}"
         if a == "marketplace":
             return f"https://www.facebook.com/marketplace/search?query={enc}"
+        if a in ("about", "photos", "reviews", "events"):
+            base = q.rstrip("/") if q.startswith("http") else f"https://www.facebook.com/{slug}"
+            return f"{base}/{a}"
+        if a == "group":
+            return q if q.startswith("http") else f"https://www.facebook.com/groups/{slug}"
+        if a == "group_members":
+            base = q.rstrip("/") if q.startswith("http") else f"https://www.facebook.com/groups/{slug}"
+            return f"{base}/members"
+        if a in ("search_people", "search_videos", "search_events", "search_photos", "search_places"):
+            return f"https://www.facebook.com/search/{a.split('_', 1)[1]}?q={enc}"
+        if a == "marketplace_item":
+            return q if q.startswith("http") else f"https://www.facebook.com/marketplace/item/{slug}"
+        if a == "marketplace_category":
+            return f"https://www.facebook.com/marketplace/category/{quote(slug)}"
+        if a == "watch":
+            return "https://www.facebook.com/watch/"
+        if a == "reels_feed":
+            return "https://www.facebook.com/reel/"
+        if a == "live_now":
+            return "https://www.facebook.com/watch/live/"
+        if a == "ad_library":
+            return f"https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&q={enc}&search_type=keyword_unordered"
+        if a == "ad_library_page":
+            return f"https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&view_all_page_id={quote(slug)}&search_type=page"
     elif p == "hn":
         if a == "top":
             return "https://news.ycombinator.com/"
@@ -1084,6 +1253,43 @@ _TT_ITEM = 'a[href*="/video/"], a[href*="/photo/"]'
 _TT_USER = 'a[href^="/@"], a[href*="tiktok.com/@"]'
 _CC_ITEM = 'a[href*="/inspiration/"], [class*="CardPc"], [class*="card"] a, [class*="Card"] a'
 _HARVEST_RULES: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("youtube", "search_shorts"): ("", 'a[href*="/shorts/"]', r"accounts.google"),
+    ("youtube", "search_playlists"): ("", 'a[href*="/playlist?list="]', r"accounts.google"),
+    ("youtube", "search_live"): ("", 'a#video-title, a[href*="/watch?v="]', r"accounts.google"),
+    ("youtube", "search_recent"): ("", 'a#video-title, a#video-title-link', r"accounts.google"),
+    ("youtube", "channel_about"): ("", '#description-container, ytd-channel-about-metadata-renderer, yt-attributed-string', r"accounts.google"),
+    ("youtube", "channel_playlists"): ("", 'a[href*="/playlist?list="]', r"accounts.google"),
+    ("youtube", "channel_community"): ("", 'ytd-backstage-post-renderer #content-text, ytd-post-renderer #content-text', r"accounts.google"),
+    ("youtube", "hashtag"): ("", 'a#video-title, a#video-title-link, a[href*="/shorts/"]', r"accounts.google"),
+    ("youtube", "shorts_feed"): ("", 'a[href*="/shorts/"]', r"accounts.google"),
+    ("youtube", "trending_music"): ("", 'a#video-title, a#video-title-link', r"accounts.google"),
+    ("youtube", "trending_gaming"): ("", 'a#video-title, a#video-title-link', r"accounts.google"),
+    ("youtube", "home"): ("", 'a#video-title-link, a#video-title', r"accounts.google"),
+    ("youtube", "subscriptions"): ("", 'a#video-title-link, a#video-title', r"accounts.google|ServiceLogin"),
+    ("youtube", "liked"): ("", 'a#video-title, ytd-playlist-video-renderer a[href*="/watch"]', r"accounts.google|ServiceLogin"),
+    ("youtube", "watch_later"): ("", 'a#video-title, ytd-playlist-video-renderer a[href*="/watch"]', r"accounts.google|ServiceLogin"),
+    ("youtube", "chapters"): ("", 'ytd-macro-markers-list-item-renderer, ytd-engagement-panel-section-list-renderer ytd-macro-markers-list-item-renderer a', r"accounts.google"),
+    ("amazon", "offers"): ("", '#aod-offer, #aod-pinned-offer', r"ap/signin"),
+    ("amazon", "questions"): ("", '[id^="question"], .a-section.askTeaserQuestions > div', r"ap/signin"),
+    ("amazon", "seller"): ("", '#seller-name, #page-section-detail-seller-info, #feedback-summary-table', r"ap/signin"),
+    ("amazon", "wishlist"): ("", '#g-items li, li[id^="item_"]', r"ap/signin"),
+    ("facebook", "about"): ("", '[role="main"] div[dir="auto"], [role="main"] span[dir="auto"]', r"/login|checkpoint"),
+    ("facebook", "photos"): ("", 'a[href*="/photo"]', r"/login|checkpoint"),
+    ("facebook", "reviews"): ("", '[role="article"]', r"/login|checkpoint"),
+    ("facebook", "events"): ("", 'a[href*="/events/"]', r"/login|checkpoint"),
+    ("facebook", "group_members"): ("", 'a[href*="/groups/"][href*="/user/"], [role="listitem"] a', r"/login|checkpoint"),
+    ("facebook", "search_people"): ("", '[role="article"] a[role="link"], [role="feed"] a[role="link"]', r"/login|checkpoint"),
+    ("facebook", "search_events"): ("", 'a[href*="/events/"]', r"/login|checkpoint"),
+    ("facebook", "search_photos"): ("", 'a[href*="/photo"]', r"/login|checkpoint"),
+    ("facebook", "search_places"): ("", '[role="article"] a[role="link"], [role="feed"] a[role="link"]', r"/login|checkpoint"),
+    ("facebook", "search_videos"): ("", 'a[href*="/watch/"], a[href*="/videos/"], a[href*="/reel/"]', r"/login|checkpoint"),
+    ("facebook", "watch"): ("", 'a[href*="/watch/?v="], a[href*="/videos/"]', r"/login|checkpoint"),
+    ("facebook", "reels_feed"): ("", 'a[href*="/reel/"]', r"/login|checkpoint"),
+    ("facebook", "live_now"): ("", 'a[href*="/watch/live"], a[href*="/videos/"]', r"/login|checkpoint"),
+    ("facebook", "ad_library"): ("", 'a[href*="/ads/library/?id="], a[href*="view_all_page_id"], [role="main"] div[dir="auto"]', r"/login|checkpoint"),
+    ("facebook", "ad_library_page"): ("", 'a[href*="/ads/library/?id="], [role="main"] div[dir="auto"]', r"/login|checkpoint"),
+    ("facebook", "marketplace_item"): ("", '[role="main"] div[dir="auto"]', r"/login|checkpoint"),
+    ("facebook", "marketplace_category"): ("", 'a[href*="/marketplace/item/"]', r"/login|checkpoint"),
     ("tiktok", "user_likes"): ('[data-e2e="liked-tab"], [data-e2e="likes-tab"]', _TT_ITEM, r"login"),
     ("tiktok", "user_reposts"): ('[data-e2e="repost-tab"], [data-e2e="reposts-tab"]', _TT_ITEM, r"login"),
     ("tiktok", "user_favorites"): ('[data-e2e="favorites-tab"], [data-e2e="collect-tab"]', _TT_ITEM, r"login"),
@@ -1453,7 +1659,7 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   return {{ url: location.href, title: document.title, login_required: login, items: out }};
 }})()"""
 
-    if p == "amazon" and a in ("bestsellers", "new_releases", "deals"):
+    if p == "amazon" and a in ("bestsellers", "new_releases", "deals", "movers_shakers", "most_wished", "most_gifted"):
         return f"""(() => {{
   const lim = {lim};
   const out = [];

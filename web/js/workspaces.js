@@ -1987,7 +1987,7 @@
     }
   });
 
-  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 157 动作） ---------------- */
+  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 211 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
     youtube: {
       bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
@@ -2344,7 +2344,7 @@
     renderScliFilters();
     renderScliHistory();
     renderScliGrid();
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 157);
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 211);
   }
 
   /* ---------- 调试抽屉 ---------- */
