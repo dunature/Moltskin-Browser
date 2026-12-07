@@ -2325,36 +2325,44 @@ class _DirectSiteSession:
                 pass
 
 
-COLLECT_WINDOW_SETTING = "agent_scrape_window"  # same key the agent's pre-scrape card preselects from
+COLLECT_WINDOW_SETTING = "agent_scrape_window"  # last window actually used; preselected in the agent's card
+COLLECT_POLICY_SETTING = "scrape_window_policies"  # {profile_id: "allow" | "deny"}; absent = "ask"
 COLLECT_WINDOW_NAME = "数据采集"
+COLLECT_POLICIES = ("ask", "allow", "deny")
+
+
+def get_collect_policies() -> dict[str, str]:
+    raw = db.get_setting(COLLECT_POLICY_SETTING, {})
+    return {str(k): str(v) for k, v in raw.items() if v in ("allow", "deny")} if isinstance(raw, dict) else {}
 
 
 def get_collect_window() -> dict[str, Any]:
-    """The single shared collection window (if the user designated one) plus selectable windows."""
+    """Per-window collection policy (ask / allow / deny) for every window that may ever be used for collection."""
     with db.session() as conn:
         rows = conn.execute(
             "SELECT id, name, status, social_platform, account_username, store_guard_enabled FROM profiles ORDER BY created_at ASC, id ASC"
         ).fetchall()
-    saved = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip()
+    policies = get_collect_policies()
+    last = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip().lower()
     candidates: list[dict[str, Any]] = []
-    selected: dict[str, Any] | None = None
     for seq, r in enumerate(rows, start=1):
         if int(r["store_guard_enabled"] or 0) == 1:
             continue  # shop-guarded windows can never be used for collection
-        item = {
-            "id": r["id"],
-            "seq": seq,
-            "name": r["name"],
-            "running": r["status"] == "running",
-            "ops_account": bool(r["social_platform"] or r["account_username"]),
-        }
-        candidates.append(item)
-        if saved and saved.lower() in (str(r["name"]).lower(), str(r["id"]).lower()):
-            selected = item
+        candidates.append(
+            {
+                "id": r["id"],
+                "seq": seq,
+                "name": r["name"],
+                "running": r["status"] == "running",
+                "ops_account": bool(r["social_platform"] or r["account_username"]),
+                "policy": policies.get(r["id"], "ask"),
+            }
+        )
+    allowed = [c for c in candidates if c["policy"] == "allow"]
+    primary = next((c for c in allowed if last in (str(c["name"]).lower(), str(c["id"]).lower())), None) or (allowed[0] if allowed else None)
     return {
-        "selected": selected,
-        "saved_name": saved,
-        "stale": bool(saved and selected is None),
+        "selected": primary,  # the window used silently when several are allowed: last used, else the first
+        "allowed": allowed,
         "shared_name": COLLECT_WINDOW_NAME,
         "shared_exists": any(c["name"] == COLLECT_WINDOW_NAME for c in candidates),
         "candidates": candidates,
@@ -2362,8 +2370,9 @@ def get_collect_window() -> dict[str, Any]:
 
 
 def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
-    """Designate (``profile_id``), create-and-designate (``create_shared``) or clear (``clear``) the collection window."""
+    """Set one window's policy (``profile_id`` + ``policy``), create+allow the shared window, or reset every policy."""
     if payload.get("clear"):
+        db.set_setting(COLLECT_POLICY_SETTING, {})
         db.set_setting(COLLECT_WINDOW_SETTING, "")
         return get_collect_window()
     if payload.get("create_shared"):
@@ -2372,15 +2381,29 @@ def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
             from . import main as _main
 
             _main.create_profile(_main.NewProfile(name=COLLECT_WINDOW_NAME, engine="chromium"))
+        shared = next(c for c in get_collect_window()["candidates"] if c["name"] == COLLECT_WINDOW_NAME)
+        policies = get_collect_policies()
+        policies[shared["id"]] = "allow"
+        db.set_setting(COLLECT_POLICY_SETTING, policies)
         db.set_setting(COLLECT_WINDOW_SETTING, COLLECT_WINDOW_NAME)
         return get_collect_window()
     pid = str(payload.get("profile_id") or "").strip()
+    policy = str(payload.get("policy") or "allow").strip().lower()
     if not pid:
-        raise ValueError("请指定要作为采集窗口的 profile_id")
+        raise ValueError("请指定窗口 profile_id")
+    if policy not in COLLECT_POLICIES:
+        raise ValueError("policy 只能是 ask / allow / deny")
     match = next((c for c in get_collect_window()["candidates"] if c["id"] == pid), None)
     if match is None:
         raise ValueError("该窗口不存在，或已开启店铺防关联保护，不能作为采集窗口")
-    db.set_setting(COLLECT_WINDOW_SETTING, match["name"])
+    policies = get_collect_policies()
+    if policy == "ask":
+        policies.pop(pid, None)
+    else:
+        policies[pid] = policy
+    db.set_setting(COLLECT_POLICY_SETTING, policies)
+    if policy == "allow":
+        db.set_setting(COLLECT_WINDOW_SETTING, match["name"])
     return get_collect_window()
 
 

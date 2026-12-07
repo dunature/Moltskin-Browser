@@ -2374,33 +2374,37 @@ SETTING_SCRAPE_WINDOW = "agent_scrape_window"
 DEFAULT_SCRAPE_WINDOW_NAME = "数据采集"
 
 
+def _scrape_window_all() -> list[dict[str, Any]]:
+    """Every window that could ever be used for collection (store-guarded ones excluded) with its policy."""
+    from . import scraper_ops
+
+    return [
+        {"name": c["name"], "id": c["id"], "running": c["running"], "ops_account": c["ops_account"], "policy": c["policy"]}
+        for c in scraper_ops.get_collect_window()["candidates"]
+    ]
+
+
 def _scrape_window_candidates() -> list[dict[str, Any]]:
-    """Windows a user may pick for browser-based collection (store-guarded windows are excluded)."""
-    with db.session() as conn:
-        guarded = {r["id"] for r in conn.execute("SELECT id FROM profiles WHERE store_guard_enabled=1").fetchall()}
-    out = []
-    for p in _ordered_profiles_with_seq():
-        if p["id"] in guarded:
-            continue
-        out.append(
-            {
-                "name": p["name"],
-                "id": p["id"],
-                "running": p["status"] == "running",
-                "ops_account": bool(p["social_platform"] or p["account_username"]),
-            }
-        )
-    return out
+    """Windows the user may pick in the card: everything except those set to「拒绝作为采集窗口」."""
+    return [c for c in _scrape_window_all() if c["policy"] != "deny"]
 
 
 def _find_scrape_window(ref: str) -> dict[str, Any] | None:
     needle = (ref or "").strip().lower()
     if not needle:
         return None
-    for c in _scrape_window_candidates():
+    for c in _scrape_window_all():
         if needle in (str(c["name"]).lower(), str(c["id"]).lower()):
             return c
     return None
+
+
+def _scrape_allowed_window() -> dict[str, Any] | None:
+    """The window set to「允许完全使用」(last used one if several): used silently, no card."""
+    from . import scraper_ops
+
+    sel = scraper_ops.get_collect_window().get("selected")
+    return {"name": sel["name"], "id": sel["id"], "ops_account": sel["ops_account"]} if sel else None
 
 
 def _scrape_gate_cards() -> tuple[list[dict[str, Any]], str]:
@@ -2409,7 +2413,7 @@ def _scrape_gate_cards() -> tuple[list[dict[str, Any]], str]:
     last = _find_scrape_window(str(db.get_setting(SETTING_SCRAPE_WINDOW, "") or ""))
     shared = next((c for c in cands if c["name"] == DEFAULT_SCRAPE_WINDOW_NAME), None)
     cards: list[dict[str, Any]] = []
-    if shared is None:
+    if not any(c["name"] == DEFAULT_SCRAPE_WINDOW_NAME for c in _scrape_window_all()):  # never offer to re-create a denied window
         cards.append(
             {
                 "id": "__new__", "seq": "+", "name": f"新建「{DEFAULT_SCRAPE_WINDOW_NAME}」窗口", "status": "new",
@@ -2442,7 +2446,9 @@ def _scrape_needs_window_choice(args: dict[str, Any], sess: AgentSession) -> boo
         return False  # public API path needs no window
     if args.get("profile") or args.get("new_window"):
         return False
-    return not sess.scrape_window
+    if sess.scrape_window or _scrape_allowed_window():
+        return False  # chosen earlier in this conversation, or a window is set to 允许完全使用
+    return True
 
 
 def _scrape_result(result: dict[str, Any], summary: str) -> dict[str, Any]:
@@ -2469,9 +2475,24 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
     if needs_window:
         if new_window:
             profile_arg = DEFAULT_SCRAPE_WINDOW_NAME  # created on first use, then reused: one shared window
+            existing = _find_scrape_window(profile_arg)
+            if existing and existing["policy"] == "deny":
+                return _scrape_result(
+                    {"ok": False, "error": f"窗口「{profile_arg}」已被设为「拒绝作为采集窗口」。", "next": "让用户另选窗口，或到「采集窗口」页修改它的采集权限。"},
+                    f"已拦截：{profile_arg} 拒绝作为采集窗口",
+                )
         elif profile_arg:
             chosen = _find_scrape_window(profile_arg)
-            if chosen and chosen["ops_account"] and not args.get("allow_account_window"):
+            if chosen and chosen["policy"] == "deny":
+                return _scrape_result(
+                    {
+                        "ok": False,
+                        "error": f"窗口「{chosen['name']}」已被设为「拒绝作为采集窗口」。",
+                        "next": "不要重试这个窗口；让用户另选一个窗口，或到「采集窗口」页修改它的采集权限。",
+                    },
+                    f"已拦截：{chosen['name']} 拒绝作为采集窗口",
+                )
+            if chosen and chosen["ops_account"] and chosen["policy"] != "allow" and not args.get("allow_account_window"):
                 return _scrape_result(
                     {
                         "ok": False,
@@ -2481,17 +2502,20 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
                     f"已拦截：{chosen['name']} 是运营号窗口",
                 )
         else:
-            cands = _scrape_window_candidates()
-            return _scrape_result(
-                {
-                    "ok": False,
-                    "needs_window_choice": True,
-                    "candidates": cands[:20],
-                    "default_new_window": DEFAULT_SCRAPE_WINDOW_NAME,
-                    "next": "这个采集接口需要在浏览器窗口里运行，请先让用户在弹窗卡片里选择采集窗口（或新建「数据采集」窗口），再带 profile / new_window 重试。",
-                },
-                "需要先选择采集窗口",
-            )
+            allowed = _scrape_allowed_window()
+            if allowed:
+                profile_arg = allowed["name"]  # 允许完全使用: runs without asking
+            else:
+                return _scrape_result(
+                    {
+                        "ok": False,
+                        "needs_window_choice": True,
+                        "candidates": _scrape_window_candidates()[:20],
+                        "default_new_window": DEFAULT_SCRAPE_WINDOW_NAME,
+                        "next": "这个采集接口需要在浏览器窗口里运行，请先让用户在弹窗卡片里选择采集窗口（或新建「数据采集」窗口），再带 profile / new_window 重试。",
+                    },
+                    "需要先选择采集窗口",
+                )
         if profile_arg:
             db.set_setting(SETTING_SCRAPE_WINDOW, profile_arg)  # remember the single shared collection window
     else:
@@ -4770,10 +4794,16 @@ class AgentOrchestrator:
             except Exception:  # noqa: BLE001
                 p_args = {}
             call_id = str(tc.get("id") or f"call_{idx}")
-            if t_name == "run_scrape" and sess.scrape_window and not p_args.get("profile") and not p_args.get("new_window"):
-                p_args["profile"] = sess.scrape_window  # reuse this conversation's chosen collection window
-                if sess.scrape_allow_ops:
-                    p_args["allow_account_window"] = True
+            if t_name == "run_scrape" and not p_args.get("profile") and not p_args.get("new_window"):
+                if sess.scrape_window:
+                    p_args["profile"] = sess.scrape_window  # reuse this conversation's chosen collection window
+                    if sess.scrape_allow_ops:
+                        p_args["allow_account_window"] = True
+                else:
+                    allowed = _scrape_allowed_window()
+                    if allowed:
+                        p_args["profile"] = allowed["name"]  # 允许完全使用: no card, no question
+                        p_args["allow_account_window"] = True
             target_pids = _extract_target_profile_ids(t_name, p_args)
             parsed_specs.append(
                 {

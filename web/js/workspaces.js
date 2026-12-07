@@ -4891,48 +4891,34 @@
     return html;
   }
 
-  /* ---------------- 采集窗口 ---------------- */
+  /* ---------------- 采集窗口：每个窗口一个采集权限 ---------------- */
   let collect = null;
+  const POLICY_LABEL = { ask: "使用前询问", allow: "允许完全使用", deny: "拒绝作为采集窗口" };
+
+  function policySelect(p) {
+    const cur = collect?.candidates?.find((c) => c.id === p.id)?.policy || "ask";
+    const opts = Object.entries(POLICY_LABEL).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${v}</option>`).join("");
+    return `<select class="select pick-select policy-${cur}" data-sw-policy="${esc(p.id)}" data-sw-ops="${isOpsWindow(p) ? "1" : ""}" data-sw-prev="${cur}" aria-label="采集权限">${opts}</select>`;
+  }
 
   function renderCollect() {
     if (!collect) return;
-    const sel = collect.selected;
-    const banner = $("swCurrent");
-    const selProf = sel ? state.profiles.find((p) => p.id === sel.id) : null;
-    if (banner) {
-      banner.innerHTML = sel
-        ? `<div class="rw-current-card">
-            <div class="rw-current-label"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>当前采集窗口</div>
-            <strong>${esc(sel.name)}</strong>
-            <span class="rw-state ${selProf?.status === "running" ? "on" : ""}">${selProf?.status === "running" ? "运行中" : "未打开"}</span>
-            <div class="rw-current-actions"><button class="btn small" type="button" data-sw-clear>取消指定</button></div>
-          </div>`
-        : `<div class="rw-current-card empty">
-            <div>
-              <strong>${collect.stale ? `指定的窗口「${esc(collect.saved_name)}」已不存在` : "还没有指定采集窗口"}</strong>
-              <p class="muted">不指定也可以：采集需要浏览器的接口时，助手会先弹卡片让你选。想省去这一步，可以在下方选一个，或直接新建「${esc(collect.shared_name)}」窗口。</p>
-            </div>
-          </div>`;
-    }
     const create = $("swCreateBtn");
+    const shared = collect.candidates.find((c) => c.name === collect.shared_name);
     if (create) {
-      create.querySelector("span").textContent = collect.shared_exists ? `使用「${collect.shared_name}」窗口` : `新建「${collect.shared_name}」窗口`;
-      create.hidden = Boolean(sel && sel.name === collect.shared_name);
+      create.querySelector("span").textContent = shared ? `「${collect.shared_name}」设为允许完全使用` : `新建「${collect.shared_name}」窗口`;
+      create.hidden = Boolean(shared && shared.policy === "allow");
     }
     const ids = new Set((collect.candidates || []).map((c) => c.id));
     const list = state.profiles
       .filter((p) => ids.has(p.id))
       .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
-    $("swCount").textContent = `共 ${list.length} 个窗口`;
-    $("swHead").innerHTML = roleThead(250);
+    const allowN = collect.candidates.filter((c) => c.policy === "allow").length;
+    const denyN = collect.candidates.filter((c) => c.policy === "deny").length;
+    $("swCount").textContent = `共 ${list.length} 个窗口 · 允许 ${allowN} · 拒绝 ${denyN}`;
+    $("swHead").innerHTML = roleThead(330);
     $("swRows").innerHTML = list.length
-      ? list.map((p) => {
-          const isCur = sel && sel.id === p.id;
-          const pick = isCur
-            ? `<span class="agent-pill ok pick-cur">当前采集窗口</span>`
-            : `<button type="button" class="pick-btn" data-sw-pick="${esc(p.id)}" data-sw-ops="${isOpsWindow(p) ? "1" : ""}">设为采集窗口</button>`;
-          return roleRow(p, `${pick}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`);
-        }).join("")
+      ? list.map((p) => roleRow(p, `${policySelect(p)}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`)).join("")
       : `<tr><td colspan="9" class="panel-empty">还没有可用窗口，点右上角新建「数据采集」窗口</td></tr>`;
   }
 
@@ -4953,21 +4939,23 @@
       if (okMsg) toast(okMsg);
     } catch (err) {
       toast(err.message || "保存失败", true);
+      renderCollect();
     }
   }
 
-  $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "已指定「数据采集」为采集窗口"));
+  $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "「数据采集」窗口已设为允许完全使用"));
   $("swManageBtn")?.addEventListener("click", () => go("windows"));
-  $("swRows")?.addEventListener("click", (e) => {
-    const pick = e.target.closest("[data-sw-pick]");
-    if (!pick) return;
-    if (pick.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口，用来采集会增加账号风控风险。确定仍要设为采集窗口吗？")) return;
-    saveCollect({ profile_id: pick.dataset.swPick }, "已指定采集窗口");
+  $("swRows")?.addEventListener("change", (e) => {
+    const sel = e.target.closest("[data-sw-policy]");
+    if (!sel) return;
+    const policy = sel.value;
+    if (policy === "allow" && sel.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口。设为「允许完全使用」后，助手采集时会直接使用它已登录的账号，不再询问，可能增加账号风控风险。确定吗？")) {
+      sel.value = sel.dataset.swPrev || "ask";
+      return;
+    }
+    saveCollect({ profile_id: sel.dataset.swPolicy, policy }, `已设为「${POLICY_LABEL[policy]}」`);
   });
   $("swRows")?.addEventListener("click", handleProfileAction);
-  $("swCurrent")?.addEventListener("click", (e) => {
-    if (e.target.closest("[data-sw-clear]")) saveCollect({ clear: true }, "已取消指定，采集前会再询问");
-  });
 
   /* ---------------- 社媒运营账号窗口 ---------------- */
   function renderSocialAccounts() {

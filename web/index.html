@@ -2108,7 +2108,7 @@
       <header class="page-head">
         <div class="page-title">
           <h1>采集窗口</h1>
-          <p>数据采集共用一个指纹窗口，不分平台。采集前助手会弹卡片让你确认；在这里提前指定后，卡片会默认选中它</p>
+          <p>给每个窗口设置能否用来做数据采集：拒绝、使用前询问，或允许完全使用</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="swManageBtn"><svg class="i" aria-hidden="true"><use href="#i-window"/></svg>管理指纹窗口</button>
@@ -2116,7 +2116,11 @@
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <div class="rw-banner" id="swCurrent"></div>
+        <div class="rw-legend">
+          <span><b>使用前询问</b>（默认）采集前弹卡片，由你选窗口</span>
+          <span><b>允许完全使用</b>直接用这个窗口采集，不再询问，包括它已登录的账号</span>
+          <span><b>拒绝作为采集窗口</b>不会出现在选择里，也不会被使用</span>
+        </div>
         <div class="card rw-card">
           <div class="rw-toolbar">
             <strong>可选窗口</strong>
@@ -2130,7 +2134,7 @@
             </table>
           </div>
         </div>
-        <p class="muted rw-note">开启「店铺防关联保护」的窗口不会出现在这里。绑定了社媒账号的运营号窗口不建议用来采集，会增加账号风控风险。</p>
+        <p class="muted rw-note">开启「店铺防关联保护」的窗口不会出现在这里。「允许完全使用」只会使用窗口里已登录的会话，不会自动填写账号密码；运营号窗口设为允许会增加账号风控风险。</p>
       </div>
     </section>
 

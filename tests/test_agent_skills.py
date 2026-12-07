@@ -124,25 +124,36 @@ def test_system_prompt_includes_current_workspace(data_dir):
     assert "当前所在工作台：社媒运营" in msgs[0]["content"]
 
 
-def _capture_scrape(monkeypatch, profiles):
+def _capture_scrape(monkeypatch, profiles, policies=None):
     from moltskin.services.core import scraper_ops
 
     seen: dict[str, str] = {}
+    pol = dict(policies or {})
+
+    def fake_collect():
+        cands = [
+            {"id": p["id"], "seq": i, "name": p["name"], "running": p.get("status") == "running",
+             "ops_account": bool(p.get("social_platform") or p.get("account_username")), "policy": pol.get(p["id"], "ask")}
+            for i, p in enumerate(profiles, start=1)
+        ]
+        allowed = [c for c in cands if c["policy"] == "allow"]
+        return {"candidates": cands, "allowed": allowed, "selected": allowed[0] if allowed else None,
+                "shared_name": "数据采集", "shared_exists": any(c["name"] == "数据采集" for c in cands)}
 
     def fake(payload):
         seen.update(payload)
         name = payload.get("profile")
         if name and not any(p["name"] == name for p in profiles):  # site_cli creates the window on first use
-            profiles.append({"id": f"id-{name}", "name": name, "social_platform": "", "account_username": "", "status": "running", "seq": 99})
+            profiles.append({"id": f"id-{name}", "name": name, "social_platform": "", "account_username": "", "status": "running"})
         return {"count": 0, "items": [], "mode": "fast_api"}
 
     monkeypatch.setattr(scraper_ops, "execute_site_cli_action", fake)
-    monkeypatch.setattr(side_agent, "_ordered_profiles_with_seq", lambda: profiles)
+    monkeypatch.setattr(scraper_ops, "get_collect_window", fake_collect)
     return seen
 
 
-_OPS = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tiktok", "account_username": "me", "status": "stopped", "seq": 1}
-_PLAIN = {"id": "p2", "name": "我的采集号", "social_platform": "", "account_username": "", "status": "running", "seq": 2}
+_OPS = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tiktok", "account_username": "me", "status": "stopped"}
+_PLAIN = {"id": "p2", "name": "我的采集号", "social_platform": "", "account_username": "", "status": "running"}
 
 
 def test_run_scrape_tool_requires_explicit_window_for_browser_routes(data_dir, monkeypatch):
@@ -165,7 +176,7 @@ def test_run_scrape_tool_requires_explicit_window_for_browser_routes(data_dir, m
 
 def test_run_scrape_blocks_ops_windows_unless_user_allowed(data_dir, monkeypatch):
     db.init_db()
-    seen = _capture_scrape(monkeypatch, [_OPS, _PLAIN])
+    seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)])
     blocked = side_agent.execute_agent_tool(
         "run_scrape", {"platform": "tiktok", "action": "profile", "query": "@x", "profile": "TikTok · 短视频主号"}
     )
@@ -179,7 +190,7 @@ def test_run_scrape_blocks_ops_windows_unless_user_allowed(data_dir, monkeypatch
 
 def test_run_scrape_public_api_needs_no_window_and_never_asks(data_dir, monkeypatch):
     db.init_db()
-    seen = _capture_scrape(monkeypatch, [_OPS, _PLAIN])
+    seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)])
     out = side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
     assert "needs_window_choice" not in out["result"]
     assert seen["profile"] == ""  # keeps the sub-second fast path
@@ -274,38 +285,93 @@ def test_chat_scrape_card_cancel_does_not_scrape(data_dir, monkeypatch):
         assert ran == []
 
 
-def test_collect_window_api_designate_create_clear_and_guard(data_dir):
+def test_run_scrape_honours_per_window_policy(data_dir, monkeypatch):
+    db.init_db()
+    # deny: never used, not even when explicitly requested
+    seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)], {"p2": "deny"})
+    denied = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "q", "profile": "我的采集号"})
+    assert denied["result"]["ok"] is False and "拒绝" in denied["result"]["error"] and not seen
+    assert [c["id"] for c in side_agent._scrape_window_candidates()] == ["p1"]  # denied window is absent from the card
+
+    # allow on an ops window: runs without the allow_account_window flag and without any question
+    seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)], {"p1": "allow"})
+    out = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "q"})
+    assert "needs_window_choice" not in out["result"] and seen["profile"] == "TikTok · 短视频主号"
+    seen.clear()
+    side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "q", "profile": "p1"})
+    assert seen["profile"] == "p1"  # ops window allowed -> no block
+
+    # ask (default) on an ops window still needs the explicit flag
+    seen = _capture_scrape(monkeypatch, [dict(_OPS)], {})
+    blocked = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "q", "profile": "p1"})
+    assert blocked["result"]["ok"] is False and not seen
+
+
+def test_chat_with_allowed_window_scrapes_without_card(data_dir, monkeypatch):
+    import json
+
     from fastapi.testclient import TestClient
 
     from moltskin.services.core import main, scraper_ops
     from moltskin.services.core.security import get_token
 
-    assert scraper_ops.COLLECT_WINDOW_SETTING == side_agent.SETTING_SCRAPE_WINDOW  # page and agent card share one setting
+    ran: list[dict] = []
+    monkeypatch.setattr(scraper_ops, "execute_site_cli_action", lambda payload: ran.append(dict(payload)) or {"count": 0, "items": [], "mode": "isolated_browser"})
+    script = iter([
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "run_scrape", "arguments": json.dumps({"platform": "tiktok", "action": "search", "query": "x"})}}]},
+        {"role": "assistant", "content": "ok"},
+    ])
+    monkeypatch.setattr(side_agent, "stream_deepseek_completion", lambda messages, *, model, api_key, cancel_event: iter([{"type": "_assistant_done", "message": next(script)}]))
     with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        client.put("/api/v1/agent/config", json={"api_key": "sk-scrape-card-test-0003", "model": "deepseek-chat", "mode": "auto"}).raise_for_status()
+        pid = client.post("/api/v1/profiles", json={"name": "放心用", "headless": True}).raise_for_status().json()["data"]["id"]
+        client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": pid, "policy": "allow"}).raise_for_status()
+        events = _parse_sse(client.post("/api/v1/agent/chat", json={"message": "采集", "mode": "auto"}).text)
+        assert not any(e.get("confirm_kind") == "scrape_window" for e in events)
+        assert [r["profile"] for r in ran] == ["放心用"]
+
+
+def test_collect_window_api_policies_create_clear_and_guard(data_dir):
+    from fastapi.testclient import TestClient
+
+    from moltskin.services.core import main, scraper_ops
+    from moltskin.services.core.security import get_token
+
+    assert scraper_ops.COLLECT_WINDOW_SETTING == side_agent.SETTING_SCRAPE_WINDOW
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        put = lambda body: client.put("/api/v1/scraper-ops/collect-window", json=body)  # noqa: E731
         base = client.get("/api/v1/scraper-ops/collect-window").json()["data"]
-        assert base["selected"] is None and base["shared_exists"] is False and base["stale"] is False
+        assert base["selected"] is None and base["shared_exists"] is False and base["allowed"] == []
 
         ops = client.post("/api/v1/profiles", json={"name": "运营号A", "headless": True, "social_platform": "x", "account_username": "@a"}).json()["data"]["id"]
+        plain = client.post("/api/v1/profiles", json={"name": "普通窗口", "headless": True}).json()["data"]["id"]
         shop = client.post("/api/v1/profiles", json={"name": "店铺窗口", "headless": True}).json()["data"]["id"]
         with db.session() as conn:
             conn.execute("UPDATE profiles SET store_guard_enabled=1 WHERE id=?", (shop,))
 
         cands = {c["name"]: c for c in client.get("/api/v1/scraper-ops/collect-window").json()["data"]["candidates"]}
-        assert "店铺窗口" not in cands and cands["运营号A"]["ops_account"] is True  # guarded window never selectable
-        assert client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": shop}).status_code == 422
+        assert "店铺窗口" not in cands and cands["运营号A"]["ops_account"] is True
+        assert {c["policy"] for c in cands.values()} == {"ask"}  # default
+        assert put({"profile_id": shop, "policy": "allow"}).status_code == 422  # guarded window never selectable
+        assert put({"profile_id": plain, "policy": "bogus"}).status_code == 422
 
-        picked = client.put("/api/v1/scraper-ops/collect-window", json={"profile_id": ops}).json()["data"]
-        assert picked["selected"]["name"] == "运营号A"
-        assert db.get_setting(side_agent.SETTING_SCRAPE_WINDOW) == "运营号A"  # agent card preselects it
+        data = put({"profile_id": plain, "policy": "allow"}).json()["data"]
+        assert data["selected"]["name"] == "普通窗口" and [a["id"] for a in data["allowed"]] == [plain]
+        assert db.get_setting(side_agent.SETTING_SCRAPE_WINDOW) == "普通窗口"
+        data = put({"profile_id": ops, "policy": "deny"}).json()["data"]
+        assert next(c for c in data["candidates"] if c["id"] == ops)["policy"] == "deny"
+        data = put({"profile_id": ops, "policy": "ask"}).json()["data"]  # back to default
+        assert next(c for c in data["candidates"] if c["id"] == ops)["policy"] == "ask"
 
-        made = client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True}).json()["data"]
-        assert made["selected"]["name"] == "数据采集" and made["shared_exists"] is True
-        again = client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True}).json()["data"]
-        assert [c["name"] for c in again["candidates"]].count("数据采集") == 1  # reused, not duplicated
+        made = put({"create_shared": True}).json()["data"]
+        shared = next(c for c in made["candidates"] if c["name"] == "数据采集")
+        assert shared["policy"] == "allow" and made["shared_exists"] is True
+        again = put({"create_shared": True}).json()["data"]
+        assert [c["name"] for c in again["candidates"]].count("数据采集") == 1  # reused
 
-        cleared = client.put("/api/v1/scraper-ops/collect-window", json={"clear": True}).json()["data"]
-        assert cleared["selected"] is None
         directory = client.get("/api/v1/scraper-ops/site-cli/directory").json()["data"]
-        assert directory["collect_window"] == ""
-        client.put("/api/v1/scraper-ops/collect-window", json={"create_shared": True})
-        assert client.get("/api/v1/scraper-ops/site-cli/directory").json()["data"]["collect_window"] == "数据采集"
+        assert directory["collect_window"] == "数据采集"  # drawer default follows the last allowed window
+
+        cleared = put({"clear": True}).json()["data"]
+        assert cleared["selected"] is None and {c["policy"] for c in cleared["candidates"]} == {"ask"}
+        assert client.get("/api/v1/scraper-ops/site-cli/directory").json()["data"]["collect_window"] == ""
