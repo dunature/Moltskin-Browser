@@ -431,7 +431,7 @@ async function autofillProfileLogin(id) {
 }
 
 /* 窗口一键排列 */
-$("arrangeWinBtn").onclick = (e) => {
+if ($("arrangeWinBtn")) $("arrangeWinBtn").onclick = (e) => {
   openPop(e.currentTarget, `
     <div class="pop-title">排列已打开窗口</div>
     <button data-arrange="grid">${icon("grid")}宫格自动平铺（Grid）</button>
@@ -534,7 +534,7 @@ function selectedSyncWindowIds(includeMaster = true) {
   return includeMaster && master ? [master, ...followers] : followers;
 }
 
-$("syncCenterBtn").onclick = async () => {
+if ($("syncCenterBtn")) $("syncCenterBtn").onclick = async () => {
   await refresh({ silent: true });
   await refreshSyncModal();
   openModal("syncMask");
@@ -623,7 +623,7 @@ async function loadBookmarksModal() {
       </tr>`).join("")
     : '<tr><td colspan="4" class="muted" style="text-align:center;padding:18px">还没有共享书签，添加后所有新打开窗口的书签栏会自动展示。</td></tr>';
 }
-$("bookmarksBtn").onclick = async () => {
+if ($("bookmarksBtn")) $("bookmarksBtn").onclick = async () => {
   try {
     await loadBookmarksModal();
     openModal("bookmarksMask", $("bmTitle"));
