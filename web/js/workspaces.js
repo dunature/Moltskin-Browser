@@ -4863,13 +4863,12 @@
   const isSocialOps = (p) => profileModulesOf(p).includes("social");
   const isOpsWindow = (p) => platformsOf(p).length > 0 || Boolean(p.account_username);
 
-  /** 与「管理指纹窗口」相同的列（去掉勾选与排序，这里没有批量操作）。 */
+  /** 与「管理指纹窗口」相同的列（去掉勾选、排序与所属模块列——细分模块页本身已按所属模块筛选）。 */
   function roleThead(actionWidth) {
     const c = state.columns;
     return `
       <th style="--column-width:355px">窗口名称</th>
       ${c.sequence ? '<th style="--column-width:42px">序号</th>' : ""}
-      ${c.group ? '<th style="--column-width:98px">分组</th>' : ""}
       ${c.proxy ? '<th style="--column-width:168px">代理 IP</th>' : ""}
       ${c.remark ? '<th style="--column-width:120px">备注</th>' : ""}
       ${c.created ? '<th style="--column-width:110px">创建时间</th>' : ""}
@@ -4880,7 +4879,14 @@
   }
 
   function roleRow(p, actionCellHtml) {
-    let html = rowHtml(p, 0).replace(/<td><input type="checkbox"[\s\S]*?<\/td>/, "");
+    const prevGroup = state.columns.group;
+    state.columns.group = false;
+    let html;
+    try {
+      html = rowHtml(p, 0).replace(/<td><input type="checkbox"[\s\S]*?<\/td>/, "");
+    } finally {
+      state.columns.group = prevGroup;
+    }
     if (actionCellHtml) {
       html = html.replace(/<td class="col-actions">[\s\S]*?<\/td>\s*<\/tr>/, `<td class="col-actions"><div class="action-cell">${actionCellHtml}</div></td></tr>`);
     }
