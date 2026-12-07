@@ -134,6 +134,32 @@ def test_profile_reorder_persists_full_and_subset_order(api):
     assert orders == {d["id"]: 1, c["id"]: 2, b["id"]: 3, a["id"]: 4}
 
 
+def test_custom_website_url_persists_in_platform_accounts(api):
+    prof = _make(
+        api,
+        "自定义站点窗",
+        module="social",
+        social_platform="custom",
+        platform_credentials=[
+            {"platform": "custom", "site_url": "app.example.com/login", "username": "alice@example.com"}
+        ],
+    )
+    assert prof["platform_accounts"]["custom"]["site_url"] == "https://app.example.com/login"
+    assert prof["platform_accounts"]["custom"]["username"] == "alice@example.com"
+
+    # PATCH with updated custom URL persists
+    updated = api.patch(
+        f"/api/v1/profiles/{prof['id']}",
+        json={
+            "social_platform": "custom",
+            "platform_credentials": [
+                {"platform": "custom", "site_url": "https://portal.demo.io", "username": "alice@example.com"}
+            ],
+        },
+    ).json()["data"]
+    assert updated["platform_accounts"]["custom"]["site_url"] == "https://portal.demo.io"
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 

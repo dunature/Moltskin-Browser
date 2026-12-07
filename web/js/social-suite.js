@@ -29,7 +29,7 @@ const SOCIAL_META = {
   protonmail: { label: "Proton", icon: "protonmail", color: "#6D4AFF", url: "https://mail.proton.me/" },
   yahoo: { label: "Yahoo", icon: "yahoo", color: "#6001D2", url: "https://mail.yahoo.com/" },
   email: { label: "企业邮箱", icon: "email", color: "#0284c7", url: "" },
-  custom: { label: "Web", icon: "web", color: "#475569", url: "" },
+  custom: { label: "自定义网站", icon: "web", color: "#475569", url: "" },
 };
 
 function brandIcon(key, cls = "") {
@@ -156,7 +156,7 @@ function getSelectedSocialPlatformList() {
 function getSocialCredDraft(platKey) {
   const key = platKey || "__default__";
   if (!socialCredDrafts[key]) {
-    socialCredDrafts[key] = { username: "", password: "", totp_secret: "", has_password: false, has_totp: false };
+    socialCredDrafts[key] = { site_url: "", username: "", password: "", totp_secret: "", has_password: false, has_totp: false };
   }
   return socialCredDrafts[key];
 }
@@ -164,6 +164,7 @@ function getSocialCredDraft(platKey) {
 function flushActiveSocialCredDraft() {
   if (!$("fAccountUser") || !$("fAccountPass") || !$("fTotpSecret")) return;
   const d = getSocialCredDraft(activeCredPlatform);
+  if ($("fCustomSiteUrl")) d.site_url = $("fCustomSiteUrl").value.trim();
   d.username = $("fAccountUser").value.trim();
   d.password = $("fAccountPass").value;
   d.totp_secret = $("fTotpSecret").value.trim();
@@ -177,6 +178,14 @@ function loadActiveSocialCredInputs() {
   const d = getSocialCredDraft(effKey);
   const meta = SOCIAL_META[effKey];
   const prefix = multi && meta ? `${meta.label} · ` : "";
+
+  const urlWrap = $("fCustomSiteUrlWrap");
+  const needsCustomUrl = Boolean(meta && !meta.url);
+  if (urlWrap) {
+    urlWrap.hidden = !needsCustomUrl;
+    if ($("fCustomSiteUrlLabel")) $("fCustomSiteUrlLabel").textContent = `${prefix}${effKey === "email" ? "企业邮箱登录链接" : "自定义网站链接"}`;
+    if ($("fCustomSiteUrl")) $("fCustomSiteUrl").value = d.site_url || "";
+  }
 
   if ($("fAccountUserLabel")) $("fAccountUserLabel").textContent = `${prefix}登录账号 / 邮箱 / 手机`;
   if ($("fAccountPassLabel")) $("fAccountPassLabel").textContent = `${prefix}登录密码（Fernet 本地加密保存）`;
@@ -239,6 +248,7 @@ function initSocialCredDrafts(p, preferPlat = "") {
   for (const [pk, info] of Object.entries(pa)) {
     if (!info || typeof info !== "object") continue;
     socialCredDrafts[pk] = {
+      site_url: info.site_url || "",
       username: info.username || "",
       password: "",
       totp_secret: "",
@@ -333,17 +343,28 @@ function updateSocialSummary() {
   const items = [platsLabel, userSummary].filter(Boolean);
   $("fSocialSummary").textContent = items.join(" · ") || "可选托管账密与 2FA";
 }
+$("fCustomSiteUrl")?.addEventListener("input", () => { flushActiveSocialCredDraft(); updateSocialSummary(); });
 $("fAccountUser").addEventListener("input", () => { updateSocialSummary(); renderPlatformCredTabs(); });
 $("fAccountPass").addEventListener("input", () => { flushActiveSocialCredDraft(); renderPlatformCredTabs(); });
 $("fTotpSecret").addEventListener("input", () => { flushActiveSocialCredDraft(); });
 renderSocialPlatformPicker();
 
 $("fApplyPlatformUrl").onclick = () => {
+  flushActiveSocialCredDraft();
   const keys = String($("fSocialPlatform").value || "").split(",").map((x) => x.trim()).filter(Boolean);
-  const urls = keys.map((k) => SOCIAL_META[k]?.url).filter(Boolean);
+  const normalizeUrl = (u) => {
+    const s = String(u || "").trim();
+    if (!s) return "";
+    return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  };
+  const urls = keys
+    .map((k) => normalizeUrl(SOCIAL_META[k]?.url || getSocialCredDraft(k)?.site_url || ""))
+    .filter(Boolean);
   if (!urls.length) {
     return toast(
-      keys.includes("email") ? "企业邮箱请在上方「基础设置 → 启动页」填写贵司邮箱登录网址" : "请先勾选至少一个内置平台",
+      keys.some((k) => k === "custom" || k === "email")
+        ? "请先在下方填写自定义网站链接"
+        : "请先勾选至少一个平台",
       true
     );
   }
@@ -354,7 +375,7 @@ $("fApplyPlatformUrl").onclick = () => {
   }
   $("fStartupUrls").value = existing.slice(0, 10).join("\n");
   renderStartupHint("f");
-  toast(`已将 ${urls.length} 个平台主页添加到启动页`);
+  toast(`已将 ${urls.length} 个网址添加到启动页`);
 };
 
 $("fClearTotpBtn").onclick = async () => {

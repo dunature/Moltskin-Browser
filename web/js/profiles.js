@@ -1763,6 +1763,7 @@ $("confirmProfile").onclick = async () => {
     payload.platform_credentials = selPlats.map((pk) => {
       const d = getSocialCredDraft(pk);
       const entry = { platform: pk, username: d.username };
+      if (d.site_url) entry.site_url = d.site_url;
       if (d.password) entry.password = d.password;
       if (d.totp_secret) entry.totp_secret = d.totp_secret;
       return entry;
