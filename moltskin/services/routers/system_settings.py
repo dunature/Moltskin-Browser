@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+from html import unescape as html_unescape
 import hmac
 import json
+import os
 import re
 import sqlite3
 import time
 from typing import Any
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -506,6 +509,7 @@ def put_settings(payload: dict[str, Any]):
 
 
 _GITHUB_RELEASES_API = "https://api.github.com/repos/yushui2022/Moltskin-Browser/releases?per_page=12"
+_GITHUB_RELEASES_ATOM = "https://github.com/yushui2022/Moltskin-Browser/releases.atom"
 _GITHUB_RELEASES_WEB = "https://github.com/yushui2022/Moltskin-Browser/releases"
 _UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _UPDATE_CACHE_TTL = 600.0
@@ -524,17 +528,62 @@ def _parse_semver(raw: str) -> tuple[int, int, int, int, int]:
     return (major, minor, patch, pre_rank, pre_num)
 
 
-def _fetch_github_releases() -> list[dict[str, Any]]:
+def _fetch_releases_from_atom() -> list[dict[str, Any]]:
+    """Fetch releases from GitHub's public Atom feed (no 60 req/hr IP rate limit)."""
     req = urllib.request.Request(
-        _GITHUB_RELEASES_API,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": f"Moltskin/{__version__}",
-        },
+        _GITHUB_RELEASES_ATOM,
+        headers={"Accept": "application/atom+xml, application/xml", "User-Agent": f"Moltskin/{__version__}"},
     )
-    with urllib.request.urlopen(req, timeout=5.0) as resp:
-        raw = json.loads(resp.read().decode("utf-8", errors="replace"))
-    return raw if isinstance(raw, list) else []
+    with urllib.request.urlopen(req, timeout=6.0) as resp:
+        xml_bytes = resp.read()
+    root = ET.fromstring(xml_bytes)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    out: list[dict[str, Any]] = []
+    for entry in root.findall("a:entry", ns):
+        link_el = entry.find("a:link", ns)
+        href = (link_el.attrib.get("href") or "").strip() if link_el is not None else ""
+        tag = href.rsplit("/tag/", 1)[-1].strip() if "/tag/" in href else ""
+        if not tag:
+            id_text = (entry.findtext("a:id", "", ns) or "").strip()
+            tag = id_text.rsplit("/", 1)[-1]
+        title = (entry.findtext("a:title", "", ns) or tag).strip()
+        updated = (entry.findtext("a:updated", "", ns) or "").strip()
+        raw_html = entry.findtext("a:content", "", ns) or ""
+        plain = re.sub(r"<[^>]+>", " ", html_unescape(raw_html))
+        plain = re.sub(r"[ \t]+", " ", plain)
+        out.append(
+            {
+                "tag_name": tag,
+                "name": title,
+                "draft": False,
+                "html_url": href or f"{_GITHUB_RELEASES_WEB}/tag/{tag}",
+                "published_at": updated,
+                "body": plain.strip(),
+                "assets": [],
+            }
+        )
+    return out
+
+
+def _fetch_github_releases() -> list[dict[str, Any]]:
+    token = (os.getenv("GITHUB_TOKEN") or "").strip()
+    if token:
+        try:
+            req = urllib.request.Request(
+                _GITHUB_RELEASES_API,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "Authorization": f"Bearer {token}",
+                    "User-Agent": f"Moltskin/{__version__}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(raw, list):
+                return raw
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            pass
+    return _fetch_releases_from_atom()
 
 
 def _pick_asset_url(assets: list[dict[str, Any]], fallback_url: str) -> str:
