@@ -1208,12 +1208,13 @@ def _build_window_fetch_spec(
             if action == "top"
             else f"https://hn.algolia.com/api/v1/search?query={quote_plus(q)}&tags=story&hitsPerPage={lim}"
         )
-        return {"origin": "https://news.ycombinator.com/", "urls": [api_url]}
+        return {"origin": "https://news.ycombinator.com/", "urls": [api_url], "credentials": "omit"}
 
     if platform == "bilibili" and action == "hot":
         return {
             "origin": "https://www.bilibili.com/",
             "urls": [f"https://api.bilibili.com/x/web-interface/popular?ps={lim}&pn=1"],
+            "credentials": "include",
         }
 
     if platform == "bilibili" and action == "video":
@@ -1222,6 +1223,7 @@ def _build_window_fetch_spec(
             return {
                 "origin": "https://www.bilibili.com/",
                 "urls": [f"https://api.bilibili.com/x/web-interface/view?bvid={quote_plus(bvid)}"],
+                "credentials": "include",
             }
 
     if platform == "bilibili" and action == "user":
@@ -1234,12 +1236,14 @@ def _build_window_fetch_spec(
                     f"https://api.bilibili.com/x/web-interface/card?mid={uid}",
                     f"https://api.bilibili.com/x/relation/stat?vmid={uid}",
                 ],
+                "credentials": "include",
             }
 
     if platform == "github" and action == "search" and q:
         return {
             "origin": "https://github.com/",
             "urls": [f"https://api.github.com/search/repositories?q={quote_plus(q)}&sort=stars&per_page={lim}"],
+            "credentials": "omit",
         }
 
     if platform == "github" and action == "repo" and q:
@@ -1249,6 +1253,7 @@ def _build_window_fetch_spec(
             return {
                 "origin": "https://github.com/",
                 "urls": [f"https://api.github.com/repos/{parts[0]}/{parts[1]}"],
+                "credentials": "omit",
             }
 
     if platform == "reddit" and action == "hot":
@@ -1256,12 +1261,14 @@ def _build_window_fetch_spec(
         return {
             "origin": "https://www.reddit.com/",
             "urls": [f"https://www.reddit.com/r/{quote_plus(sub)}/hot.json?limit={lim}&raw_json=1"],
+            "credentials": "include",
         }
 
     if platform == "reddit" and action == "search" and q:
         return {
             "origin": "https://www.reddit.com/",
             "urls": [f"https://www.reddit.com/search.json?q={quote_plus(q)}&limit={lim}&sort=relevance&raw_json=1"],
+            "credentials": "include",
         }
 
     return None
@@ -1441,10 +1448,20 @@ def _try_window_fetch_path(
         time.sleep(_WINDOW_FETCH_MIN_INTERVAL_SEC - gap)
     _window_fetch_last_at[breaker_key] = time.monotonic()
 
-    # Ensure a tab exists on the seed origin (only navigates if no tab on this origin is open)
-    if hasattr(session, "open_or_reuse_tab"):
+    # Only navigate to seed origin when credentials='include' and no tab on that host is open yet.
+    creds = str(spec.get("credentials") or "omit")
+    if creds == "include" and hasattr(session, "open_or_reuse_tab"):
         try:
-            session.open_or_reuse_tab(spec["origin"], wait=False)
+            need_seed = True
+            if hasattr(session, "client") and hasattr(session.client, "list_pages") and getattr(session, "active_profile_id", ""):
+                seed_host = (urlparse(spec["origin"]).hostname or "").replace("www.", "")
+                for t in session.client.list_pages(session.active_profile_id):
+                    if seed_host and seed_host in str(t.get("url") or ""):
+                        session.active_target_id = str(t.get("target_id") or t.get("id") or "")
+                        need_seed = False
+                        break
+            if need_seed:
+                session.open_or_reuse_tab(spec["origin"], wait=False)
         except Exception:
             pass
 
@@ -1453,7 +1470,7 @@ def _try_window_fetch_path(
       const urls = {json.dumps(urls)};
       const out = [];
       for (const u of urls) {{
-        const r = await fetch(u, {{ credentials: "include", headers: {{ "Accept": "application/json" }} }});
+        const r = await fetch(u, {{ credentials: {json.dumps(creds)}, headers: {{ "Accept": "application/json" }} }});
         if (r.status === 429 || r.status === 401 || r.status === 403) {{
           return {{ blocked_status: r.status, url: u }};
         }}
