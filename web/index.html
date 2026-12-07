@@ -256,8 +256,8 @@
       <div class="nav-group" data-ws-group="scraper">
         <div class="nav-sec-label">数据采集工作台 <span class="ws-beta-tag" style="margin-left:3px">Beta</span></div>
         <a class="nav-item" href="#/scraper-cli" data-page="scraper-cli">
-          <svg class="i"><use href="#i-globe"/></svg><span>多平台 CLI 采集</span>
-          <span class="count" id="navScraperCliSites">12</span>
+          <svg class="i"><use href="#i-grid2"/></svg><span>采集接口市场</span>
+          <span class="count" id="navScraperCliSites">41</span>
         </a>
         <a class="nav-item" href="#/scraper-hub" data-page="scraper-hub">
           <svg class="i"><use href="#i-bolt"/></svg><span>网页数据采集</span>
@@ -2083,7 +2083,7 @@
           <p>支持按网址、按关键词搜索、抓目录子链接与 AI 自由提取；可一键导出 Excel、Markdown 或保存网页截图</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" id="scraperGoCliBtn"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span>多平台 CLI 采集 (12 站)</span></button>
+          <button class="btn" type="button" id="scraperGoCliBtn"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span>采集接口市场 (41 个接口)</span></button>
           <button class="btn primary" type="button" id="scraperNewJobBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建采集</span></button>
         </div>
       </header>
@@ -2155,99 +2155,55 @@
       </div>
     </section>
 
-    <!-- ============ 数据采集工作台 1.5：多平台 CLI 极速采集（12 平台 · 41 动作） ============ -->
+    <!-- ============ 数据采集工作台 1.5：采集接口市场（12 平台 · 41 接口 · 本地执行） ============ -->
     <section class="page" id="page-scraper-cli" data-page="scraper-cli">
       <header class="page-head">
         <div class="page-title">
-          <h1>多平台 CLI 极速采集</h1>
-          <p>选平台 → 选动作 → 填参数，一键拿到结构化数据；自动复用指纹窗口与代理，同步生成等价终端命令</p>
+          <h1>采集接口市场</h1>
+          <p>多平台 CLI 采集的全部接口一览：按平台和类型筛选，点开即可在线调试、复制 CLI / cURL / Python 调用代码</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="scliGotoResultsBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>采集结果库</span><span class="scli-head-count" id="scliRecCount" hidden>0</span></button>
         </div>
       </header>
-      <div class="scroll" style="padding-bottom:28px">
-        <div class="scli-plat-grid" id="scliPlatformGrid" role="tablist" aria-label="选择目标采集平台"></div>
-
-        <div class="card scli-console">
-          <div class="scli-console-head">
-            <div class="scli-console-title">
-              <span id="scliActivePlatIco"></span>
-              <div style="min-width:0">
-                <strong id="scliActivePlatLabel">YouTube</strong>
-                <div class="scli-console-sub" id="scliActivePlatHint">支持搜索、热榜、频道作品与粉丝、字幕与评论提取</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="scli-action-tabs" id="scliActionTabs" role="tablist" aria-label="选择平台采集动作"></div>
-
-          <form class="scli-query-row" id="scliForm" autocomplete="off">
-            <div class="scli-q-wrap">
-              <svg class="i scli-q-ico" aria-hidden="true"><use href="#i-search"/></svg>
-              <input class="input" id="scliQueryInput" type="text" placeholder="输入关键词、达人 @handle 或目标链接…" aria-label="采集目标参数" aria-describedby="scliQueryHint">
-              <button type="button" class="scli-q-clear" id="scliClearQueryBtn" title="清空" aria-label="清空输入" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-            </div>
-            <button class="btn primary scli-run-btn" type="submit" id="scliRunBtn">
-              <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
-              <span id="scliRunBtnLabel">立即采集</span>
-            </button>
-          </form>
-          <div class="scli-q-hint" id="scliQueryHint">粘贴任意平台链接会自动识别平台与动作 · 回车立即采集</div>
-
-          <div class="scli-opts-row">
-            <label class="scli-opt">
-              <span>执行窗口</span>
-              <select class="select" id="scliProfileSelect" aria-label="选择执行的指纹窗口">
-                <option value="">自动匹配</option>
-              </select>
-            </label>
-            <label class="scli-opt">
-              <span>返回条数</span>
-              <select class="select" id="scliLimitSelect" aria-label="最大返回条数">
-                <option value="8">8 条</option>
-                <option value="15">15 条</option>
-                <option value="25">25 条</option>
-                <option value="30">30 条</option>
-              </select>
-            </label>
-            <label class="scli-opt scli-opt-check" title="不勾选则保持窗口热驻留，下次秒级复用">
-              <input type="checkbox" id="scliSwapOutCheck">
-              <span>抓完自动休眠省内存</span>
-            </label>
-          </div>
-
-          <div class="scli-examples-row" id="scliExamplesRow"></div>
-          <div class="scli-examples-row" id="scliHistoryRow" hidden></div>
-
-          <div class="scli-cmd-bar" aria-label="等价终端 CLI 命令">
-            <span class="scli-cmd-tag">CLI</span>
-            <code id="scliCmdPreview">moltskin-browser site youtube search "&lt;关键词&gt;" --format table</code>
-            <select class="select scli-cmd-fmt" id="scliCmdFmtSelect" aria-label="CLI 输出格式">
-              <option value="table">table</option>
-              <option value="md">md</option>
-              <option value="json">json</option>
-            </select>
-            <button class="btn small scli-cmd-copy" type="button" id="scliCopyCmdBtn"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>复制</span></button>
+      <div class="scroll" style="padding-bottom:32px">
+        <div class="smk-hero">
+          <div class="smk-stats" id="scliStats"></div>
+          <div class="smk-search">
+            <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+            <input class="input" id="scliSearchInput" type="search" placeholder="搜索接口，例如「字幕」「粉丝」「amazon」，或直接粘贴任意平台链接…" aria-label="搜索采集接口">
+            <kbd>/</kbd>
           </div>
         </div>
 
-        <div class="card" id="scliResultCard" style="padding:0;overflow:hidden">
-          <div class="aiw-toolbar scli-result-toolbar" id="scliResultToolbar" hidden>
-            <div id="scliTelemetryBadges" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0"></div>
-            <div class="scli-result-actions">
-              <div class="scli-seg" role="tablist" aria-label="结果视图">
-                <button type="button" class="active" data-scli-view="table">结构化</button>
-                <button type="button" data-scli-view="md">Markdown</button>
-                <button type="button" data-scli-view="json">JSON</button>
-              </div>
-              <button class="btn small" type="button" id="scliCopyLinksBtn" title="复制全部条目链接"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>复制链接</span></button>
-              <button class="btn small" type="button" id="scliDownloadBtn" title="按当前视图下载 MD / JSON"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>下载</span></button>
-              <button class="btn small primary" type="button" id="scliSaveRecordsBtn" disabled><svg class="i" aria-hidden="true"><use href="#i-import"/></svg><span>存入结果库</span></button>
+        <div class="smk-filters">
+          <div class="smk-filter-label">平台</div>
+          <div class="smk-pills" id="scliPlatformGrid" role="tablist" aria-label="按平台筛选"></div>
+          <div class="smk-filter-label">类型</div>
+          <div class="smk-pills" id="scliCategoryRow" role="tablist" aria-label="按接口类型筛选"></div>
+          <div class="smk-toggles">
+            <div class="smk-toggle" data-scli-toggle="route" role="group" aria-label="执行通道">
+              <span class="smk-toggle-tag"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>通道</span>
+              <button type="button" data-v="all" class="active">全部</button>
+              <button type="button" data-v="api">公共接口</button>
+              <button type="button" data-v="browser">指纹窗口</button>
+            </div>
+            <div class="smk-toggle" data-scli-toggle="login" role="group" aria-label="登录要求">
+              <span class="smk-toggle-tag"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>登录</span>
+              <button type="button" data-v="all" class="active">全部</button>
+              <button type="button" data-v="none">免登录</button>
+              <button type="button" data-v="login">需登录</button>
             </div>
           </div>
-          <div id="scliResultBody"></div>
         </div>
+
+        <div class="smk-recent" id="scliHistoryRow" hidden></div>
+
+        <div class="smk-grid-head">
+          <span id="scliResultCount">共 41 个接口</span>
+          <button type="button" class="smk-reset" id="scliResetFilters" hidden>清除筛选</button>
+        </div>
+        <div class="smk-grid" id="scliEndpointGrid"></div>
       </div>
     </section>
 
@@ -2876,6 +2832,98 @@
 </dialog>
 
 <!-- 采集网页截图查看弹窗 -->
+<dialog class="smk-drawer" id="scliDrawer" aria-labelledby="scliDrawerTitle">
+  <div class="smk-dr-inner">
+    <header class="smk-dr-head">
+      <span id="scliDrawerIco"></span>
+      <div class="smk-dr-title">
+        <div class="smk-dr-plat" id="scliDrawerPlat">YouTube</div>
+        <h2 id="scliDrawerTitle">视频关键词搜索</h2>
+      </div>
+      <button type="button" class="x" id="scliDrawerClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+
+    <div class="smk-dr-scroll">
+      <div class="smk-dr-endpoint">
+        <span class="smk-method">RUN</span>
+        <code id="scliDrawerEndpoint">/site/youtube/search</code>
+        <div class="smk-dr-badges" id="scliDrawerBadges"></div>
+      </div>
+      <p class="smk-dr-desc" id="scliDrawerDesc"></p>
+      <div class="smk-dr-fields" id="scliDrawerFields"></div>
+
+      <form class="smk-dr-form" id="scliForm" autocomplete="off">
+        <label class="smk-dr-label" for="scliQueryInput"><span id="scliQueryLabel">参数</span><span class="smk-req" id="scliQueryReq">必填</span></label>
+        <div class="scli-query-row">
+          <div class="scli-q-wrap">
+            <svg class="i scli-q-ico" aria-hidden="true"><use href="#i-search"/></svg>
+            <input class="input" id="scliQueryInput" type="text" placeholder="输入关键词、账号 @handle 或链接…" aria-label="接口参数">
+            <button type="button" class="scli-q-clear" id="scliClearQueryBtn" title="清空" aria-label="清空输入" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+          <button class="btn primary scli-run-btn" type="submit" id="scliRunBtn">
+            <svg class="i" aria-hidden="true"><use href="#i-play"/></svg>
+            <span id="scliRunBtnLabel">运行</span>
+          </button>
+        </div>
+        <div class="scli-examples-row" id="scliExamplesRow"></div>
+        <div class="scli-opts-row">
+          <label class="scli-opt">
+            <span>执行窗口</span>
+            <select class="select" id="scliProfileSelect" aria-label="选择执行的指纹窗口"><option value="">自动匹配</option></select>
+          </label>
+          <label class="scli-opt">
+            <span>条数</span>
+            <select class="select" id="scliLimitSelect" aria-label="最大返回条数">
+              <option value="8">8</option><option value="15">15</option><option value="25">25</option><option value="30">30</option>
+            </select>
+          </label>
+          <label class="scli-opt scli-opt-check" title="不勾选则保持窗口热驻留，下次秒级复用">
+            <input type="checkbox" id="scliSwapOutCheck"><span>抓完自动休眠</span>
+          </label>
+        </div>
+      </form>
+
+      <div class="smk-tabs" role="tablist" aria-label="结果与调用代码">
+        <button type="button" class="active" data-scli-tab="result">响应结果</button>
+        <button type="button" data-scli-tab="cli">CLI</button>
+        <button type="button" data-scli-tab="curl">cURL</button>
+        <button type="button" data-scli-tab="python">Python</button>
+      </div>
+
+      <div class="smk-tab-panel" id="scliTabResult">
+        <div class="aiw-toolbar scli-result-toolbar" id="scliResultToolbar" hidden>
+          <div id="scliTelemetryBadges" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0"></div>
+          <div class="scli-result-actions">
+            <div class="scli-seg" role="tablist" aria-label="结果视图">
+              <button type="button" class="active" data-scli-view="table">结构化</button>
+              <button type="button" data-scli-view="md">Markdown</button>
+              <button type="button" data-scli-view="json">JSON</button>
+            </div>
+            <button class="btn small" type="button" id="scliCopyLinksBtn" title="复制全部条目链接"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>链接</span></button>
+            <button class="btn small" type="button" id="scliDownloadBtn" title="按当前视图下载 MD / JSON"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>下载</span></button>
+            <button class="btn small primary" type="button" id="scliSaveRecordsBtn" disabled><svg class="i" aria-hidden="true"><use href="#i-import"/></svg><span>存入结果库</span></button>
+          </div>
+        </div>
+        <div id="scliResultBody"></div>
+      </div>
+      <div class="smk-tab-panel" id="scliTabCode" hidden>
+        <div class="smk-code-head">
+          <span id="scliCodeHint">在终端运行（需本机 Moltskin 服务已启动）</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <select class="select scli-cmd-fmt-light" id="scliCmdFmtSelect" aria-label="CLI 输出格式">
+              <option value="table">--format table</option>
+              <option value="md">--format md</option>
+              <option value="json">--format json</option>
+            </select>
+            <button class="btn small" type="button" id="scliCopyCmdBtn"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>复制</span></button>
+          </div>
+        </div>
+        <pre class="smk-code" id="scliCmdPreview"></pre>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <dialog class="mask" id="scraperShotMask" aria-labelledby="scraperShotTitle">
   <div class="modal" style="width:min(760px, 95vw)">
     <div class="head">

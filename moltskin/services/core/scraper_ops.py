@@ -1638,6 +1638,9 @@ SITE_CLI_ACTION_LABELS: dict[str, str] = {
     "thread": "推文串与回复",
     "repo": "仓库详情与星标",
     "jobs": "职位搜索",
+    "home": "首页推荐流",
+    "feed": "推荐流视频",
+    "explore": "发现页推荐",
 }
 
 SITE_CLI_PLACEHOLDERS: dict[tuple[str, str], str] = {
@@ -1676,17 +1679,89 @@ SITE_CLI_PLACEHOLDERS: dict[tuple[str, str], str] = {
     ("hn", "search"): "输入 Hacker News 搜索词，例如 chromium",
 }
 
-_NO_QUERY_ACTIONS = {"trending", "top"}
+SITE_CLI_PLACEHOLDERS.update({
+    ("xhs", "user"): "输入小红书博主主页链接 https://www.xiaohongshu.com/user/profile/...",
+    ("tiktok", "video"): "输入 TikTok 视频完整链接",
+    ("reddit", "hot"): "Subreddit 名称（可留空看 r/popular），例如 LocalLLaMA",
+})
+
+# 接口市场分类（对齐 TikHub 常见的 Search / Trending / User Info / User Posts / Post / Comment 等维度）
+SITE_CLI_CATEGORIES: dict[str, str] = {
+    "search": "搜索",
+    "trending": "热榜趋势",
+    "user_info": "用户主页",
+    "post": "作品详情",
+    "comment": "评论",
+    "transcript": "字幕",
+    "shop": "商品",
+    "jobs": "招聘",
+}
+
+# (platform, action) -> (category, 标题, 说明, 登录要求 none|recommended|required, 主要输出字段)
+SITE_CLI_ENDPOINT_META: dict[tuple[str, str], tuple[str, str, str, str, list[str]]] = {
+    ("youtube", "search"): ("search", "视频关键词搜索", "按关键词返回视频标题、频道、时长、播放量与链接", "none", ["title", "author", "duration", "views", "url"]),
+    ("youtube", "trending"): ("trending", "热门趋势视频", "YouTube 当前热门视频榜单", "none", ["title", "author", "views", "url"]),
+    ("youtube", "channel"): ("user_info", "频道主页与作品", "频道名称、订阅数、简介与最新视频列表", "none", ["name", "subscribers", "videos", "items"]),
+    ("youtube", "transcript"): ("transcript", "视频字幕提取", "提取字幕全文与分段时间轴，适合做摘要与翻译", "none", ["language", "segments", "transcript_text"]),
+    ("youtube", "comments"): ("comment", "视频热门评论", "提取视频下的高赞评论与作者", "none", ["author", "text", "likes"]),
+    ("x", "search"): ("search", "推文搜索", "按关键词返回最新推文、作者与互动数", "required", ["author", "text", "likes", "url"]),
+    ("x", "home"): ("trending", "首页推荐流", "绑定账号的 For You 推荐推文", "required", ["author", "text", "url"]),
+    ("x", "thread"): ("post", "推文详情与回复", "单条推文正文及回复串", "required", ["author", "text", "replies"]),
+    ("x", "profile"): ("user_info", "用户主页与推文", "粉丝数、简介与最新推文", "required", ["name", "followers", "bio", "items"]),
+    ("tiktok", "search"): ("search", "视频搜索", "按关键词返回短视频、作者与播放量", "recommended", ["title", "author", "views", "url"]),
+    ("tiktok", "feed"): ("trending", "推荐流视频", "For You 推荐视频列表", "none", ["title", "author", "url"]),
+    ("tiktok", "profile"): ("user_info", "达人主页与作品", "粉丝、获赞、简介与近期作品", "none", ["followers", "likes", "bio", "items"]),
+    ("tiktok", "video"): ("post", "视频详情与数据", "单个视频的文案、播放与互动数据", "none", ["desc", "views", "likes", "comments"]),
+    ("instagram", "profile"): ("user_info", "账号主页与帖子", "粉丝、关注、帖子数与简介", "recommended", ["followers", "following", "posts", "bio"]),
+    ("instagram", "search"): ("search", "话题探索", "按话题标签返回热门帖子", "required", ["url", "caption"]),
+    ("instagram", "post"): ("post", "帖子 / Reel 详情", "单帖文案、点赞与评论数", "recommended", ["caption", "likes", "comments"]),
+    ("linkedin", "search"): ("search", "动态搜索", "按关键词搜索行业动态帖子", "required", ["author", "text", "url"]),
+    ("linkedin", "jobs"): ("jobs", "职位搜索", "按关键词返回职位、公司与地点", "none", ["title", "company", "location", "url"]),
+    ("linkedin", "profile"): ("user_info", "人物 / 公司主页", "头衔、简介与关注者数量", "required", ["name", "headline", "followers"]),
+    ("bilibili", "hot"): ("trending", "全站热门", "B 站全站热门视频、播放与 BV 号", "none", ["title", "author", "views", "url"]),
+    ("bilibili", "search"): ("search", "视频搜索", "按关键词返回视频、UP 主与播放量", "none", ["title", "author", "views", "url"]),
+    ("bilibili", "user"): ("user_info", "UP 主主页与投稿", "粉丝、获赞、投稿数与最新视频", "none", ["name", "followers", "likes", "videos"]),
+    ("bilibili", "video"): ("post", "视频详情与数据", "播放、点赞、投币、收藏与简介", "none", ["views", "likes", "coins", "favorites"]),
+    ("bilibili", "comments"): ("comment", "视频热评", "视频下的热门评论与点赞数", "none", ["author", "text", "likes"]),
+    ("douyin", "hot"): ("trending", "实时热榜", "抖音热点榜话题与热度", "none", ["title", "hot_value", "url"]),
+    ("douyin", "search"): ("search", "视频搜索", "按关键词返回视频、作者与点赞", "recommended", ["title", "author", "likes", "url"]),
+    ("douyin", "profile"): ("user_info", "达人主页与作品", "粉丝、获赞与作品列表", "recommended", ["followers", "likes", "items"]),
+    ("douyin", "video"): ("post", "视频详情与数据", "单个视频的文案与互动数据", "none", ["desc", "likes", "comments"]),
+    ("xhs", "search"): ("search", "笔记搜索", "按关键词返回种草笔记、作者与点赞", "required", ["title", "author", "likes", "url"]),
+    ("xhs", "explore"): ("trending", "发现页推荐", "发现页推荐笔记列表", "recommended", ["title", "author", "url"]),
+    ("xhs", "user"): ("user_info", "博主主页与笔记", "粉丝、获赞收藏与笔记列表", "required", ["followers", "likes", "items"]),
+    ("xhs", "note"): ("post", "笔记正文与评论", "笔记正文、图片、互动数与评论", "required", ["title", "desc", "likes", "comments"]),
+    ("amazon", "search"): ("shop", "商品搜索", "按关键词返回商品、价格、星级与评论数", "none", ["title", "price", "rating", "reviews", "url"]),
+    ("amazon", "product"): ("shop", "ASIN 商品详情", "商品标题、价格、评分、卖点与变体", "none", ["title", "price", "rating", "bullets"]),
+    ("reddit", "search"): ("search", "讨论搜索", "按关键词返回帖子、社区与热度", "recommended", ["title", "subreddit", "points", "url"]),
+    ("reddit", "hot"): ("trending", "社区热帖", "指定 Subreddit 或全站的热门帖子", "recommended", ["title", "points", "comments", "url"]),
+    ("github", "search"): ("search", "仓库搜索", "按关键词返回仓库、Star 与简介", "none", ["repo", "stars", "description", "url"]),
+    ("github", "trending"): ("trending", "Trending 趋势榜", "当日热门仓库与今日新增 Star", "none", ["repo", "stars", "stars_today", "url"]),
+    ("github", "repo"): ("post", "仓库详情", "Star、Fork、语言、简介与最近更新", "none", ["stars", "forks", "language", "description"]),
+    ("hn", "top"): ("trending", "首页热榜", "Hacker News 首页故事、热度与评论数", "none", ["title", "author", "points", "comments", "url"]),
+    ("hn", "search"): ("search", "历史讨论搜索", "Algolia 全文检索历史高赞帖子", "none", ["title", "author", "points", "url"]),
+}
+
+# 内置 Tier 1 公共接口直连（无需浏览器渲染）的接口
+SITE_CLI_FAST_API: set[tuple[str, str]] = {
+    ("hn", "top"), ("hn", "search"),
+    ("bilibili", "hot"), ("bilibili", "user"), ("bilibili", "video"),
+    ("github", "search"), ("github", "repo"),
+}
+
+# docs/platform-cli-benchmark.md 中的真机实测耗时（ms）
+SITE_CLI_BENCHMARK_MS: dict[tuple[str, str], int] = {
+    ("bilibili", "user"): 156, ("bilibili", "hot"): 169, ("bilibili", "video"): 178,
+    ("hn", "search"): 755, ("hn", "top"): 809,
+    ("youtube", "search"): 96, ("tiktok", "profile"): 109,
+    ("github", "trending"): 2903, ("youtube", "channel"): 8131, ("amazon", "search"): 1401,
+}
+
+_NO_QUERY_ACTIONS = {"trending", "top", "hot", "home", "feed", "explore"}
 
 
 def _action_requires_query(platform: str, action: str) -> bool:
-    if action in _NO_QUERY_ACTIONS:
-        return False
-    if action == "hot" and platform != "reddit":
-        return False
-    if action == "hot" and platform == "reddit":
-        return False  # reddit hot defaults to r/popular when empty
-    return True
+    return action not in _NO_QUERY_ACTIONS
 
 
 def build_equivalent_cli_command(
@@ -1862,14 +1937,28 @@ def get_site_cli_directory() -> dict[str, Any]:
         default_prof = site_cli.SITE_SPECS.get(p, {}).get("default_profile", f"cli-{p}")
         actions_meta = []
         for act in item.get("actions") or []:
+            cat, title, desc, login, fields = SITE_CLI_ENDPOINT_META.get(
+                (p, act), ("search", SITE_CLI_ACTION_LABELS.get(act, act), "", "none", [])
+            )
+            needs_q = _action_requires_query(p, act)
             actions_meta.append(
                 {
                     "key": act,
-                    "label": SITE_CLI_ACTION_LABELS.get(act, act),
-                    "requires_query": _action_requires_query(p, act),
+                    "label": SITE_CLI_ACTION_LABELS.get(act, title),
+                    "title": title,
+                    "description": desc,
+                    "category": cat,
+                    "category_label": SITE_CLI_CATEGORIES.get(cat, cat),
+                    "login": login,
+                    "route": "api" if (p, act) in SITE_CLI_FAST_API else "browser",
+                    "fields": fields,
+                    "benchmark_ms": SITE_CLI_BENCHMARK_MS.get((p, act)),
+                    "endpoint": f"/site/{p}/{act}",
+                    "requires_query": needs_q,
+                    "accepts_query": needs_q or (p, act) == ("reddit", "hot"),
                     "placeholder": SITE_CLI_PLACEHOLDERS.get(
                         (p, act),
-                        "无需输入参数，直接点击立即采集即可" if not _action_requires_query(p, act) else "输入关键词、账号 @handle 或目标链接",
+                        "无需参数，直接运行" if not needs_q else "输入关键词、账号 @handle 或目标链接",
                     ),
                 }
             )
@@ -1879,6 +1968,8 @@ def get_site_cli_directory() -> dict[str, Any]:
         "platforms_count": raw["platforms_count"],
         "actions_count": raw["actions_count"],
         "sites": enriched_sites,
+        "categories": [{"key": k, "label": v} for k, v in SITE_CLI_CATEGORIES.items()],
+        "run_endpoint": "/api/v1/scraper-ops/site-cli/run",
         "external_official_clis": raw.get("external_official_clis") or [],
         "eligible_profiles": dash.get("eligible_profiles") or [],
     }

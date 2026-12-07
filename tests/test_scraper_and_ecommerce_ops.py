@@ -912,6 +912,14 @@ def test_scraper_multi_platform_site_cli_hub_endpoints_and_ui(api, monkeypatch):
     assert dir_data["actions_count"] == 41
     yt_site = next(s for s in dir_data["sites"] if s["platform"] == "youtube")
     assert any(m["key"] == "channel" and m["label"] == "频道作品与粉丝" for m in yt_site["actions_meta"])
+    all_meta = [m for s in dir_data["sites"] for m in s["actions_meta"]]
+    assert len(all_meta) == 41
+    assert all(m["category"] in {c["key"] for c in dir_data["categories"]} for m in all_meta)
+    assert all(m["route"] in ("api", "browser") and m["login"] in ("none", "recommended", "required") for m in all_meta)
+    hn_top = next(m for s in dir_data["sites"] if s["platform"] == "hn" for m in s["actions_meta"] if m["key"] == "top")
+    assert hn_top["route"] == "api" and hn_top["requires_query"] is False and hn_top["endpoint"] == "/site/hn/top"
+    x_home = next(m for s in dir_data["sites"] if s["platform"] == "x" for m in s["actions_meta"] if m["key"] == "home")
+    assert x_home["requires_query"] is False
 
     # 2. Run endpoint executes site_cli action and returns cli_command + markdown_preview
     monkeypatch.setattr(
@@ -958,7 +966,7 @@ def test_scraper_multi_platform_site_cli_hub_endpoints_and_ui(api, monkeypatch):
     # 4. Panel shell + modular workspaces.js expose #page-scraper-cli without breaking CSP
     html = api.get("/").text
     ws_js = api.get("/js/workspaces.js").text
-    for expected in ('id="page-scraper-cli"', 'id="scliPlatformGrid"', 'id="scliRunBtn"', "多平台 CLI 采集"):
+    for expected in ('id="page-scraper-cli"', 'id="scliPlatformGrid"', 'id="scliEndpointGrid"', 'id="scliDrawer"', 'id="scliRunBtn"', "采集接口市场"):
         assert expected in html
     assert "loadScraperCliHub" in ws_js
     assert "onclick=" not in html
