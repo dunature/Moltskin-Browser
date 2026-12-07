@@ -1712,6 +1712,15 @@ dialog.smk-drawer::backdrop { background: rgb(15 23 42 / 32%); }
 .sw-default-card { border-color: #d1fae5; }
 .sw-default-sub { font-size: 12px; }
 
+/* 侧栏底部检查更新按钮 */
+.side-update-btn { width: 100%; }
+.side-update-btn.has-update { color: var(--accent-strong); font-weight: 600; }
+.side-update-badge {
+  margin-left: auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; line-height: 1.45;
+  background: var(--accent-soft); color: var(--accent-strong); border: 1px solid var(--accent-border);
+}
+
 /* 所属模块页 */
 .module-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 22px; }
 .module-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }

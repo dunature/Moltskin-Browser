@@ -213,6 +213,34 @@ def test_check_profile_version_accepts_3part_beta_versions(tmp_path):
         chromium.check_profile_version(tmp_path, "159.0.8154.59", "not-a-version")
 
 
+def test_system_update_check_detects_newer_github_release(api, monkeypatch):
+    from moltskin.services.routers import system_settings
+
+    system_settings._UPDATE_CACHE["ts"] = 0.0
+    system_settings._UPDATE_CACHE["data"] = None
+    monkeypatch.setattr(
+        system_settings,
+        "_fetch_github_releases",
+        lambda: [
+            {"tag_name": "chromium-kernels", "draft": False, "html_url": "https://example.com/kernels", "assets": []},
+            {
+                "tag_name": "v9.9.0",
+                "name": "Moltskin v9.9.0",
+                "draft": False,
+                "html_url": "https://github.com/yushui2022/Moltskin-Browser/releases/tag/v9.9.0",
+                "body": "新特性：支持一键更新",
+                "assets": [
+                    {"name": "Moltskin-9.9.0-arm64.dmg", "browser_download_url": "https://example.com/Moltskin-9.9.0-arm64.dmg"},
+                ],
+            },
+        ],
+    )
+    res = api.get("/api/v1/system/update-check?force=1").json()["data"]
+    assert res["has_update"] is True
+    assert res["latest_version"] == "9.9.0"
+    assert "v9.9.0" in res["release_url"]
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 
