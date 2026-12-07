@@ -1674,3 +1674,24 @@ dialog.smk-drawer::backdrop { background: rgb(15 23 42 / 32%); }
 .rw-note { font-size: 11.5px; margin: 10px 2px 0; line-height: 1.5; }
 .rw-win .agent-prof-main { min-width: 0; }
 .cred-pending-pill[data-sa-cred] { margin-left: 8px; cursor: pointer; }
+/* 角色窗口页复用「管理指纹窗口」的表格样式 */
+.rw-table { min-width: 810px; }
+.rw-table th { width: var(--column-width, auto); }
+.rw-table .column-sort { display: inline-flex; align-items: center; gap: 3px; padding: 2px 0;
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.rw-table .column-sort:hover { color: var(--accent-strong); }
+.rw-table .column-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rw-table th, .rw-table td { padding-left: 9px; padding-right: 9px; }
+.rw-table td.col-actions { z-index: 1; }
+.rw-table td { min-height: 48px; padding-top: 7px; padding-bottom: 7px; }
+.rw-table .profile-identity { min-width: 264px; max-width: clamp(276px, 30vw, 460px); }
+.rw-table .cfg .stack { max-width: clamp(115px, 11vw, 180px); }
+.rw-table .open-btn:not(.stop) { color: var(--accent-strong); background: var(--panel); border-color: var(--accent-border); }
+.rw-table .open-btn:not(.stop):hover { background: var(--accent-hover); }
+
+.rw-card { box-shadow: 0 2px 5px rgb(27 41 67 / 4%), 0 9px 24px rgb(27 41 67 / 3%); padding: 0; overflow: hidden; }
+.rw-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; min-height: 52px; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.rw-banner { margin-bottom: 14px; }
+.rw-table .pick-btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 12.5px; cursor: pointer; margin-right: 6px; white-space: nowrap; }
+.rw-table .pick-btn:hover { background: var(--panel-2); border-color: var(--accent-border); }
+.rw-table .pick-cur { margin-right: 6px; }

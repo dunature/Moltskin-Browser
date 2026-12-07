@@ -2128,15 +2128,16 @@
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <div class="rw-current" id="swCurrent"></div>
-        <div class="card" style="padding:0;overflow:hidden">
-          <div class="vault-toolbar">
-            <strong style="font-size:13px">全部可选窗口</strong>
+        <div class="rw-banner" id="swCurrent"></div>
+        <div class="card rw-card">
+          <div class="rw-toolbar">
+            <strong>可选窗口</strong>
             <span class="muted" id="swCount" style="margin-left:auto;font-size:12px"></span>
           </div>
-          <div style="overflow-x:auto">
-            <table class="grid" style="min-width:0" aria-label="可作为采集窗口的指纹窗口">
-              <thead><tr><th>窗口</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+          <div class="list-scroll">
+            <table class="grid rw-table" id="swTable">
+              <caption class="sr-only">可作为采集窗口的指纹窗口</caption>
+              <thead><tr id="swHead"></tr></thead>
               <tbody id="swRows"></tbody>
             </table>
           </div>
@@ -2150,24 +2151,25 @@
       <header class="page-head">
         <div class="page-title">
           <h1>社媒运营账号窗口</h1>
-          <p>绑定了社媒平台或账号的指纹窗口：一处查看状态、打开关闭、修改账号设置</p>
+          <p>绑定了社媒平台账号的指纹窗口，和「管理指纹窗口」是同一份数据，这里只显示做社媒运营的那些</p>
         </div>
         <div class="head-actions">
           <button class="btn primary" type="button" id="saNewBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>新建账号窗口</span></button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <div class="card" style="padding:0;overflow:hidden">
-          <div class="vault-toolbar">
+        <div class="card rw-card">
+          <div class="rw-toolbar">
             <select class="select" id="saPlatFilter" style="width:auto;min-width:136px" aria-label="按平台筛选"><option value="all">全部平台</option></select>
             <select class="select" id="saStateFilter" style="width:auto;min-width:112px" aria-label="按状态筛选">
-              <option value="all">全部状态</option><option value="running">运行中</option><option value="idle">未打开</option><option value="nocred">待填账号密码</option>
+              <option value="all">全部状态</option><option value="running">运行中</option><option value="idle">未运行</option><option value="nocred">待填账号密码</option>
             </select>
             <span class="muted" id="saCount" style="margin-left:auto;font-size:12px"></span>
           </div>
-          <div style="overflow-x:auto">
-            <table class="grid" style="min-width:0" aria-label="社媒运营账号窗口">
-              <thead><tr><th>窗口</th><th>出口 / 账号</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+          <div class="list-scroll">
+            <table class="grid rw-table" id="saTable">
+              <caption class="sr-only">社媒运营账号窗口</caption>
+              <thead><tr id="saHead"></tr></thead>
               <tbody id="saRows"></tbody>
             </table>
           </div>

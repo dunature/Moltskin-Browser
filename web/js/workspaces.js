@@ -4854,34 +4854,58 @@
 
 /* ============================================================================
  * 角色窗口页：数据采集 · 采集窗口（全局唯一）  /  社媒运营 · 账号窗口
+ * 表格直接复用「管理指纹窗口」的行渲染（rowHtml）与行内操作（handleProfileAction），外观与功能保持一致。
  * ============================================================================ */
 (function initRoleWindowPages() {
+  const SOCIAL_OPS_KEYS = ["x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest"];
+
+  const platformsOf = (p) => (typeof parseProfilePlatforms === "function" ? parseProfilePlatforms(p) : []);
+  const isSocialOps = (p) => {
+    const plats = platformsOf(p);
+    if (plats.length) return plats.some((k) => SOCIAL_OPS_KEYS.includes(k));
+    return Boolean(p.account_username);
+  };
+  const isOpsWindow = (p) => platformsOf(p).length > 0 || Boolean(p.account_username);
+
+  /** 与「管理指纹窗口」相同的列（去掉勾选与排序，这里没有批量操作）。 */
+  function roleThead(actionWidth) {
+    const c = state.columns;
+    return `
+      <th style="--column-width:355px">窗口名称</th>
+      ${c.sequence ? '<th style="--column-width:42px">序号</th>' : ""}
+      ${c.group ? '<th style="--column-width:98px">分组</th>' : ""}
+      ${c.proxy ? '<th style="--column-width:168px">代理 IP</th>' : ""}
+      ${c.remark ? '<th style="--column-width:120px">备注</th>' : ""}
+      ${c.created ? '<th style="--column-width:110px">创建时间</th>' : ""}
+      ${c.config ? '<th style="--column-width:190px">配置</th>' : ""}
+      ${c.browser_version ? '<th style="--column-width:130px">上次启动版本</th>' : ""}
+      ${c.last_opened ? '<th style="--column-width:128px">最近打开时间</th>' : ""}
+      <th class="col-actions" style="--column-width:${actionWidth}px">操作</th>`;
+  }
+
+  function roleRow(p, actionCellHtml) {
+    let html = rowHtml(p, 0).replace(/<td><input type="checkbox"[\s\S]*?<\/td>/, "");
+    if (actionCellHtml) {
+      html = html.replace(/<td class="col-actions">[\s\S]*?<\/td>\s*<\/tr>/, `<td class="col-actions"><div class="action-cell">${actionCellHtml}</div></td></tr>`);
+    }
+    return html;
+  }
+
   /* ---------------- 采集窗口 ---------------- */
   let collect = null;
-
-  function winCell(p) {
-    const prof = state.profiles.find((x) => x.id === p.id) || { id: p.id, name: p.name, seq: p.seq, status: p.running ? "running" : "stopped" };
-    const tag = p.ops_account ? `<span class="agent-pill warn" title="绑定了社媒账号，不建议用于采集">运营号</span>` : "";
-    return `<div class="rw-win">${typeof agentAvatar === "function" ? agentAvatar(prof) : ""}
-      <div class="rw-win-main"><div class="rw-win-name"><span class="rw-seq">#${esc(p.seq ?? profileSeq(p.id))}</span><strong>${esc(p.name)}</strong>${tag}</div></div></div>`;
-  }
 
   function renderCollect() {
     if (!collect) return;
     const sel = collect.selected;
-    const cur = $("swCurrent");
-    if (cur) {
-      cur.innerHTML = sel
+    const banner = $("swCurrent");
+    const selProf = sel ? state.profiles.find((p) => p.id === sel.id) : null;
+    if (banner) {
+      banner.innerHTML = sel
         ? `<div class="rw-current-card">
             <div class="rw-current-label"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>当前采集窗口</div>
-            ${winCell(sel)}
-            <div class="rw-current-actions">
-              <span class="rw-state ${sel.running ? "on" : ""}">${sel.running ? "运行中" : "未打开"}</span>
-              ${sel.running
-                ? `<button class="btn small" type="button" data-sw-stop="${esc(sel.id)}">关闭</button>`
-                : `<button class="btn small primary" type="button" data-sw-open="${esc(sel.id)}">打开</button>`}
-              <button class="btn small" type="button" data-sw-clear>取消指定</button>
-            </div>
+            <strong>${esc(sel.name)}</strong>
+            <span class="rw-state ${selProf?.status === "running" ? "on" : ""}">${selProf?.status === "running" ? "运行中" : "未打开"}</span>
+            <div class="rw-current-actions"><button class="btn small" type="button" data-sw-clear>取消指定</button></div>
           </div>`
         : `<div class="rw-current-card empty">
             <div>
@@ -4895,20 +4919,21 @@
       create.querySelector("span").textContent = collect.shared_exists ? `使用「${collect.shared_name}」窗口` : `新建「${collect.shared_name}」窗口`;
       create.hidden = Boolean(sel && sel.name === collect.shared_name);
     }
-    const list = collect.candidates || [];
+    const ids = new Set((collect.candidates || []).map((c) => c.id));
+    const list = state.profiles
+      .filter((p) => ids.has(p.id))
+      .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
     $("swCount").textContent = `共 ${list.length} 个窗口`;
+    $("swHead").innerHTML = roleThead(250);
     $("swRows").innerHTML = list.length
       ? list.map((p) => {
           const isCur = sel && sel.id === p.id;
-          return `<tr>
-            <td>${winCell(p)}</td>
-            <td><span class="rw-state ${p.running ? "on" : ""}">${p.running ? "运行中" : "未打开"}</span></td>
-            <td style="text-align:right;white-space:nowrap">
-              ${isCur ? `<span class="agent-pill ok">当前</span>` : `<button class="btn small" type="button" data-sw-pick="${esc(p.id)}" data-sw-ops="${p.ops_account ? "1" : ""}">设为采集窗口</button>`}
-            </td>
-          </tr>`;
+          const pick = isCur
+            ? `<span class="agent-pill ok pick-cur">当前采集窗口</span>`
+            : `<button type="button" class="pick-btn" data-sw-pick="${esc(p.id)}" data-sw-ops="${isOpsWindow(p) ? "1" : ""}">设为采集窗口</button>`;
+          return roleRow(p, `${pick}${openBtn(p)}<button class="icon-btn" data-menu="${p.id}" aria-label="更多操作">${icon("more")}</button>`);
         }).join("")
-      : `<tr><td colspan="3" class="panel-empty">还没有可用窗口，先点右上角新建「数据采集」窗口</td></tr>`;
+      : `<tr><td colspan="9" class="panel-empty">还没有可用窗口，点右上角新建「数据采集」窗口</td></tr>`;
   }
 
   window.loadScraperWindows = async function loadScraperWindows() {
@@ -4933,80 +4958,67 @@
 
   $("swCreateBtn")?.addEventListener("click", () => saveCollect({ create_shared: true }, "已指定「数据采集」为采集窗口"));
   $("swManageBtn")?.addEventListener("click", () => go("windows"));
-  $("page-scraper-windows")?.addEventListener("click", async (e) => {
+  $("swRows")?.addEventListener("click", (e) => {
     const pick = e.target.closest("[data-sw-pick]");
-    if (pick) {
-      if (pick.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口，用来采集会增加账号风控风险。确定仍要设为采集窗口吗？")) return;
-      return saveCollect({ profile_id: pick.dataset.swPick }, "已指定采集窗口");
-    }
-    if (e.target.closest("[data-sw-clear]")) return saveCollect({ clear: true }, "已取消指定，采集前会再询问");
-    const open = e.target.closest("[data-sw-open]");
-    if (open) { await startProfile(open.dataset.swOpen, { background: true }); return window.loadScraperWindows(); }
-    const stop = e.target.closest("[data-sw-stop]");
-    if (stop) { await stopProfile(stop.dataset.swStop); return window.loadScraperWindows(); }
+    if (!pick) return;
+    if (pick.dataset.swOps && !confirm("这是绑定了社媒账号的运营号窗口，用来采集会增加账号风控风险。确定仍要设为采集窗口吗？")) return;
+    saveCollect({ profile_id: pick.dataset.swPick }, "已指定采集窗口");
+  });
+  $("swRows")?.addEventListener("click", handleProfileAction);
+  $("swCurrent")?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-sw-clear]")) saveCollect({ clear: true }, "已取消指定，采集前会再询问");
   });
 
   /* ---------------- 社媒运营账号窗口 ---------------- */
-  const isSocial = (p) => (typeof parseProfilePlatforms === "function" ? parseProfilePlatforms(p).length > 0 : Boolean(p.social_platform)) || Boolean(p.account_username);
-
   function renderSocialAccounts() {
-    const all = state.profiles.filter(isSocial);
+    const all = state.profiles.filter(isSocialOps);
     const platSel = $("saPlatFilter");
     if (platSel) {
       const keep = platSel.value || "all";
-      const keys = [...new Set(all.flatMap((p) => parseProfilePlatforms(p)))];
-      platSel.innerHTML = `<option value="all">全部平台</option>` + keys.map((k) => `<option value="${esc(k)}">${esc(AGENT_PLATFORM_NAMES?.[k] || k)}</option>`).join("");
+      const keys = SOCIAL_OPS_KEYS.filter((k) => all.some((p) => platformsOf(p).includes(k)));
+      platSel.innerHTML = `<option value="all">全部平台</option>` + keys.map((k) => `<option value="${esc(k)}">${esc(SOCIAL_META[k]?.label || k)}</option>`).join("");
       platSel.value = keys.includes(keep) ? keep : "all";
     }
     const plat = platSel?.value || "all";
     const st = $("saStateFilter")?.value || "all";
-    const rows = all.filter((p) => {
-      if (plat !== "all" && !parseProfilePlatforms(p).includes(plat)) return false;
-      if (st === "running") return p.status === "running";
-      if (st === "idle") return p.status !== "running";
-      if (st === "nocred") return !p.has_account_password;
-      return true;
-    });
+    const rows = all
+      .filter((p) => {
+        if (plat !== "all" && !platformsOf(p).includes(plat)) return false;
+        if (st === "running") return p.status === "running";
+        if (st === "idle") return p.status !== "running";
+        if (st === "nocred") return !p.has_account_password;
+        return true;
+      })
+      .sort((a, b) => Number(profileSeq(a.id)) - Number(profileSeq(b.id)));
     const nav = $("navSocialAccounts");
     if (nav) { nav.textContent = String(all.length); nav.hidden = !all.length; }
     $("saCount").textContent = `共 ${rows.length} 个账号窗口${rows.length !== all.length ? ` / ${all.length}` : ""}`;
+    $("saHead").innerHTML = roleThead(176);
     $("saRows").innerHTML = rows.length
-      ? rows.map((p) => {
-          const running = p.status === "running";
-          const proxy = p.proxy?.country ? `${flagOf(p.proxy.country)} ${esc(p.proxy.country)}` : (p.proxy?.name ? esc(p.proxy.name) : "系统网络");
-          const needCred = !p.has_account_password;
-          return `<tr>
-            <td style="max-width:260px">
-              <div class="rw-win">${agentAvatar(p)}${agentProfileMain(p)}</div>
-            </td>
-            <td class="muted" style="font-size:12.5px">${proxy}${p.account_username ? `<div class="mono" style="font-size:11.5px">${esc(p.account_username)}</div>` : ""}</td>
-            <td><span class="rw-state ${running ? "on" : ""}">${running ? "运行中" : "未打开"}</span>${needCred ? `<span class="cred-pending-pill" data-sa-cred="${esc(p.id)}" role="button" tabindex="0" title="点击填写账号与密码">账号密码待输入</span>` : ""}</td>
-            <td style="text-align:right;white-space:nowrap">
-              <button class="btn small" type="button" data-sa-settings="${esc(p.id)}">账号设置</button>
-              ${running
-                ? `<button class="btn small" type="button" data-sa-stop="${esc(p.id)}">关闭</button>`
-                : `<button class="btn small primary" type="button" data-sa-open="${esc(p.id)}">打开</button>`}
-            </td>
-          </tr>`;
-        }).join("")
-      : `<tr><td colspan="4" class="panel-empty">${all.length ? "没有匹配的账号窗口" : "还没有绑定社媒账号的窗口。点右上角「新建账号窗口」，在「社媒与账号」里选择平台并填写账号"}</td></tr>`;
+      ? rows.map((p) => roleRow(p)).join("")
+      : `<tr><td colspan="9" class="panel-empty">${all.length ? "没有匹配的账号窗口" : "还没有绑定社媒账号的窗口。点右上角「新建账号窗口」，在「社媒与账号」里选择平台并填写账号"}</td></tr>`;
   }
 
-  window.loadSocialAccountWindows = function loadSocialAccountWindows() {
-    renderSocialAccounts();
-  };
+  window.loadSocialAccountWindows = renderSocialAccounts;
 
   $("saNewBtn")?.addEventListener("click", () => openProfileModal(null, { section: "profileSocial" }));
   $("saPlatFilter")?.addEventListener("change", renderSocialAccounts);
   $("saStateFilter")?.addEventListener("change", renderSocialAccounts);
-  $("saRows")?.addEventListener("click", async (e) => {
-    const settings = e.target.closest("[data-sa-settings]") || e.target.closest("[data-sa-cred]");
-    if (settings) return openProfileModal(settings.dataset.saSettings || settings.dataset.saCred, { section: "profileSocial" });
-    const open = e.target.closest("[data-sa-open]");
-    if (open) { await startProfile(open.dataset.saOpen, { background: true }); return renderSocialAccounts(); }
-    const stop = e.target.closest("[data-sa-stop]");
-    if (stop) { await stopProfile(stop.dataset.saStop); return renderSocialAccounts(); }
-  });
-  document.addEventListener("moltskin:profiles-updated", () => { if (state.page === "social-accounts") renderSocialAccounts(); });
-  setInterval(() => { if (state.page === "social-accounts" && !document.hidden) renderSocialAccounts(); }, 4000);
+  $("saRows")?.addEventListener("click", handleProfileAction);
+
+  /* 「管理指纹窗口」刷新列表时，同步刷新这两页（启动 / 关闭 / 改设置后立即生效） */
+  const baseRenderList = renderList;
+  renderList = function renderListWithRolePages(...args) {
+    const out = baseRenderList.apply(this, args);
+    try {
+      if (state.page === "social-accounts") renderSocialAccounts();
+      else if (state.page === "scraper-windows") renderCollect();
+      else { const nav = $("navSocialAccounts"); if (nav) { const n = state.profiles.filter(isSocialOps).length; nav.textContent = String(n); nav.hidden = !n; } }
+    } catch (_) { /* role pages must never break the windows list */ }
+    return out;
+  };
+
+  /* 直接以 #/scraper-windows 等地址打开页面时，core.js 的首次路由早于本脚本，这里补一次加载 */
+  if (state.page === "scraper-windows") window.loadScraperWindows();
+  else if (state.page === "social-accounts") renderSocialAccounts();
 })();
