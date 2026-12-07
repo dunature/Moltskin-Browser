@@ -2403,6 +2403,48 @@ def _find_scrape_window(ref: str) -> dict[str, Any] | None:
     return None
 
 
+def _scrape_gate_cards() -> tuple[list[dict[str, Any]], str]:
+    """Candidate windows for the pre-scrape picker card plus the preselected id."""
+    cands = _scrape_window_candidates()
+    last = _find_scrape_window(str(db.get_setting(SETTING_SCRAPE_WINDOW, "") or ""))
+    shared = next((c for c in cands if c["name"] == DEFAULT_SCRAPE_WINDOW_NAME), None)
+    cards: list[dict[str, Any]] = []
+    if shared is None:
+        cards.append(
+            {
+                "id": "__new__", "seq": "+", "name": f"新建「{DEFAULT_SCRAPE_WINDOW_NAME}」窗口", "status": "new",
+                "social_platform": "", "account_username": "", "proxy": "", "virtual": True,
+            }
+        )
+    plain = [c for c in cands if not c["ops_account"]]
+    ops = [c for c in cands if c["ops_account"]]
+    for c in [*plain, *ops]:
+        brief = _strip_dir(_profile_brief(c["id"]))
+        if brief is not None:
+            cards.append({**brief, "ops_account": c["ops_account"]})
+    default_id = (last or shared or {}).get("id") or (cards[0]["id"] if cards else "")
+    if last is None and shared is None and cards:
+        default_id = "__new__"
+    return cards, str(default_id)
+
+
+def _scrape_needs_window_choice(args: dict[str, Any], sess: AgentSession) -> bool:
+    from ... import site_cli
+
+    plat = site_cli.resolve_platform(str(args.get("platform") or ""))
+    action = str(args.get("action") or "").strip().lower()
+    spec = site_cli.SITE_SPECS.get(plat)
+    if spec is None or action not in spec["actions"]:
+        return False  # let the tool report the invalid endpoint
+    from . import scraper_ops
+
+    if (plat, action) in scraper_ops.SITE_CLI_FAST_API:
+        return False  # public API path needs no window
+    if args.get("profile") or args.get("new_window"):
+        return False
+    return not sess.scrape_window
+
+
 def _scrape_result(result: dict[str, Any], summary: str) -> dict[str, Any]:
     return {"result": result, "summary": summary, "preview_image": None, "window_frames": [], "card": None}
 
@@ -2439,28 +2481,17 @@ def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
                     f"已拦截：{chosen['name']} 是运营号窗口",
                 )
         else:
-            saved = db.get_setting(SETTING_SCRAPE_WINDOW, "")
-            chosen = _find_scrape_window(str(saved)) if saved else None
-            if chosen is None:
-                cands = _scrape_window_candidates()
-                has_default = any(c["name"] == DEFAULT_SCRAPE_WINDOW_NAME for c in cands)
-                return _scrape_result(
-                    {
-                        "ok": False,
-                        "needs_window_choice": True,
-                        "candidates": cands[:20],
-                        "default_new_window": DEFAULT_SCRAPE_WINDOW_NAME,
-                        "next": (
-                            "这个采集接口需要在浏览器窗口里运行。请用一两句话问用户：用哪个窗口采集？"
-                            "列出候选窗口（标注 ops_account=true 的是运营号窗口，不建议）"
-                            + ("，或直接使用已有的「数据采集」窗口" if has_default else "，或新建一个「数据采集」窗口（推荐，所有平台共用这一个）")
-                            + "。用户选定后：选已有窗口就传 profile=窗口名；选新建就传 new_window=true；"
-                            "若选了运营号窗口，还要带 allow_account_window=true。选择会被记住，之后不再询问。"
-                        ),
-                    },
-                    "需要先选择采集窗口",
-                )
-            profile_arg = chosen["name"]
+            cands = _scrape_window_candidates()
+            return _scrape_result(
+                {
+                    "ok": False,
+                    "needs_window_choice": True,
+                    "candidates": cands[:20],
+                    "default_new_window": DEFAULT_SCRAPE_WINDOW_NAME,
+                    "next": "这个采集接口需要在浏览器窗口里运行，请先让用户在弹窗卡片里选择采集窗口（或新建「数据采集」窗口），再带 profile / new_window 重试。",
+                },
+                "需要先选择采集窗口",
+            )
         if profile_arg:
             db.set_setting(SETTING_SCRAPE_WINDOW, profile_arg)  # remember the single shared collection window
     else:
@@ -4132,7 +4163,7 @@ def maybe_schedule_post_turn_sop_distill(
 @dataclass
 class PendingConfirmation:
     confirm_id: str
-    confirm_kind: str  # "account" | "publish" | "picker"
+    confirm_kind: str  # "account" | "publish" | "picker" | "scrape_window"
     mode: str
     model: str
     remaining_calls: list[dict[str, Any]]
@@ -4142,6 +4173,7 @@ class PendingConfirmation:
     question: str = ""
     allow_multiple: bool = True
     editable_drafts: list[dict[str, Any]] = field(default_factory=list)
+    default_id: str = ""
 
 
 @dataclass
@@ -4151,6 +4183,8 @@ class AgentSession:
     title_custom: bool = False
     pinned_profile_ids: list[str] = field(default_factory=list)
     workspace: str = ""
+    scrape_window: str = ""  # collection window chosen via the card in this conversation
+    scrape_allow_ops: bool = False
     touched_profile_ids: set[str] = field(default_factory=set)
     messages: list[dict[str, Any]] = field(default_factory=list)
     ui_events: list[dict[str, Any]] = field(default_factory=list)
@@ -4423,6 +4457,59 @@ class AgentOrchestrator:
 
             yield _sse({"type": "session", "session_id": sess.session_id, "title": sess.title, "mode": eff_mode, "model": eff_model})
 
+            # Pre-scrape window picker: rewrite the pending run_scrape call with the user's choice, then run it
+            if pending.confirm_kind == "scrape_window":
+                lead_tc = pending.remaining_calls[0]
+                lead_cid = str(lead_tc.get("id") or "call_0")
+                chosen = [str(x).strip() for x in (selected_profile_ids or []) if str(x).strip()]
+                if not approved or not chosen:
+                    sess.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": lead_tc["id"],
+                            "content": json.dumps(
+                                {"cancelled": True, "message": "用户取消了采集窗口选择，未执行采集。请询问用户是否换窗口或不再采集。"},
+                                ensure_ascii=False,
+                            ),
+                        }
+                    )
+                    yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
+                    rest, approved_rest = pending.remaining_calls[1:], set()
+                else:
+                    pick = chosen[0]
+                    fn = lead_tc.setdefault("function", {})
+                    try:
+                        raw = fn.get("arguments") or "{}"
+                        call_args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    except Exception:  # noqa: BLE001
+                        call_args = {}
+                    if pick == "__new__":
+                        call_args["new_window"] = True
+                        win_name, is_ops = DEFAULT_SCRAPE_WINDOW_NAME, False
+                    else:
+                        brief = _profile_brief(pick)
+                        win_name = str(brief["name"]) if brief else pick
+                        is_ops = bool(brief and (brief["social_platform"] or brief["account_username"]))
+                        call_args["profile"] = win_name
+                        if is_ops:
+                            call_args["allow_account_window"] = True  # the user picked this window explicitly
+                    fn["arguments"] = json.dumps(call_args, ensure_ascii=False)
+                    sess.scrape_window, sess.scrape_allow_ops = win_name, is_ops
+                    yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": True, "selected_profile_ids": [pick]})
+                    rest, approved_rest = pending.remaining_calls, {lead_cid}
+                if rest:
+                    paused = yield from self._execute_tool_batch(
+                        sess, rest, mode=eff_mode, model=eff_model, approved_call_ids=approved_rest, cancel_ev=turn_cancel
+                    )
+                    if paused:
+                        self._persist_session(sess)
+                        yield _sse({"type": "done", "awaiting_confirm": True})
+                        return
+                yield from self._drive_loop(
+                    sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
+                )
+                return
+
             # Special handling for Interactive Account Picker Card (`ask_account_choice`)
             if pending.confirm_kind == "picker":
                 lead_tc = pending.remaining_calls[0]
@@ -4683,6 +4770,10 @@ class AgentOrchestrator:
             except Exception:  # noqa: BLE001
                 p_args = {}
             call_id = str(tc.get("id") or f"call_{idx}")
+            if t_name == "run_scrape" and sess.scrape_window and not p_args.get("profile") and not p_args.get("new_window"):
+                p_args["profile"] = sess.scrape_window  # reuse this conversation's chosen collection window
+                if sess.scrape_allow_ops:
+                    p_args["allow_account_window"] = True
             target_pids = _extract_target_profile_ids(t_name, p_args)
             parsed_specs.append(
                 {
@@ -4708,6 +4799,41 @@ class AgentOrchestrator:
                 call_id = spec["call_id"]
                 target_pids = spec["pids"]
                 sess.touched_profile_ids.update(target_pids)
+
+                if t_name == "run_scrape" and call_id not in approved_set and _scrape_needs_window_choice(parsed_args, sess):
+                    cards, default_id = _scrape_gate_cards()
+                    remaining = [s_["tc"] for s_ in parsed_specs[pos:]]
+                    confirm_id = f"cfm_{uuid.uuid4().hex[:10]}"
+                    question = "采集前请选择要使用的窗口（选定后本次对话内不再询问）："
+                    sess.pending = PendingConfirmation(
+                        confirm_id=confirm_id,
+                        confirm_kind="scrape_window",
+                        mode=mode,
+                        model=model,
+                        remaining_calls=remaining,
+                        profile=cards[0] if cards else None,
+                        profiles=cards,
+                        actions=[],
+                        question=question,
+                        allow_multiple=False,
+                        default_id=default_id,
+                    )
+                    paused_for_confirm = True
+                    yield _sse(
+                        {
+                            "type": "confirm_required",
+                            "confirm_id": confirm_id,
+                            "confirm_kind": "scrape_window",
+                            "question": question,
+                            "allow_multiple": False,
+                            "default_id": default_id,
+                            "profile": cards[0] if cards else None,
+                            "profiles": cards,
+                            "actions": [],
+                            "editable_drafts": [],
+                        }
+                    )
+                    return True
 
                 gate_kind = (
                     None

@@ -2287,30 +2287,39 @@ function renderStructuredCard(card) {
 function buildInteractiveConfirmCard(ev, botContainer) {
   const card = document.createElement("div");
   const kind = ev.confirm_kind || "account";
-  card.className = ("agent-confirm-card " + (kind === "publish" ? "publish" : kind === "picker" ? "picker" : "")).trim();
+  card.className = ("agent-confirm-card " + (kind === "publish" ? "publish" : (kind === "picker" || kind === "scrape_window") ? "picker" : "")).trim();
 
-  // Card Type A: Interactive Multi-Account Picker (`ask_account_choice`)
-  if (kind === "picker") {
+  // Card Type A: Interactive Multi-Account Picker (`ask_account_choice`) and pre-scrape window picker (`scrape_window`)
+  if (kind === "picker" || kind === "scrape_window") {
+    const isScrape = kind === "scrape_window";
     const candidates = ev.profiles || (ev.profile ? [ev.profile] : []);
     const inputType = ev.allow_multiple === false ? "radio" : "checkbox";
-    const optsHtml = candidates.map((p, idx) => `
+    const optsHtml = candidates.map((p, idx) => {
+      const checked = isScrape ? p.id === ev.default_id : idx === 0;
+      const stateHtml = p.virtual
+        ? `<span class="agent-prof-state">将新建</span>`
+        : agentProfileState(p);
+      const tag = p.ops_account ? `<span class="agent-pill warn" title="绑定了社媒账号，不建议用于采集">运营号</span>` : "";
+      return `
       <label class="agent-picker-opt">
-        <input type="${inputType}" name="cfm_${esc(ev.confirm_id)}" value="${esc(p.id)}" ${idx === 0 ? "checked" : ""}>
-        ${agentAvatar(p)}
+        <input type="${inputType}" name="cfm_${esc(ev.confirm_id)}" value="${esc(p.id)}" ${checked ? "checked" : ""}>
+        ${p.virtual ? `<span class="agent-avatar" aria-hidden="true">${icon("plus")}</span>` : agentAvatar(p)}
         ${agentProfileMain(p)}
-        ${agentProfileState(p)}
-      </label>`).join("");
+        ${tag}${stateHtml}
+      </label>`;
+    }).join("");
 
     card.innerHTML = `
-      ${agentCardHead("选择目标窗口", ev.question || "勾选本次要操作的浏览器窗口",
+      ${agentCardHead(isScrape ? "选择采集窗口" : "选择目标窗口", ev.question || "勾选本次要操作的浏览器窗口",
         `<span class="agent-pill">${inputType === "radio" ? "单选" : "可多选"}</span>`)}
       <div class="agent-card-body"><div class="agent-confirm-profs">${optsHtml}</div></div>
       <div class="agent-card-foot agent-confirm-btns">
         <button type="button" class="btn small" data-cfm="no">取消</button>
-        <button type="button" class="btn small primary" data-cfm="yes">继续</button>
+        <button type="button" class="btn small primary" data-cfm="yes">${isScrape ? "开始采集" : "继续"}</button>
       </div>`;
 
     const updateCount = () => {
+      if (isScrape) return;
       const n = card.querySelectorAll("input:checked").length;
       const btn = card.querySelector('[data-cfm="yes"]');
       if (btn) btn.textContent = n ? `继续 (${n})` : "继续";
@@ -2322,8 +2331,10 @@ function buildInteractiveConfirmCard(ev, botContainer) {
       const selected = [...card.querySelectorAll("input:checked")].map((i) => i.value);
       if (approved && !selected.length) return toast("请至少勾选 1 个目标窗口", true);
       card.querySelectorAll("input").forEach((i) => { i.disabled = true; });
-      card.querySelector(".agent-confirm-btns").innerHTML =
-        approved ? agentResolvedHtml(true, `已选定 ${selected.length} 个窗口`) : agentResolvedHtml(false, "已取消");
+      const pickedName = (candidates.find((c) => c.id === selected[0]) || {}).name || "";
+      card.querySelector(".agent-confirm-btns").innerHTML = approved
+        ? agentResolvedHtml(true, isScrape ? `使用窗口：${pickedName}` : `已选定 ${selected.length} 个窗口`)
+        : agentResolvedHtml(false, "已取消");
       await consumeAgentSSE("/agent/confirm", {
         session_id: agentState.sessionId,
         confirm_id: ev.confirm_id,

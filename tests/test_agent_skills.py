@@ -110,7 +110,7 @@ def test_skill_files_hot_reload(tmp_path, monkeypatch):
 
 def test_workspace_hint_names_workspace_and_skill_and_single_window_rule():
     hint = agent_skills.workspace_hint("social")
-    assert "社媒运营" in hint and "`social-ops`" in hint and "一个" in hint and "数据采集" in hint
+    assert "社媒运营" in hint and "`social-ops`" in hint and "卡片" in hint and "数据采集" in hint
     scraper_hint = agent_skills.workspace_hint("scraper")
     assert "数据采集" in scraper_hint and "`data-scrape`" in scraper_hint
     assert agent_skills.workspace_hint("") == "" and agent_skills.workspace_hint("bogus") == ""
@@ -145,40 +145,22 @@ _OPS = {"id": "p1", "name": "TikTok · 短视频主号", "social_platform": "tik
 _PLAIN = {"id": "p2", "name": "我的采集号", "social_platform": "", "account_username": "", "status": "running", "seq": 2}
 
 
-def test_run_scrape_asks_for_window_first_then_remembers_single_choice(data_dir, monkeypatch):
+def test_run_scrape_tool_requires_explicit_window_for_browser_routes(data_dir, monkeypatch):
     db.init_db()
     seen = _capture_scrape(monkeypatch, [dict(_OPS), dict(_PLAIN)])
 
     first = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})["result"]
-    assert first["needs_window_choice"] is True and not seen  # nothing ran yet
+    assert first["needs_window_choice"] is True and not seen  # nothing ran, no silent default
     names = {c["name"]: c for c in first["candidates"]}
     assert names["TikTok · 短视频主号"]["ops_account"] is True and names["我的采集号"]["ops_account"] is False
-    assert first["default_new_window"] == "数据采集" and "问用户" in first["next"]
 
-    # user picks an existing window -> runs and is remembered
     side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai", "profile": "我的采集号"})
     assert seen["profile"] == "我的采集号"
+    assert db.get_setting(side_agent.SETTING_SCRAPE_WINDOW) == "我的采集号"  # only used to preselect the next card
 
-    # ANY other platform now reuses that same single window with no further question
-    seen.clear()
-    side_agent.execute_agent_tool("run_scrape", {"platform": "instagram", "action": "profile", "query": "@a"})
-    assert seen["platform"] == "instagram" and seen["profile"] == "我的采集号"
-
-    # user later chooses to create the shared window -> overrides the remembered one
     seen.clear()
     side_agent.execute_agent_tool("run_scrape", {"platform": "x", "action": "search", "query": "q", "new_window": True})
     assert seen["profile"] == "数据采集"
-    seen.clear()
-    side_agent.execute_agent_tool("run_scrape", {"platform": "reddit", "action": "popular"})
-    assert seen["profile"] == "数据采集"
-
-
-def test_run_scrape_forgets_missing_window_and_asks_again(data_dir, monkeypatch):
-    db.init_db()
-    db.set_setting(side_agent.SETTING_SCRAPE_WINDOW, "已删除的窗口")
-    seen = _capture_scrape(monkeypatch, [_PLAIN])
-    res = side_agent.execute_agent_tool("run_scrape", {"platform": "tiktok", "action": "search", "query": "ai"})["result"]
-    assert res["needs_window_choice"] is True and not seen
 
 
 def test_run_scrape_blocks_ops_windows_unless_user_allowed(data_dir, monkeypatch):
@@ -201,3 +183,92 @@ def test_run_scrape_public_api_needs_no_window_and_never_asks(data_dir, monkeypa
     out = side_agent.execute_agent_tool("run_scrape", {"platform": "hn", "action": "top"})
     assert "needs_window_choice" not in out["result"]
     assert seen["profile"] == ""  # keeps the sub-second fast path
+
+
+def _parse_sse(raw: str) -> list[dict]:
+    import json
+
+    out = []
+    for block in raw.split("\n\n"):
+        line = block.strip()
+        if line.startswith("data:"):
+            out.append(json.loads(line[5:].strip()))
+    return out
+
+
+def test_chat_shows_window_card_before_scraping_and_reuses_choice_in_conversation(data_dir, monkeypatch):
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from moltskin.services.core import main, scraper_ops
+    from moltskin.services.core.security import get_token
+
+    ran: list[dict] = []
+    monkeypatch.setattr(
+        scraper_ops,
+        "execute_site_cli_action",
+        lambda payload: ran.append(dict(payload)) or {"count": 1, "items": [{"title": "t"}], "mode": "isolated_browser", "elapsed_ms": 5},
+    )
+
+    def call(call_id, **args):
+        return {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": call_id, "type": "function", "function": {"name": "run_scrape", "arguments": json.dumps(args, ensure_ascii=False)}}],
+        }
+
+    script = iter([
+        call("c1", platform="tiktok", action="search", query="ai"),
+        call("c2", platform="instagram", action="profile", query="@a"),
+        {"role": "assistant", "content": "done"},
+    ])
+
+    def fake_stream(messages, *, model, api_key, cancel_event):
+        yield {"type": "_assistant_done", "message": next(script)}
+
+    monkeypatch.setattr(side_agent, "stream_deepseek_completion", fake_stream)
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        client.put("/api/v1/agent/config", json={"api_key": "sk-scrape-card-test-0001", "model": "deepseek-chat", "mode": "auto"}).raise_for_status()
+        pid = client.post("/api/v1/profiles", json={"name": "我的采集号", "headless": True}).raise_for_status().json()["data"]["id"]
+
+        chat = client.post("/api/v1/agent/chat", json={"message": "采集 tiktok ai", "mode": "auto", "workspace": "social"})
+        events = _parse_sse(chat.text)
+        card = next(e for e in events if e.get("type") == "confirm_required")
+        assert card["confirm_kind"] == "scrape_window" and card["allow_multiple"] is False
+        ids = [p["id"] for p in card["profiles"]]
+        assert "__new__" in ids and pid in ids
+        assert card["default_id"] == "__new__"  # no shared window yet -> recommend creating it
+        assert not ran  # nothing scraped before the user chose
+        session_id = next(e["session_id"] for e in events if e.get("type") == "session")
+
+        # user picks the existing window; the second scrape in the same conversation must NOT ask again
+        confirm = client.post("/api/v1/agent/confirm", json={"session_id": session_id, "confirm_id": card["confirm_id"], "approved": True, "selected_profile_ids": [pid]})
+        later = _parse_sse(confirm.text)
+        assert not any(e.get("confirm_kind") == "scrape_window" for e in later)
+        assert [r["profile"] for r in ran] == ["我的采集号", "我的采集号"]
+        assert [r["platform"] for r in ran] == ["tiktok", "instagram"]
+
+
+def test_chat_scrape_card_cancel_does_not_scrape(data_dir, monkeypatch):
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from moltskin.services.core import main, scraper_ops
+    from moltskin.services.core.security import get_token
+
+    ran: list[dict] = []
+    monkeypatch.setattr(scraper_ops, "execute_site_cli_action", lambda payload: ran.append(payload) or {"count": 0, "items": []})
+    script = iter([
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "run_scrape", "arguments": json.dumps({"platform": "tiktok", "action": "search", "query": "x"})}}]},
+        {"role": "assistant", "content": "ok"},
+    ])
+    monkeypatch.setattr(side_agent, "stream_deepseek_completion", lambda messages, *, model, api_key, cancel_event: iter([{"type": "_assistant_done", "message": next(script)}]))
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        client.put("/api/v1/agent/config", json={"api_key": "sk-scrape-card-test-0002", "model": "deepseek-chat", "mode": "auto"}).raise_for_status()
+        events = _parse_sse(client.post("/api/v1/agent/chat", json={"message": "采集", "mode": "auto"}).text)
+        card = next(e for e in events if e.get("type") == "confirm_required")
+        sid = next(e["session_id"] for e in events if e.get("type") == "session")
+        client.post("/api/v1/agent/confirm", json={"session_id": sid, "confirm_id": card["confirm_id"], "approved": False})
+        assert ran == []

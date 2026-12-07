@@ -18,14 +18,13 @@ tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_br
    - `isolated_browser` / `network_intercept`：打开页面抓取，较慢，字段可能不齐。
 3. 数据质量差或没有对应接口时，才退回 `run_browser_steps` 手动抓取。
 
-## 用哪个窗口（全局只用一个）
-- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`，也不要问用户。
-- 需要浏览器的接口：不指定 `profile` 直接 `run_scrape`。
-  - 已有记住的采集窗口 → 直接用，不再询问；
-  - 还没有 → 工具返回 `needs_window_choice` 和候选窗口，**先问用户**：用哪个已有窗口，还是新建「数据采集」窗口（推荐，所有平台共用这一个）。
-- 用户选定后：选已有窗口传 `profile=窗口名`；选新建传 `new_window=true`。选择会被记住。
-- 候选里 `ops_account=true` 是绑定了社媒账号的运营窗口，不建议用于采集；用户明确同意才带 `allow_account_window=true`。
-- 接口要求登录（`login=required`）而采集窗口没登录时，会返回 `login_required`：告诉用户去该窗口里登录一次，不要自己换窗口重试。用户想换窗口，直接按新选的传 `profile` 即可，会覆盖记住的选择。
+## 用哪个窗口（采集前弹卡片确认）
+- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`，也不会弹卡片。
+- 需要浏览器的接口：直接调用 `run_scrape`，**不要自己填 `profile`，也不要用文字去问用户**。系统会在采集前自动弹出「选择采集窗口」卡片，列出用户的窗口和「新建『数据采集』窗口」，由用户点选。
+- 用户选定后，本次对话内的后续采集都沿用这个窗口，不会再弹；新对话会再确认一次，并预选上次用的窗口。
+- 用户取消卡片：不要重试，询问用户是否换窗口或不采集了。
+- 卡片里标「运营号」的是绑定了社媒账号的窗口，不建议用于采集；用户自己点选才算同意。
+- 接口要求登录（`login=required`）而该窗口没登录时，会返回 `login_required`：告诉用户去该窗口里登录一次，不要自己换窗口重试。
 
 ## 红线
 - 返回 `login_required` / 验证码 / 限流提示时**立即停止**，告诉用户去可见窗口处理，不要换窗口重试或绕过。
