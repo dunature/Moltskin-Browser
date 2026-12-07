@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   hibernated_at    TEXT,
   store_guard_enabled INTEGER NOT NULL DEFAULT 0 CHECK (store_guard_enabled IN (0,1)),
   bound_exit_ip    TEXT NOT NULL DEFAULT '',
+  sort_order       INTEGER NOT NULL DEFAULT 0,
   browser_version  TEXT,
   fingerprint      TEXT NOT NULL DEFAULT '{}',
   user_data_dir    TEXT NOT NULL,
@@ -1171,6 +1172,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "hibernated_at": "TEXT",
         "store_guard_enabled": "INTEGER NOT NULL DEFAULT 0 CHECK (store_guard_enabled IN (0,1))",
         "bound_exit_ip": "TEXT NOT NULL DEFAULT ''",
+        "sort_order": "INTEGER NOT NULL DEFAULT 0",
     }
     for name, ddl in additions.items():
         if name not in columns:

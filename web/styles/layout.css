@@ -1750,3 +1750,14 @@ dialog.smk-drawer::backdrop { background: rgb(15 23 42 / 32%); }
 .module-check-text small { font-size: 11px; color: var(--muted); line-height: 1.35; }
 
 .module-pills-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+
+/* 窗口列表拖拽排序 */
+#rows tr[draggable="true"] { cursor: grab; }
+#rows tr[draggable="true"]:active { cursor: grabbing; }
+#rows tr.is-dragging { opacity: .45; background: var(--accent-soft); }
+#rows tr.drag-over-top td { box-shadow: inset 0 2px 0 var(--accent); }
+#rows tr.drag-over-bottom td { box-shadow: inset 0 -2px 0 var(--accent); }
+.seq-cell { white-space: nowrap; user-select: none; }
+.row-drag-handle { display: inline-block; margin-right: 4px; color: var(--muted); opacity: .45; font-size: 11px; letter-spacing: -1px; transition: opacity .15s; }
+#rows tr:hover .row-drag-handle { opacity: .95; color: var(--accent-strong); }
+.rw-table .row-drag-handle { display: none; }

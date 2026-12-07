@@ -2348,7 +2348,16 @@ def get_collect_window() -> dict[str, Any]:
     policies = get_collect_policies()
     last = str(db.get_setting(COLLECT_WINDOW_SETTING, "") or "").strip().lower()
     with db.session() as conn:
-        order = {r["id"]: i for i, r in enumerate(conn.execute("SELECT id FROM profiles ORDER BY created_at ASC, id ASC").fetchall(), start=1)}
+        order = {
+            r["id"]: i
+            for i, r in enumerate(
+                conn.execute(
+                    "SELECT id FROM profiles "
+                    "ORDER BY CASE WHEN sort_order > 0 THEN 0 ELSE 1 END, sort_order ASC, created_at ASC, id ASC"
+                ).fetchall(),
+                start=1,
+            )
+        }
     candidates: list[dict[str, Any]] = []
     for r in rows:
         seq = order.get(r["id"], 0)  # same window number as the 管理指纹窗口 list

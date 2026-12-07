@@ -213,6 +213,10 @@ class BatchRequest(BaseModel):
     delete_data: bool = True
 
 
+class ProfileReorderRequest(BaseModel):
+    ids: list[str] = Field(min_length=1)
+
+
 class ImportedProxy(BaseModel):
     name: str | None = None
     protocol: Literal["http", "https", "socks5"] = "http"
@@ -383,6 +387,7 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "hibernated_tabs": json.loads(row["hibernated_tabs"] or "[]") if "hibernated_tabs" in row.keys() else [],
         "store_guard_enabled": bool(row["store_guard_enabled"]) if "store_guard_enabled" in row.keys() else False,
         "bound_exit_ip": row["bound_exit_ip"] if "bound_exit_ip" in row.keys() else "",
+        "sort_order": int(row["sort_order"] or 0) if "sort_order" in row.keys() else 0,
         "group": {"id": row["group_id"], "name": row["group_name"]} if row["group_id"] else None,
         "module": db.format_profile_modules(row["module_key"]) if "module_key" in row.keys() else "",
         "modules": db.parse_profile_modules(row["module_key"]) if "module_key" in row.keys() else [],
@@ -1300,6 +1305,8 @@ def create_profile(payload: NewProfile):
             raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
     with db.session() as conn:  # always write a row so the one-time inference never overrides this choice
         _set_profile_module(conn, profile_id, _normalize_modules(effective.modules, effective.module))
+        next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
+        conn.execute("UPDATE profiles SET sort_order=? WHERE id=?", (next_ord, profile_id))
     db.log("profile.create", profile_id, {"name": effective.name})
     return {"data": serialize_profile(get_profile_row(profile_id))}
 
@@ -1599,8 +1606,39 @@ def duplicate_profile(profile_id: str):
     with db.session() as conn:
         src = conn.execute("SELECT module FROM profile_modules WHERE profile_id=?", (profile_id,)).fetchone()
         _set_profile_module(conn, new_profile_id, src["module"] if src else "")
+        next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
+        conn.execute("UPDATE profiles SET sort_order=? WHERE id=?", (next_ord, new_profile_id))
     db.log("profile.duplicate", new_profile_id, {"from": profile_id})
     return {"data": serialize_profile(get_profile_row(new_profile_id))}
+
+
+@app.post("/api/v1/profiles/reorder")
+def reorder_profiles(payload: ProfileReorderRequest):
+    """Persist custom display order (序号) for profiles; supports reordering either all or a visible subset."""
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT id FROM profiles "
+            "ORDER BY CASE WHEN sort_order > 0 THEN 0 ELSE 1 END, sort_order ASC, created_at ASC, id ASC"
+        ).fetchall()
+        current_order = [str(r["id"]) for r in rows]
+        existing_set = set(current_order)
+        requested: list[str] = []
+        seen: set[str] = set()
+        for pid in payload.ids:
+            pid_s = str(pid).strip()
+            if pid_s in existing_set and pid_s not in seen:
+                seen.add(pid_s)
+                requested.append(pid_s)
+        if not requested:
+            return {"data": {"order": current_order}}
+        # Replace only the slots occupied by `requested` so filtered/paginated drags keep other rows in place.
+        req_set = set(requested)
+        req_iter = iter(requested)
+        new_order = [next(req_iter) if pid in req_set else pid for pid in current_order]
+        for idx, pid in enumerate(new_order, start=1):
+            conn.execute("UPDATE profiles SET sort_order=? WHERE id=?", (idx, pid))
+    db.log("profile.reorder", None, {"count": len(requested)})
+    return {"data": {"order": new_order}}
 
 
 @app.post("/api/v1/profiles/batch")

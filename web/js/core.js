@@ -235,10 +235,19 @@ function proxyLabel(p) {
     badgeHtml: `<span class="badge badge-proxy${pFlag ? " has-flag" : ""}" title="${esc(p.proxy.name || "代理模式")}">${pFlag || esc(protoShort)}</span>`,
   };
 }
-/* Stable per-profile sequence number (creation order), shared by table, AI agent and dialogs. */
+/* Stable per-profile sequence number (custom sort_order, fallback creation order), shared by table, AI agent and dialogs. */
+function orderedProfilesList(list = state.profiles) {
+  return [...(list || [])].sort((a, b) => {
+    const ao = Number(a.sort_order || 0);
+    const bo = Number(b.sort_order || 0);
+    return (ao > 0 ? 0 : 1) - (bo > 0 ? 0 : 1)
+      || ao - bo
+      || String(a.created_at || "").localeCompare(String(b.created_at || ""))
+      || String(a.id).localeCompare(String(b.id));
+  });
+}
 function profileSeq(profileId) {
-  const ordered = [...state.profiles].sort((a, b) =>
-    String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.id).localeCompare(String(b.id)));
+  const ordered = orderedProfilesList();
   const idx = ordered.findIndex((x) => x.id === profileId);
   return idx >= 0 ? idx + 1 : "";
 }

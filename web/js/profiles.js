@@ -180,7 +180,7 @@ function rowHtml(p, index) {
     p.chromium_hardware_concurrency && p.chromium_hardware_concurrency + " 核",
     p.chromium_device_memory && p.chromium_device_memory + " GiB",
     p.hardware_reporting === "limited" && "硬件读数受限", p.chromium_mute_audio && "静音", p.chromium_renderer_limit && p.chromium_renderer_limit + " 个渲染进程"].filter(Boolean).join(" · ");
-  return `<tr class="${state.selected.has(p.id) ? "selected" : ""}">
+  return `<tr class="${state.selected.has(p.id) ? "selected" : ""}" data-profile-id="${p.id}" draggable="true">
     <td><input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}"></td>
     <td class="profile-identity">
       <div class="cell-name">
@@ -191,7 +191,7 @@ function rowHtml(p, index) {
         <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}</span>
       </div>
     </td>
-    ${c.sequence ? `<td class="dim">${profileSeq(p.id)}</td>` : ""}
+    ${c.sequence ? `<td class="dim seq-cell" title="上下拖动可调整序号"><span class="row-drag-handle" aria-hidden="true">⋮⋮</span><span>${profileSeq(p.id)}</span></td>` : ""}
     ${c.group ? `<td>
       <div class="group-cell" data-action="quick-module" data-id="${p.id}" title="点击设置所属模块（支持多选）">
         <div class="module-pills-wrap">${profileModulesOf(p).length
@@ -2216,3 +2216,107 @@ async function openModulePicker(ids) {
     await refresh({ silent: true });
   } catch (err) { toast(err.message, true); }
 }
+
+/* ---------------- 拖拽上下调整窗口序号 ---------------- */
+(function initProfileRowDragReorder() {
+  const tbody = $("rows");
+  if (!tbody) return;
+  let dragId = null;
+  let dragBlocked = false;
+  let dropTargetId = null;
+  let dropAfter = false;
+
+  const clearDragMarks = () => {
+    tbody.querySelectorAll("tr.is-dragging, tr.drag-over-top, tr.drag-over-bottom").forEach((tr) => {
+      tr.classList.remove("is-dragging", "drag-over-top", "drag-over-bottom");
+    });
+  };
+
+  tbody.addEventListener("pointerdown", (e) => {
+    dragBlocked = Boolean(e.target.closest("input, button, a, select, textarea, .group-cell"));
+  });
+
+  tbody.addEventListener("dragstart", (e) => {
+    const tr = e.target.closest("tr[data-profile-id]");
+    if (!tr || dragBlocked) {
+      e.preventDefault();
+      return;
+    }
+    dragId = tr.dataset.profileId;
+    dropTargetId = null;
+    tr.classList.add("is-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragId);
+    }
+  });
+
+  tbody.addEventListener("dragover", (e) => {
+    if (!dragId) return;
+    const tr = e.target.closest("tr[data-profile-id]");
+    if (!tr || tr.dataset.profileId === dragId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    const rect = tr.getBoundingClientRect();
+    const after = e.clientY > rect.top + rect.height / 2;
+    if (dropTargetId === tr.dataset.profileId && dropAfter === after) return;
+    tbody.querySelectorAll("tr.drag-over-top, tr.drag-over-bottom").forEach((row) => {
+      row.classList.remove("drag-over-top", "drag-over-bottom");
+    });
+    dropTargetId = tr.dataset.profileId;
+    dropAfter = after;
+    tr.classList.add(after ? "drag-over-bottom" : "drag-over-top");
+  });
+
+  tbody.addEventListener("dragend", () => {
+    dragId = null;
+    dropTargetId = null;
+    dragBlocked = false;
+    clearDragMarks();
+  });
+
+  tbody.addEventListener("drop", async (e) => {
+    if (!dragId) return;
+    e.preventDefault();
+    const tr = e.target.closest("tr[data-profile-id]");
+    const targetId = tr?.dataset.profileId || dropTargetId;
+    const srcId = dragId;
+    const after = tr ? (e.clientY > tr.getBoundingClientRect().top + tr.getBoundingClientRect().height / 2) : dropAfter;
+    dragId = null;
+    dropTargetId = null;
+    clearDragMarks();
+    if (!targetId || srcId === targetId) return;
+
+    const visibleIds = [...tbody.querySelectorAll("tr[data-profile-id]")].map((r) => r.dataset.profileId);
+    const fromIdx = visibleIds.indexOf(srcId);
+    if (fromIdx < 0) return;
+    const nextVisible = visibleIds.filter((id) => id !== srcId);
+    let toIdx = nextVisible.indexOf(targetId);
+    if (toIdx < 0) return;
+    if (after) toIdx += 1;
+    nextVisible.splice(toIdx, 0, srcId);
+    if (nextVisible.every((id, i) => id === visibleIds[i])) return;
+
+    // Optimistic local sort_order update matching backend slot replacement
+    const globalOrder = orderedProfilesList().map((p) => p.id);
+    const visSet = new Set(nextVisible);
+    let vi = 0;
+    const newGlobal = globalOrder.map((id) => (visSet.has(id) ? nextVisible[vi++] : id));
+    const orderMap = new Map(newGlobal.map((id, i) => [id, i + 1]));
+    for (const p of state.profiles) {
+      if (orderMap.has(p.id)) p.sort_order = orderMap.get(p.id);
+    }
+    state.sort = "sequence";
+    state.order = "asc";
+    renderList();
+
+    try {
+      await api("/profiles/reorder", { method: "POST", body: JSON.stringify({ ids: nextVisible }) });
+      toast("窗口序号已更新");
+      await refresh({ silent: true });
+    } catch (err) {
+      toast(err.message || "调整序号失败", true);
+      await refresh({ silent: true });
+    }
+  });
+})();

@@ -110,6 +110,30 @@ def test_default_collect_window_seed_creates_clean_allowed_window(api):
     assert cand["is_default_clean"] is True
 
 
+def test_profile_reorder_persists_full_and_subset_order(api):
+    a = _make(api, "窗口A", module="social")
+    b = _make(api, "窗口B", module="scraper")
+    c = _make(api, "窗口C", module="social")
+    d = _make(api, "窗口D", module="scraper")
+
+    # Full reorder: move D to the front
+    r1 = api.post("/api/v1/profiles/reorder", json={"ids": [d["id"], a["id"], b["id"], c["id"]]})
+    assert r1.status_code == 200
+    assert r1.json()["data"]["order"] == [d["id"], a["id"], b["id"], c["id"]]
+
+    # Partial subset reorder (e.g. only social windows A and C swapped): D and B stay in slots 0 and 2
+    r2 = api.post("/api/v1/profiles/reorder", json={"ids": [c["id"], a["id"]]})
+    assert r2.status_code == 200
+    assert r2.json()["data"]["order"] == [d["id"], c["id"], b["id"], a["id"]]
+
+    # Persisted sort_order values reflect final order 1..4
+    orders = {
+        p["id"]: p["sort_order"]
+        for p in api.get("/api/v1/profiles?page_size=200").json()["data"]["items"]
+    }
+    assert orders == {d["id"]: 1, c["id"]: 2, b["id"]: 3, a["id"]: 4}
+
+
 def test_module_ui_wiring_in_static_assets():
     from moltskin.services.core import config
 
