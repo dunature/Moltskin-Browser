@@ -110,6 +110,26 @@ def api_open_task_post_manager(task_id: str):
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
 
 
+@router.post("/api/v1/social-ops/calendar/{task_id}/focus-window")
+def api_focus_task_window(task_id: str):
+    try:
+        return {"data": social_ops.focus_task_window(task_id)}
+    except KeyError as exc:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": str(exc)}})
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
+@router.get("/api/v1/social-ops/notifications")
+def api_list_social_notifications(limit: int = 50):
+    return {"data": social_ops.list_social_notifications(limit=limit)}
+
+
+@router.delete("/api/v1/social-ops/notifications")
+def api_clear_social_notifications():
+    return {"data": social_ops.clear_social_notifications()}
+
+
 @router.post("/api/v1/social-ops/notifications/test")
 def api_test_social_notification(payload: dict[str, Any] | None = None):
     body = payload or {}

@@ -9,6 +9,7 @@
           <div class="segmented" id="calViewTabs" role="tablist" aria-label="日历视图">
             <button type="button" class="active" data-cal-view="month">月历视图</button>
             <button type="button" data-cal-view="list">队列明细</button>
+            <button type="button" data-cal-view="issues">异常与消息<span class="cal-tab-badge" id="calIssuesTabBadge" hidden>0</span></button>
           </div>
           <div class="head-toolgroup" role="group" aria-label="切换月份">
             <button class="toolgroup-btn icon-only" type="button" id="calPrevMonthBtn" aria-label="上个月"><svg class="i"><use href="#i-left"/></svg></button>
@@ -24,6 +25,20 @@
       </header>
       <div class="scroll" style="padding-bottom:28px">
         <div id="calAlertBanner" class="cal-alert-strip" hidden></div>
+        <div class="cal-status-bar" id="calStatusBar">
+          <div class="cal-status-pills" id="calStatusPills">
+            <button type="button" class="cal-filter-pill active" data-cal-filter="all"><span>全部排期</span><span class="cnt" id="calCntAll">0</span></button>
+            <button type="button" class="cal-filter-pill" data-cal-filter="scheduled"><span>待自动发布</span><span class="cnt" id="calCntScheduled">0</span></button>
+            <button type="button" class="cal-filter-pill" data-cal-filter="waiting_verify"><span>等待验证码 / 确认</span><span class="cnt" id="calCntVerify">0</span></button>
+            <button type="button" class="cal-filter-pill" data-cal-filter="failed"><span>发布失败</span><span class="cnt" id="calCntFailed">0</span></button>
+            <button type="button" class="cal-filter-pill" data-cal-filter="paused"><span>已熔断 / 暂停</span><span class="cnt" id="calCntPaused">0</span></button>
+            <button type="button" class="cal-filter-pill" data-cal-filter="completed"><span>已发布</span><span class="cnt" id="calCntDone">0</span></button>
+          </div>
+          <button type="button" class="cal-channel-hint" id="calChannelHintBtn" title="点击配置桌面通知与飞书/企微/钉钉机器人">
+            <span class="cal-channel-dot" id="calChannelDot"></span>
+            <span id="calChannelHintText">桌面通知已开启 · 配置飞书/企微/钉钉</span>
+          </button>
+        </div>
         <div id="calMonthWrap" class="cal-board">
           <div class="cal-weekdays">
             <div>周一</div><div>周二</div><div>周三</div><div>周四</div><div>周五</div><div>周六</div><div>周日</div>
@@ -46,6 +61,30 @@
               </thead>
               <tbody id="calListRows"></tbody>
             </table>
+          </div>
+        </div>
+
+        <div id="calIssuesWrap" class="cal-issues-wrap" hidden>
+          <div class="card">
+            <div class="vault-toolbar">
+              <span style="font-weight:600;font-size:13px;color:var(--text)">待人工介入贴文（等待验证码 · 登录失效 · 发布失败 · 熔断暂停）</span>
+              <span class="muted" id="calAttentionSub" style="font-size:12px">跨月份实时汇总</span>
+              <button class="btn small" type="button" id="calRefreshIssuesBtn" style="margin-left:auto">刷新状态</button>
+            </div>
+            <div id="calAttentionList"></div>
+          </div>
+
+          <div class="card">
+            <div class="vault-toolbar">
+              <span style="font-weight:600;font-size:13px;color:var(--text)">发帖与通知消息记录</span>
+              <span class="muted" style="font-size:12px">记录系统桌面弹窗与飞书 / 企微 / 钉钉 Webhook 投递回执</span>
+              <div style="margin-left:auto;display:inline-flex;gap:6px">
+                <button class="btn small" type="button" id="calQuickTestNotifyBtn">发送测试通知</button>
+                <button class="btn small" type="button" id="calInboxOpenSettingsBtn">通知渠道设置</button>
+                <button class="btn small" type="button" id="calClearNotifyLogBtn">清空记录</button>
+              </div>
+            </div>
+            <div id="calNotifLogList"></div>
           </div>
         </div>
       </div>

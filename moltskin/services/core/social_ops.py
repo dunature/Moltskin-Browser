@@ -317,6 +317,22 @@ def _describe_media_url(u: str) -> dict[str, str]:
     return {"url": u, "filename": fname, "kind": kind}
 
 
+def _classify_attention_kind(status: str, summary: str) -> str:
+    st = (status or "").strip()
+    msg = (summary or "").strip()
+    if st in ("failed", "pending_approval") and re.search(r"(验证码|人机|captcha)", msg, re.I):
+        return "captcha_waiting"
+    if st == "failed" and re.search(r"(登录态|重新登录|login)", msg, re.I):
+        return "login_expired"
+    if st == "pending_approval":
+        return "draft_waiting"
+    if st == "cancelled" and (msg.startswith("[自动熔断]") or msg.startswith("[紧急暂停]")):
+        return "circuit_paused"
+    if st == "failed":
+        return "failed"
+    return ""
+
+
 def _hydrate_calendar_row(row: Any) -> dict[str, Any]:
     d = dict(row)
     urls = json.loads(d.get("media_urls") or "[]")
@@ -327,6 +343,7 @@ def _hydrate_calendar_row(row: Any) -> dict[str, Any]:
     ev = str(d.get("evidence_screenshot") or "").strip()
     d["evidence_screenshot"] = ev
     d["evidence_url"] = f"/api/v1/social-ops/evidence/{ev}" if ev else ""
+    d["attention_kind"] = _classify_attention_kind(str(d.get("status") or ""), str(d.get("result_summary") or ""))
     return d
 
 
@@ -666,6 +683,9 @@ def dispatch_social_notification(
         {
             "level": level,
             "title": title,
+            "message": (message or "")[:320],
+            "platform": (extra or {}).get("platform") or "",
+            "profile_id": (extra or {}).get("profile_id") or "",
             "desktop_sent": desktop_sent,
             "webhook_sent": webhook_sent,
             "webhook_detail": webhook_detail,
@@ -781,6 +801,168 @@ def open_task_post_manager(task_id: str) -> dict[str, Any]:
         "manage_url": manage_url,
         "opened": True,
     }
+
+
+def focus_task_window(task_id: str) -> dict[str, Any]:
+    """Bring a task's live browser window to the front (or wake it on its studio URL) so the operator can solve CAPTCHA / re-login / confirm draft."""
+    from . import launcher, window_manager
+
+    with db.session() as conn:
+        task = conn.execute("SELECT * FROM ops_calendar_tasks WHERE id=?", (task_id,)).fetchone()
+        if task is None:
+            raise KeyError("排期任务不存在")
+        profile_id = task["profile_id"]
+        if not profile_id:
+            raise ValueError("该排期未绑定浏览器窗口")
+        prof = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if prof is None:
+            raise ValueError("绑定的浏览器窗口已被删除")
+        active_sess = conn.execute(
+            "SELECT id FROM sessions WHERE profile_id=? AND state IN ('starting','running') LIMIT 1",
+            (profile_id,),
+        ).fetchone()
+
+    norm_plat = social_publishers.normalize_platform(task["platform"] or "TikTok")
+    studio_url = (task["target_url"] or "").strip() or PLATFORM_STUDIO_URLS.get(norm_plat, "https://x.com/compose/post")
+    was_running = active_sess is not None
+    if not was_running:
+        memory_governor.ensure_capacity_for_launch(profile_id, force_evict_idle=True)
+        launcher.launch(profile_id, actor="manual-verify", background=False)
+        time.sleep(0.9)
+        profile_dir = config.stored_profile_directory(profile_id, prof["user_data_dir"])
+        try:
+            cdp.navigate(profile_dir, studio_url, wait_until="domcontentloaded", timeout=18.0)
+        except Exception:  # noqa: BLE001
+            pass
+
+    try:
+        window_manager.bring_profile_to_front(profile_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "task_id": task_id,
+        "profile_id": profile_id,
+        "profile_name": prof["name"],
+        "platform": norm_plat,
+        "was_running": was_running,
+        "focused": True,
+    }
+
+
+def list_social_notifications(limit: int = 50) -> dict[str, Any]:
+    """Return all cross-month tasks needing human attention (failed / CAPTCHA / login / draft / paused) plus notification history."""
+    cap = max(5, min(int(limit or 50), 200))
+    with db.session() as conn:
+        att_rows = conn.execute(
+            """
+            SELECT t.*, p.name AS profile_name, p.account_username, p.social_platform AS profile_platform
+              FROM ops_calendar_tasks t
+              LEFT JOIN profiles p ON p.id = t.profile_id
+             WHERE t.domain = 'social'
+               AND t.task_type = 'post'
+               AND (
+                     t.status IN ('failed', 'pending_approval')
+                  OR (t.status = 'cancelled' AND (t.result_summary LIKE '[自动熔断]%' OR t.result_summary LIKE '[紧急暂停]%'))
+               )
+             ORDER BY t.updated_at DESC
+             LIMIT 100
+            """
+        ).fetchall()
+
+        log_rows = conn.execute(
+            """
+            SELECT id, action, target_id, detail, created_at
+              FROM logs
+             WHERE action IN ('social.notification', 'social.circuit_breaker', 'social.emergency_pause', 'social.resume_paused')
+             ORDER BY id DESC
+             LIMIT ?
+            """,
+            (cap,),
+        ).fetchall()
+
+    attention_tasks = [_hydrate_calendar_row(r) for r in att_rows]
+    messages: list[dict[str, Any]] = []
+    for lr in log_rows:
+        try:
+            det = json.loads(lr["detail"] or "{}") if lr["detail"] else {}
+        except ValueError:
+            det = {}
+        act = lr["action"]
+        if act == "social.notification":
+            messages.append(
+                {
+                    "id": lr["id"],
+                    "action": act,
+                    "task_id": lr["target_id"] or "",
+                    "level": str(det.get("level") or "info"),
+                    "title": str(det.get("title") or "社媒通知"),
+                    "message": str(det.get("message") or ""),
+                    "desktop_sent": bool(det.get("desktop_sent")),
+                    "webhook_sent": bool(det.get("webhook_sent")),
+                    "webhook_detail": str(det.get("webhook_detail") or ""),
+                    "created_at": lr["created_at"],
+                }
+            )
+        elif act == "social.circuit_breaker":
+            messages.append(
+                {
+                    "id": lr["id"],
+                    "action": act,
+                    "task_id": "",
+                    "level": "error",
+                    "title": "触发同账号自动熔断保护",
+                    "message": f"因触发{det.get('reason') or '风控拦截'}，已自动暂停该账号后续 {det.get('paused_count') or 0} 条待发排期。",
+                    "desktop_sent": False,
+                    "webhook_sent": False,
+                    "webhook_detail": "",
+                    "created_at": lr["created_at"],
+                }
+            )
+        elif act == "social.emergency_pause":
+            messages.append(
+                {
+                    "id": lr["id"],
+                    "action": act,
+                    "task_id": "",
+                    "level": "warn",
+                    "title": "已执行人工紧急暂停",
+                    "message": f"已一键暂停 {det.get('paused_count') or 0} 条待发排期任务。",
+                    "desktop_sent": False,
+                    "webhook_sent": False,
+                    "webhook_detail": "",
+                    "created_at": lr["created_at"],
+                }
+            )
+        elif act == "social.resume_paused":
+            messages.append(
+                {
+                    "id": lr["id"],
+                    "action": act,
+                    "task_id": "",
+                    "level": "ok",
+                    "title": "已恢复暂停的待发排期",
+                    "message": f"已将 {det.get('resumed_count') or 0} 条暂停任务恢复为正常待发状态。",
+                    "desktop_sent": False,
+                    "webhook_sent": False,
+                    "webhook_detail": "",
+                    "created_at": lr["created_at"],
+                }
+            )
+
+    return {
+        "attention_count": len(attention_tasks),
+        "attention_tasks": attention_tasks,
+        "messages": messages,
+    }
+
+
+def clear_social_notifications() -> dict[str, int]:
+    with db.session() as conn:
+        cur = conn.execute(
+            "DELETE FROM logs WHERE action IN ('social.notification', 'social.circuit_breaker', 'social.emergency_pause', 'social.resume_paused')"
+        )
+        deleted = int(cur.rowcount or 0)
+    return {"deleted_count": deleted}
 
 
 def execute_calendar_task(task_id: str) -> dict[str, Any]:

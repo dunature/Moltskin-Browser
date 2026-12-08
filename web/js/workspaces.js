@@ -405,7 +405,11 @@
   let calYear = nowDate.getFullYear();
   let calMonth = nowDate.getMonth() + 1;
   let calView = "month";
+  let calFilter = "all";
   let calTasks = [];
+  let calAttentionTasks = [];
+  let calNotifMessages = [];
+  let calNotifyMeta = { desktop: true, onSuccess: false, webhook: "" };
 
   function calMonthStr() {
     return `${calYear}-${String(calMonth).padStart(2, "0")}`;
@@ -423,9 +427,39 @@
     scheduled: ["已排期", "accent"],
     running: ["时间片运行中", "ok"],
     completed: ["已完成", "ok"],
-    failed: ["执行异常", "danger"],
+    failed: ["发布失败", "danger"],
     cancelled: ["已取消", ""],
   };
+
+  function classifyTaskBucket(t) {
+    if (!t) return "scheduled";
+    if (t.attention_kind === "captcha_waiting" || t.status === "pending_approval") return "waiting_verify";
+    if (t.status === "failed") return "failed";
+    if (t.status === "cancelled") return "paused";
+    if (t.status === "completed") return "completed";
+    return "scheduled";
+  }
+
+  function taskBadgeMeta(t) {
+    if (!t) return ["未知", ""];
+    if (t.attention_kind === "captcha_waiting") return ["等待人工过验证码", "warn"];
+    if (t.attention_kind === "login_expired") return ["登录态已失效", "danger"];
+    if (t.attention_kind === "draft_waiting") return ["草稿待人工确认", "warn"];
+    if (t.attention_kind === "circuit_paused") return ["已熔断/暂停", ""];
+    return TASK_STATUS_LABEL[t.status] || [t.status, ""];
+  }
+
+  function detectWebhookChannelLabel(url) {
+    const low = String(url || "").toLowerCase();
+    if (!low) return "";
+    if (low.includes("feishu.cn") || low.includes("larksuite.com")) return "飞书机器人";
+    if (low.includes("qyapi.weixin.qq.com")) return "企微机器人";
+    if (low.includes("dingtalk.com")) return "钉钉机器人";
+    if (low.includes("sctapi.ftqq.com") || low.includes("pushplus.plus")) return "个人微信推送";
+    if (low.includes("hooks.slack.com")) return "Slack";
+    if (low.includes("discord")) return "Discord";
+    return "Webhook";
+  }
 
   let calModalMedia = [];
   let cbmQueueItems = [];
@@ -542,6 +576,29 @@
         }));
     renderCalModalMediaList();
     if ($("calMediaFileInput")) $("calMediaFileInput").value = "";
+    const execBanner = $("calTaskExecBanner");
+    if (execBanner) {
+      if (prefill.id && (prefill.result_summary || prefill.status === "failed" || prefill.status === "pending_approval")) {
+        const [bLbl, bCls] = taskBadgeMeta(prefill);
+        const needFocus = prefill.profile_id && (prefill.status === "pending_approval" || prefill.status === "failed");
+        execBanner.hidden = false;
+        execBanner.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0">
+              <span class="ops-badge ${bCls}">${esc(bLbl)}</span>
+              <span style="font-size:12px;color:var(--text)">${esc(prefill.result_summary || "等待人工检查窗口状态")}</span>
+            </div>
+            <div style="display:inline-flex;gap:6px;flex-wrap:wrap">
+              ${needFocus ? `<button class="btn small primary" type="button" data-modal-focus="${esc(prefill.id)}">置顶窗口去验证</button>` : ""}
+              ${prefill.evidence_url ? `<button class="btn small" type="button" data-modal-shot="${esc(prefill.id)}">现场截图</button>` : ""}
+              ${prefill.profile_id ? `<button class="btn small" type="button" data-modal-manage="${esc(prefill.id)}">去删帖/管理</button>` : ""}
+            </div>
+          </div>`;
+      } else {
+        execBanner.hidden = true;
+        execBanner.innerHTML = "";
+      }
+    }
     openModal("calendarTaskMask");
   }
 
@@ -554,39 +611,159 @@
     }
   });
 
+  function setCalendarView(nextView) {
+    calView = nextView;
+    document.querySelectorAll("#calViewTabs button").forEach((b) => b.classList.toggle("active", b.dataset.calView === calView));
+    renderCalendarBoard();
+  }
+
+  function renderCalendarIssuesAndMessages() {
+    const attBox = $("calAttentionList");
+    if (attBox) {
+      if ($("calAttentionSub")) {
+        $("calAttentionSub").textContent = calAttentionTasks.length
+          ? `共 ${calAttentionTasks.length} 条需人工关注`
+          : "当前全部排期运行正常";
+      }
+      attBox.innerHTML = calAttentionTasks.length
+        ? calAttentionTasks.map((t) => {
+            const [bLbl, bCls] = taskBadgeMeta(t);
+            const profLabel = t.profile_name ? `#${profileSeq(t.profile_id)} ${t.profile_name}` : "未绑定窗口";
+            const isPaused = t.status === "cancelled";
+            const canFocus = Boolean(t.profile_id) && !isPaused;
+            return `<div class="cal-issue-row">
+              <div class="cal-issue-main">
+                <div class="cal-issue-title">
+                  <span class="ops-badge ${bCls}">${esc(bLbl)}</span>
+                  <span>${esc(t.platform)} · ${esc(t.title)}</span>
+                  <span class="muted" style="font-size:12px;font-weight:400">(${esc(profLabel)})</span>
+                </div>
+                <div class="cal-issue-desc">${esc(t.result_summary || "任务已暂停保留现场，请唤醒对应窗口检查后继续。")}</div>
+                <div class="cal-issue-meta">计划时间：${esc(String(t.scheduled_at || "").replace("T", " ").slice(0, 16))}${t.last_run_at ? ` · 最近执行：${esc(relTime(t.last_run_at))}` : ""}</div>
+              </div>
+              <div class="cal-issue-actions">
+                ${canFocus ? `<button class="btn small primary" type="button" data-cal-focus="${esc(t.id)}">置顶窗口去验证</button>` : ""}
+                ${t.evidence_url ? `<button class="btn small" type="button" data-cal-shot="${esc(t.id)}">现场截图</button>` : ""}
+                ${isPaused ? `<button class="btn small primary" type="button" data-cal-resume-one="${esc(t.id)}">恢复排期</button>` : `<button class="btn small" type="button" data-cal-run="${esc(t.id)}">重新发送</button>`}
+                ${t.profile_id ? `<button class="btn small" type="button" data-cal-manage="${esc(t.id)}">去删帖/管理</button>` : ""}
+                <button class="btn small" type="button" data-cal-edit="${esc(t.id)}">编辑</button>
+              </div>
+            </div>`;
+          }).join("")
+        : `<div class="panel-empty-clean" style="padding:26px 16px">
+            <span class="empty-badge"><svg class="i"><use href="#i-shield"/></svg></span>
+            <strong>当前没有发布失败或等待验证码的贴文</strong>
+            <span>自动发帖遇到人机验证码、登录态过期或平台报错时，会自动停手保留窗口、熔断同号后续排期并在此汇总，点「置顶窗口去验证」即可人工接管。</span>
+          </div>`;
+    }
+
+    const logBox = $("calNotifLogList");
+    if (logBox) {
+      const LEVEL_BADGE = {
+        error: ["异常告警", "danger"],
+        warn: ["待验证 / 提醒", "warn"],
+        ok: ["执行正常", "ok"],
+        info: ["系统通知", ""],
+      };
+      logBox.innerHTML = calNotifMessages.length
+        ? calNotifMessages.map((m) => {
+            const [lLbl, lCls] = LEVEL_BADGE[m.level] || ["通知", ""];
+            const receipts = [];
+            if (m.desktop_sent) receipts.push("桌面弹窗已送达");
+            if (m.webhook_sent) receipts.push(`Webhook 已送达 (${m.webhook_detail || "OK"})`);
+            else if (m.webhook_detail && m.webhook_detail !== "skipped") receipts.push(`Webhook 失败 (${m.webhook_detail})`);
+            if (!receipts.length) receipts.push("站内消息记录");
+            return `<div class="cal-issue-row">
+              <div class="cal-issue-main">
+                <div class="cal-issue-title">
+                  <span class="ops-badge ${lCls}">${esc(lLbl)}</span>
+                  <span>${esc(m.title)}</span>
+                </div>
+                ${m.message ? `<div class="cal-issue-desc">${esc(m.message)}</div>` : ""}
+                <div class="cal-issue-meta">${esc(relTime(m.created_at))} · ${esc(receipts.join(" · "))}</div>
+              </div>
+              ${m.task_id ? `<div class="cal-issue-actions"><button class="btn small" type="button" data-cal-focus="${esc(m.task_id)}">查看窗口</button></div>` : ""}
+            </div>`;
+          }).join("")
+        : `<div class="panel-empty-clean" style="padding:24px 16px">
+            <span class="empty-badge"><svg class="i"><use href="#i-clock"/></svg></span>
+            <strong>暂无发帖告警与通知记录</strong>
+            <span>点击右上角「发送测试通知」可立即检验系统桌面通知及飞书 / 企微 / 钉钉投递回执</span>
+          </div>`;
+    }
+  }
+
   function renderCalendarBoard() {
     $("calCurrentMonthLabel").textContent = `${calYear} 年 ${String(calMonth).padStart(2, "0")} 月`;
     $("calMonthWrap").hidden = calView !== "month";
     $("calListWrap").hidden = calView !== "list";
+    if ($("calIssuesWrap")) $("calIssuesWrap").hidden = calView !== "issues";
 
     if ($("navSocialCal")) {
       const pendingCnt = calTasks.filter((t) => t.status === "scheduled" || t.status === "running").length;
       $("navSocialCal").hidden = !pendingCnt;
       $("navSocialCal").textContent = String(pendingCnt);
     }
-    const scheduledCnt = calTasks.filter((t) => t.status === "scheduled").length;
+    const scheduledCnt = calTasks.filter((t) => classifyTaskBucket(t) === "scheduled").length;
+    const verifyCnt = calTasks.filter((t) => classifyTaskBucket(t) === "waiting_verify").length;
+    const failedOnlyCnt = calTasks.filter((t) => classifyTaskBucket(t) === "failed").length;
+    const pausedCnt = calTasks.filter((t) => classifyTaskBucket(t) === "paused").length;
+    const doneCnt = calTasks.filter((t) => classifyTaskBucket(t) === "completed").length;
+
+    if ($("calCntAll")) $("calCntAll").textContent = String(calTasks.length);
+    if ($("calCntScheduled")) $("calCntScheduled").textContent = String(scheduledCnt);
+    if ($("calCntVerify")) {
+      $("calCntVerify").textContent = String(verifyCnt);
+      $("calCntVerify").closest(".cal-filter-pill")?.classList.toggle("has-warn", verifyCnt > 0);
+    }
+    if ($("calCntFailed")) {
+      $("calCntFailed").textContent = String(failedOnlyCnt);
+      $("calCntFailed").closest(".cal-filter-pill")?.classList.toggle("has-err", failedOnlyCnt > 0);
+    }
+    if ($("calCntPaused")) $("calCntPaused").textContent = String(pausedCnt);
+    if ($("calCntDone")) $("calCntDone").textContent = String(doneCnt);
+    document.querySelectorAll("#calStatusPills [data-cal-filter]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.calFilter === calFilter);
+    });
+
+    if ($("calIssuesTabBadge")) {
+      const totalAtt = calAttentionTasks.length;
+      $("calIssuesTabBadge").hidden = totalAtt === 0;
+      $("calIssuesTabBadge").textContent = String(totalAtt);
+    }
+
+    if ($("calChannelHintText") && $("calChannelDot")) {
+      const whLabel = detectWebhookChannelLabel(calNotifyMeta.webhook);
+      const anyOn = Boolean(calNotifyMeta.desktop || whLabel);
+      $("calChannelDot").style.background = anyOn ? "#16a34a" : "#94a3b8";
+      if (calNotifyMeta.desktop && whLabel) {
+        $("calChannelHintText").textContent = `桌面通知 + ${whLabel}已开启`;
+      } else if (whLabel) {
+        $("calChannelHintText").textContent = `${whLabel}通知已开启`;
+      } else if (calNotifyMeta.desktop) {
+        $("calChannelHintText").textContent = "桌面通知已开启 · 点击接入飞书/企微/钉钉";
+      } else {
+        $("calChannelHintText").textContent = "通知未开启 · 点击配置告警通道";
+      }
+    }
+
     if ($("calEmergencyPauseBtn")) {
       $("calEmergencyPauseBtn").hidden = scheduledCnt === 0;
     }
 
-    const failedCnt = calTasks.filter((t) => t.status === "failed").length;
-    const approvalCnt = calTasks.filter((t) => t.status === "pending_approval").length;
-    const pausedCnt = calTasks.filter(
-      (t) => t.status === "cancelled" && /^\[(紧急暂停|自动熔断)\]/.test(String(t.result_summary || ""))
-    ).length;
     const alertBox = $("calAlertBanner");
     if (alertBox) {
-      if (failedCnt || approvalCnt || pausedCnt) {
+      if ((failedOnlyCnt || verifyCnt || pausedCnt) && calView !== "issues") {
         const parts = [];
-        if (failedCnt) parts.append ? parts.push(`${failedCnt} 条发帖异常拦截`) : parts.push(`${failedCnt} 条发帖异常拦截`);
-        if (approvalCnt) parts.push(`${approvalCnt} 条草稿待人工确认`);
-        if (pausedCnt) parts.push(`${pausedCnt} 条待发排期已熔断/紧急暂停`);
+        if (verifyCnt) parts.push(`${verifyCnt} 条等待人工过验证码/确认`);
+        if (failedOnlyCnt) parts.push(`${failedOnlyCnt} 条发布失败`);
+        if (pausedCnt) parts.push(`${pausedCnt} 条待发已熔断/暂停`);
         alertBox.hidden = false;
-        alertBox.classList.toggle("is-danger", failedCnt > 0);
+        alertBox.classList.toggle("is-danger", failedOnlyCnt > 0);
         alertBox.innerHTML = `
           <div><strong>排期状态提醒：</strong>${esc(parts.join(" · "))}</div>
           <div class="cal-alert-actions">
-            ${calView !== "list" ? '<button class="btn small" type="button" data-cal-goto-list="1">查看队列明细</button>' : ""}
+            <button class="btn small" type="button" data-cal-goto-issues="1">前往异常与消息处理</button>
             ${pausedCnt ? '<button class="btn small primary" type="button" data-cal-resume-paused="1">恢复已暂停排期</button>' : ""}
           </div>`;
       } else {
@@ -594,6 +771,10 @@
         alertBox.innerHTML = "";
       }
     }
+
+    const visibleTasks = calFilter === "all"
+      ? calTasks
+      : calTasks.filter((t) => classifyTaskBucket(t) === calFilter);
 
     // Build 7-column Monday-first month grid
     const firstDay = new Date(calYear, calMonth - 1, 1);
@@ -603,7 +784,7 @@
     const todayIso = new Date().toLocaleDateString("sv-SE");
 
     const byDate = new Map();
-    for (const t of calTasks) {
+    for (const t of visibleTasks) {
       const dKey = String(t.scheduled_at || "").slice(0, 10);
       if (!byDate.has(dKey)) byDate.set(dKey, []);
       byDate.get(dKey).push(t);
@@ -623,14 +804,22 @@
       const pillsHtml = dayItems.slice(0, 4).map((item) => {
         const hm = String(item.scheduled_at || "").slice(11, 16) || "00:00";
         const doneCls = item.status === "completed" ? "done" : "";
-        const stCls = item.status === "failed"
+        const bucket = classifyTaskBucket(item);
+        const stCls = bucket === "failed"
           ? "st-failed"
-          : (item.status === "pending_approval" ? "st-pending" : (item.status === "cancelled" ? "st-paused" : ""));
+          : (bucket === "waiting_verify" ? "st-pending" : (bucket === "paused" ? "st-paused" : ""));
+        const miniState = item.attention_kind === "captcha_waiting"
+          ? '<span class="cal-item-media-tag" style="background:#fef3c7;color:#b45309">待验证</span>'
+          : (bucket === "failed"
+              ? '<span class="cal-item-media-tag" style="background:#fee2e2;color:#b91c1c">失败</span>'
+              : (item.status === "pending_approval"
+                  ? '<span class="cal-item-media-tag" style="background:#fef3c7;color:#b45309">待确认</span>'
+                  : ""));
         const mItems = item.media_items || [];
         const hasVid = mItems.some((m) => m.kind === "video");
-        const mediaTag = mItems.length
+        const mediaTag = (!miniState && mItems.length)
           ? `<span class="cal-item-media-tag">${hasVid ? "视频" : `${mItems.length}图`}</span>`
-          : "";
+          : miniState;
         return `<button type="button" class="cal-item type-${esc(item.task_type)} ${doneCls} ${stCls}" data-cal-edit="${esc(item.id)}" title="${esc(`${hm} [${item.platform}] ${item.title}${item.result_summary ? ` — ${item.result_summary}` : ""}`)}">
           <span class="cal-item-time">${esc(hm)}</span>
           ${mediaTag}
@@ -650,9 +839,10 @@
     $("calMonthGrid").innerHTML = cells.join("");
 
     // Render queue table
-    $("calListRows").innerHTML = calTasks.length
-      ? calTasks.map((t) => {
-          const [stLabel, stCls] = TASK_STATUS_LABEL[t.status] || [t.status, ""];
+    $("calListRows").innerHTML = visibleTasks.length
+      ? visibleTasks.map((t) => {
+          const [stLabel, stCls] = taskBadgeMeta(t);
+          const needFocus = t.profile_id && (t.status === "pending_approval" || t.attention_kind === "captcha_waiting" || t.attention_kind === "login_expired");
           return `<tr>
             <td class="nowrap" style="font-variant-numeric:tabular-nums">
               <strong>${esc(String(t.scheduled_at || "").replace("T", " ").slice(0, 16))}</strong>
@@ -680,11 +870,12 @@
               <span class="ops-badge ${t.publish_mode === "draft" ? "" : "accent"}" style="margin-right:4px">${t.publish_mode === "draft" ? "草稿待确认" : "自动发布"}</span>
               ${t.swap_out_after ? '<span class="ops-badge ok">发完休眠</span>' : '<span class="ops-badge">保持常驻</span>'}
             </td>
-            <td style="max-width:220px">
+            <td style="max-width:230px">
               <span class="ops-badge ${stCls}">${esc(stLabel)}</span>
               ${t.result_summary ? `<div class="muted" style="font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.result_summary)}">${esc(t.result_summary)}</div>` : ""}
             </td>
             <td style="text-align:right;white-space:nowrap">
+              ${needFocus ? `<button class="btn small primary" type="button" data-cal-focus="${esc(t.id)}">置顶窗口去验证</button>` : ""}
               ${t.evidence_url ? `<button class="btn small" type="button" data-cal-shot="${esc(t.id)}">现场截图</button>` : ""}
               ${(t.profile_id && (t.status === "completed" || t.status === "pending_approval" || t.status === "failed"))
                 ? `<button class="btn small" type="button" data-cal-manage="${esc(t.id)}" title="唤醒该窗口并直达平台作品管理页，方便快速删帖或补发">去删帖/管理</button>`
@@ -695,13 +886,36 @@
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="7" class="panel-empty">本月暂无发布排期，可点击右上角「批量拖入素材」「新建排期」或直接将视频图片拖入日期格子</td></tr>`;
+      : `<tr><td colspan="7" class="panel-empty">${calFilter === "all" ? "本月暂无发布排期，可点击右上角「批量拖入素材」「新建定时发帖」或直接将视频图片拖入日期格子" : "当前筛选状态下暂无排期记录"}</td></tr>`;
+
+    renderCalendarIssuesAndMessages();
   }
 
   window.loadSocialCalendar = async function loadSocialCalendar() {
     try {
-      const allTasks = await api(`/social-ops/calendar?domain=social&month=${encodeURIComponent(calMonthStr())}`);
-      calTasks = (allTasks || []).filter((t) => t.task_type === "post");
+      const [tasksRes, notifRes, cfgRes] = await Promise.allSettled([
+        api(`/social-ops/calendar?domain=social&month=${encodeURIComponent(calMonthStr())}`),
+        api("/social-ops/notifications?limit=50"),
+        api("/settings"),
+      ]);
+      if (tasksRes.status === "fulfilled") {
+        calTasks = (tasksRes.value || []).filter((t) => t.task_type === "post");
+      } else {
+        throw tasksRes.reason;
+      }
+      if (notifRes.status === "fulfilled" && notifRes.value) {
+        calAttentionTasks = notifRes.value.attention_tasks || [];
+        calNotifMessages = notifRes.value.messages || [];
+      } else {
+        calAttentionTasks = calTasks.filter((t) => ["waiting_verify", "failed", "paused"].includes(classifyTaskBucket(t)));
+      }
+      if (cfgRes.status === "fulfilled" && cfgRes.value) {
+        calNotifyMeta = {
+          desktop: cfgRes.value.social_notify_desktop !== false,
+          onSuccess: Boolean(cfgRes.value.social_notify_on_success),
+          webhook: cfgRes.value.social_notify_webhook_url || "",
+        };
+      }
       renderCalendarBoard();
     } catch (err) {
       toast(err.message, true);
@@ -711,8 +925,24 @@
   $("calViewTabs")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-cal-view]");
     if (!btn) return;
-    calView = btn.dataset.calView;
-    document.querySelectorAll("#calViewTabs button").forEach((b) => b.classList.toggle("active", b === btn));
+    setCalendarView(btn.dataset.calView);
+  });
+
+  $("calStatusPills")?.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-cal-filter]");
+    if (!pill) return;
+    calFilter = pill.dataset.calFilter || "all";
+    if (["waiting_verify", "failed", "paused"].includes(calFilter) && calView === "month") {
+      const monthMatches = calTasks.filter((t) => classifyTaskBucket(t) === calFilter).length;
+      if (!monthMatches) {
+        setCalendarView("issues");
+        return;
+      }
+    }
+    if (calView === "issues" && calFilter === "all") {
+      setCalendarView("month");
+      return;
+    }
     renderCalendarBoard();
   });
   $("calPrevMonthBtn")?.addEventListener("click", () => {
@@ -751,7 +981,35 @@
     }
   }
 
-  $("calNotifyBtn")?.addEventListener("click", async () => {
+  async function focusTaskWindowById(taskId) {
+    if (!taskId) return;
+    try {
+      toast("正在唤醒并置顶对应浏览器窗口…");
+      const res = await api(`/social-ops/calendar/${encodeURIComponent(taskId)}/focus-window`, {
+        method: "POST",
+        body: "{}",
+      });
+      toast(`已置顶窗口「${res.profile_name}」，请直接在窗口内完成验证码或确认发布`);
+      await refresh({ silent: true }).catch(() => {});
+      await refreshSideMemSummary();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function showEvidenceModalForTask(item) {
+    if (!item || !item.evidence_url) return;
+    calActiveEvidenceTaskId = item.id;
+    if ($("calEvidenceTitle")) $("calEvidenceTitle").textContent = `${item.platform} · 发帖现场留证截图`;
+    if ($("calEvidenceMeta")) {
+      $("calEvidenceMeta").textContent = `${item.title}${item.result_summary ? ` · ${item.result_summary}` : ""}`;
+    }
+    if ($("calEvidenceImg")) $("calEvidenceImg").src = mediaPreviewUrl(item.evidence_url);
+    if ($("calEvidenceOpenManageBtn")) $("calEvidenceOpenManageBtn").hidden = !item.profile_id;
+    openModal("calEvidenceMask");
+  }
+
+  async function openNotifySettingsModal() {
     try {
       const cfg = await api("/settings");
       if ($("calNotifyDesktop")) $("calNotifyDesktop").checked = cfg.social_notify_desktop !== false;
@@ -760,6 +1018,60 @@
       openModal("calNotifyMask");
     } catch (err) {
       toast(err.message, true);
+    }
+  }
+
+  $("calNotifyBtn")?.addEventListener("click", openNotifySettingsModal);
+  $("calChannelHintBtn")?.addEventListener("click", openNotifySettingsModal);
+  $("calInboxOpenSettingsBtn")?.addEventListener("click", openNotifySettingsModal);
+  $("calRefreshIssuesBtn")?.addEventListener("click", () => window.loadSocialCalendar());
+
+  $("calQuickTestNotifyBtn")?.addEventListener("click", async () => {
+    const btn = $("calQuickTestNotifyBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/social-ops/notifications/test", { method: "POST", body: "{}" });
+      const parts = [
+        res.desktop_sent ? "系统桌面通知已弹出" : "",
+        res.webhook_sent ? `Webhook 已送达 (${res.webhook_detail})` : "",
+      ].filter(Boolean);
+      toast(parts.length ? `测试消息已发送：${parts.join(" + ")}` : "已写入站内通知记录（可在通知设置开启桌面或 Webhook）");
+      await window.loadSocialCalendar();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("calClearNotifyLogBtn")?.addEventListener("click", async () => {
+    try {
+      await api("/social-ops/notifications", { method: "DELETE" });
+      toast("已清空通知消息记录");
+      window.loadSocialCalendar();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("calTaskExecBanner")?.addEventListener("click", async (e) => {
+    const fBtn = e.target.closest("[data-modal-focus]");
+    if (fBtn) {
+      closeModal("calendarTaskMask");
+      await focusTaskWindowById(fBtn.dataset.modalFocus);
+      return;
+    }
+    const sBtn = e.target.closest("[data-modal-shot]");
+    if (sBtn) {
+      const item = [...calTasks, ...calAttentionTasks].find((x) => x.id === sBtn.dataset.modalShot);
+      closeModal("calendarTaskMask");
+      showEvidenceModalForTask(item);
+      return;
+    }
+    const mBtn = e.target.closest("[data-modal-manage]");
+    if (mBtn) {
+      closeModal("calendarTaskMask");
+      await openTaskManagePage(mBtn.dataset.modalManage);
     }
   });
 
@@ -804,6 +1116,7 @@
       });
       closeModal("calNotifyMask");
       toast("通知与异常兜底设置已保存");
+      window.loadSocialCalendar();
     } catch (err) {
       toast(err.message, true);
     }
@@ -1052,10 +1365,31 @@
   });
 
   $("page-social-calendar")?.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-cal-goto-issues]")) {
+      setCalendarView("issues");
+      return;
+    }
     if (e.target.closest("[data-cal-goto-list]")) {
-      calView = "list";
-      document.querySelectorAll("#calViewTabs button").forEach((b) => b.classList.toggle("active", b.dataset.calView === "list"));
-      renderCalendarBoard();
+      setCalendarView("list");
+      return;
+    }
+    const focusBtn = e.target.closest("[data-cal-focus]");
+    if (focusBtn) {
+      await focusTaskWindowById(focusBtn.dataset.calFocus);
+      return;
+    }
+    const resumeOneBtn = e.target.closest("[data-cal-resume-one]");
+    if (resumeOneBtn) {
+      try {
+        await api(`/social-ops/calendar/${encodeURIComponent(resumeOneBtn.dataset.calResumeOne)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "scheduled" }),
+        });
+        toast("已恢复该条待发排期");
+        window.loadSocialCalendar();
+      } catch (err) {
+        toast(err.message, true);
+      }
       return;
     }
     if (e.target.closest("[data-cal-resume-paused]")) {
@@ -1073,17 +1407,8 @@
     }
     const shotBtn = e.target.closest("[data-cal-shot]");
     if (shotBtn) {
-      const item = calTasks.find((x) => x.id === shotBtn.dataset.calShot);
-      if (item && item.evidence_url) {
-        calActiveEvidenceTaskId = item.id;
-        if ($("calEvidenceTitle")) $("calEvidenceTitle").textContent = `${item.platform} · 发帖现场留证截图`;
-        if ($("calEvidenceMeta")) {
-          $("calEvidenceMeta").textContent = `${item.title}${item.result_summary ? ` · ${item.result_summary}` : ""}`;
-        }
-        if ($("calEvidenceImg")) $("calEvidenceImg").src = mediaPreviewUrl(item.evidence_url);
-        if ($("calEvidenceOpenManageBtn")) $("calEvidenceOpenManageBtn").hidden = !item.profile_id;
-        openModal("calEvidenceMask");
-      }
+      const item = [...calTasks, ...calAttentionTasks].find((x) => x.id === shotBtn.dataset.calShot);
+      showEvidenceModalForTask(item);
       return;
     }
     const mgrBtn = e.target.closest("[data-cal-manage]");
@@ -1098,7 +1423,7 @@
     }
     const editBtn = e.target.closest("[data-cal-edit]");
     if (editBtn) {
-      const item = calTasks.find((x) => x.id === editBtn.dataset.calEdit);
+      const item = [...calTasks, ...calAttentionTasks].find((x) => x.id === editBtn.dataset.calEdit);
       if (item) openCalendarTaskModal(item);
       return;
     }
