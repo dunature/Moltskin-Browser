@@ -223,6 +223,7 @@
     "IP 来源 · ipify，正在查询本地 IP 库…": "Origen de IP · ipify, consultando base de datos IP local…",
     "IP 漂移已锁": "Desviación de IP bloqueada",
     "IP 漂移阻断": "Bloqueo por desviación de IP",
+    "IP 类型 / 纯净度": "IP Type / Purity",
     "IP 纯净度分": "IP Purity Score",
     "IPinfo 出口检测": "Verificación de salida IPinfo",
     "IPinfo 归属地": "Ubicación en IPinfo",

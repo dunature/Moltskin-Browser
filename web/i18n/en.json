@@ -223,6 +223,7 @@
     "IP 来源 · ipify，正在查询本地 IP 库…": "IP source · ipify, looking up local IP DB…",
     "IP 漂移已锁": "IP Drift Locked",
     "IP 漂移阻断": "IP Drift Block",
+    "IP 类型 / 纯净度": "IP Type / Purity",
     "IP 纯净度分": "IP Purity Score",
     "IPinfo 出口检测": "IPinfo Exit Check",
     "IPinfo 归属地": "IPinfo Location",

@@ -223,6 +223,7 @@
     "IP 来源 · ipify，正在查询本地 IP 库…": "Nguồn IP · ipify, đang tra cứu kho IP cục bộ…",
     "IP 漂移已锁": "Đã khóa lệch IP",
     "IP 漂移阻断": "Chặn lệch IP",
+    "IP 类型 / 纯净度": "IP Type / Purity",
     "IP 纯净度分": "IP Purity Score",
     "IPinfo 出口检测": "Kiểm tra đầu ra IPinfo",
     "IPinfo 归属地": "Vị trí IPinfo",

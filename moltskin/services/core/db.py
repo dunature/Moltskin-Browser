@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS proxies (
   latitude        REAL,
   longitude       REAL,
   latency_ms      INTEGER,
+  isp_org         TEXT,
+  ip_type         TEXT,
+  purity_score    INTEGER,
+  usage_label     TEXT,
   status          TEXT NOT NULL DEFAULT 'unchecked',
   last_checked_at TEXT,
   created_at      TEXT NOT NULL,
@@ -1592,7 +1596,14 @@ def _migrate_trashed_profiles_to_chromium(conn: sqlite3.Connection) -> None:
 def _migrate(conn: sqlite3.Connection) -> None:
     """给旧库补齐后加的列并平滑迁移到纯 Chromium 单内核，保持升级不丢数据。"""
     proxy_columns = {row["name"] for row in conn.execute("PRAGMA table_info(proxies)")}
-    for name, ddl in (("latitude", "REAL"), ("longitude", "REAL")):
+    for name, ddl in (
+        ("latitude", "REAL"),
+        ("longitude", "REAL"),
+        ("isp_org", "TEXT"),
+        ("ip_type", "TEXT"),
+        ("purity_score", "INTEGER"),
+        ("usage_label", "TEXT"),
+    ):
         if proxy_columns and name not in proxy_columns:
             conn.execute(f"ALTER TABLE proxies ADD COLUMN {name} {ddl}")
 

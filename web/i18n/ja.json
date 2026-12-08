@@ -223,6 +223,7 @@
     "IP 来源 · ipify，正在查询本地 IP 库…": "IP 取得元 · ipify、ローカル IP DB を照会中…",
     "IP 漂移已锁": "IP ドリフトロック済み",
     "IP 漂移阻断": "IP ドリフト遮断",
+    "IP 类型 / 纯净度": "IP Type / Purity",
     "IP 纯净度分": "IP 純度スコア",
     "IPinfo 出口检测": "IPinfo 出口 IP チェック",
     "IPinfo 归属地": "IPinfo 所在地",
