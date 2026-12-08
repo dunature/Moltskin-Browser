@@ -26,7 +26,7 @@
 
   function cleanAiWinTitle(w, meta) {
     let raw = String(w.name || "").trim();
-    raw = raw.replace(/\s*·\s*防封稳定窗(?=\s|$)/g, "").trim();
+    raw = raw.replace(/\s*·\s*(?:防封稳定窗|对话稳定窗|检索研究窗|实时洞察窗)(?=\s|$)/g, "").trim();
     return raw || meta.label || "AI 窗口";
   }
 

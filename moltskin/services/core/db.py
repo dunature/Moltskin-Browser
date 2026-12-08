@@ -763,7 +763,7 @@ DEFAULT_STARTER_SOCIAL_PROFILES: tuple[dict[str, Any], ...] = (
 DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     {
         "id": "pf_starter_ai_01",
-        "name": "ChatGPT · 防封稳定窗",
+        "name": "ChatGPT",
         "social_platform": "chatgpt",
         "tags": ["AI 网页", "防封稳定"],
         "startup_url": "https://chatgpt.com/",
@@ -771,7 +771,7 @@ DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pf_starter_ai_02",
-        "name": "Claude · 防封稳定窗",
+        "name": "Claude",
         "social_platform": "claude",
         "tags": ["AI 网页", "防封稳定"],
         "startup_url": "https://claude.ai/new",
@@ -779,7 +779,7 @@ DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pf_starter_ai_03",
-        "name": "Gemini · 防封稳定窗",
+        "name": "Gemini",
         "social_platform": "gemini",
         "tags": ["AI 网页", "防封稳定"],
         "startup_url": "https://gemini.google.com/app",
@@ -787,7 +787,7 @@ DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pf_starter_ai_04",
-        "name": "DeepSeek · 对话稳定窗",
+        "name": "DeepSeek",
         "social_platform": "deepseek",
         "tags": ["AI 网页"],
         "startup_url": "https://chat.deepseek.com/",
@@ -795,7 +795,7 @@ DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pf_starter_ai_05",
-        "name": "Perplexity · 检索研究窗",
+        "name": "Perplexity",
         "social_platform": "perplexity",
         "tags": ["AI 网页", "检索"],
         "startup_url": "https://www.perplexity.ai/",
@@ -803,7 +803,7 @@ DEFAULT_STARTER_AI_PROFILES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pf_starter_ai_06",
-        "name": "Grok · 实时洞察窗",
+        "name": "Grok",
         "social_platform": "grok",
         "tags": ["AI 网页"],
         "startup_url": "https://grok.com/",
