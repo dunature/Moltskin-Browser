@@ -275,6 +275,14 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         return (f"修改窗口代理设置 · {p_tag}", str(args.get("mode") or ""), prof)
     if tool_name == "warmup_profile":
         return (f"运行 Cookie Robot 养号 · {p_tag}", str(args.get("preset") or "social_global"), prof)
+    if tool_name == "list_calendar_posts":
+        return ("查询定时发帖日历", str(args.get("month") or "全部月份"), prof)
+    if tool_name == "schedule_calendar_post":
+        title = str(args.get("title") or "定时发帖")[:42]
+        at_str = str(args.get("scheduled_at") or "").replace("T", " ")[:16]
+        cnt = len(pids)
+        target_lbl = f"{cnt} 个窗口错峰" if cnt > 1 else (p_tag or "未指定窗口")
+        return (f"写入定时发帖日历 · {title}", f"{target_lbl}{f' · {at_str}' if at_str else ''}", prof)
     if tool_name == "run_browser_steps":
         steps = args.get("steps") if isinstance(args.get("steps"), list) else []
         acts = " → ".join(str(s.get("action") or "") for s in steps[:4] if isinstance(s, dict))
@@ -1571,6 +1579,122 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             "preview_image": snap,
             "window_frames": [{"profile": prof_pub, "preview_image": snap}] if (snap and prof_pub) else [],
             "cursors": {pid: cur} if cur else {},
+            "card": None,
+        }
+
+    if tool_name == "list_calendar_posts":
+        from . import social_ops
+
+        tasks = social_ops.list_calendar_tasks(
+            domain="social",
+            month=str(args.get("month") or "").strip() or None,
+            profile_id=str(args.get("profile_id") or "").strip() or None,
+            status=str(args.get("status") or "").strip() or None,
+        )
+        post_tasks = [t for t in tasks if t.get("task_type") == "post"]
+        compact = [
+            {
+                "id": t["id"],
+                "title": t["title"],
+                "platform": t["platform"],
+                "profile_id": t.get("profile_id"),
+                "profile_name": t.get("profile_name") or "",
+                "scheduled_at": t["scheduled_at"],
+                "status": t["status"],
+                "publish_mode": t.get("publish_mode") or "auto",
+                "media_count": len(t.get("media_urls") or []),
+            }
+            for t in post_tasks[:40]
+        ]
+        return {
+            "result": {"count": len(post_tasks), "tasks": compact},
+            "summary": f"当前查询到 {len(post_tasks)} 条定时发帖排期",
+            "preview_image": None,
+            "card": None,
+        }
+
+    if tool_name == "schedule_calendar_post":
+        from . import social_ops
+
+        raw_pids = args.get("profile_ids")
+        pids_list: list[str] = []
+        if isinstance(raw_pids, list):
+            for x in raw_pids:
+                s = str(x or "").strip()
+                if s and s not in pids_list:
+                    pids_list.append(s)
+        single_pid = str(args.get("profile_id") or "").strip()
+        if single_pid and single_pid not in pids_list:
+            pids_list.insert(0, single_pid)
+
+        base_payload: dict[str, Any] = {
+            "domain": "social",
+            "task_type": "post",
+            "title": str(args.get("title") or "").strip(),
+            "content_body": str(args.get("content_body") or ""),
+            "platform": str(args.get("platform") or "").strip(),
+            "scheduled_at": str(args.get("scheduled_at") or "").strip(),
+            "publish_mode": str(args.get("publish_mode") or "auto").strip(),
+            "jitter_minutes": int(args.get("jitter_minutes", 10)),
+            "swap_out_after": bool(args.get("swap_out_after", True)),
+        }
+        if isinstance(args.get("media_urls"), list):
+            base_payload["media_urls"] = [str(u).strip() for u in args["media_urls"] if str(u).strip()]
+
+        try:
+            if len(pids_list) > 1:
+                fan_res = social_ops.fanout_calendar_tasks(
+                    {
+                        **base_payload,
+                        "profile_ids": pids_list,
+                        "stagger_minutes": int(args.get("stagger_minutes", 15)),
+                        "auto_match_platform": not bool(base_payload["platform"]),
+                    }
+                )
+                created = fan_res["tasks"]
+                summary = f"已一稿多发排入定时发帖日历（{fan_res['created_count']} 个窗口错峰）"
+                if fan_res.get("skipped_count"):
+                    summary += f"，跳过 {fan_res['skipped_count']} 个受限窗口"
+                result_obj = {
+                    "created_count": fan_res["created_count"],
+                    "skipped_count": fan_res.get("skipped_count", 0),
+                    "calendar_updated": True,
+                    "tasks": [
+                        {
+                            "id": t["id"],
+                            "profile_name": t.get("profile_name") or "",
+                            "platform": t["platform"],
+                            "scheduled_at": t["scheduled_at"],
+                            "title": t["title"],
+                            "media_count": len(t.get("media_urls") or []),
+                        }
+                        for t in created
+                    ],
+                }
+            else:
+                if pids_list:
+                    base_payload["profile_id"] = pids_list[0]
+                t = social_ops.create_calendar_task(base_payload)
+                summary = f"已排入定时发帖日历：{t['platform']} · {t['title']}（{str(t['scheduled_at']).replace('T', ' ')[:16]}）"
+                result_obj = {
+                    "created_count": 1,
+                    "calendar_updated": True,
+                    "task": {
+                        "id": t["id"],
+                        "profile_name": t.get("profile_name") or "",
+                        "platform": t["platform"],
+                        "scheduled_at": t["scheduled_at"],
+                        "title": t["title"],
+                        "media_count": len(t.get("media_urls") or []),
+                    },
+                }
+        except ValueError as exc:
+            raise AgentError(str(exc)) from exc
+
+        return {
+            "result": result_obj,
+            "summary": summary,
+            "preview_image": None,
             "card": None,
         }
 

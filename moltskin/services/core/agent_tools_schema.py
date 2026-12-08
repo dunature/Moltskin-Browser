@@ -20,6 +20,7 @@ READ_ONLY_TOOLS = frozenset(
         "run_scrape",
         "export_data_table",
         "create_profile",
+        "list_calendar_posts",
     }
 )
 
@@ -551,6 +552,59 @@ AGENT_TOOLS: list[dict[str, Any]] = [
                     },
                 },
                 "required": ["profile_id", "steps"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_calendar_posts",
+            "description": "查询「定时发帖日历」中的已有排期（可按月份 YYYY-MM、目标窗口或状态筛选），用于查看空档时间、避免撞车或核对已排入的内容。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "month": {"type": "string", "description": "可选：月份，格式 YYYY-MM，如 2026-12"},
+                    "profile_id": {"type": "string", "description": "可选：只查看指定窗口的排期"},
+                    "status": {"type": "string", "enum": ["all", "scheduled", "pending_approval", "completed", "failed", "cancelled"], "description": "可选：状态筛选"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "schedule_calendar_post",
+            "description": (
+                "将用户发来的主题（title）、正文（content_body）、视频/图片素材（media_urls）和目标窗口（profile_id 或多窗口 profile_ids）直接排入「定时发帖日历」。"
+                "当用户拖入或附带视频/图片并交代发帖主题、文案、时间和窗口时，优先直接调用此工具排期；支持多窗口一稿多发并自动错峰。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {"type": "string", "description": "单个目标窗口 ID（与 profile_ids 二选一）"},
+                    "profile_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "多个目标窗口 ID（用于一稿多发自动错峰排期）",
+                    },
+                    "platform": {
+                        "type": "string",
+                        "description": "社媒平台，如 TikTok、X、Instagram、YouTube、Xiaohongshu、Douyin、Bilibili、Threads、Reddit、LinkedIn、Facebook、Pinterest；留空自动按窗口绑定平台识别",
+                    },
+                    "title": {"type": "string", "description": "发帖主题 / 标题（必填）"},
+                    "content_body": {"type": "string", "description": "发帖正文与 #标签"},
+                    "media_urls": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "视频或图片素材列表（用户上传后附带的 /api/v1/social-ops/media/... URL 或本地文件路径）",
+                    },
+                    "scheduled_at": {"type": "string", "description": "计划发布时间（按本机时间），格式 YYYY-MM-DDTHH:MM，如 2026-12-09T20:00"},
+                    "publish_mode": {"type": "string", "enum": ["auto", "draft"], "description": "发布方式：auto=到点全自动发布，draft=仅备好草稿保留窗口待人工确认（默认 auto）"},
+                    "stagger_minutes": {"type": "integer", "minimum": 0, "maximum": 1440, "description": "多窗口一稿多发时每窗错峰间隔分钟数（默认 15）"},
+                    "jitter_minutes": {"type": "integer", "minimum": 0, "maximum": 180, "description": "随机时间偏移 ±分钟（默认 10，防准点机器人特征）"},
+                    "swap_out_after": {"type": "boolean", "description": "发完后是否自动休眠省内存（默认 true）"},
+                },
+                "required": ["title"],
             },
         },
     },
