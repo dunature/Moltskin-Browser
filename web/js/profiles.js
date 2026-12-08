@@ -722,6 +722,7 @@ function openRowMenu(anchor, id) {
     <button data-cmd="quick-module" data-id="${id}">${icon("folder")}设置所属模块</button>
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
     <button data-cmd="duplicate" data-id="${id}">${icon("copy")}复制环境</button>
+    <button data-cmd="export-one" data-id="${id}">${icon("export")}导出指纹与配置</button>
     <button data-cmd="randomize-chromium" data-id="${id}" ${running ? "disabled" : ""}>${icon("shuffle")}重新生成自洽画像</button>
     <div class="sep"></div>
     <button data-cmd="trash" data-id="${id}">${icon("trash")}移入回收站</button>`;
@@ -749,6 +750,7 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "hibernate" && typeof window.hibernateWindowById === "function") return window.hibernateWindowById(id);
   if (cmd === "toggle-pin-resident" && typeof window.togglePinResidentById === "function") return window.togglePinResidentById(id);
   if (cmd === "duplicate") return duplicateProfile(id);
+  if (cmd === "export-one") return exportProfiles([id]);
   if (cmd === "trash") return trashProfile(id);
   if (cmd === "randomize-chromium") {
     const ok = await askConfirm({
