@@ -157,6 +157,51 @@ function presetScreenSize(preview) {
   return typeof size === "string" && /^[1-9]\d*[x×][1-9]\d*$/.test(size) ? size : null;
 }
 
+function profileRowIconHtml(p) {
+  const name = String(p?.name || "").trim();
+  const low = name.toLowerCase();
+  const brandRules = [
+    [/\b(cli-)?github\b/, "b-github", "#181717"],
+    [/\b(cli-)?(xhs|xiaohongshu)\b|小红书/, "b-xiaohongshu", "#FF2442"],
+    [/\b(cli-)?(amz|amazon)\b|亚马逊/, "b-amazon-color", "#FF9900"],
+    [/\b(cli-)?(hn|hacker\s?news|ycombinator)\b/, "b-ycombinator", "#FF6600"],
+    [/\b(cli-)?(bili|bilibili)\b|b站/, "b-bilibili", "#00A1D6"],
+    [/\b(cli-)?(douyin|tiktok)\b|抖音/, "b-tiktok-color", "#09090b"],
+    [/\b(cli-)?(yt|youtube)\b/, "b-youtube", "#FF0000"],
+    [/\b(cli-)?(ig|instagram)\b/, "b-instagram", "#E4405F"],
+    [/\b(cli-)?reddit\b/, "b-reddit", "#FF4500"],
+    [/\b(cli-)?linkedin\b/, "b-linkedin", "#0A66C2"],
+    [/\b(cli-)?(fb|facebook)\b/, "b-facebook", "#1877F2"],
+    [/\b(cli-)?discord\b/, "b-discord", "#5865F2"],
+    [/\b(cli-)?telegram\b/, "b-telegram", "#26A5E4"],
+    [/\b(cli-)?pinterest\b/, "b-pinterest", "#E60023"],
+    [/\b(cli-)?threads\b/, "b-threads", "#09090b"],
+    [/\bchatgpt\b|\bopenai\b/, "b-chatgpt", "#0d0d0d"],
+    [/\bclaude\b/, "b-claude", "#D97757"],
+    [/\bgemini\b/, "b-gemini-color", "#4285F4"],
+    [/\bgrok\b/, "b-grok", "#09090b"],
+    [/\bperplexity\b/, "b-perplexity", "#20808D"],
+    [/\bdeepseek\b/, "b-deepseek", "#4D6BFE"],
+    [/\b(cli-x|twitter)\b|^x\s*[·\-]/, "b-x", "#09090b"],
+    [/\bshopify\b/, "b-shopify", "#95BF47"],
+    [/\bshopee\b/, "b-shopee", "#EE4D2D"],
+    [/\btemu\b/, "b-temu", "#FB7701"],
+    [/\bgoogle\b|\bgmail\b/, "b-google", "#4285F4"],
+  ];
+  for (const [re, sym, color] of brandRules) {
+    if (re.test(low)) {
+      return `<span class="profile-row-ico" style="color:${color}" aria-hidden="true"><svg class="brand-ico"><use href="#${sym}"/></svg></span>`;
+    }
+  }
+  if (/数据采集|采集|scraper|crawler|collect/i.test(name)) {
+    return `<span class="profile-row-ico is-sys" style="color:#059669" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span>`;
+  }
+  if (/^cli[-_\s]/i.test(name)) {
+    return `<span class="profile-row-ico is-sys" style="color:#52525b" aria-hidden="true"><svg class="i"><use href="#i-bolt"/></svg></span>`;
+  }
+  return "";
+}
+
 function lastOpenedHtml(value) {
   if (!value) return '<span class="dim">从未打开</span>';
   const date = new Date(value);
@@ -185,6 +230,7 @@ function rowHtml(p, index) {
     <td class="profile-identity">
       <div class="cell-name">
         <div class="cell-name-top">
+          ${profileRowIconHtml(p)}
           <button type="button" class="txt" data-action="detail" data-id="${p.id}" aria-haspopup="dialog" title="${esc(p.name)}">${esc(p.name)}</button>
           ${agentControlBadge(p)}
         </div>
