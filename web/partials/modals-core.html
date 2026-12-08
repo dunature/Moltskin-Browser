@@ -67,6 +67,13 @@
               </div>
               <span class="hint" id="fTotpHint">支持在窗口列表、窗口起始页实时生成 6 位动态码并一键填入。</span>
             </div>
+            <div class="field full">
+              <label for="fEmailProfile">关联接码邮箱窗口（收到邮件验证码自动读取填入）</label>
+              <select class="select" id="fEmailProfile">
+                <option value="">不绑定接码邮箱窗口</option>
+              </select>
+              <span class="hint">绑定已登录的 Gmail / Outlook / Proton / 企业邮箱窗口后，当网页弹出邮箱验证码输入框时会自动跨窗读码并拟人敲入。</span>
+            </div>
           </div>
         </details>
         <details class="editor-section" id="profileBrowser" name="profile-sections">
@@ -1350,4 +1357,28 @@
       </div>
     </div>
   </div>
+</dialog>
+
+<!-- 快捷绑定接码邮箱窗口弹窗 -->
+<dialog class="mask" id="quickEmailBindMask" aria-labelledby="quickEmailBindTitle">
+  <form class="modal" id="quickEmailBindForm" style="max-width:480px">
+    <div class="head">
+      <span id="quickEmailBindTitle">绑定接码邮箱窗口</span>
+      <button type="button" class="x" data-close="quickEmailBindMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <input type="hidden" id="qebTargetProfileId" value="">
+      <div class="muted" id="qebTargetLabel" style="font-size:12.5px"></div>
+      <div class="field">
+        <label for="qebEmailProfile">选择已登录的邮箱浏览器窗口</label>
+        <select class="select" id="qebEmailProfile"></select>
+        <span class="hint">支持 Gmail、Outlook、Proton、Yahoo 及企业邮箱窗口；收到邮件验证码时自动读取并填入当前窗口（休眠中的邮箱窗将静默唤醒读码后恢复休眠）。</span>
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" id="qebNewEmailWinBtn" style="margin-right:auto">+ 新建邮箱窗口</button>
+      <button type="button" class="btn" data-close="quickEmailBindMask">取消</button>
+      <button type="submit" class="btn primary">保存绑定</button>
+    </div>
+  </form>
 </dialog>

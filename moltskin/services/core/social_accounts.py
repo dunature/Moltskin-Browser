@@ -708,7 +708,7 @@ def auto_autofill_open_tabs(
     filled_any: list[str] = []
 
     with cdp.CDPBrowserSession(profile_dir, timeout=3.0) as session:
-        targets = session.list_pages()
+        targets = session.page_targets()
         candidates: list[tuple[str, dict[str, Any]]] = []
         for t in targets:
             url = str(t.get("url") or "")

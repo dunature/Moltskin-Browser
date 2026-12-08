@@ -317,40 +317,85 @@ def _resolve_profile_credentials(profile_id: str) -> tuple[str, str, str]:
 
 
 def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.Popen) -> None:
-    """Automatically fill login/password/2FA inputs whenever a login form appears in the window."""
-    from . import vault as secret_vault
+    """Automatically fill login/password/2FA inputs (and bound Email window OTP codes) whenever a login form appears."""
+    from . import email_otp, vault as secret_vault
 
     seen_keys: set[str] = set()
+    email_attempts: dict[str, int] = {}
+    filled_email_codes: set[str] = set()
     delays = [1.8, 2.2, 3.0, 4.0]
     step = 0
     while proc.poll() is None:
         wait_s = delays[step] if step < len(delays) else 4.5
         step += 1
         time.sleep(wait_s)
+        bound_email_pid = ""
         if proc.poll() is None:
             try:
                 (u, p, t), plat_map = secret_vault.resolve_profile_credentials_map(profile_id)
             except Exception:  # noqa: BLE001
                 u, p, t, plat_map = "", "", "", {}
+            try:
+                with db.session() as conn:
+                    erow = conn.execute("SELECT email_profile_id FROM profiles WHERE id=?", (profile_id,)).fetchone()
+                bound_email_pid = str((erow["email_profile_id"] if erow else "") or "").strip()
+            except Exception:  # noqa: BLE001
+                bound_email_pid = ""
         else:
             break
-        if not (u or p or t or plat_map):
+        if not (u or p or t or plat_map or bound_email_pid):
             if step >= len(delays):
                 time.sleep(5.5)
             continue
-        try:
-            filled = social_accounts.auto_autofill_open_tabs(
-                str(profile_dir),
-                username=u,
-                password=p,
-                totp_secret=t,
-                platform_credentials=plat_map,
-                seen_keys=seen_keys,
-            )
-            if filled:
-                db.log("profile.autofill", profile_id, {"filled": filled, "auto": True})
-        except Exception:  # noqa: BLE001
-            pass
+        filled: list[str] = []
+        if u or p or t or plat_map:
+            try:
+                filled = social_accounts.auto_autofill_open_tabs(
+                    str(profile_dir),
+                    username=u,
+                    password=p,
+                    totp_secret=t,
+                    platform_credentials=plat_map,
+                    seen_keys=seen_keys,
+                )
+                if filled:
+                    db.log("profile.autofill", profile_id, {"filled": filled, "auto": True})
+            except Exception:  # noqa: BLE001
+                pass
+
+        # Automatic Email OTP extraction & fill when an empty OTP box is waiting and totp wasn't just filled
+        if bound_email_pid and "totp" not in filled and proc.poll() is None:
+            try:
+                det = email_otp.detect_target_otp_field(profile_dir)
+                if det.get("found") and det.get("is_empty") and not det.get("user_typing"):
+                    cur_url = str(det.get("url") or "")
+                    matched_plat = social_accounts.match_platform_for_url(cur_url)
+                    has_local_totp = bool(
+                        (matched_plat and matched_plat in plat_map and plat_map[matched_plat][2])
+                        or (not plat_map and t)
+                    )
+                    if not has_local_totp or det.get("email_hint"):
+                        att_key = f"{det.get('target_id')}:{cur_url.split('?')[0][:140]}"
+                        tries = email_attempts.get(att_key, 0)
+                        if tries < 3:
+                            email_attempts[att_key] = tries + 1
+                            res = email_otp.autofill_email_otp_for_profile(
+                                profile_id,
+                                target_id=str(det.get("target_id") or ""),
+                                timeout_sec=5.0,
+                                fill_if_possible=False,
+                            )
+                            code_key = f"{att_key}:{res['code']}"
+                            if res.get("code") and code_key not in filled_email_codes:
+                                if email_otp.fill_otp_into_target(profile_dir, det, res["code"], submit=False):
+                                    filled_email_codes.add(code_key)
+                                    db.log(
+                                        "profile.email_otp_autofill",
+                                        profile_id,
+                                        {"email_profile_id": bound_email_pid, "auto": True},
+                                    )
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def launch(profile_id: str, actor: str = "local", *, background: bool = False) -> dict:

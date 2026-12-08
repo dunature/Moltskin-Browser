@@ -711,6 +711,7 @@ async function handleProfileAction(e) {
     return;
   }
   if (action === "copy-totp") return copyProfileTotp(id);
+  if (action === "autofill-email-otp") return window.autofillProfileEmailOtp(id);
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
   if (action === "stop") return stopProfile(id);
@@ -745,6 +746,8 @@ function openRowMenu(anchor, id) {
     <button data-cmd="detail" data-id="${id}">${icon("finger")}查看详情</button>
     ${hasCreds ? `<button data-cmd="autofill" data-id="${id}" ${running ? "" : "disabled"}>${icon("shield")}一键仿真填入账密/2FA</button>` : ""}
     ${p.has_totp ? `<button data-cmd="copy-totp" data-id="${id}">${icon("copy")}复制 2FA 动态码</button>` : ""}
+    ${p.email_profile_id ? `<button data-cmd="autofill-email-otp" data-id="${id}">${icon("at")}读取邮箱验证码并填入</button>` : ""}
+    <button data-cmd="quick-bind-email" data-id="${id}">${icon("at")}${p.email_profile_id ? "更换/解绑接码邮箱窗" : "绑定接码邮箱窗口"}</button>
     <button data-cmd="paste-human" data-id="${id}" ${running ? "" : "disabled"}>${icon("bolt")}仿真人工输入文本</button>
     <button data-cmd="warmup" data-id="${id}">${icon("cookie")}Cookie Robot 自动养号</button>
     ${running ? `<button data-cmd="hibernate" data-id="${id}">${icon("layers")}休眠省内存（保留标签页）</button>` : ""}
@@ -777,6 +780,8 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "quick-proxy") return openQuickProxyModal(id);
   if (cmd === "autofill") return autofillProfileLogin(id);
   if (cmd === "copy-totp") return copyProfileTotp(id);
+  if (cmd === "autofill-email-otp") return window.autofillProfileEmailOtp(id);
+  if (cmd === "quick-bind-email") return window.openQuickEmailBindModal(id);
   if (cmd === "paste-human") return openPasteHumanModal(id);
   if (cmd === "warmup") return openWarmupModal([id]);
   if (cmd === "hibernate" && typeof window.hibernateWindowById === "function") return window.hibernateWindowById(id);
@@ -1681,6 +1686,10 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   if ($("fTags")) $("fTags").value = (p?.tags || []).join(", ");
   $("fRemark").value = p?.remark || "";
   initSocialCredDrafts(p, credPlatform);
+  if ($("fEmailProfile") && typeof window.buildEmailProfileOptionsHtml === "function") {
+    $("fEmailProfile").innerHTML = window.buildEmailProfileOptionsHtml(id || "", p?.email_profile_id || "");
+    $("fEmailProfile").value = p?.email_profile_id || "";
+  }
   updateSocialSummary();
   $("fStartupPage").value = p?.startup_page || "default";
   $("fStartupUrls").value = (p?.startup_urls || []).join("\n");
@@ -1830,6 +1839,7 @@ $("confirmProfile").onclick = async () => {
     remark: $("fRemark").value.trim(),
     social_platform: $("fSocialPlatform").value,
     account_username: primaryDraft.username,
+    email_profile_id: $("fEmailProfile")?.value || null,
     tags: ($("fTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
   };
   if (primaryDraft.password) payload.account_password = primaryDraft.password;

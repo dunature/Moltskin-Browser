@@ -218,6 +218,31 @@ def autofill_profile_login(profile_id: str, payload: dict[str, Any] | None = Non
     return {"data": res}
 
 
+@router.post("/api/v1/profiles/{profile_id}/autofill-email-otp")
+def autofill_profile_email_otp(profile_id: str, payload: dict[str, Any] | None = None):
+    from ..core import email_otp, main as _main
+
+    _main.get_profile_row(profile_id)
+    body = payload or {}
+    try:
+        res = email_otp.autofill_email_otp_for_profile(
+            profile_id,
+            target_id=str(body.get("target_id") or ""),
+            submit=bool(body.get("submit", False)),
+            timeout_sec=float(body.get("timeout_sec") or 12.0),
+            fill_if_possible=bool(body.get("fill", True)),
+        )
+    except KeyError as exc:
+        raise HTTPException(404, detail={"code": "PROFILE_NOT_FOUND", "message": str(exc)}) from exc
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "EMAIL_NOT_BOUND", "message": str(exc)}) from exc
+    except LookupError as exc:
+        raise HTTPException(404, detail={"code": "EMAIL_OTP_NOT_FOUND", "message": str(exc)}) from exc
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+    return {"data": res}
+
+
 @router.post("/api/v1/profiles/{profile_id}/paste-human")
 def paste_human_profile(profile_id: str, payload: dict[str, Any]):
     directory = _running_chromium_dir(profile_id)

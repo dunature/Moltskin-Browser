@@ -122,6 +122,7 @@ class ProfileCreate(ChromiumWindowSettings):
     account_username: str = Field(default="", max_length=160)
     account_password: str = Field(default="", max_length=512)
     totp_secret: str = Field(default="", max_length=512)
+    email_profile_id: str | None = Field(default=None, max_length=80)
     platform_credentials: list[dict[str, Any]] | None = None
     name: str = Field(min_length=1, max_length=120)
     group_id: str | None = None
@@ -146,6 +147,7 @@ class ProfileUpdate(ChromiumWindowSettings):
     account_username: str | None = Field(default=None, max_length=160)
     account_password: str | None = Field(default=None, max_length=512)
     totp_secret: str | None = Field(default=None, max_length=512)
+    email_profile_id: str | None = Field(default=None, max_length=80)
     platform_credentials: list[dict[str, Any]] | None = None
     name: str | None = None
     group_id: str | None = None
@@ -246,6 +248,9 @@ def profile_query() -> str:
         SELECT p.*,
                g.name  AS group_name,
                COALESCE(pm.module, '') AS module_key,
+               ep.name AS email_profile_name,
+               ep.social_platform AS email_profile_platform,
+               ep.account_username AS email_profile_account,
                px.name AS proxy_name,
                px.exit_ip AS proxy_exit_ip,
                px.country AS proxy_country,
@@ -257,6 +262,7 @@ def profile_query() -> str:
         FROM profiles p
         LEFT JOIN groups g ON g.id = p.group_id
         LEFT JOIN profile_modules pm ON pm.profile_id = p.id
+        LEFT JOIN profiles ep ON ep.id = p.email_profile_id
         LEFT JOIN proxies px ON px.id = p.proxy_id
     """
 
@@ -380,6 +386,10 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "account_username": row["account_username"] if "account_username" in row.keys() else "",
         "has_account_password": has_all_pw,
         "has_totp": has_any_totp,
+        "email_profile_id": (row["email_profile_id"] if "email_profile_id" in row.keys() else None) or None,
+        "email_profile_name": (row["email_profile_name"] if "email_profile_name" in row.keys() else None) or "",
+        "email_profile_platform": (row["email_profile_platform"] if "email_profile_platform" in row.keys() else None) or "",
+        "email_profile_account": (row["email_profile_account"] if "email_profile_account" in row.keys() else None) or "",
         "platform_accounts": plat_accounts,
         "missing_password_platforms": missing_pw_plats,
         "cookie_robot_warmed_at": row["cookie_robot_warmed_at"] if "cookie_robot_warmed_at" in row.keys() else None,
@@ -471,6 +481,18 @@ def _set_profile_module(conn: sqlite3.Connection, profile_id: str, module: str) 
         "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
         (profile_id, module),
     )
+
+
+def _validate_bound_email_profile(conn: sqlite3.Connection, email_profile_id: str | None, *, self_id: str = "") -> str | None:
+    eid = (email_profile_id or "").strip() or None
+    if not eid:
+        return None
+    if self_id and eid == self_id:
+        raise HTTPException(422, detail={"code": "INVALID_EMAIL_PROFILE", "message": "不能将当前窗口绑定为自己的接码邮箱窗口"})
+    target = conn.execute("SELECT id FROM profiles WHERE id=?", (eid,)).fetchone()
+    if target is None:
+        raise HTTPException(422, detail={"code": "EMAIL_PROFILE_NOT_FOUND", "message": "绑定的接码邮箱窗口不存在"})
+    return eid
 
 
 def get_profile_row(profile_id: str) -> sqlite3.Row:
@@ -1225,6 +1247,7 @@ def create_profile(payload: NewProfile):
             _check_engine_options(effective.engine, effective.local_fonts, effective.fingerprint, effective)
             if effective.proxy_id:
                 _check_chromium_proxy(conn, effective.proxy_id)
+            bound_email_id = _validate_bound_email_profile(conn, effective.email_profile_id, self_id=profile_id)
             if limit > 0 and conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] >= limit:
                 raise HTTPException(409, detail={
                     "code": "PROFILE_LIMIT", "message": f"环境数量已达上限（{limit}），可在设置中调整",
@@ -1273,12 +1296,12 @@ def create_profile(payload: NewProfile):
                     "engine, chromium_version, local_fonts, media_capture, geolocation, "
                     "geolocation_latitude, geolocation_longitude, geolocation_accuracy, webrtc_policy, "
                     "startup_page, startup_urls, block_images, "
-                    "social_platform, account_username, account_password, totp_secret, "
+                    "social_platform, account_username, account_password, totp_secret, email_profile_id, "
                     "chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit, "
                     "chromium_hardware_concurrency, chromium_device_memory, "
                     "browser_language, browser_timezone, locale_auto, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
                     "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (profile_id, effective.name.strip(), effective.group_id or None, effective.proxy_id or None,
                      json.dumps(effective.tags, ensure_ascii=False), effective.remark,
                      "native",
@@ -1286,7 +1309,7 @@ def create_profile(payload: NewProfile):
                      ts, ts, "chromium", effective.chromium_version, effective.local_fonts, effective.media_capture, effective.geolocation,
                      effective.geolocation_latitude, effective.geolocation_longitude, float(effective.geolocation_accuracy or 0), effective_webrtc,
                      effective.startup_page, json.dumps(effective.startup_urls, ensure_ascii=False), int(effective.block_images),
-                     norm_plat, (effective.account_username or "").strip(), enc_acc_pwd, clean_totp,
+                     norm_plat, (effective.account_username or "").strip(), enc_acc_pwd, clean_totp, bound_email_id,
                      effective.chromium_js_heap_mb,
                      int(effective.chromium_mute_audio), effective.chromium_renderer_limit,
                      effective.chromium_hardware_concurrency, effective.chromium_device_memory,
@@ -1403,6 +1426,11 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             fields["totp_secret"] = encrypt(raw_totp) or ""
         else:
             fields["totp_secret"] = ""
+    if "email_profile_id" in provided:
+        with db.session() as conn:
+            fields["email_profile_id"] = _validate_bound_email_profile(
+                conn, provided["email_profile_id"], self_id=profile_id
+            )
     if "startup_urls" in provided and payload.startup_urls is not None:
         fields["startup_urls"] = json.dumps(payload.startup_urls, ensure_ascii=False)
     if "tags" in provided and payload.tags is not None:
