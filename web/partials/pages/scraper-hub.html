@@ -1,14 +1,10 @@
     <!-- ============ 数据采集工作台 1：网页数据采集（选窗口 + 说要干什么/新建模板 + 极简实时采集流水线） ============ -->
     <section class="page" id="page-scraper-hub" data-page="scraper-hub">
       <style>
-        @keyframes scrSpin { to { transform: rotate(360deg); } }
-        @keyframes scrSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-
         /* Composer grid & calm graphite template pills */
         .scr-comp-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 12px; }
         .scr-comp-row + .scr-comp-row { margin-top: 11px; }
         .scr-comp-lbl { font-size: 12.5px; font-weight: 550; color: var(--muted, #64748b); white-space: nowrap; }
-        .scr-tpl-pill-wrap { display: inline-flex; align-items: center; }
         .scr-tpl-pill {
           height: 27px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border, #e4e4e7);
           background: var(--panel, #fff); color: var(--muted, #52525b); font-size: 12px; font-weight: 500;
@@ -27,57 +23,6 @@
           background: transparent; color: var(--muted, #71717a); font-size: 12px; cursor: pointer; transition: all .15s ease;
         }
         .scr-tpl-add:hover { border-color: #a1a1aa; color: var(--text, #18181b); background: var(--panel-2, #fafafa); }
-
-        /* Minimalist Linear / Vercel pipeline monitor */
-        .scr-pipe-card { position: relative; padding: 0; overflow: hidden; margin-bottom: 14px; }
-        .scr-top-progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: transparent; overflow: hidden; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
-        .scr-pipe-card.is-running .scr-top-progress { opacity: 1; background: rgba(37, 99, 235, 0.12); }
-        .scr-top-progress::after {
-          content: ""; display: block; width: 40%; height: 100%;
-          background: linear-gradient(90deg, transparent, #2563eb, transparent);
-          animation: scrSlide 1.35s cubic-bezier(.4, 0, .2, 1) infinite;
-        }
-        .scr-pipe-head {
-          display: flex; align-items: center; justify-content: space-between; gap: 12px;
-          padding: 12px 18px; flex-wrap: wrap;
-        }
-        .scr-pipe-status { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
-        .scr-state-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #94a3b8; }
-        .scr-pipe-card.is-running .scr-state-ico { color: #2563eb; }
-        .scr-pipe-card.is-done .scr-state-ico { color: #16a34a; }
-        .scr-spin-svg { animation: scrSpin .85s linear infinite; }
-        .scr-goto-link {
-          display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px;
-          border-radius: 7px; border: 1px solid var(--border, #e4e4e7); background: var(--panel, #fff);
-          color: var(--text, #18181b); font-size: 12px; font-weight: 530; cursor: pointer;
-          transition: background .15s ease, border-color .15s ease; white-space: nowrap;
-        }
-        .scr-goto-link:hover { background: var(--panel-2, #f8fafc); border-color: #cbd5e1; }
-        .scr-goto-link .arr { transition: transform .15s ease; color: var(--muted, #71717a); }
-        .scr-goto-link:hover .arr { transform: translateX(2px); color: var(--text, #18181b); }
-
-        .scr-pipe-track {
-          display: flex; align-items: center; gap: 10px; padding: 9px 18px 10px;
-          border-top: 1px solid var(--border-soft, #f1f5f9); background: var(--panel-2, #fafafa);
-        }
-        .scr-stage {
-          display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
-          color: #a1a1aa; white-space: nowrap; transition: color .2s ease;
-        }
-        .scr-stage-ico { width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .scr-stage-dot { width: 5px; height: 5px; border-radius: 999px; background: #d4d4d8; }
-        .scr-stage.is-active { color: var(--text, #09090b); font-weight: 580; }
-        .scr-stage.is-done { color: #52525b; }
-        .scr-stage.is-done .scr-stage-ico { color: #16a34a; }
-        .scr-stage-line { flex: 1; height: 1px; background: #e4e4e7; min-width: 16px; transition: background .25s ease; }
-        .scr-stage-line.is-done { background: #cbd5e1; }
-
-        .scr-log-box {
-          padding: 9px 18px; border-top: 1px solid var(--border-soft, #f1f5f9);
-          background: var(--panel-2, #fafafa); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          font-size: 11.5px; color: #52525b; line-height: 1.65; max-height: 104px; overflow-y: auto;
-        }
-        .scr-log-ts { color: #a1a1aa; margin-right: 6px; }
       </style>
       <header class="page-head">
         <div class="page-title">
@@ -134,34 +79,6 @@
               <button class="btn small" type="button" id="scraperSaveTplCancelBtn" style="height:31px">取消</button>
             </div>
           </div>
-        </div>
-
-        <!-- 极简采集流水线状态条（Linear / Vercel 风格，无色块盒子） -->
-        <div class="card scr-pipe-card" id="scraperLiveProcessCard">
-          <div class="scr-top-progress"></div>
-          <div class="scr-pipe-head">
-            <div class="scr-pipe-status">
-              <span class="scr-state-ico" id="scrProcIcon">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"/></svg>
-              </span>
-              <strong id="scrProcTitle" style="font-size:13px;font-weight:580;color:var(--text)">准备就绪</strong>
-              <span class="muted" id="scrProcSep" style="font-size:12px">·</span>
-              <span class="muted" id="scrProcSub" style="font-size:12px">输入网址或选已开窗口点击「立即抓取」，完成后自动归档为可下载表格</span>
-            </div>
-            <button class="scr-goto-link" type="button" id="scrProcGotoResultsBtn" data-scr-goto="scraper-results">
-              <span>采集结果与导出</span><span class="arr">→</span>
-            </button>
-          </div>
-          <div class="scr-pipe-track" id="scrProcSteps">
-            <div class="scr-stage" data-step="1"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>唤醒窗口</span></div>
-            <div class="scr-stage-line" data-line="1"></div>
-            <div class="scr-stage" data-step="2"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>加载页面</span></div>
-            <div class="scr-stage-line" data-line="2"></div>
-            <div class="scr-stage" data-step="3"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>提取字段</span></div>
-            <div class="scr-stage-line" data-line="3"></div>
-            <div class="scr-stage" data-step="4"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>写入数据集</span></div>
-          </div>
-          <div class="scr-log-box" id="scrProcLogs" hidden></div>
         </div>
 
         <!-- 历史采集任务列表（精简） -->

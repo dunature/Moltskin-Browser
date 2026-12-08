@@ -522,95 +522,9 @@
       : "粘贴要抓取的网址（如 https://example.com），回车立即抓取…";
   }
 
-  const SCR_ICO_IDLE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"/></svg>`;
-  const SCR_ICO_SPIN = `<svg class="scr-spin-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
-  const SCR_ICO_CHECK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.8-5"/></svg>`;
-  const SCR_STAGE_SPIN = `<svg class="scr-spin-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.3" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
-  const SCR_STAGE_CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 9.6 17 19 7.5"/></svg>`;
-  const SCR_STAGE_DOT = `<span class="scr-stage-dot"></span>`;
-
-  const scraperProcLogs = [];
-  function pushScrProcLog(msg) {
-    const ts = new Date().toTimeString().slice(0, 8);
-    scraperProcLogs.push({ ts, msg });
-    if (scraperProcLogs.length > 20) scraperProcLogs.shift();
-    const box = $("scrProcLogs");
-    if (box) {
-      box.hidden = false;
-      box.innerHTML = scraperProcLogs
-        .map((l) => `<div><span class="scr-log-ts">${esc(l.ts)}</span>${esc(l.msg)}</div>`)
-        .join("");
-      box.scrollTop = box.scrollHeight;
-    }
-  }
-
-  function updateScraperProcessMonitor(mode, opts = {}) {
-    // mode: "idle" | "running" | "done"
-    const card = $("scraperLiveProcessCard");
-    const ico = $("scrProcIcon");
-    const title = $("scrProcTitle");
-    const sub = $("scrProcSub");
-    const step = Number(opts.step || 0);
-
-    if (card) {
-      card.classList.remove("is-running", "is-done");
-      if (mode === "running") card.classList.add("is-running");
-      else if (mode === "done") card.classList.add("is-done");
-    }
-    if (ico) {
-      ico.innerHTML = mode === "running" ? SCR_ICO_SPIN : mode === "done" ? SCR_ICO_CHECK : SCR_ICO_IDLE;
-    }
-    if (title) {
-      title.textContent = opts.title || (mode === "running" ? "正在采集" : mode === "done" ? "采集已完成" : "准备就绪");
-    }
-    if (sub && opts.sub !== undefined) {
-      sub.textContent = opts.sub;
-    }
-
-    document.querySelectorAll("#scrProcSteps .scr-stage").forEach((el) => {
-      const n = Number(el.dataset.step);
-      const icoWrap = el.querySelector(".scr-stage-ico");
-      el.classList.remove("is-active", "is-done");
-      if (mode === "done" || n < step) {
-        el.classList.add("is-done");
-        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_CHECK;
-      } else if (mode === "running" && n === step) {
-        el.classList.add("is-active");
-        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_SPIN;
-      } else {
-        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_DOT;
-      }
-    });
-    document.querySelectorAll("#scrProcSteps .scr-stage-line").forEach((line) => {
-      const n = Number(line.dataset.line);
-      line.classList.toggle("is-done", mode === "done" || n < step);
-    });
-  }
-
-  function syncScraperProcessFromDashboard() {
-    if (!scraperDash) return;
-    const jobs = scraperDash.jobs || [];
-    const running = jobs.find((j) => j.status === "running");
-    if (running) {
-      const pct = running.progress_total ? Math.max(15, Math.round((running.progress_done / running.progress_total) * 100)) : 35;
-      const step = pct < 30 ? 1 : pct < 60 ? 2 : pct < 90 ? 3 : 4;
-      updateScraperProcessMonitor("running", {
-        title: running.name,
-        sub: `进度 ${running.progress_done} / ${running.progress_total} · 已提取 ${running.record_count || 0} 条`,
-        step,
-      });
-      return;
-    }
-    const totalRecs = (scraperDash.records || []).length;
-    if (totalRecs > 0 && jobs.length > 0 && !scraperProcLogs.length) {
-      const latest = jobs[0];
-      updateScraperProcessMonitor("done", {
-        title: latest.name,
-        sub: `已归档 ${latest.record_count || totalRecs} 条数据`,
-        step: 4,
-      });
-    }
-  }
+  function pushScrProcLog() {}
+  function updateScraperProcessMonitor() {}
+  function syncScraperProcessFromDashboard() {}
 
   function renderScraperHubResults() {
     if (!scraperDash) return;
