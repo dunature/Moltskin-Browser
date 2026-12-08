@@ -439,32 +439,33 @@ async function autofillProfileLogin(id) {
 }
 
 const EMAIL_PLAT_KEYS = new Set(["gmail", "outlook", "protonmail", "yahoo", "email"]);
+const WEBMAIL_URL_RE = /(mail\.google\.com|outlook\.live\.com|outlook\.office|mail\.proton\.me|mail\.yahoo\.com|mail\.163\.com|mail\.126\.com|mail\.qq\.com|wx\.mail\.qq\.com|qiye\.aliyun\.com|mail\.zoho\.com|fastmail\.com)/i;
 
 function isEmailCandidateProfile(p) {
   if (!p) return false;
+  if (/^cli[-_\s]/i.test(String(p.name || ""))) return false;
   const plats = parseProfilePlatforms(p);
   if (plats.some((k) => EMAIL_PLAT_KEYS.has(k))) return true;
-  return /(gmail|outlook|hotmail|proton|yahoo|邮箱|mail)/i.test(`${p.name || ""} ${p.account_username || ""}`);
+  const urls = Array.isArray(p.startup_urls) ? p.startup_urls.join(" ") : "";
+  if (urls && WEBMAIL_URL_RE.test(urls)) return true;
+  return false;
 }
 
 window.buildEmailProfileOptionsHtml = function buildEmailProfileOptionsHtml(excludeId = "", selectedId = "") {
-  const candidates = (state.profiles || []).filter((p) => p.id !== excludeId);
-  const emailWins = [];
-  const otherWins = [];
-  for (const p of candidates) {
-    const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
-    const acct = p.account_username ? ` (${p.account_username})` : "";
-    const label = `${seq ? "#" + seq + " " : ""}${p.name}${acct}`;
-    const optHtml = `<option value="${esc(p.id)}" ${p.id === selectedId ? "selected" : ""}>${esc(label)}</option>`;
-    if (isEmailCandidateProfile(p)) emailWins.push(optHtml);
-    else otherWins.push(optHtml);
-  }
+  const emailWins = (state.profiles || [])
+    .filter((p) => p.id !== excludeId && isEmailCandidateProfile(p))
+    .map((p) => {
+      const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
+      const acct = p.account_username ? ` (${p.account_username})` : "";
+      const label = `${seq ? "#" + seq + " " : ""}${p.name}${acct}`;
+      return `<option value="${esc(p.id)}" ${p.id === selectedId ? "selected" : ""}>${esc(label)}</option>`;
+    });
+
   const chunks = [`<option value="">不绑定接码邮箱窗口</option>`];
   if (emailWins.length) {
-    chunks.push(`<optgroup label="邮箱窗口（推荐）">${emailWins.join("")}</optgroup>`);
-  }
-  if (otherWins.length) {
-    chunks.push(`<optgroup label="其他浏览器窗口">${otherWins.join("")}</optgroup>`);
+    chunks.push(...emailWins);
+  } else {
+    chunks.push(`<option value="" disabled>暂无邮箱窗口（请先点击「+ 新建邮箱窗口」创建 Gmail / Outlook / 企业邮箱窗）</option>`);
   }
   return chunks.join("");
 };
@@ -525,13 +526,17 @@ $("quickEmailBindForm")?.addEventListener("submit", async (e) => {
   }
 });
 
-$("qebNewEmailWinBtn")?.addEventListener("click", async () => {
+async function startNewEmailWindowFlow() {
   closeModal("quickEmailBindMask");
+  closeModal("profileMask");
   await openProfileModal(null, { section: "profileSocial", autoPreset: true });
   const gmailBtn = document.querySelector('#fSocialPlatformsGrid [data-plat="gmail"]');
   if (gmailBtn && !gmailBtn.classList.contains("active")) gmailBtn.click();
   if ($("fName") && !$("fName").value.trim()) $("fName").value = "Gmail · 接码邮箱窗";
-});
+}
+
+$("qebNewEmailWinBtn")?.addEventListener("click", startNewEmailWindowFlow);
+$("fNewEmailWinBtn")?.addEventListener("click", startNewEmailWindowFlow);
 
 /* 窗口一键排列 */
 if ($("arrangeWinBtn")) $("arrangeWinBtn").onclick = (e) => {

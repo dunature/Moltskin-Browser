@@ -69,10 +69,13 @@
             </div>
             <div class="field full">
               <label for="fEmailProfile">关联接码邮箱窗口（收到邮件验证码自动读取填入）</label>
-              <select class="select" id="fEmailProfile">
-                <option value="">不绑定接码邮箱窗口</option>
-              </select>
-              <span class="hint">绑定已登录的 Gmail / Outlook / Proton / 企业邮箱窗口后，当网页弹出邮箱验证码输入框时会自动跨窗读码并拟人敲入。</span>
+              <div class="field-row">
+                <select class="select" id="fEmailProfile" style="flex:1">
+                  <option value="">不绑定接码邮箱窗口</option>
+                </select>
+                <button class="btn small" type="button" id="fNewEmailWinBtn">+ 新建邮箱窗口</button>
+              </div>
+              <span class="hint">仅展示邮箱类型窗口（Gmail / Outlook / Proton / Yahoo / 企业邮箱）；当网页弹出邮箱验证码输入框时会自动跨窗读码并拟人敲入。</span>
             </div>
           </div>
         </details>

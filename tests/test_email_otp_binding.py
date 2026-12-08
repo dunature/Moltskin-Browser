@@ -84,6 +84,14 @@ def test_profile_email_window_binding_crud_and_validation(api):
     bad_bind = api.patch(f"/api/v1/profiles/{soc_win['id']}", json={"email_profile_id": "pf_nonexistent"})
     assert bad_bind.status_code == 422
 
+    # Non-email window (e.g. Reddit/Shopee) must be rejected with 422
+    non_mail_win = api.post(
+        "/api/v1/profiles",
+        json={"name": "Reddit · 社区号", "social_platform": "reddit"},
+    ).json()["data"]
+    non_mail_bind = api.patch(f"/api/v1/profiles/{soc_win['id']}", json={"email_profile_id": non_mail_win["id"]})
+    assert non_mail_bind.status_code == 422
+
     # Unbinding works cleanly
     unbound = api.patch(f"/api/v1/profiles/{soc_win['id']}", json={"email_profile_id": ""}).json()["data"]
     assert unbound["email_profile_id"] is None

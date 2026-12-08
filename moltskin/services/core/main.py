@@ -483,15 +483,50 @@ def _set_profile_module(conn: sqlite3.Connection, profile_id: str, module: str) 
     )
 
 
+_EMAIL_PLATFORM_IDS = frozenset({"gmail", "outlook", "protonmail", "yahoo", "email"})
+_WEBMAIL_URL_HINTS = (
+    "mail.google.com",
+    "outlook.live.com",
+    "outlook.office",
+    "mail.proton.me",
+    "mail.yahoo.com",
+    "mail.163.com",
+    "mail.126.com",
+    "mail.qq.com",
+    "wx.mail.qq.com",
+    "qiye.aliyun.com",
+    "mail.zoho.com",
+    "fastmail.com",
+)
+
+
+def _is_email_profile_row(row: sqlite3.Row) -> bool:
+    plats = set(social_accounts.parse_platforms(row["social_platform"] or ""))
+    if plats & _EMAIL_PLATFORM_IDS:
+        return True
+    raw_urls = (row["startup_urls"] or "").lower()
+    if any(h in raw_urls for h in _WEBMAIL_URL_HINTS):
+        return True
+    return False
+
+
 def _validate_bound_email_profile(conn: sqlite3.Connection, email_profile_id: str | None, *, self_id: str = "") -> str | None:
     eid = (email_profile_id or "").strip() or None
     if not eid:
         return None
     if self_id and eid == self_id:
         raise HTTPException(422, detail={"code": "INVALID_EMAIL_PROFILE", "message": "不能将当前窗口绑定为自己的接码邮箱窗口"})
-    target = conn.execute("SELECT id FROM profiles WHERE id=?", (eid,)).fetchone()
+    target = conn.execute("SELECT id, social_platform, startup_urls FROM profiles WHERE id=?", (eid,)).fetchone()
     if target is None:
         raise HTTPException(422, detail={"code": "EMAIL_PROFILE_NOT_FOUND", "message": "绑定的接码邮箱窗口不存在"})
+    if not _is_email_profile_row(target):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "NOT_AN_EMAIL_PROFILE",
+                "message": "只能绑定邮箱类型的窗口（Gmail / Outlook / Proton / Yahoo / 企业邮箱）",
+            },
+        )
     return eid
 
 
