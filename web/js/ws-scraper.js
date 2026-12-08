@@ -117,6 +117,16 @@
     company_or_poster: "公司/发布方",
     salary_or_budget: "薪资/预算",
     location: "地区",
+    points: "热度",
+    score: "评分",
+    comments: "评论",
+    author: "作者",
+    rank: "排名",
+    stars: "星标",
+    forks: "Fork",
+    language: "语言",
+    views: "浏览",
+    likes: "点赞",
   };
 
   function scraperJobStatusBadge(st) {
@@ -233,6 +243,70 @@
     }).join("");
   }
 
+  function formatScraperRecordCells(r) {
+    const d = r.data || {};
+    const emailVal = String(d.email || d["邮箱"] || "").split(",")[0].trim();
+    const shotFile = String(d.screenshot_file || d._screenshot_file || "").trim();
+    const hasMd = Boolean(d.markdown_body);
+    const rawUrl = String(r.source_url || d.url || "").trim();
+    let shortHost = rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      shortHost = u.hostname.replace(/^www\./, "") + (u.pathname && u.pathname !== "/" ? u.pathname.slice(0, 26) + (u.pathname.length > 26 ? "…" : "") : "");
+    } catch {}
+
+    const headlineKeys = ["title", "product_title", "topic_title", "company_name", "display_name", "role_or_title", "page_title", "handle"];
+    let headline = "";
+    let usedHeadlineKey = "";
+    for (const k of headlineKeys) {
+      const v = String(d[k] || "").trim();
+      if (v && v !== "—") {
+        headline = v;
+        usedHeadlineKey = k;
+        break;
+      }
+    }
+    if (!headline) headline = shortHost || rawUrl || "未命名记录";
+
+    const skipKeys = new Set([
+      "markdown_body", "screenshot_file", "_screenshot_file",
+      "url", "source_url", "action", usedHeadlineKey,
+    ]);
+    const chips = Object.entries(d)
+      .filter(([k, v]) => !k.startsWith("_") && !skipKeys.has(k) && v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "—")
+      .slice(0, 5)
+      .map(([k, v]) => {
+        const lbl = FIELD_LABELS_ZH[k] || k;
+        const val = String(v).trim().slice(0, 60);
+        return `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;background:var(--surface-2,#f8fafc);border:1px solid var(--border);font-size:11.5px;line-height:1.5;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(`${lbl}：${String(v)}`)}"><span style="color:var(--muted)">${esc(lbl)}</span><strong style="color:var(--text);font-weight:550;overflow:hidden;text-overflow:ellipsis">${esc(val)}</strong></span>`;
+      });
+    if (hasMd) {
+      chips.unshift(`<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:rgba(37,99,235,0.08);color:#2563eb;font-size:11.5px;font-weight:550">Markdown 全文</span>`);
+    }
+
+    const followedTag = r.exported_to_social
+      ? `<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,0.12);color:#059669;font-size:10.5px;font-weight:550;vertical-align:middle">已跟进</span>`
+      : "";
+    const metaSub = [
+      rawUrl ? `<a href="${esc(rawUrl)}" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none" title="${esc(rawUrl)}">${esc(shortHost)} ↗</a>` : "",
+      r.job_name ? esc(r.job_name) : "",
+      r.profile_name ? esc(r.profile_name) : "",
+    ].filter(Boolean).join(" · ");
+
+    return {
+      emailVal,
+      shotFile,
+      titleCell: `
+        <div style="font-weight:580;font-size:13px;color:var(--text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${esc(headline)}">
+          ${rawUrl ? `<a href="${esc(rawUrl)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(headline)}</a>` : esc(headline)}${followedTag}
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${metaSub}</div>`,
+      fieldsCell: chips.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">${chips.join("")}</div>`
+        : `<span class="muted" style="font-size:12px">—</span>`,
+    };
+  }
+
   function renderScraperResultsPage() {
     if (!scraperDash) return;
     const jobs = scraperDash.jobs || [];
@@ -257,46 +331,26 @@
     if (!tbody) return;
 
     if (!recs.length) {
-      tbody.innerHTML = `<tr><td colspan="5">
-        <div class="panel-empty-clean" style="padding:36px 20px">
+      tbody.innerHTML = `<tr><td colspan="4">
+        <div class="panel-empty-clean" style="padding:40px 20px">
           <span class="empty-badge"><svg class="i"><use href="#i-export"/></svg></span>
           <strong>当前暂无采集结果</strong>
-          <span>在「网页数据采集」中按网址、按关键词搜索或 AI 提取后，所有结果都会汇总在这里支持导出 Excel 与 Markdown</span>
+          <span>在「网页数据采集」中抓取内容后，所有结构化结果都会汇总在这里，支持筛选与一键导出</span>
         </div>
       </td></tr>`;
       return;
     }
 
     tbody.innerHTML = recs.map((r) => {
-      const d = r.data || {};
-      const emailVal = String(d.email || d["邮箱"] || "").trim();
-      const shotFile = String(d.screenshot_file || "").trim();
-      const hasMd = Boolean(d.markdown_body);
-      const kvPairs = Object.entries(d)
-        .filter(([k, v]) => k !== "markdown_body" && k !== "screenshot_file" && v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "—")
-        .slice(0, 5)
-        .map(([k, v]) => {
-          const lbl = FIELD_LABELS_ZH[k] || k;
-          return `<span style="margin-right:10px;display:inline-block"><strong style="color:var(--text);font-weight:580">${esc(lbl)}：</strong>${esc(String(v).slice(0, 72))}</span>`;
-        })
-        .join("");
-      const extraPills = [
-        hasMd ? '<span class="ops-badge accent" style="margin-right:6px">含 Markdown 全文</span>' : "",
-      ].join("");
+      const f = formatScraperRecordCells(r);
       return `<tr>
-        <td><input type="checkbox" class="scr-rec-cb" value="${esc(r.id)}" ${r.exported_to_social ? "" : "checked"}></td>
-        <td>
-          <div style="font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><a href="${esc(r.source_url)}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none" title="${esc(r.source_url)}">${esc(r.source_url)}</a></div>
-          <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.job_name || "")}${r.profile_name ? ` · ${esc(r.profile_name)}` : ""}</div>
-        </td>
-        <td style="font-size:12px;color:var(--muted);line-height:1.55;word-break:break-word">${extraPills}${kvPairs || "—"}</td>
-        <td class="nowrap">
-          ${r.exported_to_social ? '<span class="ops-badge ok">已转跟进</span>' : '<span class="ops-badge">未跟进</span>'}
-        </td>
-        <td style="text-align:right;white-space:nowrap"><div class="action-cell" style="justify-content:flex-end;gap:4px">
-          ${shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(shotFile)}">看截图</button>` : ""}
-          ${emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(emailVal)}" title="复制邮箱 ${esc(emailVal)}">复制邮箱</button>` : ""}
-          ${!r.exported_to_social ? `<button class="btn small" type="button" data-scr-push-one="${esc(r.id)}">去跟进</button>` : ""}
+        <td style="vertical-align:top;padding-top:14px"><input type="checkbox" class="scr-rec-cb" value="${esc(r.id)}"></td>
+        <td style="vertical-align:top;padding:12px 12px">${f.titleCell}</td>
+        <td style="vertical-align:top;padding:12px 12px">${f.fieldsCell}</td>
+        <td style="text-align:right;white-space:nowrap;vertical-align:top;padding-top:11px"><div class="action-cell" style="justify-content:flex-end;gap:4px">
+          ${f.shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(f.shotFile)}">截图</button>` : ""}
+          ${f.emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(f.emailVal)}" title="复制邮箱 ${esc(f.emailVal)}">复制邮箱</button>` : ""}
+          ${!r.exported_to_social ? `<button class="btn small" type="button" data-scr-push-one="${esc(r.id)}">跟进</button>` : ""}
           <button class="icon-btn danger" type="button" data-scr-del-rec="${esc(r.id)}" title="删除此条记录" aria-label="删除记录">${icon("trash")}</button>
         </div></td>
       </tr>`;
@@ -451,29 +505,14 @@
       return;
     }
     tbody.innerHTML = recs.map((r) => {
-      const dataObj = r.data || {};
-      const shotFile = dataObj._screenshot_file || "";
-      const hasMd = Boolean(dataObj.markdown_body);
-      const emailVal = String(dataObj.email || dataObj["邮箱"] || "").split(",")[0].trim();
-      const kvPairs = Object.entries(dataObj)
-        .filter(([k, v]) => !k.startsWith("_") && k !== "markdown_body" && v !== null && v !== undefined && String(v).trim() !== "")
-        .slice(0, 6)
-        .map(([k, v]) => {
-          const lbl = FIELD_LABELS_ZH[k] || k;
-          return `<span style="margin-right:10px;display:inline-block"><strong style="color:var(--text);font-weight:580">${esc(lbl)}：</strong>${esc(String(v).slice(0, 80))}</span>`;
-        })
-        .join("");
-      const extraPills = hasMd ? '<span class="ops-badge accent" style="margin-right:6px">含 Markdown</span>' : "";
+      const f = formatScraperRecordCells(r);
       return `<tr>
-        <td>
-          <div style="font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><a href="${esc(r.source_url)}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none" title="${esc(r.source_url)}">${esc(r.source_url)}</a></div>
-          <div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.job_name || "")}${r.profile_name ? ` · ${esc(r.profile_name)}` : ""}</div>
-        </td>
-        <td style="font-size:12px;color:var(--muted);line-height:1.55;word-break:break-word">${extraPills}${kvPairs || "—"}</td>
-        <td class="nowrap">${r.exported_to_social ? '<span class="ops-badge ok">已跟进</span>' : '<span class="ops-badge">已入库</span>'}</td>
-        <td style="text-align:right;white-space:nowrap"><div class="action-cell" style="justify-content:flex-end;gap:4px">
-          ${shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(shotFile)}">看截图</button>` : ""}
-          ${emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(emailVal)}" title="复制邮箱 ${esc(emailVal)}">复制邮箱</button>` : ""}
+        <td style="vertical-align:top;padding:12px 12px">${f.titleCell}</td>
+        <td style="vertical-align:top;padding:12px 12px">${f.fieldsCell}</td>
+        <td class="nowrap" style="vertical-align:top;padding-top:14px">${r.exported_to_social ? '<span class="ops-badge ok">已跟进</span>' : '<span class="ops-badge">已入库</span>'}</td>
+        <td style="text-align:right;white-space:nowrap;vertical-align:top;padding-top:11px"><div class="action-cell" style="justify-content:flex-end;gap:4px">
+          ${f.shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(f.shotFile)}">截图</button>` : ""}
+          ${f.emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(f.emailVal)}" title="复制邮箱 ${esc(f.emailVal)}">复制邮箱</button>` : ""}
           <button class="icon-btn danger" type="button" data-scr-del-rec="${esc(r.id)}" title="删除此条记录" aria-label="删除记录">${icon("trash")}</button>
         </div></td>
       </tr>`;
