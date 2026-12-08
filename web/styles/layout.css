@@ -612,7 +612,19 @@ button.wmp-tpl-card.is-add .wmp-tpl-ico .i { width: 13.5px; height: 13.5px; }
 .cal-item.type-post { border-left-color: var(--accent); }
 .cal-item.type-warmup { border-left-color: #0d9488; }
 .cal-item.type-inspect { border-left-color: #6366f1; }
+.cal-item.st-failed { border-left-color: var(--err); }
+.cal-item.st-pending { border-left-color: #d97706; }
+.cal-item.st-paused { border-left-color: #94a3b8; opacity: .68; }
 .cal-item.done { opacity: .62; }
+.cal-alert-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 9px 13px; border-radius: 8px;
+  border: 1px solid var(--border); border-left: 3px solid #d97706; background: var(--panel);
+  font-size: 12.5px; color: var(--text);
+}
+.cal-alert-strip.is-danger { border-left-color: var(--err); }
+.cal-alert-strip[hidden] { display: none !important; }
+.cal-alert-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cal-item-time { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 10px; color: var(--muted); flex: none; }
 .cal-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; }
 .cal-item-media-tag {

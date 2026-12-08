@@ -659,3 +659,104 @@ def test_customizable_schedules_permissions_and_actions(api, monkeypatch):
     # `once` schedule auto-disables after firing once
     refreshed = next(s for s in api.get("/api/v1/schedules").json()["data"] if s["id"] == once_sch["id"])
     assert refreshed["enabled"] is False
+
+
+def test_calendar_circuit_breaker_emergency_pause_evidence_and_notifications(api, monkeypatch):
+    import base64 as _b64
+    from moltskin.services.core import cdp, launcher, security, social_ops, social_publishers
+
+    # 1. Verify multi-platform Webhook payload formatting (Feishu, DingTalk, WeCom, Slack, Discord, Generic)
+    assert social_ops.format_webhook_payload("https://open.feishu.cn/open-apis/bot/v2/hook/abc", "T", "M")["msg_type"] == "text"
+    assert social_ops.format_webhook_payload("https://oapi.dingtalk.com/robot/send?access_token=1", "T", "M")["msgtype"] == "text"
+    assert social_ops.format_webhook_payload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1", "T", "M")["msgtype"] == "text"
+    assert "text" in social_ops.format_webhook_payload("https://hooks.slack.com/services/T/B/X", "T", "M")
+    assert "content" in social_ops.format_webhook_payload("https://discord.com/api/webhooks/1/2", "T", "M")
+    assert social_ops.format_webhook_payload("https://example.com/hook", "T", "M")["event"] == "moltskin.social_calendar"
+
+    # Configure webhook notification setting via PUT /api/v1/settings
+    webhook_sent_payloads: list[dict] = []
+    monkeypatch.setattr(
+        social_ops,
+        "_post_webhook_notification",
+        lambda url, payload: (webhook_sent_payloads.append({"url": url, "payload": payload}) or (True, "HTTP 200")),
+    )
+    api.put(
+        "/api/v1/settings",
+        json={
+            "social_notify_desktop": True,
+            "social_notify_on_success": False,
+            "social_notify_webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/demo",
+        },
+    )
+    test_notif = api.post("/api/v1/social-ops/notifications/test", json={}).json()["data"]
+    assert test_notif["webhook_sent"] is True
+    assert len(webhook_sent_payloads) == 1
+
+    # 2. Schedule 3 posts on the same account; when post #1 hits login_required/CAPTCHA, posts #2 & #3 auto-pause!
+    win = api.post(
+        "/api/v1/profiles",
+        json={"name": "XHS Brand Matrix", "social_platform": "xiaohongshu", "account_username": "@xhs_brand"},
+    ).json()["data"]
+    tasks = api.post(
+        "/api/v1/social-ops/calendar/batch",
+        json={
+            "profile_id": win["id"],
+            "platform": "Xiaohongshu",
+            "start_at": "2026-12-18T10:00",
+            "interval_minutes": 180,
+            "items": [
+                {"title": "Note 1", "content_body": "Body 1"},
+                {"title": "Note 2", "content_body": "Body 2"},
+                {"title": "Note 3", "content_body": "Body 3"},
+            ],
+        },
+    ).json()["data"]["tasks"]
+    assert len(tasks) == 3
+
+    png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    monkeypatch.setattr(launcher, "launch", lambda *a, **kw: {"session_id": "s_cb"})
+    monkeypatch.setattr(cdp, "screenshot", lambda *a, **kw: {"data_base64": png_b64, "format": "png"})
+    monkeypatch.setattr(
+        social_publishers,
+        "publish_to_platform",
+        lambda *a, **kw: social_publishers.PublishResult(
+            platform="Xiaohongshu",
+            studio_url="https://creator.xiaohongshu.com/publish/publish",
+            captcha_blocked=True,
+            warning="检测到滑块验证码",
+        ),
+    )
+
+    run_res = api.post(f"/api/v1/social-ops/calendar/{tasks[0]['id']}/run", json={}).json()["data"]
+    assert run_res["status"] == "failed"
+    assert "自动熔断同账号 2 条待发排期" in run_res["summary"]
+    assert run_res["evidence_screenshot"].startswith("ev_")
+    assert len(webhook_sent_payloads) == 2  # failure webhook fired automatically
+
+    # Evidence screenshot serves with ?token= query auth and rejects unauthenticated requests
+    raw_client = TestClient(main.app)
+    assert raw_client.get(run_res["evidence_url"]).status_code == 401
+    ev_resp = raw_client.get(f"{run_res['evidence_url']}?token={security.get_token()}")
+    assert ev_resp.status_code == 200
+    assert ev_resp.content == _b64.b64decode(png_b64)
+
+    # Verify remaining 2 tasks were paused by circuit breaker, then resume them via API
+    cal_after = api.get("/api/v1/social-ops/calendar?domain=social&month=2026-12").json()["data"]
+    by_id = {t["id"]: t for t in cal_after}
+    assert by_id[tasks[1]["id"]]["status"] == "cancelled"
+    assert "[自动熔断]" in by_id[tasks[1]["id"]]["result_summary"]
+    assert by_id[tasks[2]["id"]]["status"] == "cancelled"
+
+    resumed = api.post("/api/v1/social-ops/calendar/resume-paused", json={}).json()["data"]
+    assert resumed["resumed_count"] == 2
+
+    # 3. Verify manual Emergency Pause ("发错了，一键叫停待发") and Post Recall Manager ("去删帖/管理")
+    paused = api.post("/api/v1/social-ops/calendar/emergency-pause", json={}).json()["data"]
+    assert paused["paused_count"] == 2
+
+    navigated_urls: list[str] = []
+    monkeypatch.setattr(cdp, "navigate", lambda _d, u, **kw: (navigated_urls.append(u) or {"ok": True}))
+    mgr = api.post(f"/api/v1/social-ops/calendar/{tasks[0]['id']}/open-manage", json={}).json()["data"]
+    assert mgr["opened"] is True
+    assert mgr["manage_url"] == "https://creator.xiaohongshu.com/new/note-manager"
+    assert navigated_urls[-1] == "https://creator.xiaohongshu.com/new/note-manager"

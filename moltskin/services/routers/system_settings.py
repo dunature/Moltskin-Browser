@@ -503,6 +503,9 @@ def get_settings():
         if row["key"] != side_agent.SETTING_API_KEY and not row["key"].startswith("agent_")
     }
     data.setdefault("background_resident", True)
+    data.setdefault("social_notify_desktop", True)
+    data.setdefault("social_notify_on_success", False)
+    data.setdefault("social_notify_webhook_url", "")
     data["data_dir"] = str(config.DATA_DIR)
     return {"data": data}
 

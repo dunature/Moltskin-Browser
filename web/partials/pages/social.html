@@ -16,11 +16,14 @@
             <button class="toolgroup-btn icon-only" type="button" id="calNextMonthBtn" aria-label="下个月"><svg class="i"><use href="#i-right"/></svg></button>
             <button class="toolgroup-btn" type="button" id="calTodayBtn">本月</button>
           </div>
+          <button class="btn" type="button" id="calNotifyBtn" title="配置发帖异常通知与熔断兜底"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>通知与兜底</button>
+          <button class="btn" type="button" id="calEmergencyPauseBtn" title="发错了或需紧急止损时，一键暂停当前所有待发排期" hidden><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>紧急暂停待发</button>
           <button class="btn" type="button" id="calBatchImportBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>批量拖入素材</button>
           <button class="btn primary" type="button" id="calCreateTaskBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新建定时发帖</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
+        <div id="calAlertBanner" class="cal-alert-strip" hidden></div>
         <div id="calMonthWrap" class="cal-board">
           <div class="cal-weekdays">
             <div>周一</div><div>周二</div><div>周三</div><div>周四</div><div>周五</div><div>周六</div><div>周日</div>

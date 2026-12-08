@@ -284,6 +284,7 @@ CREATE TABLE IF NOT EXISTS ops_calendar_tasks (
                        CHECK (status IN ('draft','pending_approval','scheduled','running','completed','failed','cancelled')),
   last_run_at        TEXT,
   result_summary     TEXT NOT NULL DEFAULT '',
+  evidence_screenshot TEXT NOT NULL DEFAULT '',
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL
 );
@@ -850,7 +851,10 @@ DEFAULT_STARTER_ECOMMERCE_PROFILES: tuple[dict[str, Any], ...] = (
 
 
 PROFILE_MODULES: tuple[str, ...] = ("social", "ai_web", "ecommerce", "scraper")
-_MODULE_SOCIAL = {"x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest"}
+_MODULE_SOCIAL = {
+    "x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord",
+    "linkedin", "telegram", "pinterest", "xiaohongshu", "douyin", "bilibili", "threads",
+}
 _MODULE_AI = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
 _MODULE_SHOP = {"amazon", "tiktok_shop", "shopify", "shopee", "temu", "ebay", "etsy", "walmart"}
 
@@ -1740,6 +1744,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     cal_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ops_calendar_tasks)")}
     if cal_cols and "publish_mode" not in cal_cols:
         conn.execute("ALTER TABLE ops_calendar_tasks ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'auto'")
+    if cal_cols and "evidence_screenshot" not in cal_cols:
+        conn.execute("ALTER TABLE ops_calendar_tasks ADD COLUMN evidence_screenshot TEXT NOT NULL DEFAULT ''")
 
     if "locale_auto" not in columns:
         # Preserve manual overrides on pre-existing profiles whose timezone was set without matching their proxy.

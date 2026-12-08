@@ -54,6 +54,22 @@ PLATFORM_HOME_URLS: dict[str, str] = {
     "Pinterest": "https://www.pinterest.com/",
 }
 
+# Post-publish content management URLs for quick recall / delete when an operator spots a mistake
+PLATFORM_MANAGE_POSTS_URLS: dict[str, str] = {
+    "TikTok": "https://www.tiktok.com/tiktokstudio/content",
+    "X": "https://x.com/home",
+    "Instagram": "https://www.instagram.com/",
+    "YouTube": "https://studio.youtube.com/",
+    "Xiaohongshu": "https://creator.xiaohongshu.com/new/note-manager",
+    "Douyin": "https://creator.douyin.com/creator-micro/content/manage",
+    "Bilibili": "https://member.bilibili.com/platform/upload-manager/article",
+    "Threads": "https://www.threads.net/",
+    "Reddit": "https://www.reddit.com/user/me/submitted/",
+    "LinkedIn": "https://www.linkedin.com/in/me/recent-activity/all/",
+    "Facebook": "https://business.facebook.com/latest/posts/published_posts",
+    "Pinterest": "https://www.pinterest.com/",
+}
+
 # Friendly aliases so Chinese / lowercase / shorthand names resolve cleanly
 _PLATFORM_ALIASES: dict[str, str] = {
     "tiktok": "TikTok",
@@ -106,6 +122,7 @@ class PublishResult:
     studio_url: str
     publish_mode: str = "auto"
     login_required: bool = False
+    captcha_blocked: bool = False
     uploaded_count: int = 0
     title_filled: bool = False
     body_filled: bool = False
@@ -117,6 +134,8 @@ class PublishResult:
     def summary(self) -> str:
         if self.login_required:
             return f"{self.platform} 登录态已失效，请先在窗口内重新登录（{self.studio_url}）"
+        if self.captcha_blocked:
+            return f"{self.platform} 触发人机验证（{self.warning or '请人工完成验证'}），窗口已保留并熔断后续排期"
         done_parts: list[str] = []
         if self.uploaded_count:
             done_parts.append(f"上传 {self.uploaded_count} 个素材")
@@ -131,19 +150,25 @@ class PublishResult:
             if self.publish_mode == "draft":
                 tail = "（草稿模式 · 窗口已保留待人工确认）"
             elif not self.published:
-                tail = f"（未找到发布按钮，窗口已保留待确认{f'：{self.warning}' if self.warning else ''}）"
+                tail = f"（{self.warning or '未确认发布成功'}，窗口已保留待人工确认）"
             return f"{self.platform}：{'、'.join(done_parts)}{tail}"
         if self.warning:
             return f"{self.platform} 发布页已打开，但未完成自动填充：{self.warning}"
         return f"已就绪 {self.platform} 创作者发布页（{self.studio_url}）"
 
 
+def _unwrap_cdp_eval(raw: Any) -> Any:
+    if isinstance(raw, dict):
+        if "result" in raw:
+            return raw["result"]
+        if "value" in raw:
+            return raw["value"]
+    return raw
+
+
 def _eval_js(profile_dir: Path, expr: str) -> Any:
     try:
-        res = cdp.evaluate(profile_dir, expr)
-        if isinstance(res, dict) and "value" in res:
-            return res["value"]
-        return res
+        return _unwrap_cdp_eval(cdp.evaluate(profile_dir, expr))
     except Exception:  # noqa: BLE001
         return None
 
@@ -157,16 +182,46 @@ def _check_login_required(profile_dir: Path) -> bool:
     url = _current_url(profile_dir).lower()
     if any(hint in url for hint in _LOGIN_URL_HINTS):
         return True
-    # Check if page has a prominent password input and no contenteditable / file input
     res = _eval_js(
         profile_dir,
         """(() => {
           const hasPwd = !!document.querySelector("input[type='password']");
           const hasEditor = !!document.querySelector("[contenteditable='true'], textarea, input[type='file']");
-          return hasPwd && !hasEditor;
+          return Boolean(hasPwd && !hasEditor);
         })()""",
     )
-    return bool(res)
+    return res is True
+
+
+def _detect_post_publish_blocker(profile_dir: Path) -> tuple[bool, str]:
+    """Inspect the live DOM right after clicking Publish for CAPTCHA or explicit error banners."""
+    info = _eval_js(
+        profile_dir,
+        """(() => {
+          const captchaEl = document.querySelector(
+            "iframe[src*='captcha' i], iframe[src*='turnstile' i], .geetest_panel, [id*='captcha' i], .secsdk-captcha-drag-wrapper"
+          );
+          if (captchaEl) {
+            const r = captchaEl.getBoundingClientRect();
+            if (r.width > 20 && r.height > 20) return { captcha: true, msg: "检测到验证码弹窗" };
+          }
+          const errNodes = document.querySelectorAll(
+            "[role='alert'], .ant-message-error, .el-message--error, .toast-error, [data-e2e='upload-error']"
+          );
+          for (const el of errNodes) {
+            const r = el.getBoundingClientRect();
+            if (r.width < 10 || r.height < 10) continue;
+            const t = (el.innerText || el.textContent || "").trim();
+            if (/(失败|错误|异常|验证码|上限|违规|failed|error|limit|invalid|something went wrong)/i.test(t)) {
+              return { captcha: /(验证码|人机|captcha|verify)/i.test(t), msg: t.slice(0, 80) };
+            }
+          }
+          return null;
+        })()""",
+    )
+    if isinstance(info, dict) and info.get("msg"):
+        return bool(info.get("captcha")), str(info["msg"])
+    return False, ""
 
 
 def _wait_any_selector(profile_dir: Path, selectors: tuple[str, ...] | list[str], timeout: float = 8.0) -> str | None:
@@ -182,8 +237,7 @@ def _wait_any_selector(profile_dir: Path, selectors: tuple[str, ...] | list[str]
     }})()"""
     while time.time() < deadline:
         try:
-            raw = cdp.evaluate(profile_dir, js)
-            found = raw["value"] if isinstance(raw, dict) and "value" in raw else raw
+            found = _unwrap_cdp_eval(cdp.evaluate(profile_dir, js))
         except Exception:  # noqa: BLE001
             return None
         if isinstance(found, str) and found:
@@ -192,17 +246,44 @@ def _wait_any_selector(profile_dir: Path, selectors: tuple[str, ...] | list[str]
     return None
 
 
+def _is_selector_enabled(profile_dir: Path, selector: str) -> bool | None:
+    """Return True if selector exists & is enabled, False if missing/disabled, or None if CDP evaluate unavailable."""
+    sel_json = json.dumps(selector)
+    try:
+        raw = cdp.evaluate(
+            profile_dir,
+            f"""(() => {{
+              const el = document.querySelector({sel_json});
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              if (r.width < 4 || r.height < 4) return false;
+              if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+              const cls = String(el.className || '');
+              if (/\\b(is-disabled|disabled)\\b/i.test(cls)) return false;
+              return true;
+            }})()""",
+        )
+        return bool(_unwrap_cdp_eval(raw))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _click_first(
     profile_dir: Path,
     selectors: tuple[str, ...] = (),
     texts: tuple[str, ...] = (),
     *,
     timeout: float = 4.0,
+    require_enabled: bool = True,
 ) -> bool:
-    """Try clicking the first matching CSS selector, then fallback to visible button text match."""
+    """Click the first enabled CSS selector (waiting for upload/transcode enablement), else visible text match."""
     deadline = time.time() + max(0.5, timeout)
     while time.time() < deadline:
         for sel in selectors:
+            if require_enabled:
+                enabled = _is_selector_enabled(profile_dir, sel)
+                if enabled is False:
+                    continue
             try:
                 cdp.click(profile_dir, selector=sel, humanize_input=True)
                 return True
@@ -216,13 +297,15 @@ def _click_first(
                     f"""(() => {{
                       const wants = {texts_json};
                       const nodes = Array.from(document.querySelectorAll(
-                        "button, [role='button'], a[role='button'], div[role='button'], ytcp-button"
+                        "button, [role='button'], [role='tab'], a[role='button'], div[role='button'], ytcp-button, .creator-tab, [class*='tab-item']"
                       ));
                       for (const want of wants) {{
                         for (const el of nodes) {{
                           const r = el.getBoundingClientRect();
                           if (r.width < 8 || r.height < 8) continue;
                           if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+                          const cls = String(el.className || '');
+                          if (/\\b(is-disabled|disabled)\\b/i.test(cls)) continue;
                           const txt = (el.innerText || el.textContent || el.getAttribute('aria-label') || '').trim().toLowerCase();
                           if (txt === want || (want.length >= 2 && txt.startsWith(want) && txt.length <= want.length + 10)) {{
                             el.scrollIntoView({{block: 'center'}});
@@ -234,7 +317,7 @@ def _click_first(
                       return false;
                     }})()""",
                 )
-                clicked = raw["value"] if isinstance(raw, dict) and "value" in raw else raw
+                clicked = bool(_unwrap_cdp_eval(raw))
             except Exception:  # noqa: BLE001
                 return False
             if clicked:
@@ -319,9 +402,17 @@ def publish_to_platform(
     pdir = Path(profile_dir)
     plat = normalize_platform(platform)
     mode = "draft" if str(publish_mode).lower() == "draft" else "auto"
-    files = list(local_files or [])
+    files = [f for f in (local_files or []) if Path(f).is_file()]
+    missing_files = [f for f in (local_files or []) if not Path(f).is_file()]
     studio_url = (target_url or "").strip() or PLATFORM_STUDIO_URLS.get(plat, "https://x.com/compose/post")
     result = PublishResult(platform=plat, studio_url=studio_url, publish_mode=mode)
+
+    if missing_files and not files:
+        result.warning = f"本地素材文件不存在或已被移动（{Path(missing_files[0]).name}），已拦截空发帖"
+        return result
+    if not files and not (title or "").strip() and not (body or "").strip():
+        result.warning = "正文与素材均为空，已自动拦截防误发空白内容"
+        return result
 
     cdp.navigate(pdir, studio_url, wait_until="domcontentloaded", timeout=22.0)
     time.sleep(1.5)
@@ -360,6 +451,17 @@ def publish_to_platform(
         _publish_pinterest(pdir, result, title=title, body=body, files=files, auto=auto)
     else:
         _publish_generic(pdir, result, title=title, body=body, files=files, auto=auto)
+
+    if auto and result.published:
+        time.sleep(1.0)
+        is_cap, err_msg = _detect_post_publish_blocker(pdir)
+        if is_cap:
+            result.captcha_blocked = True
+            result.published = False
+            result.warning = err_msg
+        elif err_msg:
+            result.published = False
+            result.warning = f"平台返回异常提示：{err_msg}"
 
     return result
 
@@ -405,7 +507,7 @@ def _publish_tiktok(pdir: Path, res: PublishResult, *, title: str, body: str, fi
             pdir,
             ("button[data-e2e='post_video_button']", "button[data-e2e='post-btn']"),
             ("post", "发布"),
-            timeout=8.0,
+            timeout=25.0,
         )
 
 
@@ -468,7 +570,7 @@ def _publish_instagram(pdir: Path, res: PublishResult, *, title: str, body: str,
 def _publish_xiaohongshu(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
     t, b = _compose_caption(title, body, separate_title=True)
     if files and not _has_video(files):
-        _click_first(pdir, (".creator-tab",), ("上传图文", "图文"), timeout=3.5)
+        _click_first(pdir, (), ("上传图文", "发布图文", "图文"), timeout=3.5)
         time.sleep(0.6)
     if files:
         res.uploaded_count = _upload_files(pdir, files, ("input.upload-input", "input[type='file']"), wait_after=3.0)
@@ -490,7 +592,7 @@ def _publish_xiaohongshu(pdir: Path, res: PublishResult, *, title: str, body: st
         )
     if auto and (res.uploaded_count or res.title_filled or res.body_filled):
         time.sleep(1.0)
-        res.published = _click_first(pdir, ("button.publishBtn", ".publishBtn"), ("发布", "发布笔记"), timeout=6.0)
+        res.published = _click_first(pdir, ("button.publishBtn", ".publishBtn"), ("发布", "发布笔记"), timeout=20.0)
 
 
 def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
@@ -518,7 +620,7 @@ def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, fi
         )
     if auto and (res.uploaded_count or res.body_filled):
         time.sleep(1.2)
-        res.published = _click_first(pdir, ("button.button--1SZwR",), ("发布",), timeout=6.0)
+        res.published = _click_first(pdir, ("button.button--1SZwR",), ("发布",), timeout=25.0)
 
 
 def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
@@ -531,7 +633,7 @@ def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, 
         res.body_filled = _fill_first(pdir, (".ql-editor", "textarea[placeholder*='简介']", "textarea"), b, max_len=2000, timeout=5.0)
     if auto and res.uploaded_count:
         time.sleep(1.2)
-        res.published = _click_first(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=6.0)
+        res.published = _click_first(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=25.0)
 
 
 def _publish_threads(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
