@@ -165,13 +165,12 @@ function renderIpPurityBadgeHtml(p, { compact = false } = {}) {
   if (score == null && !ipType) {
     return compact ? "" : `<span class="dim" style="font-size:11.5px">点击检测评估</span>`;
   }
-  const typeLabel = p.ip_type_label || (
-    ipType === "datacenter" ? "机房 / 云服务器"
-      : ipType === "residential" ? "原生家宽 / 住宅"
-      : ipType === "mobile" ? "移动蜂窝 / 4G·5G"
-      : ipType === "residential_isp" ? "本土宽带 / ISP"
-      : "待识别网络"
-  );
+  const shortTypeLabel = ipType === "datacenter" ? "机房 IP"
+    : ipType === "residential" ? "原生家宽"
+    : ipType === "mobile" ? "移动蜂窝"
+    : ipType === "residential_isp" ? "本土宽带"
+    : (p.ip_type_label || "待识别");
+  const typeLabel = p.ip_type_label || shortTypeLabel;
   const typeCls = ipType === "datacenter" ? "is-dc" : (ipType === "residential" || ipType === "mobile" || ipType === "residential_isp" ? "is-res" : "is-unk");
   const numScore = Number(score);
   const scoreCls = Number.isFinite(numScore)
@@ -190,16 +189,15 @@ function renderIpPurityBadgeHtml(p, { compact = false } = {}) {
     const scorePart = Number.isFinite(numScore) ? `<span class="px-score-pill ${scoreCls}">${numScore}分</span>` : "";
     const usagePart = usageLabel ? `<span class="px-usage-tag ${scoreCls}">${esc(usageLabel)}</span>` : "";
     return verifyHref
-      ? `<a class="px-purity-link" href="${verifyHref}" target="_blank" rel="noopener" title="${esc(tip)}"><span class="px-type-tag ${typeCls}">${esc(typeLabel)}</span>${scorePart}${usagePart}</a>`
-      : `<span class="px-purity-link" title="${esc(tip)}"><span class="px-type-tag ${typeCls}">${esc(typeLabel)}</span>${scorePart}${usagePart}</span>`;
+      ? `<a class="px-purity-link" href="${verifyHref}" target="_blank" rel="noopener" title="${esc(tip)}"><span class="px-type-tag ${typeCls}">${esc(shortTypeLabel)}</span>${scorePart}${usagePart}</a>`
+      : `<span class="px-purity-link" title="${esc(tip)}"><span class="px-type-tag ${typeCls}">${esc(shortTypeLabel)}</span>${scorePart}${usagePart}</span>`;
   }
 
   const topHtml = `<div class="px-purity-top">
-    <span class="px-type-tag ${typeCls}">${esc(typeLabel)}</span>
+    <span class="px-type-tag ${typeCls}">${esc(shortTypeLabel)}</span>
     ${Number.isFinite(numScore) ? `<span class="px-score-pill ${scoreCls}">${numScore}分</span>` : ""}
   </div>`;
-  const subText = [usageLabel, p.isp_org ? p.isp_org.slice(0, 26) : ""].filter(Boolean).join(" · ");
-  const subHtml = subText ? `<span class="px-usage-line ${scoreCls}" title="${esc(tip)}">${esc(subText)}</span>` : "";
+  const subHtml = usageLabel ? `<span class="px-usage-line ${scoreCls}" title="${esc(tip)}">${esc(usageLabel)}</span>` : "";
   return verifyHref
     ? `<a class="px-purity-cell-link" href="${verifyHref}" target="_blank" rel="noopener" title="${esc(tip)}">${topHtml}${subHtml}</a>`
     : `<div class="px-purity-cell-link" title="${esc(tip)}">${topHtml}${subHtml}</div>`;
