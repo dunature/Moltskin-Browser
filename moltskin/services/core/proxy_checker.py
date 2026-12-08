@@ -108,6 +108,9 @@ _DATACENTER_KEYWORDS: tuple[str, ...] = (
     "alibaba", "aliyun", "tencent", "oracle", "datacamp", "m247", "tzulo", "psychz",
     "sharktech", "zenlayer", "cogent", "leaseweb", "hostinger", "kamatera", "upcloud",
     "constant company", "velia.net", "melbicom", "latitude.sh", "equinix",
+    "cloudflare", "packethub", "cdn77", "serverius", "frantech", "buyvm", "gcore",
+    "racknerd", "hostwinds", "bandwagon", "it7", "hetzner", "scaleway", "vultr",
+    "ionos", "choopa", "colocrossing", "quadranet", "multacom", "hosthatch",
 )
 
 

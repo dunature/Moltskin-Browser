@@ -102,6 +102,15 @@ def _ensure_ai_table(conn: sqlite3.Connection) -> None:
             """
         )
         conn.execute("DROP TABLE IF EXISTS ai_web_accounts")
+    # Ensure live IP check telemetry columns exist on ai_web_guards
+    aw_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ai_web_guards)")}
+    for col, ddl in (
+        ("last_ip_type", "TEXT NOT NULL DEFAULT ''"),
+        ("last_isp_org", "TEXT NOT NULL DEFAULT ''"),
+        ("last_checked_at", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if aw_cols and col not in aw_cols:
+            conn.execute(f"ALTER TABLE ai_web_guards ADD COLUMN {col} {ddl}")
     # Upgrade legacy group name if present
     conn.execute(
         "UPDATE groups SET name = ? WHERE id = ? AND name = 'AI · 网页账号池'",
@@ -209,10 +218,118 @@ def _short_hw_label(raw_label: str, raw_webgl: str, raw_plat: str) -> str:
     return "未固定硬件画像"
 
 
+def _score_tier_meta(score: int) -> tuple[str, str]:
+    if score >= 90:
+        return ("excellent", "极佳")
+    if score >= 75:
+        return ("good", "良好")
+    if score >= 55:
+        return ("fair", "一般")
+    return ("risk", "高危")
+
+
+def _compute_ip_score(
+    *,
+    plat_key: str,
+    has_proxy: bool,
+    proxy_status: str,
+    country: str,
+    ip_type: str,
+    ip_lock: bool,
+    ip_drifted: bool,
+    has_conflict: bool,
+    latency_ms: int | None,
+) -> int:
+    """0–100 IP purity & stability score modeled on Ping0 / IPQualityScore / Scamalytics."""
+    is_overseas = plat_key != "deepseek"
+    c_up = (country or "").strip().upper()
+    region_blocked = bool(is_overseas and c_up in _OVERSEAS_AI_BLOCKED_REGIONS)
+
+    # 1. Region & isolation (40 pts)
+    if has_proxy:
+        if proxy_status == "failed":
+            reg_pts = 0
+        elif region_blocked:
+            reg_pts = 0
+        else:
+            reg_pts = 40
+    else:
+        if not is_overseas:
+            reg_pts = 36
+        elif region_blocked:
+            reg_pts = 4
+        else:
+            reg_pts = 12
+
+    # 2. ASN / Network purity (30 pts) — datacenter IPs penalized heavily for Claude / OpenAI
+    if not has_proxy and is_overseas:
+        asn_pts = 10
+    elif ip_type == "residential_isp":
+        asn_pts = 30
+    elif ip_type == "datacenter":
+        asn_pts = 6 if plat_key == "claude" else 10
+    else:
+        asn_pts = 24 if (has_proxy or not is_overseas) else 12
+
+    # 3. Fixed IP lock & multi-account isolation (20 pts)
+    if ip_drifted:
+        iso_pts = 0
+    elif has_conflict:
+        iso_pts = 4
+    elif has_proxy and ip_lock:
+        iso_pts = 20
+    elif has_proxy:
+        iso_pts = 15
+    else:
+        iso_pts = 14 if not is_overseas else 6
+
+    # 4. Connectivity & latency (10 pts)
+    if has_proxy and proxy_status == "failed":
+        lat_pts = 0
+    elif latency_ms is not None:
+        lat_pts = 10 if latency_ms <= 250 else (7 if latency_ms <= 600 else 4)
+    else:
+        lat_pts = 8 if (has_proxy or not is_overseas) else 5
+
+    return max(0, min(100, reg_pts + asn_pts + iso_pts + lat_pts))
+
+
+def _compute_fp_score(
+    *,
+    plat_key: str,
+    webrtc_ok: bool,
+    persona_ok: bool,
+    cross_os: bool,
+    locale_ok: bool,
+    fp_mode: str,
+    platform_window_count: int,
+    hardware_concurrency: int,
+    device_memory: int,
+    geolocation: str,
+) -> int:
+    """0–100 browser fingerprint consistency score modeled on BrowserScan / PixelScan / CreepJS."""
+    # 1. Host OS & GPU consistency (30 pts)
+    os_pts = 30 if persona_ok else (12 if cross_os else 6)
+    # 2. WebRTC leak protection (25 pts)
+    rtc_pts = 25 if webrtc_ok else 5
+    # 3. Locale / timezone / geo alignment (20 pts)
+    geo_ok = geolocation in ("auto", "blocked", "custom")
+    loc_pts = (15 if locale_ok else 5) + (5 if geo_ok else 2)
+    # 4. Anti-degradation / anti-correlation noise policy (15 pts)
+    if platform_window_count <= 1:
+        noise_pts = 15 if fp_mode == "pure_native" else 11
+    else:
+        noise_pts = 15 if fp_mode == "isolated_persona" else 10
+    # 5. Hardware concurrency & memory realism (10 pts)
+    hw_pts = 10 if (hardware_concurrency >= 4 and device_memory >= 4) else 7
+    return max(0, min(100, os_pts + rtc_pts + loc_pts + noise_pts + hw_pts))
+
+
 def _audit_row(
     r: sqlite3.Row,
     plat_key: str,
     shared_ip_peers: list[str],
+    platform_window_count: int = 1,
 ) -> dict[str, Any]:
     issues: list[str] = []
     score = 0
@@ -290,9 +407,44 @@ def _audit_row(
 
     fp_mode = str(r["ai_fp_mode"] or ("isolated_persona" if int(r["chromium_canvas_noise"] or 0) else "pure_native"))
     hw_short = _short_hw_label(str(r["ai_hardware_label"] or ""), str(r["chromium_webgl"] or ""), raw_plat)
+    saved_ip_type = str(r["ai_last_ip_type"] or "") if "ai_last_ip_type" in r.keys() else ""
+    saved_isp_org = str(r["ai_last_isp_org"] or "") if "ai_last_isp_org" in r.keys() else ""
+
+    ip_score = _compute_ip_score(
+        plat_key=plat_key,
+        has_proxy=has_proxy,
+        proxy_status=str(r["proxy_status"] or ""),
+        country=str(r["proxy_country"] or ""),
+        ip_type=saved_ip_type,
+        ip_lock=ip_lock,
+        ip_drifted=ip_drifted,
+        has_conflict=has_conflict,
+        latency_ms=r["proxy_latency"],
+    )
+    fp_score = _compute_fp_score(
+        plat_key=plat_key,
+        webrtc_ok=webrtc_ok,
+        persona_ok=persona_ok,
+        cross_os=cross_os,
+        locale_ok=locale_ok,
+        fp_mode=fp_mode,
+        platform_window_count=platform_window_count,
+        hardware_concurrency=int(r["chromium_hardware_concurrency"] or 8),
+        device_memory=int(r["chromium_device_memory"] or 8),
+        geolocation=str(r["geolocation"] or "auto"),
+    )
+    total_score = round(ip_score * 0.55 + fp_score * 0.45)
+    score_tier, score_label = _score_tier_meta(total_score)
 
     return {
         "stability_score": score,
+        "ip_score": ip_score,
+        "fp_score": fp_score,
+        "total_score": total_score,
+        "score_tier": score_tier,
+        "score_label": score_label,
+        "ip_type": saved_ip_type or "unknown",
+        "isp_org": saved_isp_org,
         "stability_grade": grade,
         "stability_label": grade_label,
         "needs_harden": needs_harden,
@@ -330,7 +482,9 @@ def list_dashboard(platform: str = "all", grade_filter: str = "all") -> dict[str
                    aw.fp_mode AS ai_fp_mode,
                    aw.ip_lock AS ai_ip_lock,
                    aw.locked_exit_ip AS ai_locked_exit_ip,
-                   aw.hardware_label AS ai_hardware_label
+                   aw.hardware_label AS ai_hardware_label,
+                   aw.last_ip_type AS ai_last_ip_type,
+                   aw.last_isp_org AS ai_last_isp_org
               FROM profiles p
               LEFT JOIN groups g ON g.id = p.group_id
               LEFT JOIN proxies px ON px.id = p.proxy_id
@@ -369,7 +523,7 @@ def list_dashboard(platform: str = "all", grade_filter: str = "all") -> dict[str
                 if other_r["proxy_id"] == r["proxy_id"] or (my_ip and other_ip and my_ip == other_ip):
                     peers.append(str(other_r["name"]))
 
-        audit = _audit_row(r, plat_key, peers)
+        audit = _audit_row(r, plat_key, peers, platform_window_count=counts_by_plat.get(plat_key, 1))
 
         if platform and platform != "all" and plat_key != platform and platform not in ai_plats:
             continue
@@ -1033,6 +1187,62 @@ def check_ai_window(profile_id: str, *, probe_direct: bool = True) -> dict[str, 
     else:
         verdict = "pass"
 
+    live_ip_score = _compute_ip_score(
+        plat_key=plat_key,
+        has_proxy=has_proxy,
+        proxy_status=str(probe.get("status") or ("ok" if exit_ip else "unchecked")),
+        country=country,
+        ip_type=ip_type,
+        ip_lock=ip_lock,
+        ip_drifted=ip_drifted,
+        has_conflict=bool(win.get("shared_ip_conflict")),
+        latency_ms=latency_ms,
+    )
+    live_fp_score = int(win.get("fp_score") or 0)
+    live_total_score = round(live_ip_score * 0.55 + live_fp_score * 0.45)
+    live_tier, live_score_label = _score_tier_meta(live_total_score)
+
+    # Persist live probed ASN / IP type so table scores stay accurate across page refreshes
+    if ip_type and ip_type != "unknown":
+        with db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO ai_web_guards (profile_id, platform, fp_mode, ip_lock, locked_exit_ip, hardware_label, last_ip_type, last_isp_org, last_checked_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(profile_id) DO UPDATE SET
+                  last_ip_type = excluded.last_ip_type,
+                  last_isp_org = excluded.last_isp_org,
+                  last_checked_at = excluded.last_checked_at,
+                  updated_at = excluded.updated_at
+                """,
+                (
+                    profile_id,
+                    plat_key,
+                    str(win.get("fp_mode") or "pure_native"),
+                    1 if ip_lock else 0,
+                    locked_ip,
+                    str(win.get("hardware_short") or ""),
+                    ip_type,
+                    isp_org[:160],
+                    now_iso,
+                    now_iso,
+                ),
+            )
+
+    clean_ip_for_link = exit_ip if (exit_ip and "." in exit_ip or ":" in exit_ip) else ""
+    verify_links = [
+        {
+            "label": "Scamalytics 欺诈分",
+            "url": f"https://scamalytics.com/ip/{clean_ip_for_link}" if clean_ip_for_link else "https://scamalytics.com/ip",
+        },
+        {
+            "label": "Ping0 IP 纯净度",
+            "url": f"https://ping0.cc/ip/{clean_ip_for_link}" if clean_ip_for_link else "https://ping0.cc/",
+        },
+        {"label": "BrowserScan 指纹", "url": "https://www.browserscan.net/"},
+        {"label": "PixelScan 一致性", "url": "https://pixelscan.net/"},
+    ]
+
     return {
         "profile_id": profile_id,
         "name": win.get("name") or "",
@@ -1044,6 +1254,12 @@ def check_ai_window(profile_id: str, *, probe_direct: bool = True) -> dict[str, 
         "has_proxy": has_proxy,
         "needs_harden": bool(win.get("needs_harden")),
         "stability_score": int(win.get("stability_score") or 0),
+        "ip_score": live_ip_score,
+        "fp_score": live_fp_score,
+        "total_score": live_total_score,
+        "score_tier": live_tier,
+        "score_label": live_score_label,
+        "external_verify_links": verify_links,
         "exit_ip": exit_ip or ("未绑代理" if not has_proxy else "连接失败"),
         "connection_mode": "独立代理" if has_proxy else "系统直连",
         "country": country,
@@ -1159,7 +1375,9 @@ def export_ai_environments(
                    aw.fp_mode AS ai_fp_mode,
                    aw.ip_lock AS ai_ip_lock,
                    aw.locked_exit_ip AS ai_locked_exit_ip,
-                   aw.hardware_label AS ai_hardware_label
+                   aw.hardware_label AS ai_hardware_label,
+                   aw.last_ip_type AS ai_last_ip_type,
+                   aw.last_isp_org AS ai_last_isp_org
               FROM profiles p
               LEFT JOIN groups g ON g.id = p.group_id
               LEFT JOIN proxies px ON px.id = p.proxy_id

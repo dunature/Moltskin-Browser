@@ -474,10 +474,15 @@ def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api, monkeyp
     assert rep_ok["can_open"] is True
     assert rep_ok["exit_ip"] == "154.12.34.56"
     assert len(rep_ok["checks"]) == 5
+    assert rep_ok["ip_score"] >= 90
+    assert rep_ok["fp_score"] >= 90
+    assert rep_ok["total_score"] >= 90
+    assert len(rep_ok["external_verify_links"]) == 4
 
     rep_legacy = api.post(f"/api/v1/ai-web/{legacy['id']}/check").json()["data"]
     assert rep_legacy["verdict"] == "warn"
     assert rep_legacy["has_proxy"] is False
+    assert rep_legacy["ip_score"] < rep_ok["ip_score"]
 
     batch_rep = api.post("/api/v1/ai-web/check-all", json={"platform": "all"}).json()["data"]
     assert batch_rep["checked_count"] == 2

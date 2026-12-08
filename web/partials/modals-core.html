@@ -1352,12 +1352,30 @@
         <span class="muted" id="awcSubMeta" style="font-size:12px">—</span>
         <span class="ops-badge" id="awcVerdictBadge">检测中</span>
       </div>
+      <div class="awc-score-grid">
+        <div class="awc-score-card">
+          <div class="awc-score-top"><span class="pf-sum-k">综合防封评分</span><span class="awc-score-tag" id="awcTotalTier">—</span></div>
+          <div class="awc-score-num"><span id="awcTotalScore">—</span><small>/100</small></div>
+          <div class="awc-score-bar"><i id="awcTotalBar"></i></div>
+        </div>
+        <div class="awc-score-card">
+          <div class="awc-score-top"><span class="pf-sum-k">IP 纯净度分</span><span class="awc-score-ref">Ping0 / IPQS</span></div>
+          <div class="awc-score-num"><span id="awcIpScore">—</span><small>/100</small></div>
+          <div class="awc-score-bar"><i id="awcIpBar"></i></div>
+        </div>
+        <div class="awc-score-card">
+          <div class="awc-score-top"><span class="pf-sum-k">指纹环境分</span><span class="awc-score-ref">BrowserScan</span></div>
+          <div class="awc-score-num"><span id="awcFpScore">—</span><small>/100</small></div>
+          <div class="awc-score-bar"><i id="awcFpBar"></i></div>
+        </div>
+      </div>
       <div class="pf-summary-bar">
         <div><div class="pf-sum-k">当前出口 IP</div><div class="pf-sum-v" id="awcExitIp">—</div></div>
         <div><div class="pf-sum-k">网络类型 / 运营商</div><div class="pf-sum-v" id="awcIspType">—</div></div>
         <div><div class="pf-sum-k">地区时区 · 延迟</div><div class="pf-sum-v" id="awcGeoLatency">—</div></div>
       </div>
       <div class="pf-check-list" id="awcChecksList"></div>
+      <div class="awc-ext-bar" id="awcExternalLinks" hidden></div>
     </div>
     <div class="foot" style="justify-content:flex-start">
       <button type="button" class="btn" id="awcRecheckBtn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>重新检测</span></button>

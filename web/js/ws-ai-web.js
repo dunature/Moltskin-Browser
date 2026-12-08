@@ -49,6 +49,35 @@
       else if (report.verdict === "warn") { vBadge.className = "ops-badge warn"; vBadge.textContent = "可用（含优化建议）"; }
       else { vBadge.className = "ops-badge danger"; vBadge.textContent = "存在阻断项 · 已拦截启动"; }
     }
+    const applyScoreBar = (numId, barId, val) => {
+      const n = Math.max(0, Math.min(100, Number(val ?? 0)));
+      if ($(numId)) $(numId).textContent = String(n);
+      const bar = $(barId);
+      if (bar) {
+        bar.style.width = `${n}%`;
+        bar.style.background = n >= 75 ? "#16a34a" : (n >= 55 ? "#d97706" : "#dc2626");
+      }
+    };
+    const totSc = report.total_score ?? report.stability_score ?? 0;
+    applyScoreBar("awcTotalScore", "awcTotalBar", totSc);
+    applyScoreBar("awcIpScore", "awcIpBar", report.ip_score ?? totSc);
+    applyScoreBar("awcFpScore", "awcFpBar", report.fp_score ?? totSc);
+    if ($("awcTotalTier")) {
+      $("awcTotalTier").textContent = report.score_label || (totSc >= 90 ? "极佳" : (totSc >= 75 ? "良好" : (totSc >= 55 ? "一般" : "高危")));
+      $("awcTotalTier").style.color = totSc >= 75 ? "#16a34a" : (totSc >= 55 ? "#d97706" : "#dc2626");
+    }
+    const extBox = $("awcExternalLinks");
+    if (extBox) {
+      const links = Array.isArray(report.external_verify_links) ? report.external_verify_links : [];
+      if (links.length) {
+        extBox.hidden = false;
+        extBox.innerHTML = `<span>第三方复核：</span>` + links.map((lk) =>
+          `<a class="awc-ext-link" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`
+        ).join("");
+      } else {
+        extBox.hidden = true;
+      }
+    }
     if ($("awcExitIp")) $("awcExitIp").textContent = report.exit_ip || "未连通";
     if ($("awcIspType")) {
       $("awcIspType").textContent = report.isp_org ? `${report.ip_type_label} · ${report.isp_org}` : (report.ip_type_label || "待识别");
@@ -184,6 +213,11 @@
         </select>`;
 
         const cachedRep = aiWebCheckCache.get(w.profile_id);
+        const effTotal = Number(cachedRep?.total_score ?? w.total_score ?? w.stability_score ?? 0);
+        const effIp = Number(cachedRep?.ip_score ?? w.ip_score ?? 0);
+        const effFp = Number(cachedRep?.fp_score ?? w.fp_score ?? 0);
+        const scoreCls = effTotal >= 75 ? "is-good" : (effTotal >= 55 ? "is-fair" : "is-risk");
+        const rowScoreHtml = `<button type="button" class="aiw-row-score ${scoreCls}" data-ai-check="${esc(w.profile_id)}" title="综合防封评分 ${effTotal}/100（IP 纯净度 ${effIp} · 指纹环境 ${effFp}）· 点击查看详细打分与第三方复核"><span class="sc-dot" aria-hidden="true"></span><b>${effTotal}分</b><span>· IP ${effIp} / 指纹 ${effFp}</span></button>`;
         let checkBadgeHtml = "";
         if (cachedRep) {
           const bCls = cachedRep.verdict === "pass" ? "ok" : (cachedRep.verdict === "warn" ? "warn" : "danger");
@@ -239,6 +273,7 @@
           </td>
           <td>
             <div>${fpSelect}</div>
+            ${rowScoreHtml}
           </td>
           <td>${proxyCellHtml}</td>
           <td style="text-align:right"><div class="action-cell" style="justify-content:flex-end;gap:4px">
