@@ -87,14 +87,22 @@ async function _liveControl(action, extra = {}) {
   }
 }
 
+function _isInternalWorkbenchUrl(rawUrl) {
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/workbench\//i.test(String(rawUrl || ""));
+}
+
 function _liveSyncUrlBar(rawUrl) {
   const urlInput = $("liveUrlInput");
+  const isWorkbench = _isInternalWorkbenchUrl(rawUrl);
   if (rawUrl && document.activeElement !== urlInput) {
-    urlInput.value = rawUrl;
+    urlInput.value = isWorkbench ? "" : rawUrl;
   }
   const ico = $("liveUrlIconUse");
   if (ico && rawUrl) {
-    ico.setAttribute("href", String(rawUrl).startsWith("https://") ? "#i-lock" : "#i-globe");
+    ico.setAttribute(
+      "href",
+      isWorkbench ? "#i-shield" : String(rawUrl).startsWith("https://") ? "#i-lock" : "#i-globe"
+    );
   }
 }
 
@@ -112,9 +120,11 @@ function _liveApplyMeta(meta) {
     if (bar.dataset.sig !== sig) {
       bar.dataset.sig = sig;
       bar.innerHTML = meta.tabs.map((t) => {
-        const label = (t.title || t.url || "新标签页").slice(0, 26);
-        return `<div class="live-tab${t.active ? " active" : ""}" data-live-tab="${esc(t.target_id)}" title="${esc(t.url || t.title || "")}">
-          <svg class="i tab-ico" aria-hidden="true"><use href="#i-globe"/></svg>
+        const isWb = _isInternalWorkbenchUrl(t.url);
+        const label = (t.title || (isWb ? "Moltskin 起始页" : t.url) || "新标签页").slice(0, 26);
+        const tip = isWb ? "Moltskin 独立环境起始页" : (t.url || t.title || "");
+        return `<div class="live-tab${t.active ? " active" : ""}" data-live-tab="${esc(t.target_id)}" title="${esc(tip)}">
+          <svg class="i tab-ico" aria-hidden="true"><use href="${isWb ? "#i-shield" : "#i-globe"}"/></svg>
           <span>${esc(label)}</span>
           <button type="button" class="live-tab-close" data-live-close="${esc(t.target_id)}" aria-label="关闭标签页"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
         </div>`;
