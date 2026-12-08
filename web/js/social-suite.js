@@ -456,7 +456,7 @@ window.buildEmailProfileOptionsHtml = function buildEmailProfileOptionsHtml(excl
     .filter((p) => p.id !== excludeId && isEmailCandidateProfile(p))
     .map((p) => {
       const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
-      const acct = p.account_username ? ` (${p.account_username})` : "";
+      const acct = p.account_username ? ` (${p.account_username})` : (!p.has_account_password ? "（待登录邮箱）" : "");
       const label = `${seq ? "#" + seq + " " : ""}${p.name}${acct}`;
       return `<option value="${esc(p.id)}" ${p.id === selectedId ? "selected" : ""}>${esc(label)}</option>`;
     });
@@ -530,9 +530,20 @@ async function startNewEmailWindowFlow() {
   closeModal("quickEmailBindMask");
   closeModal("profileMask");
   await openProfileModal(null, { section: "profileSocial", autoPreset: true });
+  if (typeof readModuleCheckboxes === "function" && typeof renderModuleCheckboxes === "function" && !readModuleCheckboxes("fModule").length) {
+    renderModuleCheckboxes("fModule", ["social"]);
+  }
   const gmailBtn = document.querySelector('#fSocialPlatformsGrid [data-plat="gmail"]');
   if (gmailBtn && !gmailBtn.classList.contains("active")) gmailBtn.click();
-  if ($("fName") && !$("fName").value.trim()) $("fName").value = "Gmail · 接码邮箱窗";
+  if ($("fName") && !$("fName").value.trim()) {
+    const taken = new Set((state.profiles || []).map((p) => String(p.name || "").trim()));
+    let candidate = "Gmail · 接码邮箱窗";
+    let idx = 2;
+    while (taken.has(candidate)) {
+      candidate = `Gmail · 接码邮箱窗 ${idx++}`;
+    }
+    $("fName").value = candidate;
+  }
 }
 
 $("qebNewEmailWinBtn")?.addEventListener("click", startNewEmailWindowFlow);

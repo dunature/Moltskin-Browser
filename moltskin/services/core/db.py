@@ -649,6 +649,7 @@ def init_db() -> None:
         ensure_default_social_profiles(conn)
         ensure_profile_modules(conn)
         ensure_default_collect_window(conn)
+        ensure_default_email_window(conn)
         ensure_default_module_presets(conn)
         backfill_starter_profile_fingerprints(conn)
 
@@ -855,6 +856,7 @@ PROFILE_MODULES: tuple[str, ...] = ("social", "ai_web", "ecommerce", "scraper")
 _MODULE_SOCIAL = {
     "x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord",
     "linkedin", "telegram", "pinterest", "xiaohongshu", "douyin", "bilibili", "threads",
+    "gmail", "outlook", "protonmail", "yahoo", "email",
 }
 _MODULE_AI = {"chatgpt", "claude", "gemini", "grok", "perplexity", "deepseek"}
 _MODULE_SHOP = {"amazon", "tiktok_shop", "shopify", "shopee", "temu", "ebay", "etsy", "walmart"}
@@ -916,6 +918,8 @@ def ensure_profile_modules(conn: sqlite3.Connection) -> int:
 
 
 DEFAULT_COLLECT_WINDOW_NAME = "数据采集"
+DEFAULT_EMAIL_WINDOW_NAME = "Gmail · 接码邮箱窗"
+_EMAIL_PLATFORM_KEYS = {"gmail", "outlook", "protonmail", "yahoo", "email", "mail", "webmail", "hotmail"}
 
 
 def _starter_chromium_version_hint() -> str:
@@ -1052,6 +1056,100 @@ def ensure_default_collect_window(conn: sqlite3.Connection, *, force: bool = Fal
         )
     conn.execute(
         "INSERT OR REPLACE INTO settings(key, value) VALUES ('default_collect_window_v2', ?)",
+        (json.dumps(True),),
+    )
+    return pid
+
+
+def ensure_default_email_window(conn: sqlite3.Connection, *, force: bool = False) -> str | None:
+    """Seed one clean, credential-free Gmail window ('Gmail · 接码邮箱窗') once so users discover bound email OTP."""
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return None
+    seeded = conn.execute("SELECT value FROM settings WHERE key='default_email_window_v1'").fetchone()
+    if seeded and not force:
+        return None
+
+    existing_email_id: str | None = None
+    for r in conn.execute("SELECT id, name, social_platform, startup_urls FROM profiles").fetchall():
+        plats = {x.strip().lower() for x in str(r["social_platform"] or "").split(",") if x.strip()}
+        urls = str(r["startup_urls"] or "").lower()
+        if (
+            str(r["name"] or "").strip() == DEFAULT_EMAIL_WINDOW_NAME
+            or bool(plats & _EMAIL_PLATFORM_KEYS)
+            or any(dom in urls for dom in ("mail.google.com", "outlook.live.com", "outlook.office.com", "mail.proton.me", "mail.yahoo.com"))
+        ):
+            existing_email_id = str(r["id"])
+            break
+
+    if existing_email_id is not None:
+        pid = existing_email_id
+    else:
+        pid = "pf_default_gmail"
+        if conn.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone():
+            pid = f"pf_{os.urandom(6).hex()}"
+        udd = config.PROFILES_DIR / pid
+        udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ts = now()
+        next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
+        # Use Zero-Noise Pure Native fingerprint preset ("ai_web") so Google Account login stays friction-free
+        fp = _build_starter_fingerprint_bundle("ai_web", ver_hint=_starter_chromium_version_hint())
+        conn.execute(
+            """
+            INSERT INTO profiles (
+              id, name, group_id, proxy_id, tags, remark, os, engine,
+              startup_page, startup_urls, social_platform,
+              account_username, account_password, totp_secret,
+              chromium_platform, chromium_user_agent, chromium_webgl,
+              chromium_screen, browser_window_size, browser_language, browser_timezone, locale_auto,
+              chromium_hardware_concurrency, chromium_device_memory,
+              chromium_canvas_noise, chromium_audio_noise, webrtc_policy, geolocation,
+              sort_order, user_data_dir, status, created_at, updated_at
+            ) VALUES (
+              ?, ?, NULL, NULL, ?, ?, 'native', 'chromium',
+              'custom', ?, 'gmail',
+              '', '', '',
+              ?, ?, ?,
+              ?, ?, ?, ?, 1,
+              ?, ?,
+              ?, ?, ?, ?,
+              ?, ?, 'ready', ?, ?
+            )
+            """,
+            (
+                pid,
+                DEFAULT_EMAIL_WINDOW_NAME,
+                json.dumps(["接码邮箱", "自动验证码"], ensure_ascii=False),
+                "默认接码邮箱窗口（未填账号密码），登录您自己的 Gmail 后可被其他窗口绑定并自动读取邮件验证码",
+                json.dumps(["https://mail.google.com/"], ensure_ascii=False),
+                fp["chromium_platform"],
+                fp["chromium_user_agent"],
+                fp["chromium_webgl"],
+                fp["chromium_screen"],
+                fp["browser_window_size"],
+                fp["browser_language"],
+                fp["browser_timezone"],
+                fp["chromium_hardware_concurrency"],
+                fp["chromium_device_memory"],
+                fp["chromium_canvas_noise"],
+                fp["chromium_audio_noise"],
+                fp["webrtc_policy"],
+                fp["geolocation"],
+                next_ord,
+                str(udd),
+                ts,
+                ts,
+            ),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO profile_modules(profile_id, module) VALUES (?, 'social')",
+            (pid,),
+        )
+
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('default_email_window_v1', ?)",
         (json.dumps(True),),
     )
     return pid

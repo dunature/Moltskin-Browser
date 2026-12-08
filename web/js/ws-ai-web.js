@@ -482,7 +482,11 @@
  * 表格直接复用「管理指纹窗口」的行渲染（rowHtml）与行内操作（handleProfileAction），外观与功能保持一致。
  * ============================================================================ */
 (function initRoleWindowPages() {
-  const SOCIAL_OPS_KEYS = ["x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest"];
+  const SOCIAL_OPS_KEYS = [
+    "x", "tiktok", "instagram", "facebook", "reddit", "youtube", "discord", "linkedin", "telegram", "pinterest",
+    "xiaohongshu", "douyin", "bilibili", "threads",
+    "gmail", "outlook", "protonmail", "yahoo", "email",
+  ];
 
   const platformsOf = (p) => (typeof parseProfilePlatforms === "function" ? parseProfilePlatforms(p) : []);
   const isSocialOps = (p) => profileModulesOf(p).includes("social");
