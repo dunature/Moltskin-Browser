@@ -648,6 +648,7 @@ def init_db() -> None:
         ensure_profile_modules(conn)
         ensure_default_collect_window(conn)
         ensure_default_module_presets(conn)
+        backfill_starter_profile_fingerprints(conn)
 
 
 DEFAULT_STARTER_GROUPS: tuple[tuple[str, str, int], ...] = (
@@ -912,6 +913,43 @@ def ensure_profile_modules(conn: sqlite3.Connection) -> int:
 DEFAULT_COLLECT_WINDOW_NAME = "数据采集"
 
 
+def _starter_chromium_version_hint() -> str:
+    """Resolve installed Chromium version once per seeding pass to avoid repeated disk probes."""
+    try:
+        from chromium import native as chromium_native
+        _, default_ver, _ = chromium_native.build_catalog()
+        if default_ver:
+            return default_ver
+    except Exception:  # noqa: BLE001
+        pass
+    return "159.0.0.0"
+
+
+def _build_starter_fingerprint_bundle(mod_key: str, *, ver_hint: str) -> dict[str, Any]:
+    """Generate a host-OS-matched, randomized coherent hardware fingerprint bundle for a starter window."""
+    from . import chromium_presets
+
+    preset = chromium_presets.generate_chromium_preset("auto", chromium_version=ver_hint)
+    # AI Web windows default to Zero-Noise Pure Native mode to prevent Turnstile / Sentinel PoW loops
+    use_noise = 0 if mod_key == "ai_web" else 1
+    return {
+        "chromium_platform": preset["chromium_platform"],
+        "chromium_user_agent": preset["chromium_user_agent"],
+        "chromium_webgl": preset["chromium_webgl"],
+        "chromium_screen": preset["chromium_screen"],
+        "browser_window_size": preset["browser_window_size"],
+        "browser_language": preset["browser_language"],
+        "browser_timezone": preset["browser_timezone"],
+        "locale_auto": 1,
+        "chromium_hardware_concurrency": int(preset["chromium_hardware_concurrency"]),
+        "chromium_device_memory": int(preset["chromium_device_memory"]),
+        "chromium_canvas_noise": use_noise,
+        "chromium_audio_noise": use_noise,
+        "webrtc_policy": "proxy",
+        "geolocation": "auto",
+    }
+
+
 def ensure_default_collect_window(conn: sqlite3.Connection, *, force: bool = False) -> str | None:
     """Seed one clean, no-account default collection window ('数据采集') with policy='allow' once."""
     if not force and (
@@ -940,20 +978,37 @@ def ensure_default_collect_window(conn: sqlite3.Connection, *, force: bool = Fal
         udd = config.PROFILES_DIR / pid
         udd.mkdir(mode=0o700, parents=True, exist_ok=True)
         ts = now()
+        fp = _build_starter_fingerprint_bundle("scraper", ver_hint=_starter_chromium_version_hint())
         conn.execute(
             """
             INSERT INTO profiles (
               id, name, group_id, proxy_id, tags, remark, os, engine,
               startup_page, startup_urls, social_platform,
-              chromium_canvas_noise, chromium_audio_noise,
+              chromium_platform, chromium_user_agent, chromium_webgl,
+              chromium_screen, browser_window_size, browser_language, browser_timezone, locale_auto,
+              chromium_hardware_concurrency, chromium_device_memory,
+              chromium_canvas_noise, chromium_audio_noise, webrtc_policy, geolocation,
               user_data_dir, status, created_at, updated_at
-            ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'blank', '[]', '', 1, 1, ?, 'ready', ?, ?)
+            ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'blank', '[]', '', ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?)
             """,
             (
                 pid,
                 DEFAULT_COLLECT_WINDOW_NAME,
                 json.dumps(["默认采集", "免登录"], ensure_ascii=False),
                 "默认免登录采集窗口，无需账号密码，可直接用于公开网页与接口数据采集",
+                fp["chromium_platform"],
+                fp["chromium_user_agent"],
+                fp["chromium_webgl"],
+                fp["chromium_screen"],
+                fp["browser_window_size"],
+                fp["browser_language"],
+                fp["browser_timezone"],
+                fp["chromium_hardware_concurrency"],
+                fp["chromium_device_memory"],
+                fp["chromium_canvas_noise"],
+                fp["chromium_audio_noise"],
+                fp["webrtc_policy"],
+                fp["geolocation"],
                 str(udd),
                 ts,
                 ts,
@@ -1028,6 +1083,7 @@ def ensure_default_module_presets(conn: sqlite3.Connection, *, force: bool = Fal
     max_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM profiles").fetchone()[0])
     ts = now()
     inserted = 0
+    ver_hint = _starter_chromium_version_hint()
 
     plan: list[tuple[str, tuple[dict[str, Any], ...]]] = [
         ("social", DEFAULT_STARTER_SOCIAL_PROFILES),
@@ -1046,15 +1102,19 @@ def ensure_default_module_presets(conn: sqlite3.Connection, *, force: bool = Fal
             udd = config.PROFILES_DIR / pid
             udd.mkdir(mode=0o700, parents=True, exist_ok=True)
             max_ord += 1
+            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint)
             conn.execute(
                 """
                 INSERT INTO profiles (
                   id, name, group_id, proxy_id, tags, remark, os, engine,
                   startup_page, startup_urls, social_platform,
-                  chromium_canvas_noise, chromium_audio_noise,
+                  chromium_platform, chromium_user_agent, chromium_webgl,
+                  chromium_screen, browser_window_size, browser_language, browser_timezone, locale_auto,
+                  chromium_hardware_concurrency, chromium_device_memory,
+                  chromium_canvas_noise, chromium_audio_noise, webrtc_policy, geolocation,
                   store_guard_enabled, sort_order,
                   user_data_dir, status, created_at, updated_at
-                ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, 1, 1, ?, ?, ?, 'ready', ?, ?)
+                ) VALUES (?, ?, NULL, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?)
                 """,
                 (
                     pid,
@@ -1063,6 +1123,19 @@ def ensure_default_module_presets(conn: sqlite3.Connection, *, force: bool = Fal
                     item.get("remark") or "",
                     json.dumps([item["startup_url"]], ensure_ascii=False),
                     plat,
+                    fp["chromium_platform"],
+                    fp["chromium_user_agent"],
+                    fp["chromium_webgl"],
+                    fp["chromium_screen"],
+                    fp["browser_window_size"],
+                    fp["browser_language"],
+                    fp["browser_timezone"],
+                    fp["chromium_hardware_concurrency"],
+                    fp["chromium_device_memory"],
+                    fp["chromium_canvas_noise"],
+                    fp["chromium_audio_noise"],
+                    fp["webrtc_policy"],
+                    fp["geolocation"],
                     1 if mod_key == "ecommerce" else 0,
                     max_ord,
                     str(udd),
@@ -1164,6 +1237,7 @@ def ensure_default_social_profiles(conn: sqlite3.Connection, *, force: bool = Fa
     }
 
     inserted = 0
+    ver_hint = _starter_chromium_version_hint()
     for item in DEFAULT_STARTER_SOCIAL_PROFILES:
         plat = item["social_platform"]
         if plat in existing_platforms or item["name"] in existing_names:
@@ -1174,14 +1248,18 @@ def ensure_default_social_profiles(conn: sqlite3.Connection, *, force: bool = Fa
         gid = group_by_name.get(item["group_name"])
         udd = config.PROFILES_DIR / pid
         udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fp = _build_starter_fingerprint_bundle("social", ver_hint=ver_hint)
         conn.execute(
             """
             INSERT INTO profiles (
               id, name, group_id, proxy_id, tags, remark, os, engine,
               startup_page, startup_urls, social_platform,
-              chromium_canvas_noise, chromium_audio_noise,
+              chromium_platform, chromium_user_agent, chromium_webgl,
+              chromium_screen, browser_window_size, browser_language, browser_timezone, locale_auto,
+              chromium_hardware_concurrency, chromium_device_memory,
+              chromium_canvas_noise, chromium_audio_noise, webrtc_policy, geolocation,
               user_data_dir, status, created_at, updated_at
-            ) VALUES (?, ?, ?, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, 1, 1, ?, 'ready', ?, ?)
+            ) VALUES (?, ?, ?, NULL, ?, ?, 'native', 'chromium', 'custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?)
             """,
             (
                 pid,
@@ -1191,6 +1269,19 @@ def ensure_default_social_profiles(conn: sqlite3.Connection, *, force: bool = Fa
                 item["remark"],
                 json.dumps([item["startup_url"]], ensure_ascii=False),
                 plat,
+                fp["chromium_platform"],
+                fp["chromium_user_agent"],
+                fp["chromium_webgl"],
+                fp["chromium_screen"],
+                fp["browser_window_size"],
+                fp["browser_language"],
+                fp["browser_timezone"],
+                fp["chromium_hardware_concurrency"],
+                fp["chromium_device_memory"],
+                fp["chromium_canvas_noise"],
+                fp["chromium_audio_noise"],
+                fp["webrtc_policy"],
+                fp["geolocation"],
                 str(udd),
                 ts,
                 ts,
@@ -1203,6 +1294,91 @@ def ensure_default_social_profiles(conn: sqlite3.Connection, *, force: bool = Fa
         (json.dumps(True),),
     )
     return inserted
+
+
+def backfill_starter_profile_fingerprints(conn: sqlite3.Connection, *, force: bool = False) -> int:
+    """One-time upgrade for pre-existing blank starter profiles (`pf_starter_*`, `pf_default_scraper`).
+
+    Only touches starter windows whose hardware fingerprint fields are still completely empty,
+    preserving any bound proxy's language/timezone and never altering user-customized profiles.
+    """
+    if not force and (
+        os.getenv("MOLTSKIN_DISABLE_STARTER_GROUPS") == "1"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return 0
+    done = conn.execute("SELECT value FROM settings WHERE key='starter_fingerprints_backfill_v1'").fetchone()
+    if done and not force:
+        return 0
+
+    rows = conn.execute(
+        """
+        SELECT p.id, p.proxy_id, p.browser_language, p.browser_timezone,
+               COALESCE(pm.module, '') AS mod
+        FROM profiles p
+        LEFT JOIN profile_modules pm ON pm.profile_id = p.id
+        WHERE (p.id LIKE 'pf_starter_%' OR p.id = 'pf_default_scraper')
+          AND p.engine = 'chromium'
+          AND COALESCE(p.chromium_platform, '') = ''
+          AND COALESCE(p.chromium_webgl, '') = ''
+          AND COALESCE(p.chromium_screen, '') = ''
+        """
+    ).fetchall()
+
+    updated = 0
+    if rows:
+        ver_hint = _starter_chromium_version_hint()
+        ts = now()
+        for r in rows:
+            mods = parse_profile_modules(r["mod"])
+            mod_key = "ai_web" if ("ai_web" in mods or str(r["id"]).startswith("pf_starter_ai_")) else (
+                "ecommerce" if "ecommerce" in mods else ("scraper" if "scraper" in mods else "social")
+            )
+            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint)
+            lang = r["browser_language"] if (r["proxy_id"] and r["browser_language"]) else fp["browser_language"]
+            tz = r["browser_timezone"] if (r["proxy_id"] and r["browser_timezone"]) else fp["browser_timezone"]
+            conn.execute(
+                """
+                UPDATE profiles
+                   SET chromium_platform = ?,
+                       chromium_user_agent = ?,
+                       chromium_webgl = ?,
+                       chromium_screen = ?,
+                       browser_window_size = ?,
+                       browser_language = ?,
+                       browser_timezone = ?,
+                       chromium_hardware_concurrency = ?,
+                       chromium_device_memory = ?,
+                       chromium_canvas_noise = ?,
+                       chromium_audio_noise = ?,
+                       webrtc_policy = CASE WHEN webrtc_policy = 'standard' THEN 'proxy' ELSE webrtc_policy END,
+                       geolocation = CASE WHEN geolocation = 'standard' THEN 'auto' ELSE geolocation END,
+                       updated_at = ?
+                 WHERE id = ?
+                """,
+                (
+                    fp["chromium_platform"],
+                    fp["chromium_user_agent"],
+                    fp["chromium_webgl"],
+                    fp["chromium_screen"],
+                    fp["browser_window_size"],
+                    lang,
+                    tz,
+                    fp["chromium_hardware_concurrency"],
+                    fp["chromium_device_memory"],
+                    fp["chromium_canvas_noise"],
+                    fp["chromium_audio_noise"],
+                    ts,
+                    r["id"],
+                ),
+            )
+            updated += 1
+
+    conn.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('starter_fingerprints_backfill_v1', ?)",
+        (json.dumps(True),),
+    )
+    return updated
 
 
 def clear_legacy_starter_totp(conn: sqlite3.Connection) -> int:
