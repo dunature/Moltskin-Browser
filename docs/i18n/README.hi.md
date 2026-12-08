@@ -61,7 +61,7 @@
 ## त्वरित शुरुआत
 
 - **macOS Apple Silicon (Apple नोटराइज़्ड `.dmg`)**: [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) डाउनलोड करें, `Applications` में ड्रैग करें और सेटिंग्स में **हिन्दी** चुनें।
-- **Windows 10 / 11 x64 (पोर्टेबल `.zip`)**: [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) अनज़िप करें और `Moltskin.exe` चलाएँ।
+- **Windows 10 / 11 x64 (पोर्टेबल `.zip`)**: [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) अनज़िप करें और `Moltskin.exe` चलाएँ।
 - **सोर्स कोड से चलाना और आर्किटेक्चर / MCP दस्तावेज़**: [README.md](../../README.md) और [docs/API.md](../API.md) देखें।
 
 ## लाइसेंस और अस्वीकरण

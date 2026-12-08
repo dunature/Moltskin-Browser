@@ -61,7 +61,7 @@
 ## Início Rápido
 
 - **macOS Apple Silicon (`.dmg` notarizado pela Apple)**: Baixe [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg), arraste **`Moltskin`** para **`Applications`** e altere o idioma para **Português** em *Configurações → Idioma da interface*.
-- **Windows 10 / 11 x64 (`.zip` portátil)**: Baixe [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip), extraia e execute **`Moltskin.exe`**.
+- **Windows 10 / 11 x64 (`.zip` portátil)**: Baixe [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip), extraia e execute **`Moltskin.exe`**.
 - **Documentação completa e SDK Python**: Consulte o guia principal em inglês em [README.md](../../README.md) e [docs/API.md](../API.md).
 
 ## Licença e Aviso Legal

@@ -61,7 +61,7 @@
 ## クイックスタート
 
 - **macOS Apple Silicon（Apple 公証済み `.dmg`）**：[`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) をダウンロードし、`Applications` にドラッグして起動（設定 → 表示言語から **日本語** に切替可能）。
-- **Windows 10 / 11 x64（ポータブル `.zip`）**：[`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) を展開し、`Moltskin.exe` を起動。
+- **Windows 10 / 11 x64（ポータブル `.zip`）**：[`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) を展開し、`Moltskin.exe` を起動。
 - **ソースから起動 / 詳細なアーキテクチャ・MCP リファレンス**：デフォルトの英語版 [README.md](../../README.md) および [docs/API.md](../API.md) をご参照ください。
 
 ## ライセンスと免責事項

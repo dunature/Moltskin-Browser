@@ -61,7 +61,7 @@
 ## Schnellstart
 
 - **macOS Apple Silicon (von Apple notarisiertes `.dmg`)**: [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) herunterladen, in `Applications` ziehen und unter Einstellungen → Sprache **Deutsch** wählen.
-- **Windows 10 / 11 x64 (portables `.zip`)**: [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) entpacken und `Moltskin.exe` starten.
+- **Windows 10 / 11 x64 (portables `.zip`)**: [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) entpacken und `Moltskin.exe` starten.
 - **Quellcode-Start & vollständige Architektur-/MCP-Dokumentation**: Siehe [README.md](../../README.md) und [docs/API.md](../API.md).
 
 ## Lizenz & Haftungsausschluss

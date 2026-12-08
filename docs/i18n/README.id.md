@@ -61,7 +61,7 @@
 ## Mulai Cepat
 
 - **macOS Apple Silicon (`.dmg` ternotarisasi Apple)**: Unduh [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg), seret ke `Applications`, lalu pilih **Bahasa Indonesia** di Pengaturan.
-- **Windows 10 / 11 x64 (portabel `.zip`)**: Ekstrak [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) dan jalankan `Moltskin.exe`.
+- **Windows 10 / 11 x64 (portabel `.zip`)**: Ekstrak [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) dan jalankan `Moltskin.exe`.
 - **Menjalankan dari Kode Sumber & Dokumentasi MCP / API**: Lihat [README.md](../../README.md) dan [docs/API.md](../API.md).
 
 ## Lisensi & Penafian

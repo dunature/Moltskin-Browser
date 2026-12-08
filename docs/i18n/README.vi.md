@@ -61,7 +61,7 @@
 ## Bắt đầu nhanh
 
 - **macOS Apple Silicon (`.dmg` đã công chứng Apple)**: Tải [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg), kéo vào `Applications` và chọn **Tiếng Việt** trong phần Cài đặt.
-- **Windows 10 / 11 x64 (bản portable `.zip`)**: Giải nén [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) và chạy `Moltskin.exe`.
+- **Windows 10 / 11 x64 (bản portable `.zip`)**: Giải nén [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) và chạy `Moltskin.exe`.
 - **Chạy từ mã nguồn & Tài liệu kiến trúc / MCP**: Xem [README.md](../../README.md) và [docs/API.md](../API.md).
 
 ## Giấy phép & Miễn trừ trách nhiệm

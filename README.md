@@ -42,7 +42,9 @@
 </details>
 
 <p>
+  <a href="#downloads-v0130-beta">Downloads</a> ·
   <a href="#quick-start">Quick Start</a> ·
+  <a href="docs/BENCHMARKS.md">Benchmarks</a> ·
   <a href="#core-1-patched-chromium-1590815459-kernel">Chromium Patches</a> ·
   <a href="#core-2-local-first-control-plane--automation">Local Control &amp; MCP</a> ·
   <a href="chromium/UPSTREAM_SLA.md">Upstream SLA</a> ·
@@ -62,12 +64,35 @@
 
 > **Project Stage, Intended Use & Built-In Safeguards (`Beta`)**: Moltskin is designed for **authorized multi-region brand/store management, agency client workspace isolation, localization QA, privacy isolation, and sandboxed AI agent workflows**. It ships with **default human-approval gates** before publish/submit actions, **zero built-in CAPTCHA solving or bypasses**, **optional** local credential storage (you can keep using 1Password / hardware keys), and **zero cloud telemetry**. Users are responsible for complying with local laws and target platform Terms of Service. Moltskin has not yet undergone an independent third-party security audit; see [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
 
+## Downloads (`v0.13.0-beta`)
+
+Both **macOS (Apple Silicon)** and **Windows (x64)** desktop builds ship together in the same [`v0.13.0-beta`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) release with Chromium `159.0.8154.59` bundled out of the box.
+
+### Desktop App (`v0.13.0-beta` · Chromium `159.0.8154.59` Built-In)
+
+| Platform | Package | Direct Download | Notes & Checksums |
+| :--- | :--- | :--- | :--- |
+| **macOS (`arm64`)** | Apple Silicon `.dmg` | [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) (`225 MB`) | Developer ID signed & Apple-notarized · [`.sha256`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg.sha256) |
+| **Windows (`x64`)** | Installer `.exe` | [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) (`164 MB`) | Windows 10/11 Inno Setup 6 installer · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/SHA256SUMS.txt) |
+| **Windows (`x64`)** | Portable `.zip` | [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) (`240 MB`) | Extract to ASCII path & run `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/SHA256SUMS.txt) |
+| **Linux (`x86_64`)** | Source Build | [`chromium/build_linux.py`](chromium/build_linux.py) | Build patched Chromium `159` + Python runtime from source |
+
+### Standalone Multi-Milestone Chromium Kernels ([`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels))
+
+All three Chromium milestones (`159` / `158` / `156`) are published for **both macOS arm64 and Windows x64** and can be downloaded and switched with one click inside **Settings → Kernel Manager** (manifest: [`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)):
+
+| Chromium Kernel | Channel | macOS (`arm64`) | Windows (`x64`) |
+| :--- | :--- | :--- | :--- |
+| **`159.0.8154.59`** | **Current Stable** *(Default)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz) (`187 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-windows-x64.zip) (`201 MB`) |
+| **`158.0.8127.88`** | **Previous Stable (N-1)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz) (`184 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-windows-x64.zip) (`199 MB`) |
+| **`156.0.8078.129`** | **Extended Stable (ES)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz) (`178 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-windows-x64.zip) (`193 MB`) |
+
 ### Platform Maturity & Verification Matrix
 
 | Platform | Current Release Status | Kernel & Distribution | Verification Scope |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta (`v0.13.0-beta`)** | 10-patch Chromium `159.0.8154.59` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v0.13.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) |
-| **Windows (`x64`)** | **Beta (Prebuilt `v0.9.0-beta.2` / Source `159`)** | Prebuilt `.zip` is still `v0.9.0-beta.2` (unsigned, Chromium `158`); source branch synced to `159.0.8154.59` (`chromium/build_windows.py` + Inno Setup) | Source & patch unit tests only; native Windows `159` rebuild pending |
+| **macOS (`arm64`)** | **Beta (`v0.13.0-beta`)** | 10-patch Chromium `159` / `158` / `156` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v0.13.0-beta](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) |
+| **Windows (`x64`)** | **Beta (`v0.13.0-beta`)** | 10-patch Chromium `159` / `158` / `156` · Inno Setup `.exe` & Portable `.zip` (unsigned) | Native Windows `159` / `158` / `156` builds published to [`v0.13.0-beta`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) & [`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels) with `SHA256SUMS.txt` |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch Chromium `159.0.8154.59` · build from source via `chromium/build_linux.py` | GitHub Actions CI runs Ubuntu offline lint, byte-compile & unit tests (no Chromium compile in CI) |
 
 ---
@@ -275,9 +300,9 @@ with MoltskinClient() as client:
 2. Open the disk image and drag **`Moltskin`** into **`Applications`**.
 3. Launch **`Moltskin`** from Applications (UI language can be switched under **Settings → Interface Language**).
 
-### Option 2: Windows 10 / 11 x64 Portable `.zip` (Legacy `v0.9.0-beta.2`, Unsigned)
-1. Download [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) from [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.9.0-beta.2-windows.1) (note: this prebuilt archive still bundles Chromium `158` and is unsigned; keep `data\` when upgrading).
-2. Extract to an ASCII path without spaces and run **`Moltskin.exe`**.
+### Option 2: Windows 10 / 11 x64 (`v0.13.0-beta`, Installer `.exe` or Portable `.zip`)
+1. Download [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) (installer) or [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) (portable) from [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v0.13.0-beta) (bundles Chromium `159.0.8154.59`; `158` & `156` kernels can be switched in **Settings → Kernel Manager**).
+2. Run the installer, or extract the `.zip` to an ASCII path without spaces and launch **`Moltskin.exe`** (keep your `data\` folder when upgrading).
 
 ### Option 3: Run from Source (macOS / Windows / Linux)
 

@@ -61,7 +61,7 @@
 ## 빠른 시작
 
 - **macOS Apple Silicon (Apple 공증 `.dmg`)**: [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg)를 다운로드해 `Applications`로 드래그 후 실행하세요 (설정 → 언어에서 **한국어** 선택).
-- **Windows 10 / 11 x64 (포터블 `.zip`)**: [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) 압축 해제 후 `Moltskin.exe`를 실행하세요.
+- **Windows 10 / 11 x64 (포터블 `.zip`)**: [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) 압축 해제 후 `Moltskin.exe`를 실행하세요.
 - **소스 실행 및 상세 아키텍처 / MCP 레퍼런스**: [README.md](../../README.md) 및 [docs/API.md](../API.md)를 참고하세요.
 
 ## 라이선스 및 면책 조항

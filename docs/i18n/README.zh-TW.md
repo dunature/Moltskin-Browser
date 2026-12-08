@@ -61,7 +61,7 @@
 ## 快速開始
 
 - **macOS Apple Silicon（Apple 公證簽章 `.dmg`）**：下載 [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg)，拖入 `Applications` 啟動，於「設定 → 外觀與語言」切換為 **繁體中文**。
-- **Windows 10 / 11 x64（免安裝 `.zip`）**：下載 [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) 解壓後執行 `Moltskin.exe`。
+- **Windows 10 / 11 x64（免安裝 `.zip`）**：下載 [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) 解壓後執行 `Moltskin.exe`。
 - **原始碼啟動與完整架構 / MCP 文件**：請參閱英文主文件 [README.md](../../README.md) 與 [docs/API.md](../API.md)。
 
 ## 開源授權與免責聲明

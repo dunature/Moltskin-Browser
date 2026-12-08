@@ -62,7 +62,7 @@
 ## شروع سریع
 
 - **macOS Apple Silicon (نسخه `.dmg` تاییدشده توسط اپل)**: فایل [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) را دانلود کرده، به پوشه `Applications` بکشید و در بخش تنظیمات زبان **فارسی** را انتخاب کنید.
-- **Windows 10 / 11 x64 (نسخه قابل حمل `.zip`)**: فایل [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) را استخراج و `Moltskin.exe` را اجرا کنید.
+- **Windows 10 / 11 x64 (نسخه قابل حمل `.zip`)**: فایل [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) را استخراج و `Moltskin.exe` را اجرا کنید.
 - **اجرا از سورس و مستندات کامل معماری / MCP**: به [README.md](../../README.md) و [docs/API.md](../API.md) مراجعه کنید.
 
 ## مجوز و سلب مسئولیت

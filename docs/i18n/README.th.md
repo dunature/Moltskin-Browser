@@ -61,7 +61,7 @@
 ## เริ่มต้นใช้งานอย่างรวดเร็ว
 
 - **macOS Apple Silicon (`.dmg` รับรองโดย Apple)**: ดาวน์โหลด [`Moltskin-0.13.0-beta-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-macOS-arm64.dmg) ลากเข้า `Applications` แล้วเลือกภาษา **ไทย** ในการตั้งค่า
-- **Windows 10 / 11 x64 (แบบพกพา `.zip`)**: แตกไฟล์ [`Moltskin-0.9.0-beta.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.9.0-beta.2-windows.1/Moltskin-0.9.0-beta.2-Windows-x64.zip) แล้วเปิด `Moltskin.exe`
+- **Windows 10 / 11 x64 (แบบพกพา `.zip`)**: แตกไฟล์ [`Moltskin-0.13.0-beta-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Setup-x64.exe) / [`Moltskin-0.13.0-beta-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v0.13.0-beta/Moltskin-0.13.0-beta-Windows-x64.zip) แล้วเปิด `Moltskin.exe`
 - **รันจากซอร์สโค้ดและเอกสารสถาปัตยกรรม / MCP**: ดูที่ [README.md](../../README.md) และ [docs/API.md](../API.md)
 
 ## สัญญาอนุญาตและข้อจำกัดความรับผิดชอบ
