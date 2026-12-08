@@ -150,9 +150,6 @@
           <option value="pure_native"${w.fp_mode === "pure_native" ? " selected" : ""}>纯净真机 · 防降智</option>
           <option value="isolated_persona"${w.fp_mode === "isolated_persona" ? " selected" : ""}>微噪隔离 · 防关联</option>
         </select>`;
-        const hardenChip = w.needs_harden
-          ? `<button type="button" class="ops-badge warn ai-quota-btn" style="margin-top:4px" data-ai-harden="${esc(w.profile_id)}" title="${esc((w.issues || [])[0] || "点击修复真机画像与 WebRTC 锁代理")}">⚡ 一键加固</button>`
-          : "";
 
         const cachedRep = aiWebCheckCache.get(w.profile_id);
         let checkBadgeHtml = "";
@@ -205,7 +202,6 @@
           </td>
           <td>
             <div>${fpSelect}</div>
-            ${hardenChip ? `<div>${hardenChip}</div>` : ""}
           </td>
           <td>${proxyCellHtml}</td>
           <td style="text-align:right"><div class="action-cell" style="justify-content:flex-end;gap:4px">
