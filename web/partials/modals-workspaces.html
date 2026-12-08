@@ -29,6 +29,28 @@
           <option value="Facebook">Facebook</option>
           <option value="Pinterest">Pinterest</option>
         </select>
+        <div class="muted" id="calPlatformTierHint" style="font-size:11px;margin-top:3px" hidden></div>
+      </div>
+      <div class="field full" id="calFanoutWrap">
+        <details class="cal-fanout-box" id="calFanoutDetails">
+          <summary>
+            <span>一稿多发 · 同步分发到更多账号窗口（自动错峰）</span>
+            <span class="muted" id="calFanoutCount" style="font-size:11.5px;margin-left:auto">未追加其他窗口</span>
+          </summary>
+          <div class="cal-fanout-body">
+            <div class="cal-fanout-opts">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin:0">
+                <span>窗口错峰间隔（分钟）</span>
+                <input class="input" type="number" id="calFanoutStaggerMin" min="0" max="1440" value="15" style="width:76px;height:28px;font-size:12px">
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin:0;cursor:pointer">
+                <input type="checkbox" id="calFanoutAutoMatch" checked>
+                <span>按各窗口绑定平台自动匹配发布渠道</span>
+              </label>
+            </div>
+            <div class="cal-fanout-grid" id="calFanoutProfiles"></div>
+          </div>
+        </details>
       </div>
       <div class="field">
         <label for="calTaskPublishMode">发布方式</label>
@@ -38,7 +60,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="calTaskScheduledAt">计划发布时间</label>
+        <label for="calTaskScheduledAt">计划发布时间（按本机时间触发）</label>
         <input class="input" type="datetime-local" id="calTaskScheduledAt" required>
       </div>
       <div class="field">
@@ -116,7 +138,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="cbmStartAt">首条发布时间</label>
+        <label for="cbmStartAt">首条发布时间（按本机时间触发）</label>
         <input class="input" type="datetime-local" id="cbmStartAt" required>
       </div>
       <div class="field">
@@ -165,6 +187,14 @@
         <label for="calNotifyWebhook">Webhook 机器人通知地址（可选，自动识别飞书 / 企微 / 钉钉 / Slack / Discord / 通用 JSON）</label>
         <input class="input" id="calNotifyWebhook" dir="ltr" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
       </div>
+      <div class="field full">
+        <label for="calNotifyMissedGrace">电脑休眠 / 离线错过排期保护</label>
+        <select class="select" id="calNotifyMissedGrace">
+          <option value="60">错过超过 60 分钟自动跳过防扎堆（推荐，可在异常页一键补发）</option>
+          <option value="180">错过超过 3 小时自动跳过</option>
+          <option value="0">始终自动补发（24 小时内唤醒即刻补发）</option>
+        </select>
+      </div>
       <div class="field full" style="padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);font-size:12px;line-height:1.6;color:var(--muted)">
         内置防错兜底：发帖后自动留存现场截图；同账号遇到登录失效或验证码时自动熔断后续待发排期；已执行任务支持一键唤醒创作者作品管理页删帖撤回。
       </div>
@@ -193,6 +223,21 @@
     <div class="foot">
       <button type="button" class="btn" id="calEvidenceOpenManageBtn" style="margin-right:auto">打开创作者作品管理页</button>
       <button type="button" class="btn primary" data-close="calEvidenceMask">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 单日全部排期展开弹窗 -->
+<dialog class="mask" id="calDayDetailMask" aria-labelledby="calDayDetailTitle">
+  <div class="modal" style="width:min(620px, 94vw);max-width:620px">
+    <div class="head">
+      <span id="calDayDetailTitle">当日全部排期</span>
+      <button type="button" class="x" data-close="calDayDetailMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body" style="gap:8px;max-height:62vh;overflow-y:auto" id="calDayDetailList"></div>
+    <div class="foot">
+      <button type="button" class="btn" id="calDayDetailAddBtn" style="margin-right:auto">在此日期新建排期</button>
+      <button type="button" class="btn primary" data-close="calDayDetailMask">关闭</button>
     </div>
   </div>
 </dialog>

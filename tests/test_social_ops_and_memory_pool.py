@@ -903,3 +903,60 @@ def test_calendar_circuit_breaker_emergency_pause_evidence_and_notifications(api
     assert mgr["opened"] is True
     assert mgr["manage_url"] == "https://creator.xiaohongshu.com/new/note-manager"
     assert navigated_urls[-1] == "https://creator.xiaohongshu.com/new/note-manager"
+
+
+def test_calendar_multi_window_fanout_and_overdue_guard(api, monkeypatch):
+    from datetime import datetime, timedelta
+    from moltskin.services.core import db, social_ops
+
+    w1 = api.post("/api/v1/profiles", json={"name": "Matrix TikTok 1", "social_platform": "tiktok"}).json()["data"]
+    w2 = api.post("/api/v1/profiles", json={"name": "Matrix X 2", "social_platform": "x"}).json()["data"]
+    w3 = api.post("/api/v1/profiles", json={"name": "Matrix XHS 3", "social_platform": "xiaohongshu"}).json()["data"]
+
+    fan = api.post(
+        "/api/v1/social-ops/calendar/fanout",
+        json={
+            "profile_ids": [w1["id"], w2["id"], w3["id"]],
+            "title": "新品实测一稿多发",
+            "content_body": "Full launch notes #launch",
+            "scheduled_at": "2026-12-20T20:00",
+            "stagger_minutes": 20,
+            "auto_match_platform": True,
+            "jitter_minutes": 0,
+        },
+    )
+    assert fan.status_code == 201
+    data = fan.json()["data"]
+    assert data["created_count"] == 3
+    tasks = data["tasks"]
+    assert [t["platform"] for t in tasks] == ["TikTok", "X", "Xiaohongshu"]
+    assert [t["scheduled_at"] for t in tasks] == [
+        "2026-12-20T20:00",
+        "2026-12-20T20:20",
+        "2026-12-20T20:40",
+    ]
+
+    # Overdue anti-burst guard: a task > 60 min past due is marked failed instead of firing
+    db.set_setting("social_missed_grace_minutes", 60)
+    stale_dt = (datetime.now().astimezone() - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
+    stale = api.post(
+        "/api/v1/social-ops/calendar",
+        json={
+            "profile_id": w1["id"],
+            "platform": "TikTok",
+            "title": "休眠错过的旧排期",
+            "scheduled_at": stale_dt,
+            "jitter_minutes": 0,
+        },
+    ).json()["data"]
+
+    submitted: list[str] = []
+    monkeypatch.setattr(social_ops._slice_executor, "submit", lambda fn, tid: submitted.append(tid))
+    dispatched = social_ops.tick_due_timeslice_tasks()
+    assert dispatched == 0
+    assert stale["id"] not in submitted
+
+    with db.session() as conn:
+        row = conn.execute("SELECT status, result_summary FROM ops_calendar_tasks WHERE id=?", (stale["id"],)).fetchone()
+    assert row["status"] == "failed"
+    assert "错过预定发布时间" in row["result_summary"]

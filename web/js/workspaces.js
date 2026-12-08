@@ -406,10 +406,14 @@
   let calMonth = nowDate.getMonth() + 1;
   let calView = "month";
   let calFilter = "all";
+  let calPlatformFilter = "all";
+  let calProfileFilter = "all";
+  let calDraggingTaskId = "";
+  let calDayDetailIso = "";
   let calTasks = [];
   let calAttentionTasks = [];
   let calNotifMessages = [];
-  let calNotifyMeta = { desktop: true, onSuccess: false, webhook: "" };
+  let calNotifyMeta = { desktop: true, onSuccess: false, webhook: "", missedGrace: 60 };
 
   function calMonthStr() {
     return `${calYear}-${String(calMonth).padStart(2, "0")}`;
@@ -543,6 +547,54 @@
     renderCalModalMediaList();
   }
 
+  const DRAFT_HINT_PLATFORMS = {
+    Reddit: "Reddit 发帖通常需手动选择目标 Subreddit 社区，建议优先选「仅备好草稿」",
+    Pinterest: "Pinterest 需选择目标画板 (Board)，建议优先选「仅备好草稿」",
+    Facebook: "Facebook 公共主页/群组选择器常变动，建议优先选「仅备好草稿」",
+  };
+
+  function updateCalPlatformTierHint() {
+    const el = $("calPlatformTierHint");
+    const plat = $("calTaskPlatform")?.value || "";
+    if (!el) return;
+    const msg = DRAFT_HINT_PLATFORMS[plat] || "";
+    el.hidden = !msg;
+    el.textContent = msg;
+  }
+
+  function updateCalFanoutCount() {
+    const lbl = $("calFanoutCount");
+    const box = $("calFanoutProfiles");
+    if (!lbl || !box) return;
+    const checked = box.querySelectorAll("input[type='checkbox']:checked").length;
+    lbl.textContent = checked ? `已额外勾选 ${checked} 个窗口` : "未追加其他窗口";
+  }
+
+  function renderCalFanoutProfiles(keepChecked = null) {
+    const box = $("calFanoutProfiles");
+    if (!box) return;
+    const checkedSet = keepChecked || new Set(
+      [...box.querySelectorAll("input[type='checkbox']:checked")].map((i) => i.value)
+    );
+    const primaryId = $("calTaskProfile")?.value || "";
+    const others = (state.profiles || []).filter((p) => p.id !== primaryId);
+    if (!others.length) {
+      box.innerHTML = '<div class="muted" style="font-size:11.5px;grid-column:1/-1">暂无其他可选窗口</div>';
+      updateCalFanoutCount();
+      return;
+    }
+    box.innerHTML = others.map((p) => {
+      const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
+      const plat = p.social_platform ? ` · ${p.social_platform.split(",")[0].trim()}` : "";
+      const checked = checkedSet.has(p.id) ? "checked" : "";
+      return `<label class="cal-fanout-chip" title="${esc(`${seq ? "#" + seq + " " : ""}${p.name}${plat}`)}">
+        <input type="checkbox" value="${esc(p.id)}" ${checked}>
+        <span>${esc(`${seq ? "#" + seq + " " : ""}${p.name}${plat}`)}</span>
+      </label>`;
+    }).join("");
+    updateCalFanoutCount();
+  }
+
   function openCalendarTaskModal(prefill = {}) {
     $("calTaskProfile").innerHTML = profileOptionsHtml("不指定（仅日历备忘）");
     $("calTaskId").value = prefill.id || "";
@@ -554,6 +606,12 @@
     if ($("calTaskPlatform")) {
       const matchedOpt = [...$("calTaskPlatform").options].find((o) => o.value.toLowerCase() === String(rawPlat).toLowerCase());
       $("calTaskPlatform").value = matchedOpt ? matchedOpt.value : "TikTok";
+    }
+    updateCalPlatformTierHint();
+    if ($("calFanoutWrap")) {
+      $("calFanoutWrap").hidden = Boolean(prefill.id);
+      if ($("calFanoutDetails")) $("calFanoutDetails").open = false;
+      renderCalFanoutProfiles(new Set());
     }
 
     const defaultDt = prefill.scheduled_at
@@ -609,7 +667,11 @@
       const matched = [...$("calTaskPlatform").options].find((o) => o.value.toLowerCase() === p0);
       if (matched) $("calTaskPlatform").value = matched.value;
     }
+    updateCalPlatformTierHint();
+    if (!$("calTaskId")?.value) renderCalFanoutProfiles();
   });
+  $("calTaskPlatform")?.addEventListener("change", updateCalPlatformTierHint);
+  $("calFanoutProfiles")?.addEventListener("change", updateCalFanoutCount);
 
   function setCalendarView(nextView) {
     calView = nextView;
@@ -704,13 +766,49 @@
       $("navSocialCal").hidden = !pendingCnt;
       $("navSocialCal").textContent = String(pendingCnt);
     }
-    const scheduledCnt = calTasks.filter((t) => classifyTaskBucket(t) === "scheduled").length;
-    const verifyCnt = calTasks.filter((t) => classifyTaskBucket(t) === "waiting_verify").length;
-    const failedOnlyCnt = calTasks.filter((t) => classifyTaskBucket(t) === "failed").length;
-    const pausedCnt = calTasks.filter((t) => classifyTaskBucket(t) === "paused").length;
-    const doneCnt = calTasks.filter((t) => classifyTaskBucket(t) === "completed").length;
+    // Sync account filter options
+    const profSel = $("calProfileFilter");
+    if (profSel) {
+      const curVal = calProfileFilter || "all";
+      const opts = ['<option value="all">全部账号窗口</option>'];
+      const seen = new Set();
+      for (const p of (state.profiles || [])) {
+        seen.add(p.id);
+        const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
+        opts.push(`<option value="${esc(p.id)}">${esc(`${seq ? "#" + seq + " " : ""}${p.name}`)}</option>`);
+      }
+      for (const t of calTasks) {
+        if (t.profile_id && !seen.has(t.profile_id)) {
+          seen.add(t.profile_id);
+          opts.push(`<option value="${esc(t.profile_id)}">${esc(t.profile_name || t.profile_id)}</option>`);
+        }
+      }
+      profSel.innerHTML = opts.join("");
+      profSel.value = seen.has(curVal) ? curVal : "all";
+      if (profSel.value !== calProfileFilter) calProfileFilter = profSel.value;
+    }
 
-    if ($("calCntAll")) $("calCntAll").textContent = String(calTasks.length);
+    const scopedTasks = calTasks.filter((t) => {
+      if (calPlatformFilter !== "all" && String(t.platform || "").toLowerCase() !== calPlatformFilter.toLowerCase()) {
+        return false;
+      }
+      if (calProfileFilter !== "all" && String(t.profile_id || "") !== calProfileFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    if ($("calEmptyHint")) {
+      $("calEmptyHint").hidden = !(calView === "month" && calTasks.length === 0);
+    }
+
+    const scheduledCnt = scopedTasks.filter((t) => classifyTaskBucket(t) === "scheduled").length;
+    const verifyCnt = scopedTasks.filter((t) => classifyTaskBucket(t) === "waiting_verify").length;
+    const failedOnlyCnt = scopedTasks.filter((t) => classifyTaskBucket(t) === "failed").length;
+    const pausedCnt = scopedTasks.filter((t) => classifyTaskBucket(t) === "paused").length;
+    const doneCnt = scopedTasks.filter((t) => classifyTaskBucket(t) === "completed").length;
+
+    if ($("calCntAll")) $("calCntAll").textContent = String(scopedTasks.length);
     if ($("calCntScheduled")) $("calCntScheduled").textContent = String(scheduledCnt);
     if ($("calCntVerify")) {
       $("calCntVerify").textContent = String(verifyCnt);
@@ -773,8 +871,8 @@
     }
 
     const visibleTasks = calFilter === "all"
-      ? calTasks
-      : calTasks.filter((t) => classifyTaskBucket(t) === calFilter);
+      ? scopedTasks
+      : scopedTasks.filter((t) => classifyTaskBucket(t) === calFilter);
 
     // Build 7-column Monday-first month grid
     const firstDay = new Date(calYear, calMonth - 1, 1);
@@ -820,13 +918,15 @@
         const mediaTag = (!miniState && mItems.length)
           ? `<span class="cal-item-media-tag">${hasVid ? "视频" : `${mItems.length}图`}</span>`
           : miniState;
-        return `<button type="button" class="cal-item type-${esc(item.task_type)} ${doneCls} ${stCls}" data-cal-edit="${esc(item.id)}" title="${esc(`${hm} [${item.platform}] ${item.title}${item.result_summary ? ` — ${item.result_summary}` : ""}`)}">
+        return `<button type="button" class="cal-item type-${esc(item.task_type)} ${doneCls} ${stCls}" draggable="true" data-cal-drag-id="${esc(item.id)}" data-cal-edit="${esc(item.id)}" title="${esc(`${hm} [${item.platform}] ${item.title}${item.result_summary ? ` — ${item.result_summary}` : ""}（可拖拽到其他日期改期）`)}">
           <span class="cal-item-time">${esc(hm)}</span>
           ${mediaTag}
           <span class="cal-item-title">${esc(item.platform)} · ${esc(item.title)}</span>
         </button>`;
       }).join("");
-      const moreHtml = dayItems.length > 4 ? `<span class="muted" style="font-size:10.5px;padding-left:4px">+${dayItems.length - 4} 项排期</span>` : "";
+      const moreHtml = dayItems.length > 4
+        ? `<button type="button" class="cal-more-btn" data-cal-day-more="${isoDay}">+${dayItems.length - 4} 项排期 · 查看全部</button>`
+        : "";
 
       cells.push(`<div class="cal-cell ${inMonth ? "" : "outside"} ${isToday ? "today" : ""}" data-cal-day="${isoDay}">
         <div class="cal-cell-head">
@@ -846,7 +946,7 @@
           return `<tr>
             <td class="nowrap" style="font-variant-numeric:tabular-nums">
               <strong>${esc(String(t.scheduled_at || "").replace("T", " ").slice(0, 16))}</strong>
-              <div class="muted" style="font-size:11px">${esc(t.timezone || "UTC")} · ±${t.jitter_minutes || 0}m 随机偏移</div>
+              <div class="muted" style="font-size:11px">${esc(t.timezone || "本地时间")} · ±${t.jitter_minutes || 0}m 随机偏移</div>
             </td>
             <td><span class="ops-badge">${esc(TASK_TYPE_LABEL[t.task_type] || t.task_type)}</span></td>
             <td>
@@ -914,6 +1014,7 @@
           desktop: cfgRes.value.social_notify_desktop !== false,
           onSuccess: Boolean(cfgRes.value.social_notify_on_success),
           webhook: cfgRes.value.social_notify_webhook_url || "",
+          missedGrace: Number(cfgRes.value.social_missed_grace_minutes ?? 60),
         };
       }
       renderCalendarBoard();
@@ -962,6 +1063,15 @@
     window.loadSocialCalendar();
   });
   $("calCreateTaskBtn")?.addEventListener("click", () => openCalendarTaskModal());
+  $("calEmptyQuickCreateBtn")?.addEventListener("click", () => openCalendarTaskModal());
+  $("calPlatformFilter")?.addEventListener("change", (e) => {
+    calPlatformFilter = e.target.value || "all";
+    renderCalendarBoard();
+  });
+  $("calProfileFilter")?.addEventListener("change", (e) => {
+    calProfileFilter = e.target.value || "all";
+    renderCalendarBoard();
+  });
 
   let calActiveEvidenceTaskId = "";
 
@@ -1015,6 +1125,7 @@
       if ($("calNotifyDesktop")) $("calNotifyDesktop").checked = cfg.social_notify_desktop !== false;
       if ($("calNotifySuccess")) $("calNotifySuccess").checked = Boolean(cfg.social_notify_on_success);
       if ($("calNotifyWebhook")) $("calNotifyWebhook").value = cfg.social_notify_webhook_url || "";
+      if ($("calNotifyMissedGrace")) $("calNotifyMissedGrace").value = String(cfg.social_missed_grace_minutes ?? 60);
       openModal("calNotifyMask");
     } catch (err) {
       toast(err.message, true);
@@ -1112,6 +1223,7 @@
           social_notify_desktop: Boolean($("calNotifyDesktop")?.checked),
           social_notify_on_success: Boolean($("calNotifySuccess")?.checked),
           social_notify_webhook_url: ($("calNotifyWebhook")?.value || "").trim(),
+          social_missed_grace_minutes: Number($("calNotifyMissedGrace")?.value ?? 60),
         }),
       });
       closeModal("calNotifyMask");
@@ -1178,7 +1290,22 @@
     renderCalModalMediaList();
   });
 
-  // Drag video/image/caption directly onto any day cell in the calendar month grid
+  // Drag task cards across days to reschedule, OR drag local files onto any day cell to create
+  $("calMonthGrid")?.addEventListener("dragstart", (e) => {
+    const itemBtn = e.target.closest("[data-cal-drag-id]");
+    if (!itemBtn) return;
+    calDraggingTaskId = itemBtn.dataset.calDragId || "";
+    itemBtn.classList.add("dragging");
+    try {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/x-moltskin-cal-task", calDraggingTaskId);
+    } catch (_) {}
+  });
+  $("calMonthGrid")?.addEventListener("dragend", () => {
+    calDraggingTaskId = "";
+    document.querySelectorAll("#calMonthGrid .cal-item.dragging").forEach((el) => el.classList.remove("dragging"));
+    document.querySelectorAll("#calMonthGrid .cal-cell.drag-over").forEach((c) => c.classList.remove("drag-over"));
+  });
   $("calMonthGrid")?.addEventListener("dragover", (e) => {
     const cell = e.target.closest(".cal-cell");
     if (!cell) return;
@@ -1195,10 +1322,110 @@
   $("calMonthGrid")?.addEventListener("drop", async (e) => {
     const cell = e.target.closest(".cal-cell");
     document.querySelectorAll("#calMonthGrid .cal-cell.drag-over").forEach((c) => c.classList.remove("drag-over"));
-    if (!cell || !e.dataTransfer?.files?.length) return;
+    if (!cell) return;
+    const draggedId = calDraggingTaskId || e.dataTransfer?.getData("text/x-moltskin-cal-task") || "";
+    if (draggedId) {
+      e.preventDefault();
+      calDraggingTaskId = "";
+      const task = calTasks.find((t) => t.id === draggedId);
+      const targetDay = cell.dataset.calDay;
+      if (!task || !targetDay) return;
+      const oldDay = String(task.scheduled_at || "").slice(0, 10);
+      if (oldDay === targetDay) return;
+      const oldHm = String(task.scheduled_at || "").slice(11, 16) || "20:00";
+      const nextDt = `${targetDay}T${oldHm}`;
+      try {
+        await api(`/social-ops/calendar/${encodeURIComponent(draggedId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ scheduled_at: nextDt }),
+        });
+        toast(`已改期至 ${targetDay} ${oldHm}`);
+        window.loadSocialCalendar();
+      } catch (err) {
+        toast(err.message, true);
+      }
+      return;
+    }
+    if (!e.dataTransfer?.files?.length) return;
     e.preventDefault();
     openCalendarTaskModal({ scheduled_at: `${cell.dataset.calDay}T20:00` });
     await ingestFilesIntoCalModal(e.dataTransfer.files);
+  });
+
+  function openCalDayDetailModal(isoDay) {
+    calDayDetailIso = isoDay;
+    const list = $("calDayDetailList");
+    if (!list) return;
+    const dayItems = calTasks.filter((t) => {
+      if (String(t.scheduled_at || "").slice(0, 10) !== isoDay) return false;
+      if (calPlatformFilter !== "all" && String(t.platform || "").toLowerCase() !== calPlatformFilter.toLowerCase()) return false;
+      if (calProfileFilter !== "all" && String(t.profile_id || "") !== calProfileFilter) return false;
+      if (calFilter !== "all" && classifyTaskBucket(t) !== calFilter) return false;
+      return true;
+    });
+    if ($("calDayDetailTitle")) {
+      $("calDayDetailTitle").textContent = `${isoDay} 排期明细（共 ${dayItems.length} 条）`;
+    }
+    list.innerHTML = dayItems.length
+      ? dayItems.map((t) => {
+          const hm = String(t.scheduled_at || "").slice(11, 16) || "00:00";
+          const [bLbl, bCls] = taskBadgeMeta(t);
+          const profLabel = t.profile_name ? `#${profileSeq(t.profile_id)} ${t.profile_name}` : "未绑定窗口";
+          return `<div class="cal-issue-row" style="padding:10px 4px">
+            <div class="cal-issue-main">
+              <div class="cal-issue-title">
+                <span class="cal-item-time" style="font-size:11.5px">${esc(hm)}</span>
+                <span class="ops-badge ${bCls}">${esc(bLbl)}</span>
+                <span>${esc(t.platform)} · ${esc(t.title)}</span>
+              </div>
+              <div class="cal-issue-meta">${esc(profLabel)}${t.result_summary ? ` · ${esc(t.result_summary)}` : ""}</div>
+            </div>
+            <div class="cal-issue-actions">
+              <button class="btn small" type="button" data-day-edit="${esc(t.id)}">编辑</button>
+              <button class="btn small" type="button" data-day-run="${esc(t.id)}">立即执行</button>
+              <button class="btn small" type="button" data-day-del="${esc(t.id)}">删除</button>
+            </div>
+          </div>`;
+        }).join("")
+      : '<div class="muted" style="padding:18px;text-align:center">当日暂无排期</div>';
+    openModal("calDayDetailMask");
+  }
+
+  $("calDayDetailAddBtn")?.addEventListener("click", () => {
+    const d = calDayDetailIso || new Date().toLocaleDateString("sv-SE");
+    closeModal("calDayDetailMask");
+    openCalendarTaskModal({ scheduled_at: `${d}T20:00` });
+  });
+  $("calDayDetailList")?.addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-day-edit]");
+    if (ed) {
+      const item = calTasks.find((x) => x.id === ed.dataset.dayEdit);
+      closeModal("calDayDetailMask");
+      if (item) openCalendarTaskModal(item);
+      return;
+    }
+    const rn = e.target.closest("[data-day-run]");
+    if (rn) {
+      closeModal("calDayDetailMask");
+      try {
+        toast("已分配时间片启动任务执行…");
+        const res = await api(`/social-ops/calendar/${rn.dataset.dayRun}/run`, { method: "POST", body: "{}" });
+        toast(res.summary || "时间片任务执行完毕");
+        await refresh();
+        await refreshSideMemSummary();
+        window.loadSocialCalendar();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const dl = e.target.closest("[data-day-del]");
+    if (dl) {
+      try {
+        await api(`/social-ops/calendar/${dl.dataset.dayDel}`, { method: "DELETE" });
+        toast("已删除排期");
+        await window.loadSocialCalendar();
+        openCalDayDetailModal(calDayDetailIso);
+      } catch (err) { toast(err.message, true); }
+    }
   });
 
   // Batch drag-and-drop media + matching .txt/.md caption modal
@@ -1353,8 +1580,26 @@
         await api(`/social-ops/calendar/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
         toast("排期任务已更新");
       } else {
-        await api("/social-ops/calendar", { method: "POST", body: JSON.stringify(payload) });
-        toast("已加入运营排期月历");
+        const extraIds = [...($("calFanoutProfiles")?.querySelectorAll("input[type='checkbox']:checked") || [])]
+          .map((el) => el.value)
+          .filter(Boolean);
+        if (extraIds.length) {
+          const allIds = [...new Set([payload.profile_id, ...extraIds].filter(Boolean))];
+          const fanRes = await api("/social-ops/calendar/fanout", {
+            method: "POST",
+            body: JSON.stringify({
+              ...payload,
+              profile_ids: allIds,
+              stagger_minutes: Math.max(0, Number($("calFanoutStaggerMin")?.value ?? 15)),
+              auto_match_platform: Boolean($("calFanoutAutoMatch")?.checked),
+            }),
+          });
+          const skipNote = fanRes.skipped_count ? `（跳过 ${fanRes.skipped_count} 个受限窗口）` : "";
+          toast(`已一稿多发错峰排入 ${fanRes.created_count} 个窗口${skipNote}`);
+        } else {
+          await api("/social-ops/calendar", { method: "POST", body: JSON.stringify(payload) });
+          toast("已加入运营排期月历");
+        }
       }
       closeModal("calendarTaskMask");
       if (state.page !== "social-calendar") go("social-calendar");
@@ -1414,6 +1659,11 @@
     const mgrBtn = e.target.closest("[data-cal-manage]");
     if (mgrBtn) {
       await openTaskManagePage(mgrBtn.dataset.calManage);
+      return;
+    }
+    const moreDay = e.target.closest("[data-cal-day-more]");
+    if (moreDay) {
+      openCalDayDetailModal(moreDay.dataset.calDayMore);
       return;
     }
     const addDay = e.target.closest("[data-cal-new-day]");

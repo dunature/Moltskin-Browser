@@ -503,11 +503,12 @@ def _publish_tiktok(pdir: Path, res: PublishResult, *, title: str, body: str, fi
         )
     if auto and (res.uploaded_count or res.body_filled):
         time.sleep(1.5)
+        wait_pub = 50.0 if _has_video(files) else 15.0
         res.published = _click_first(
             pdir,
             ("button[data-e2e='post_video_button']", "button[data-e2e='post-btn']"),
             ("post", "发布"),
-            timeout=25.0,
+            timeout=wait_pub,
         )
 
 
@@ -541,7 +542,7 @@ def _publish_youtube(pdir: Path, res: PublishResult, *, title: str, body: str, f
                 time.sleep(0.7)
         _click_first(pdir, ("tp-yt-paper-radio-button[name='PUBLIC']",), ("public", "公开"), timeout=3.0)
         time.sleep(0.6)
-        res.published = _click_first(pdir, ("#done-button",), ("publish", "发布", "保存"), timeout=6.0)
+        res.published = _click_first(pdir, ("#done-button",), ("publish", "发布", "保存"), timeout=35.0 if _has_video(files) else 10.0)
 
 
 def _publish_instagram(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
@@ -592,7 +593,7 @@ def _publish_xiaohongshu(pdir: Path, res: PublishResult, *, title: str, body: st
         )
     if auto and (res.uploaded_count or res.title_filled or res.body_filled):
         time.sleep(1.0)
-        res.published = _click_first(pdir, ("button.publishBtn", ".publishBtn"), ("发布", "发布笔记"), timeout=20.0)
+        res.published = _click_first(pdir, ("button.publishBtn", ".publishBtn"), ("发布", "发布笔记"), timeout=45.0 if _has_video(files) else 15.0)
 
 
 def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
@@ -620,7 +621,12 @@ def _publish_douyin(pdir: Path, res: PublishResult, *, title: str, body: str, fi
         )
     if auto and (res.uploaded_count or res.body_filled):
         time.sleep(1.2)
-        res.published = _click_first(pdir, ("button.button--1SZwR",), ("发布",), timeout=25.0)
+        res.published = _click_first(
+            pdir,
+            ("button[class*='publish']", "button[data-e2e='publish-btn']", "button[type='submit']"),
+            ("发布", "立即发布"),
+            timeout=50.0 if _has_video(files) else 18.0,
+        )
 
 
 def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:
@@ -633,7 +639,7 @@ def _publish_bilibili(pdir: Path, res: PublishResult, *, title: str, body: str, 
         res.body_filled = _fill_first(pdir, (".ql-editor", "textarea[placeholder*='简介']", "textarea"), b, max_len=2000, timeout=5.0)
     if auto and res.uploaded_count:
         time.sleep(1.2)
-        res.published = _click_first(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=25.0)
+        res.published = _click_first(pdir, (".submit-add",), ("立即投稿", "投稿"), timeout=50.0 if _has_video(files) else 20.0)
 
 
 def _publish_threads(pdir: Path, res: PublishResult, *, title: str, body: str, files: list[str], auto: bool) -> None:

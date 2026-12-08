@@ -177,6 +177,7 @@ DEFAULTS = {
     "social_notify_desktop": True,
     "social_notify_on_success": False,
     "social_notify_webhook_url": "",
+    "social_missed_grace_minutes": 60,
 }
 
 

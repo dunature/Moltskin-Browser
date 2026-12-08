@@ -43,6 +43,14 @@ def api_batch_create_calendar_tasks(payload: dict[str, Any]):
         return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
 
 
+@router.post("/api/v1/social-ops/calendar/fanout", status_code=201)
+def api_fanout_calendar_tasks(payload: dict[str, Any]):
+    try:
+        return {"data": social_ops.fanout_calendar_tasks(payload)}
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"error": {"code": "INVALID_INPUT", "message": str(exc)}})
+
+
 @router.post("/api/v1/social-ops/media", status_code=201)
 async def api_upload_social_media(request: Request, filename: str = ""):
     ctype = (request.headers.get("content-type") or "").lower()

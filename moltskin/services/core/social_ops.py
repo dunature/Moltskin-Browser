@@ -412,7 +412,7 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
             if not platform:
                 platform = _primary_platform(prof["social_platform"])
             if not tz_name:
-                tz_name = prof["browser_timezone"] or prof["proxy_tz"] or "UTC"
+                tz_name = prof["browser_timezone"] or prof["proxy_tz"] or (datetime.now().astimezone().tzname() or "本地时间")
             if task_type == "post" and not payload.get("force_override_lock"):
                 lock_row = conn.execute(
                     "SELECT current_day, total_days, post_lock, status FROM social_warmup_plans WHERE profile_id=?",
@@ -464,7 +464,7 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
                 json.dumps(media_urls, ensure_ascii=False),
                 target_url,
                 scheduled_at,
-                tz_name or "UTC",
+                tz_name or (datetime.now().astimezone().tzname() or "本地时间"),
                 jitter_min,
                 slice_min,
                 swap_after,
@@ -522,6 +522,76 @@ def delete_calendar_task(task_id: str) -> bool:
     with db.session() as conn:
         deleted = conn.execute("DELETE FROM ops_calendar_tasks WHERE id=?", (task_id,)).rowcount
     return bool(deleted)
+
+
+def fanout_calendar_tasks(payload: dict[str, Any]) -> dict[str, Any]:
+    """Fan out one post (media + caption) across multiple browser windows with automatic staggered timing."""
+    raw_ids = payload.get("profile_ids")
+    if not isinstance(raw_ids, list):
+        raise ValueError("请至少勾选 1 个目标指纹窗口")
+    seen: set[str] = set()
+    profile_ids: list[str] = []
+    for raw in raw_ids:
+        pid = str(raw or "").strip()
+        if pid and pid not in seen:
+            seen.add(pid)
+            profile_ids.append(pid)
+    if not profile_ids:
+        raise ValueError("请至少勾选 1 个目标指纹窗口")
+    if len(profile_ids) > 30:
+        raise ValueError("单次一稿多发最多支持 30 个窗口")
+
+    stagger_min = max(0, min(int(payload.get("stagger_minutes", 15)), 1440))
+    auto_match = bool(payload.get("auto_match_platform", True))
+    fallback_platform = str(payload.get("platform") or "").strip()
+    raw_start = str(payload.get("scheduled_at") or "").strip()
+    try:
+        base_dt = datetime.fromisoformat(raw_start) if raw_start else datetime.now().astimezone()
+    except ValueError:
+        base_dt = datetime.now().astimezone()
+
+    created: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+
+    with db.session() as conn:
+        prof_rows = {
+            r["id"]: dict(r)
+            for r in conn.execute(
+                f"SELECT id, name, social_platform FROM profiles WHERE id IN ({','.join('?' for _ in profile_ids)})",
+                tuple(profile_ids),
+            ).fetchall()
+        }
+
+    for idx, pid in enumerate(profile_ids):
+        slot_dt = base_dt + timedelta(minutes=idx * stagger_min)
+        prof = prof_rows.get(pid)
+        plat = ""
+        if auto_match and prof and prof.get("social_platform"):
+            cand = _primary_platform(prof["social_platform"])
+            if cand and cand != "Web":
+                plat = cand
+        if not plat:
+            plat = fallback_platform or "TikTok"
+        item_payload = {
+            **payload,
+            "profile_id": pid,
+            "platform": plat,
+            "scheduled_at": slot_dt.strftime("%Y-%m-%dT%H:%M"),
+            "target_url": "" if (idx > 0 and auto_match and plat != fallback_platform) else str(payload.get("target_url") or ""),
+        }
+        try:
+            created.append(create_calendar_task(item_payload))
+        except ValueError as exc:
+            skipped.append({"profile_id": pid, "name": (prof or {}).get("name") or pid, "reason": str(exc)})
+
+    if not created and skipped:
+        raise ValueError(skipped[0]["reason"])
+    return {
+        "created_count": len(created),
+        "skipped_count": len(skipped),
+        "tasks": created,
+        "skipped": skipped,
+    }
 
 
 def batch_create_calendar_tasks(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1178,24 +1248,44 @@ def tick_due_timeslice_tasks() -> int:
         return 0
 
     now_ts = time.time()
+    grace_min = max(0, int(db.get_setting("social_missed_grace_minutes", 60)))
+    max_window_sec = grace_min * 60 if grace_min > 0 else 86400
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, scheduled_at, jitter_minutes FROM ops_calendar_tasks "
+            "SELECT id, profile_id, platform, title, scheduled_at, jitter_minutes FROM ops_calendar_tasks "
             "WHERE status = 'scheduled' ORDER BY scheduled_at ASC LIMIT 25"
         ).fetchall()
 
     dispatched = 0
     for r in rows:
-        if dispatched >= available_slots:
-            break
         tid = r["id"]
         with _task_lock:
             if tid in _running_task_ids:
                 continue
         due_ts = effective_due_timestamp(tid, r["scheduled_at"], r["jitter_minutes"])
-        if due_ts <= now_ts and (now_ts - due_ts) <= 86400:
-            _slice_executor.submit(execute_calendar_task, tid)
-            dispatched += 1
+        if due_ts > now_ts:
+            continue
+        overdue_sec = now_ts - due_ts
+        if overdue_sec > max_window_sec:
+            if grace_min > 0:
+                miss_msg = f"错过预定发布时间（休眠/离线超过 {grace_min} 分钟），已跳过防扎堆补发"
+                now_iso = db.now()
+                with db.session() as conn:
+                    conn.execute(
+                        "UPDATE ops_calendar_tasks SET status='failed', result_summary=?, updated_at=? WHERE id=? AND status='scheduled'",
+                        (miss_msg, now_iso, tid),
+                    )
+                dispatch_social_notification(
+                    title=f"社媒排期已错过 · {r['platform'] or 'Web'}",
+                    message=f"《{r['title']}》{miss_msg}，可在异常与消息中一键补发。",
+                    level="warn",
+                    extra={"task_id": tid, "profile_id": r["profile_id"] or "", "platform": r["platform"] or ""},
+                )
+            continue
+        if dispatched >= available_slots:
+            break
+        _slice_executor.submit(execute_calendar_task, tid)
+        dispatched += 1
     return dispatched
 
 

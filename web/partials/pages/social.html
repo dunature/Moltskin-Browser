@@ -34,10 +34,34 @@
             <button type="button" class="cal-filter-pill" data-cal-filter="paused"><span>已熔断 / 暂停</span><span class="cnt" id="calCntPaused">0</span></button>
             <button type="button" class="cal-filter-pill" data-cal-filter="completed"><span>已发布</span><span class="cnt" id="calCntDone">0</span></button>
           </div>
-          <button type="button" class="cal-channel-hint" id="calChannelHintBtn" title="点击配置桌面通知与飞书/企微/钉钉机器人">
-            <span class="cal-channel-dot" id="calChannelDot"></span>
-            <span id="calChannelHintText">桌面通知已开启 · 配置飞书/企微/钉钉</span>
-          </button>
+          <div class="cal-status-right">
+            <select class="select cal-scope-sel" id="calPlatformFilter" aria-label="按平台筛选">
+              <option value="all">全部平台</option>
+              <option value="TikTok">TikTok</option>
+              <option value="X">X (Twitter)</option>
+              <option value="Instagram">Instagram</option>
+              <option value="YouTube">YouTube</option>
+              <option value="Xiaohongshu">小红书</option>
+              <option value="Douyin">抖音</option>
+              <option value="Bilibili">B站</option>
+              <option value="Threads">Threads</option>
+              <option value="Reddit">Reddit</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="Facebook">Facebook</option>
+              <option value="Pinterest">Pinterest</option>
+            </select>
+            <select class="select cal-scope-sel" id="calProfileFilter" aria-label="按账号窗口筛选">
+              <option value="all">全部账号窗口</option>
+            </select>
+            <button type="button" class="cal-channel-hint" id="calChannelHintBtn" title="点击配置桌面通知与飞书/企微/钉钉机器人">
+              <span class="cal-channel-dot" id="calChannelDot"></span>
+              <span id="calChannelHintText">桌面通知已开启 · 配置飞书/企微/钉钉</span>
+            </button>
+          </div>
+        </div>
+        <div id="calEmptyHint" class="cal-empty-hint" hidden>
+          <span>提示：可直接将本地视频 / 图片拖入下方任意日期格快速排期，拖拽已有卡片可跨天改期，或点击右上角「批量拖入素材」按同名文案自动配对。</span>
+          <button type="button" class="btn small" id="calEmptyQuickCreateBtn">新建第一条排期</button>
         </div>
         <div id="calMonthWrap" class="cal-board">
           <div class="cal-weekdays">
