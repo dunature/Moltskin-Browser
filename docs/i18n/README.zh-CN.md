@@ -264,6 +264,26 @@ args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
 
 </details>
 
+### 3. 3 行代码接入 Playwright / `browser-use` / Stagehand（隐身内核底座）
+
+现有 Python / TypeScript 自动化与 AI Agent 脚本**一行业务逻辑都不用改**，通过 `client.cdp_session()`（底层调用 `GET /api/v1/profiles/{id}/cdp`）直接接管 Moltskin 的定制防检测隔离内核，与自带 `moltskin-browser` CLI 和 MCP 完全解耦、互不影响：
+
+```python
+# Playwright（Python）— 完整示例见 examples/playwright_stealth.py
+with client.cdp_session(profile["id"]) as cdp_url:
+    browser = p.chromium.connect_over_cdp(cdp_url)
+    page = browser.contexts[0].pages[0]
+```
+
+```python
+# browser-use — 完整示例见 examples/browser_use_stealth.py
+with client.cdp_session(profile["id"]) as cdp_url:
+    browser = Browser(config=BrowserConfig(cdp_url=cdp_url))
+    agent = Agent(task="Summarize top 3 HN posts", llm=llm, browser=browser)
+```
+
+> 同样支持 **Stagehand（TypeScript）** 直接传入 `localBrowserLaunchOptions: { cdpUrl }`（完整示例见 [`examples/stagehand_stealth.ts`](../../examples/stagehand_stealth.ts)）。若目标站点对 Playwright 默认注入的 `Runtime.enable` 极为敏感，可无缝切回上方的 Moltskin 原生 Isolated World CLI 或 MCP。
+
 ### Python SDK 示例
 
 ```python

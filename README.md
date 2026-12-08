@@ -264,6 +264,26 @@ args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
 
 </details>
 
+### 3. Drop-In Stealth Backend for Playwright, `browser-use` & Stagehand (3 Lines)
+
+Keep your existing Python or TypeScript automation code — just swap in Moltskin's patched, proxy-isolated Chromium kernel via `client.cdp_session()` (`GET /api/v1/profiles/{id}/cdp`), with zero impact on `moltskin-browser` CLI or MCP:
+
+```python
+# Playwright (Python) — see examples/playwright_stealth.py
+with client.cdp_session(profile["id"]) as cdp_url:
+    browser = p.chromium.connect_over_cdp(cdp_url)
+    page = browser.contexts[0].pages[0]
+```
+
+```python
+# browser-use — see examples/browser_use_stealth.py
+with client.cdp_session(profile["id"]) as cdp_url:
+    browser = Browser(config=BrowserConfig(cdp_url=cdp_url))
+    agent = Agent(task="Summarize top 3 HN posts", llm=llm, browser=browser)
+```
+
+> Also works with **Stagehand (TypeScript)** via `localBrowserLaunchOptions: { cdpUrl }` — see [`examples/stagehand_stealth.ts`](examples/stagehand_stealth.ts). For targets that strictly probe Playwright's `Runtime.enable` attach signal, use Moltskin's native Isolated-World `moltskin-browser` CLI or MCP tools above.
+
 ### Python SDK Example
 
 ```python
