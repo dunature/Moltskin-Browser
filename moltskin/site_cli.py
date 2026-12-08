@@ -18,6 +18,13 @@ from typing import Any
 from urllib.parse import quote, quote_plus, urlparse
 from urllib.request import Request, urlopen
 
+from .site_adapters import (
+    get_custom_adapter,
+    get_platform_support_meta,
+    list_custom_adapters,
+    load_custom_adapters,
+)
+
 
 EXTERNAL_CLIS: tuple[dict[str, str], ...] = (
     {
@@ -1967,24 +1974,31 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
 
 
 def list_site_directory() -> dict[str, Any]:
-    """Return all 12 built-in platform CLIs and detected host official CLIs."""
+    """Return all built-in platform CLIs (with support tiers), custom adapters, and host CLIs."""
+    load_custom_adapters()
     external = []
     for item in EXTERNAL_CLIS:
         path = shutil.which(item["binary"])
         external.append({**item, "installed": bool(path), "path": path or ""})
-    total_actions = sum(len(s["actions"]) for s in SITE_SPECS.values())
-    return {
-        "platforms_count": len(SITE_SPECS),
-        "actions_count": total_actions,
-        "builtin_sites": [
+    builtin_sites = []
+    for key, spec in SITE_SPECS.items():
+        tier_meta = get_platform_support_meta(key)
+        builtin_sites.append(
             {
                 "platform": key,
                 "label": spec["label"],
                 "actions": list(spec["actions"]),
                 "examples": list(spec["examples"]),
+                **tier_meta,
             }
-            for key, spec in SITE_SPECS.items()
-        ],
+        )
+    custom_list = list_custom_adapters()
+    total_actions = sum(len(s["actions"]) for s in SITE_SPECS.values())
+    return {
+        "platforms_count": len(SITE_SPECS),
+        "actions_count": total_actions,
+        "builtin_sites": builtin_sites,
+        "custom_adapters": custom_list,
         "external_official_clis": external,
     }
 
@@ -3004,6 +3018,63 @@ def _parse_network_json(
     return out
 
 
+def _generic_fallback_snapshot_js(limit: int = 8) -> str:
+    """Generic DOM-agnostic fallback extractor used when a vertical DOM selector drifts."""
+    lim = max(3, min(int(limit or 8), 20))
+    return f"""(() => {{
+  const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+  const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+    .map(el => clean(el.innerText || el.textContent))
+    .filter(t => t.length >= 2 && t.length <= 200)
+    .slice(0, 12);
+  const seen = new Set();
+  const links = [];
+  for (const a of Array.from(document.querySelectorAll('a[href]'))) {{
+    const href = a.href || '';
+    if (!href.startsWith('http://') && !href.startsWith('https://')) continue;
+    const text = clean(a.innerText || a.getAttribute('aria-label') || a.title || '');
+    if (text.length < 3 || text.length > 180) continue;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    links.push({{ title: text, url: href }});
+    if (links.length >= {lim}) break;
+  }}
+  const bodyText = clean((document.body && document.body.innerText) || '').slice(0, 2400);
+  return {{
+    url: location.href,
+    title: document.title || '',
+    headings,
+    links,
+    text_excerpt: bodyText,
+  }};
+}})()"""
+
+
+def _extract_generic_fallback_snapshot(session: Any, limit: int = 8) -> dict[str, Any] | None:
+    """Capture a compact generic page snapshot inside the isolated world when vertical DOM selectors fail."""
+    if not hasattr(session, "js"):
+        return None
+    try:
+        res = session.js(_generic_fallback_snapshot_js(limit), isolated=True, await_promise=True)
+        if isinstance(res, dict) and isinstance(res.get("result"), dict):
+            snap = res["result"]
+        elif isinstance(res, dict) and isinstance(res.get("value"), dict):
+            snap = res["value"]
+        else:
+            snap = res
+        if isinstance(snap, dict) and (snap.get("text_excerpt") or snap.get("links") or snap.get("headings")):
+            return {
+                "url": str(snap.get("url") or ""),
+                "title": str(snap.get("title") or ""),
+                "headings": list(snap.get("headings") or [])[:12],
+                "links": list(snap.get("links") or [])[: max(3, min(int(limit or 8), 20))],
+                "text_excerpt": str(snap.get("text_excerpt") or "")[:2400],
+            }
+    except Exception:
+        return None
+    return None
+
+
 def run_site_action(
     session: Any,
     platform: str,
@@ -3016,10 +3087,35 @@ def run_site_action(
     proxy: str = "",
     wait_seconds: float = 10.0,
 ) -> dict[str, Any]:
-    """Execute a built-in platform CLI action (fast API, passive Network JSON, or DOM)."""
+    """Execute a platform CLI action (custom adapter, fast API, Network JSON, DOM, or fallback snapshot)."""
     t0 = time.monotonic()
+    load_custom_adapters()
     p = resolve_platform(platform)
     a = (action or "").strip().lower()
+
+    # Layer 0: Hot-loaded user/community adapter override (or brand-new custom platform)
+    custom = get_custom_adapter(p, a)
+    if custom is not None:
+        out = custom.run(
+            session,
+            a,
+            query=query,
+            limit=limit,
+            profile=profile,
+            kernel=kernel,
+            proxy=proxy,
+            wait_seconds=wait_seconds,
+        )
+        res_dict = dict(out) if isinstance(out, dict) else {"result": out}
+        res_dict.setdefault("platform", p)
+        res_dict.setdefault("action", a)
+        res_dict.setdefault("query", query)
+        res_dict.setdefault("mode", "custom_adapter")
+        res_dict.setdefault("support_tier", "custom")
+        res_dict.setdefault("adapter_source", custom.source_path)
+        res_dict.setdefault("elapsed_ms", int((time.monotonic() - t0) * 1000))
+        return res_dict
+
     if p not in SITE_SPECS:
         raise ValueError(f"Unknown platform '{platform}'. Available: {', '.join(SITE_SPECS)}")
     spec = SITE_SPECS[p]
@@ -3029,6 +3125,7 @@ def run_site_action(
     if requires_query and not (query or "").strip():
         raise ValueError(f"'{a}' on {p} requires a target query / URL / handle.")
 
+    tier_meta = get_platform_support_meta(p)
     chosen_profile, matched_profile = _resolve_profile_choice(session, p, spec, profile)
 
     # Tier 1: Sub-second public API fast path only when no custom profile/proxy is requested
@@ -3036,12 +3133,14 @@ def run_site_action(
     if not profile and not proxy and not _profile_has_proxy(matched_profile):
         fast = _try_direct_fast_path(p, a, query, limit, t0=t0)
         if fast is not None:
+            fast.setdefault("support_tier", tier_meta["support_tier"])
             return fast
 
     # Tier 2: Isolated browser
     #   1B: Allowlisted unsigned public JSON fetch inside isolated world (100-350ms, proxy-safe)
     #   2A: Passive CDP Network JSON capture
-    #   2B: Isolated-world DOM fallback
+    #   2B: Isolated-world DOM extractor
+    #   2C: Graceful generic snapshot fallback when vertical DOM selectors drift
     target_url = build_site_url(p, a, query)
     prof_info = session.use_profile(chosen_profile, create=True, kernel=kernel, proxy=proxy)
 
@@ -3057,6 +3156,7 @@ def run_site_action(
         t0=t0,
     )
     if win_fetch_res is not None:
+        win_fetch_res.setdefault("support_tier", tier_meta["support_tier"])
         return win_fetch_res
 
     already_navigated = False
@@ -3081,6 +3181,7 @@ def run_site_action(
                     "action": a,
                     "query": query,
                     "mode": "network_intercept",
+                    "support_tier": tier_meta["support_tier"],
                     "elapsed_ms": elapsed_ms,
                     "profile": prof_info.get("name") or chosen_profile,
                     "profile_id": prof_info.get("id") or "",
@@ -3149,6 +3250,7 @@ def run_site_action(
         "action": a,
         "query": query,
         "mode": "isolated_browser",
+        "support_tier": tier_meta["support_tier"],
         "elapsed_ms": elapsed_ms,
         "profile": prof_info.get("name") or chosen_profile,
         "profile_id": prof_info.get("id") or "",
@@ -3165,4 +3267,26 @@ def run_site_action(
     if extracted.get("login_required"):
         result["login_required"] = True
         result["hint"] = "This platform requires login or verification in the visible Moltskin window."
+    else:
+        has_structured = bool(
+            result.get("items")
+            or result.get("has_transcript")
+            or result.get("product")
+            or result.get("note")
+            or result.get("video")
+            or (isinstance(result.get("profile_meta"), dict) and any(result["profile_meta"].values()))
+        )
+        if not has_structured:
+            snap = _extract_generic_fallback_snapshot(session, limit=limit)
+            if snap is not None:
+                result["fallback_used"] = True
+                result["fallback_reason"] = "dom_extractor_empty"
+                result["fallback_snapshot"] = snap
+                if not result.get("title") and snap.get("title"):
+                    result["title"] = snap["title"]
+                result["hint"] = (
+                    "Vertical DOM extractor returned empty (the platform layout may have changed). "
+                    "Gracefully fell back to generic page snapshot; you can hot-patch this adapter "
+                    "in ~/.moltskin/adapters/."
+                )
     return result

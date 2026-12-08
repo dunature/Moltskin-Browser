@@ -2002,6 +2002,7 @@ def get_site_cli_directory() -> dict[str, Any]:
         "platforms_count": raw["platforms_count"],
         "actions_count": raw["actions_count"],
         "sites": enriched_sites,
+        "custom_adapters": raw.get("custom_adapters") or [],
         "categories": [{"key": k, "label": v} for k, v in SITE_CLI_CATEGORIES.items()],
         "run_endpoint": "/api/v1/scraper-ops/site-cli/run",
         "external_official_clis": raw.get("external_official_clis") or [],

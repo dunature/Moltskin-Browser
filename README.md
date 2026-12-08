@@ -206,7 +206,7 @@ Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude 
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **Built-in 12-Platform Multi-Account CLI (`moltskin-browser site`)**: 41 vertical commands across **YouTube, X, TikTok, Instagram, LinkedIn, Bilibili, Douyin, Xiaohongshu, Amazon, Reddit, GitHub, and Hacker News** (sub-second fast API paths + isolated multi-profile browser extraction, `--format json|md|table`, saving ~90% tokens vs. raw DOM snapshots — see [CLI Command Reference](docs/cli-reference.md) & [Timestamped Benchmark](docs/platform-cli-benchmark.md)):
+- **Optional Pluggable Site CLI Adapters (`moltskin-browser site`)**: Covers **14 platforms** split transparently into **Tier 1 Stable** (GitHub, HN, Reddit, YouTube, Bilibili, Amazon) and **Tier 2 Community Best-Effort** (X, TikTok, Instagram, LinkedIn, Douyin, Xiaohongshu, Facebook, Threads — executed inside real isolated Chromium sessions rather than fragile reverse-engineered HTTP signing, with **automatic generic page-snapshot fallback** on DOM changes and zero-rebuild hot-patching via `~/.moltskin/adapters/*.py`; see [Site Adapters & Resilience](docs/SITE_ADAPTERS.md), [CLI Command Reference](docs/cli-reference.md) & [Timestamped Benchmark](docs/platform-cli-benchmark.md)):
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
   moltskin-browser site bilibili hot --limit 8 --format table
