@@ -1530,10 +1530,10 @@ function toggleSideAgent(forceOpen, opts = {}) {
     try { localStorage.setItem("moltskin.agentClosed", next ? "0" : "1"); } catch (_) {}
   }
   $("agentDock").classList.toggle("open", next);
-  if ($("openSideAgentBtn")) {
-    $("openSideAgentBtn").classList.toggle("active", next);
-    $("openSideAgentBtn").setAttribute("aria-pressed", String(next));
-  }
+  document.querySelectorAll(".agent-trigger").forEach((btn) => {
+    btn.classList.toggle("active", next);
+    btn.setAttribute("aria-pressed", String(next));
+  });
   $("agentEdgeHandle").hidden = next;
   if (next) {
     agentState.monitorHiddenByUser = false;
@@ -1543,7 +1543,11 @@ function toggleSideAgent(forceOpen, opts = {}) {
   }
 }
 
-$("openSideAgentBtn").onclick = () => toggleSideAgent(undefined, { userInitiated: true });
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".agent-trigger")) {
+    toggleSideAgent(undefined, { userInitiated: true });
+  }
+});
 if ($("homeHeroAgentBtn")) $("homeHeroAgentBtn").onclick = () => toggleSideAgent(true, { userInitiated: true });
 if ($("helpOpenAgentBtn")) $("helpOpenAgentBtn").onclick = () => toggleSideAgent(true, { userInitiated: true });
 if ($("helpCopyMcpBtn")) $("helpCopyMcpBtn").onclick = async () => {
