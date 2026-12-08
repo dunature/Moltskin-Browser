@@ -24,10 +24,8 @@ import sys
 import threading
 import time
 from typing import Any
-import urllib.error
-import urllib.request
 
-from . import bookmarks_warmup, cdp, config, cookies as cookie_store, db, memory_governor, social_accounts, social_publishers
+from . import bookmarks_warmup, cdp, config, cookies as cookie_store, db, memory_governor, social_accounts, social_publishers, webhooks
 
 PLATFORM_HOME_URLS: dict[str, str] = {
     **social_publishers.PLATFORM_HOME_URLS,
@@ -572,26 +570,17 @@ def format_webhook_payload(
     level: str = "info",
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Auto-format notification JSON for Feishu/Lark, DingTalk, WeCom, Slack, Discord, or generic webhooks."""
-    low = (webhook_url or "").lower()
-    header = f"【Moltskin 社媒通知】{title}"
-    full_text = f"{header}\n{message}".strip()
-    if "feishu.cn" in low or "larksuite.com" in low:
-        return {"msg_type": "text", "content": {"text": full_text}}
-    if "dingtalk.com" in low or "qyapi.weixin.qq.com" in low:
-        return {"msgtype": "text", "text": {"content": full_text}}
-    if "discord.com/api/webhooks" in low or "discordapp.com/api/webhooks" in low:
-        return {"content": f"**{header}**\n{message}"}
-    if "hooks.slack.com" in low:
-        return {"text": f"*{header}*\n{message}"}
-    return {
-        "event": "moltskin.social_calendar",
-        "level": level,
-        "title": title,
-        "message": message,
-        "timestamp": db.now(),
-        "task": extra or {},
-    }
+    """Auto-format notification JSON for Feishu/Lark, DingTalk, WeCom, ServerChan/PushPlus, Slack, Discord, or generic webhooks."""
+    _, payload = webhooks.build_webhook_request(
+        webhook_url,
+        title,
+        message,
+        tag="Moltskin 社媒通知",
+        event="moltskin.social_calendar",
+        level=level,
+        extra=extra,
+    )
+    return payload
 
 
 def _send_desktop_notification(title: str, message: str, *, allow_in_pytest: bool = False) -> bool:
@@ -630,22 +619,7 @@ def _send_desktop_notification(title: str, message: str, *, allow_in_pytest: boo
 
 
 def _post_webhook_notification(webhook_url: str, payload: dict[str, Any]) -> tuple[bool, str]:
-    url = (webhook_url or "").strip()
-    if not url.startswith(("http://", "https://")):
-        return False, "Webhook URL 须以 http:// 或 https:// 开头"
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "Moltskin-Notifier/1.0"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
-            code = getattr(resp, "status", 200) or 200
-            return (200 <= int(code) < 300), f"HTTP {code}"
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        return False, str(exc)[:160]
+    return webhooks.post_webhook_json(webhook_url, payload, timeout=5.0)
 
 
 def dispatch_social_notification(
@@ -675,8 +649,16 @@ def dispatch_social_notification(
     webhook_sent = False
     webhook_detail = ""
     if webhook_url:
-        payload = format_webhook_payload(webhook_url, title, message, level=level, extra=extra)
-        webhook_sent, webhook_detail = _post_webhook_notification(webhook_url, payload)
+        target_url, payload = webhooks.build_webhook_request(
+            webhook_url,
+            title,
+            message,
+            tag="Moltskin 社媒通知",
+            event="moltskin.social_calendar",
+            level=level,
+            extra=extra,
+        )
+        webhook_sent, webhook_detail = _post_webhook_notification(target_url, payload)
 
     db.log(
         "social.notification",

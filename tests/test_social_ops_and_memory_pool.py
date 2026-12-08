@@ -671,7 +671,15 @@ def test_calendar_circuit_breaker_emergency_pause_evidence_and_notifications(api
     assert social_ops.format_webhook_payload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1", "T", "M")["msgtype"] == "text"
     assert "text" in social_ops.format_webhook_payload("https://hooks.slack.com/services/T/B/X", "T", "M")
     assert "content" in social_ops.format_webhook_payload("https://discord.com/api/webhooks/1/2", "T", "M")
+    assert social_ops.format_webhook_payload("https://sctapi.ftqq.com/SCT123.send", "T", "M")["desp"] == "M"
+    assert social_ops.format_webhook_payload("https://www.pushplus.plus/send?token=pp_tok", "T", "M")["token"] == "pp_tok"
     assert social_ops.format_webhook_payload("https://example.com/hook", "T", "M")["event"] == "moltskin.social_calendar"
+
+    from moltskin.services.core import webhooks
+    dt_url, dt_body = webhooks.build_webhook_request("https://oapi.dingtalk.com/robot/send?access_token=1#secret=SECdemo", "T", "M")
+    assert "timestamp=" in dt_url and "sign=" in dt_url and "#secret" not in dt_url and dt_body["msgtype"] == "text"
+    fs_url, fs_body = webhooks.build_webhook_request("https://open.feishu.cn/open-apis/bot/v2/hook/abc#secret=FSsec", "T", "M")
+    assert "#secret" not in fs_url and "sign" in fs_body and "timestamp" in fs_body
 
     # Configure webhook notification setting via PUT /api/v1/settings
     webhook_sent_payloads: list[dict] = []
