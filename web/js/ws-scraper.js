@@ -345,20 +345,30 @@
 
     // 3. Jobs Table
     const tplFilter = $("scraperJobTplFilter")?.value || "all";
-    let jobs = scraperDash.jobs || [];
+    const statusFilter = $("scraperJobStatusFilter")?.value || "all";
+    const q = ($("scraperJobSearch")?.value || "").trim().toLowerCase();
+    const allJobs = scraperDash.jobs || [];
+    let jobs = allJobs;
     if (tplFilter !== "all") {
       jobs = jobs.filter((j) => j.template_key === tplFilter);
+    }
+    if (statusFilter !== "all") {
+      jobs = jobs.filter((j) => (j.status || "pending") === statusFilter);
+    }
+    if (q) {
+      jobs = jobs.filter((j) => `${j.name || ""} ${j.template_label || ""}`.toLowerCase().includes(q));
     }
     if ($("scraperJobsCount")) $("scraperJobsCount").textContent = `共 ${jobs.length} 个任务`;
 
     const jobsBody = $("scraperJobsRows");
     if (!jobsBody) return;
     if (!jobs.length) {
+      const hasFilter = tplFilter !== "all" || statusFilter !== "all" || Boolean(q);
       jobsBody.innerHTML = `<tr><td colspan="5">
         <div class="panel-empty-clean" style="padding:36px 20px">
           <span class="empty-badge"><svg class="i"><use href="#i-bolt"/></svg></span>
-          <strong>暂无网页采集任务</strong>
-          <span>点击上方快捷场景（支持关键词自动搜索、目录深挖子链接、文章转 Markdown、AI 自由提取）或点击右上角「新建采集」</span>
+          <strong>${hasFilter ? "没有匹配的采集任务" : "暂无网页采集任务"}</strong>
+          <span>${hasFilter ? "可调整上方筛选条件或清空搜索关键词" : "直接粘贴网址一键抓取，或点击上方快捷场景 / 右上角「新建采集」"}</span>
         </div>
       </td></tr>`;
       return;
@@ -374,6 +384,16 @@
         opts.save_markdown ? "转MD" : "",
         opts.save_screenshot ? "存截图" : "",
       ].filter(Boolean).join(" · ");
+      const isRunning = j.status === "running";
+      const isDone = j.status === "done";
+      const statusSub = j.cooldown_reason
+        || (isRunning ? "正在抓取中…" : isDone ? "已完成 · 可再次运行" : "可随时开始采集");
+      const runBtnHtml = isRunning
+        ? `<button class="btn small" type="button" disabled>采集中…</button>`
+        : isDone
+          ? `<button class="btn small" type="button" data-scr-run="${esc(j.id)}">重跑</button>`
+          : `<button class="btn small primary" type="button" data-scr-run="${esc(j.id)}">开始采集</button>`;
+      const viewBtnHtml = `<button class="btn small${isDone ? " primary" : ""}" type="button" data-scr-view-recs="${esc(j.id)}">看结果</button>`;
       return `<tr>
         <td>
           <div style="font-weight:580;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(j.name)}">${esc(j.name)}</div>
@@ -389,15 +409,23 @@
         </td>
         <td>
           <div style="margin-bottom:2px">${scraperJobStatusBadge(j.status)}</div>
-          <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(j.cooldown_reason || "")}">${esc(j.cooldown_reason || "可随时开始采集")}</div>
+          <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(statusSub)}">${esc(statusSub)}</div>
         </td>
-        <td style="text-align:right;white-space:nowrap"><div class="action-cell" style="justify-content:flex-end;gap:4px">
-          <button class="btn small primary" type="button" data-scr-run="${esc(j.id)}">开始采集</button>
-          <button class="btn small" type="button" data-scr-view-recs="${esc(j.id)}">看结果</button>
+        <td style="text-align:right;white-space:nowrap"><div class="action-cell" style="justify-content:flex-end;gap:6px">
+          ${runBtnHtml}
+          ${viewBtnHtml}
           <button class="icon-btn danger" type="button" data-scr-del-job="${esc(j.id)}" title="删除任务" aria-label="删除任务">${icon("trash")}</button>
         </div></td>
       </tr>`;
     }).join("");
+
+    // Auto-poll while any job is actively running on this page
+    if (allJobs.some((j) => j.status === "running") && state.page === "scraper-hub") {
+      clearTimeout(window.__scraperPollTimer);
+      window.__scraperPollTimer = setTimeout(() => {
+        if (state.page === "scraper-hub") window.loadScraperHub();
+      }, 2500);
+    }
   }
 
   window.loadScraperHub = async function loadScraperHub() {
@@ -414,7 +442,62 @@
     }
   };
 
+  async function runInstantUrlScrape() {
+    const inp = $("scraperInstantUrl");
+    const btn = $("scraperInstantGoBtn");
+    const raw = (inp?.value || "").trim();
+    if (!raw) {
+      toast("请先粘贴要抓取的网址", true);
+      inp?.focus();
+      return;
+    }
+    const targetUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    let hostLabel = targetUrl;
+    try { hostLabel = new URL(targetUrl).hostname.replace(/^www\./, ""); } catch {}
+    const tpl = $("scraperInstantTpl")?.value || "article_markdown";
+    if (btn) btn.disabled = true;
+    try {
+      const created = await api("/scraper-ops/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: `快速抓取 · ${hostLabel}`,
+          template_key: tpl,
+          source_mode: "urls",
+          target_urls: targetUrl,
+          schema_fields: SCRAPER_TPL_FIELDS[tpl] || SCRAPER_TPL_FIELDS.custom_schema,
+          extract_contacts: tpl === "b2b_lead_directory" || tpl === "kol_contact",
+          save_markdown: tpl === "article_markdown",
+          save_screenshot: false,
+          pool_profile_ids: [],
+          rotate_every_n_urls: 5,
+          scroll_rounds: 2,
+          swap_out_after: true,
+        }),
+      });
+      if (inp) inp.value = "";
+      if (created?.id) {
+        toast(`已开始抓取 ${hostLabel}…`);
+        await api(`/scraper-ops/jobs/${created.id}/run`, {
+          method: "POST",
+          body: JSON.stringify({ async_run: true, reset_progress: true }),
+        });
+        setTimeout(() => { if (state.page === "scraper-hub") window.loadScraperHub(); }, 1800);
+      }
+      await window.loadScraperHub();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  $("scraperInstantGoBtn")?.addEventListener("click", runInstantUrlScrape);
+  $("scraperInstantUrl")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); runInstantUrlScrape(); }
+  });
+  $("scraperJobSearch")?.addEventListener("input", renderScraperHub);
   $("scraperJobTplFilter")?.addEventListener("change", renderScraperHub);
+  $("scraperJobStatusFilter")?.addEventListener("change", renderScraperHub);
   $("scraperRefreshBtn")?.addEventListener("click", () => window.loadScraperHub());
   $("scraperRecJobFilter")?.addEventListener("change", () => window.loadScraperHub());
   $("scraperRecSearch")?.addEventListener("input", renderScraperResultsPage);
