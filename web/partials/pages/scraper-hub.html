@@ -1,9 +1,29 @@
-    <!-- ============ 数据采集工作台 1：网页数据采集（选窗口 + 说要干什么/新建模板 + 下方直接看采集结果） ============ -->
+    <!-- ============ 数据采集工作台 1：网页数据采集（选窗口 + 说要干什么/新建模板 + 实时采集过程动效） ============ -->
     <section class="page" id="page-scraper-hub" data-page="scraper-hub">
+      <style>
+        @keyframes scrPulseDot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: .45; } }
+        @keyframes scrShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        @keyframes scrSpin { to { transform: rotate(360deg); } }
+        .scr-live-dot { width: 8px; height: 8px; border-radius: 999px; background: #2563eb; display: inline-block; animation: scrPulseDot 1.3s ease-in-out infinite; }
+        .scr-live-dot.done { background: #10b981; animation: none; }
+        .scr-live-dot.idle { background: #94a3b8; animation: none; }
+        .scr-step-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+        .scr-step { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2, #f8fafc); font-size: 12px; color: var(--muted); transition: all .25s ease; }
+        .scr-step.is-active { border-color: rgba(37,99,235,.45); background: rgba(37,99,235,.06); color: #1d4ed8; font-weight: 560; }
+        .scr-step.is-done { border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.06); color: #047857; font-weight: 550; }
+        .scr-step-num { width: 18px; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: var(--border); color: var(--muted); flex-shrink: 0; }
+        .scr-step.is-active .scr-step-num { background: #2563eb; color: #fff; }
+        .scr-step.is-done .scr-step-num { background: #10b981; color: #fff; }
+        .scr-bar-track { height: 6px; border-radius: 999px; background: var(--surface-2, #f1f5f9); overflow: hidden; }
+        .scr-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #60a5fa, #2563eb); background-size: 200% 100%; transition: width .45s ease; }
+        .scr-bar-fill.is-running { animation: scrShimmer 1.6s linear infinite; }
+        .scr-bar-fill.is-done { background: #10b981; animation: none; }
+        .scr-log-box { margin-top: 10px; padding: 10px 12px; border-radius: 9px; background: var(--surface-2, #f8fafc); border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.7; max-height: 118px; overflow-y: auto; }
+      </style>
       <header class="page-head">
         <div class="page-title">
           <h1>网页数据采集</h1>
-          <p>选择要用来抓取的窗口，用大白话描述或选模板，下方直接查看与导出采集结果</p>
+          <p>选择抓取窗口并用大白话描述需求或选模板，下方实时呈现采集进度；最终数据自动归档至「采集结果与导出」</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="scraperGoCliBtn"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span>采集接口市场 (211 个接口)</span></button>
@@ -33,7 +53,7 @@
             <button class="btn primary" type="button" id="scraperRunNowBtn" style="height:36px;padding:0 18px;white-space:nowrap">立即抓取</button>
           </div>
 
-          <!-- 内联「新建模板」小面板，点击「+ 新建模板」或「存为模板」时展开 -->
+          <!-- 内联「新建模板」小面板 -->
           <div id="scraperNewTplDrawer" hidden style="margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2, #f8fafc)">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <input class="input" id="scraperNewTplName" type="text" placeholder="模板名称，如：竞品价格与差评" style="width:180px;height:32px;font-size:12.5px">
@@ -53,105 +73,73 @@
           </div>
         </div>
 
-        <div id="slLiveResultBanner" style="margin-bottom:12px" hidden></div>
+        <!-- 实时采集过程动效卡片 -->
+        <div class="card" id="scraperLiveProcessCard" style="padding:16px 18px;margin-bottom:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:9px">
+              <span class="scr-live-dot idle" id="scrProcDot"></span>
+              <strong id="scrProcTitle" style="font-size:13.5px;color:var(--text)">采集过程监视器 · 待命</strong>
+              <span class="muted" id="scrProcSub" style="font-size:12px">在上方输入网址或选择已开窗口点击「立即抓取」，这里将实时显示抓取进度</span>
+            </div>
+            <button class="btn small" type="button" id="scrProcGotoResultsBtn" data-scr-goto="scraper-results">查看采集结果与导出 →</button>
+          </div>
+          <div class="scr-step-grid" id="scrProcSteps">
+            <div class="scr-step" data-step="1"><span class="scr-step-num">1</span><span>唤醒指纹窗口</span></div>
+            <div class="scr-step" data-step="2"><span class="scr-step-num">2</span><span>加载目标页面</span></div>
+            <div class="scr-step" data-step="3"><span class="scr-step-num">3</span><span>解析提取字段</span></div>
+            <div class="scr-step" data-step="4"><span class="scr-step-num">4</span><span>归档写入数据集</span></div>
+          </div>
+          <div class="scr-bar-track"><div class="scr-bar-fill" id="scrProcBar" style="width:0%"></div></div>
+          <div class="scr-log-box" id="scrProcLogs" hidden></div>
+        </div>
 
-        <!-- 下方主体：直接展示采集结果（默认）+ 可切到采集任务 -->
+        <!-- 历史采集任务列表（精简） -->
         <div class="card" id="scraperJobsWrap" style="padding:0;overflow:hidden">
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--border);min-height:44px;gap:12px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:18px" role="tablist" aria-label="采集结果与任务切换">
-              <button type="button" class="btn-tab active" data-scr-hub-tab="results" id="scraperTabResults" style="background:none;border:none;border-bottom:2px solid var(--accent,#2563eb);padding:11px 2px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer">
-                采集结果 <span class="muted" id="scraperTabResultsCnt" style="font-weight:500;margin-left:3px">(0)</span>
-              </button>
-              <button type="button" class="btn-tab" data-scr-hub-tab="jobs" id="scraperTabJobs" style="background:none;border:none;border-bottom:2px solid transparent;padding:11px 2px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer">
-                采集任务 <span class="muted" id="scraperTabJobsCnt" style="font-weight:500;margin-left:3px">(0)</span>
-              </button>
-            </div>
-            <div id="scraperHubRecExports" style="display:flex;align-items:center;gap:6px;padding:6px 0">
-              <button class="btn small" type="button" id="scraperHubCopyEmailsBtn">复制邮箱</button>
-              <button class="btn small" type="button" id="scraperHubExportCsvBtn">导出 Excel</button>
-              <button class="btn small" type="button" id="scraperHubExportMdBtn">导出 Markdown</button>
-            </div>
+          <div class="aiw-toolbar">
+            <input class="input" id="scraperJobSearch" type="search" placeholder="搜索任务名称…" style="width:180px;height:32px;font-size:12.5px" aria-label="搜索采集任务">
+            <select class="select" id="scraperJobTplFilter" style="width:auto;min-width:155px" aria-label="按采集类型筛选">
+              <option value="all">全部采集类型</option>
+              <option value="ai_prompt">AI 按要求自由提取</option>
+              <option value="kol_contact">社媒达人主页与邮箱</option>
+              <option value="b2b_lead_directory">企业官网 / 黄页联系方式</option>
+              <option value="ecommerce_product_reviews">电商商品价格与差评</option>
+              <option value="article_markdown">文章 / 新闻转 Markdown</option>
+              <option value="list_table_items">网页列表 / 排行榜 / 表格</option>
+              <option value="social_pain_points">论坛 / 评论区舆情痛点</option>
+              <option value="job_listing">招聘岗位 / 分类黄页</option>
+              <option value="custom_schema">自定义字段提取</option>
+            </select>
+            <select class="select" id="scraperJobStatusFilter" style="width:auto;min-width:110px" aria-label="按任务状态筛选">
+              <option value="all">全部状态</option>
+              <option value="running">采集中</option>
+              <option value="completed">已完成</option>
+              <option value="ready">待开始</option>
+              <option value="paused_cooldown">已暂停</option>
+              <option value="failed">执行异常</option>
+            </select>
+            <button class="btn icon" type="button" id="scraperRefreshBtn" title="刷新任务列表" aria-label="刷新任务列表"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <span class="sub-count" id="scraperJobsCount" style="margin-left:auto;white-space:nowrap">共 0 个任务</span>
           </div>
-
-          <!-- Panel A：采集结果（默认显示） -->
-          <div id="scraperHubResultsPane">
-            <div class="aiw-toolbar">
-              <input class="input" id="scraperHubRecSearch" type="search" placeholder="搜索网址、标题、邮箱、提取内容…" style="width:240px;height:32px;font-size:12.5px" aria-label="搜索采集结果">
-              <select class="select" id="scraperHubRecJobFilter" style="width:auto;min-width:170px" aria-label="按任务筛选结果">
-                <option value="all">全部任务结果</option>
-              </select>
-              <button class="btn icon" type="button" id="scraperHubRecRefreshBtn" title="刷新采集结果" aria-label="刷新采集结果"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-              <span class="sub-count" id="scraperHubRecCount" style="margin-left:auto;white-space:nowrap">共 0 条结果</span>
-            </div>
-            <div>
-              <table class="grid aiw-table" aria-label="网页采集结果列表">
-                <colgroup>
-                  <col style="width:28%">
-                  <col style="width:48%">
-                  <col style="width:10%">
-                  <col style="width:14%">
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>来源网址 / 任务</th>
-                    <th>提取内容</th>
-                    <th>状态</th>
-                    <th style="text-align:right">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="scraperHubResultsRows"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Panel B：采集任务列表 -->
-          <div id="scraperHubJobsPane" hidden>
-            <div class="aiw-toolbar">
-              <input class="input" id="scraperJobSearch" type="search" placeholder="搜索任务名称…" style="width:180px;height:32px;font-size:12.5px" aria-label="搜索采集任务">
-              <select class="select" id="scraperJobTplFilter" style="width:auto;min-width:155px" aria-label="按采集类型筛选">
-                <option value="all">全部采集类型</option>
-                <option value="ai_prompt">AI 按要求自由提取</option>
-                <option value="kol_contact">社媒达人主页与邮箱</option>
-                <option value="b2b_lead_directory">企业官网 / 黄页联系方式</option>
-                <option value="ecommerce_product_reviews">电商商品价格与差评</option>
-                <option value="article_markdown">文章 / 新闻转 Markdown</option>
-                <option value="list_table_items">网页列表 / 排行榜 / 表格</option>
-                <option value="social_pain_points">论坛 / 评论区舆情痛点</option>
-                <option value="job_listing">招聘岗位 / 分类黄页</option>
-                <option value="custom_schema">自定义字段提取</option>
-              </select>
-              <select class="select" id="scraperJobStatusFilter" style="width:auto;min-width:110px" aria-label="按任务状态筛选">
-                <option value="all">全部状态</option>
-                <option value="running">采集中</option>
-                <option value="completed">已完成</option>
-                <option value="ready">待开始</option>
-                <option value="paused_cooldown">已暂停</option>
-                <option value="failed">执行异常</option>
-              </select>
-              <button class="btn icon" type="button" id="scraperRefreshBtn" title="刷新任务列表" aria-label="刷新任务列表"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-              <span class="sub-count" id="scraperJobsCount" style="margin-left:auto;white-space:nowrap">共 0 个任务</span>
-            </div>
-            <div>
-              <table class="grid aiw-table" aria-label="网页采集任务列表">
-                <colgroup>
-                  <col style="width:28%">
-                  <col style="width:20%">
-                  <col style="width:13%">
-                  <col style="width:15%">
-                  <col style="width:24%">
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>任务名称 / 采集类型</th>
-                    <th>使用窗口与省内存设置</th>
-                    <th>抓取进度</th>
-                    <th>状态</th>
-                    <th style="text-align:right">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="scraperJobsRows"></tbody>
-              </table>
-            </div>
+          <div>
+            <table class="grid aiw-table" aria-label="网页采集任务列表">
+              <colgroup>
+                <col style="width:28%">
+                <col style="width:20%">
+                <col style="width:13%">
+                <col style="width:15%">
+                <col style="width:24%">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>任务名称 / 采集类型</th>
+                  <th>使用窗口与省内存设置</th>
+                  <th>抓取进度</th>
+                  <th>状态</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="scraperJobsRows"></tbody>
+            </table>
           </div>
         </div>
       </div>

@@ -522,23 +522,77 @@
       : "粘贴要抓取的网址（如 https://example.com），回车立即抓取…";
   }
 
-  function switchScraperHubTab(tab) {
-    scraperHubTab = tab === "jobs" ? "jobs" : "results";
-    const isRecs = scraperHubTab === "results";
-    if ($("scraperHubResultsPane")) $("scraperHubResultsPane").hidden = !isRecs;
-    if ($("scraperHubJobsPane")) $("scraperHubJobsPane").hidden = isRecs;
-    if ($("scraperHubRecExports")) $("scraperHubRecExports").style.display = isRecs ? "flex" : "none";
-    const tRec = $("scraperTabResults");
-    const tJob = $("scraperTabJobs");
-    if (tRec) {
-      tRec.style.borderBottomColor = isRecs ? "var(--accent, #2563eb)" : "transparent";
-      tRec.style.color = isRecs ? "var(--text)" : "var(--muted)";
-      tRec.style.fontWeight = isRecs ? "600" : "500";
+  const scraperProcLogs = [];
+  function pushScrProcLog(msg) {
+    const ts = new Date().toTimeString().slice(0, 8);
+    scraperProcLogs.push(`[${ts}] ${msg}`);
+    if (scraperProcLogs.length > 20) scraperProcLogs.shift();
+    const box = $("scrProcLogs");
+    if (box) {
+      box.hidden = false;
+      box.innerHTML = scraperProcLogs.map((l) => `<div>${esc(l)}</div>`).join("");
+      box.scrollTop = box.scrollHeight;
     }
-    if (tJob) {
-      tJob.style.borderBottomColor = !isRecs ? "var(--accent, #2563eb)" : "transparent";
-      tJob.style.color = !isRecs ? "var(--text)" : "var(--muted)";
-      tJob.style.fontWeight = !isRecs ? "600" : "500";
+  }
+
+  function updateScraperProcessMonitor(mode, opts = {}) {
+    // mode: "idle" | "running" | "done"
+    const dot = $("scrProcDot");
+    const title = $("scrProcTitle");
+    const sub = $("scrProcSub");
+    const bar = $("scrProcBar");
+    const btn = $("scrProcGotoResultsBtn");
+    const step = Number(opts.step || 0);
+    const pct = Number(opts.pct ?? (mode === "done" ? 100 : mode === "running" ? 35 : 0));
+
+    if (dot) {
+      dot.className = `scr-live-dot ${mode === "done" ? "done" : mode === "running" ? "" : "idle"}`;
+    }
+    if (title) {
+      title.textContent = opts.title || (mode === "running" ? "正在执行网页数据采集…" : mode === "done" ? "采集完成 · 已归档至数据集" : "采集过程监视器 · 待命");
+    }
+    if (sub && opts.sub !== undefined) {
+      sub.textContent = opts.sub;
+    }
+    if (bar) {
+      bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      bar.className = `scr-bar-fill${mode === "done" ? " is-done" : mode === "running" ? " is-running" : ""}`;
+    }
+    if (btn) {
+      btn.className = `btn small${mode === "done" ? " primary" : ""}`;
+    }
+    document.querySelectorAll("#scrProcSteps .scr-step").forEach((el) => {
+      const n = Number(el.dataset.step);
+      el.classList.remove("is-active", "is-done");
+      if (mode === "done" || n < step) el.classList.add("is-done");
+      else if (mode === "running" && n === step) el.classList.add("is-active");
+    });
+  }
+
+  function syncScraperProcessFromDashboard() {
+    if (!scraperDash) return;
+    const jobs = scraperDash.jobs || [];
+    const running = jobs.find((j) => j.status === "running");
+    if (running) {
+      const pct = running.progress_total ? Math.max(15, Math.round((running.progress_done / running.progress_total) * 100)) : 35;
+      const step = pct < 30 ? 1 : pct < 60 ? 2 : pct < 90 ? 3 : 4;
+      updateScraperProcessMonitor("running", {
+        title: `正在采集：${running.name}`,
+        sub: `进度 ${running.progress_done}/${running.progress_total} · 已入库 ${running.record_count || 0} 条`,
+        step,
+        pct,
+      });
+      return;
+    }
+    const totalRecs = (scraperDash.records || []).length;
+    if (totalRecs > 0 && jobs.length > 0 && !scraperProcLogs.length) {
+      const latest = jobs[0];
+      updateScraperProcessMonitor("done", {
+        title: `最近完成：${latest.name}`,
+        sub: `已归档 ${latest.record_count || totalRecs} 条结构化数据，点击右侧前往下载表格`,
+        step: 4,
+        pct: 100,
+      });
     }
   }
 
@@ -598,8 +652,8 @@
 
     // 1. Unified Composer (Window Picker + Templates + Custom Prompt)
     renderScraperComposer();
-    // 2. Inline Results Panel + Dedicated Results Page
-    renderScraperHubResults();
+    // 2. Sync Live Process Monitor + Dedicated Results Page
+    syncScraperProcessFromDashboard();
     renderScraperResultsPage();
 
     // 3. Jobs Table (under 采集任务 tab)
@@ -738,7 +792,8 @@
     try {
       // Case A: Already-open window selected & URL left blank → capture current live page immediately
       if (isRunningWin && !rawUrl) {
-        toast("正在从所选窗口抓取当前页面…");
+        updateScraperProcessMonitor("running", { title: "正在抓取已打开窗口的当前页面…", sub: "正在解析页面 DOM 与结构化字段", step: 2, pct: 45 });
+        pushScrProcLog("已连接目标指纹窗口，正在读取当前页面内容…");
         const res = await api("/scraper-ops/capture-live", {
           method: "POST",
           body: JSON.stringify({
@@ -749,19 +804,20 @@
           }),
         });
         if (res.blocked_by_verification) {
+          pushScrProcLog(`⚠ ${res.warning || "遇到人机验证，已暂停"}`);
+          updateScraperProcessMonitor("idle", { title: "遇到人机验证已暂停", sub: res.warning || "请先在窗口内完成验证", step: 2, pct: 45 });
           toast(res.warning || "当前页面正在显示人机验证，已自动停下", true);
         } else {
           const emails = res.emails || [];
-          const banner = $("slLiveResultBanner");
-          if (banner) {
-            banner.hidden = false;
-            banner.innerHTML = `<div class="ecom-probe-box" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 12px">
-              <span style="font-size:12.5px"><strong>✓ 已抓取并写入下方结果：</strong>${esc(res.page_title || res.page_url)}${emails.length ? ` · 邮箱 <strong>${esc(emails[0])}</strong>` : ""}</span>
-              ${emails.length ? `<button class="btn small" type="button" data-sl-copy-em="${esc(emails.join(", "))}">复制邮箱</button>` : ""}
-            </div>`;
-          }
+          pushScrProcLog(`✓ 提取完成：${res.page_title || res.page_url}${emails.length ? `（邮箱：${emails[0]}）` : ""}`);
+          pushScrProcLog("✓ 已自动归档至「采集结果与导出」数据集");
+          updateScraperProcessMonitor("done", {
+            title: `采集完成：${res.page_title || res.page_url}`,
+            sub: `数据已写入数据集，前往「采集结果与导出」即可下载表格`,
+            step: 4,
+            pct: 100,
+          });
           toast(`抓取成功${emails.length ? `（提取到邮箱：${emails[0]}）` : ""}`);
-          switchScraperHubTab("results");
           await window.loadScraperHub();
         }
         return;
@@ -774,6 +830,9 @@
       const jobName = activeTpl.custom
         ? `${activeTpl.label} · ${hostLabel}`
         : (promptText ? `${promptText.slice(0, 14)} · ${hostLabel}` : `${activeTpl.label} · ${hostLabel}`);
+
+      updateScraperProcessMonitor("running", { title: `正在启动采集：${hostLabel}`, sub: "正在分配指纹窗口并加载页面…", step: 1, pct: 20 });
+      pushScrProcLog(`创建采集任务「${jobName}」→ 目标：${targetUrl}`);
 
       const created = await api("/scraper-ops/jobs", {
         method: "POST",
@@ -795,12 +854,13 @@
       });
       if (urlInp) urlInp.value = "";
       if (created?.id) {
-        toast(`已开始抓取 ${hostLabel}，结果将自动出现在下方…`);
+        updateScraperProcessMonitor("running", { title: `正在加载并提取：${hostLabel}`, sub: "窗口已唤醒，正在执行页面解析与字段提取…", step: 2, pct: 55 });
+        pushScrProcLog("已唤醒采集窗口，正在加载目标网页并提取结构化字段…");
         await api(`/scraper-ops/jobs/${created.id}/run`, {
           method: "POST",
           body: JSON.stringify({ async_run: true, reset_progress: true }),
         });
-        switchScraperHubTab("results");
+        toast(`已开始抓取 ${hostLabel}…`);
         setTimeout(() => { if (state.page === "scraper-hub") window.loadScraperHub(); }, 2000);
         setTimeout(() => { if (state.page === "scraper-hub") window.loadScraperHub(); }, 5000);
       }
@@ -1125,9 +1185,8 @@
     }
     const viewBtn = e.target.closest("[data-scr-view-recs]");
     if (viewBtn) {
-      if ($("scraperHubRecJobFilter")) $("scraperHubRecJobFilter").value = viewBtn.dataset.scrViewRecs;
-      switchScraperHubTab("results");
-      renderScraperHubResults();
+      expandedDatasetIds.add(viewBtn.dataset.scrViewRecs);
+      go("scraper-results");
       return;
     }
     const delJob = e.target.closest("[data-scr-del-job]");
