@@ -2742,20 +2742,32 @@ async function consumeAgentSSE(path, payload, botContainer) {
           if (ev.card) {
             botContainer.appendChild(renderStructuredCard(ev.card));
           }
-          if (ev.tool === "schedule_calendar_post" && ev.ok) {
+          if ((ev.tool === "schedule_calendar_post" || ev.tool === "manage_calendar_post") && ev.ok) {
             if (typeof window.loadSocialCalendar === "function") {
               window.loadSocialCalendar();
             }
-            const calJump = document.createElement("button");
-            calJump.type = "button";
-            calJump.className = "btn small";
-            calJump.style.marginTop = "6px";
-            calJump.textContent = "前往定时发帖日历查看";
-            calJump.onclick = () => {
-              if (typeof window.setWorkspaceMode === "function") window.setWorkspaceMode("social", false);
-              go("social-calendar");
-            };
-            botContainer.appendChild(calJump);
+            if (ev.tool === "schedule_calendar_post") {
+              const calJump = document.createElement("button");
+              calJump.type = "button";
+              calJump.className = "btn small";
+              calJump.style.marginTop = "6px";
+              calJump.textContent = "前往定时发帖日历查看";
+              calJump.onclick = () => {
+                if (typeof window.setWorkspaceMode === "function") window.setWorkspaceMode("social", false);
+                go("social-calendar");
+              };
+              botContainer.appendChild(calJump);
+            }
+          }
+          if (ev.tool === "check_proxy_purity" && ev.ok && typeof refreshProxies === "function") {
+            refreshProxies().catch(() => {});
+          }
+          if (ev.tool === "ai_window_manage" && ev.ok) {
+            if (typeof window.loadAiWebDashboard === "function") window.loadAiWebDashboard();
+            refresh({ silent: true }).catch(() => {});
+          }
+          if (ev.tool === "create_recurring_schedule" && ev.ok && typeof refreshSchedules === "function") {
+            refreshSchedules().catch(() => {});
           }
           if (["create_profile", "launch_profile", "batch_launch_profiles", "batch_dispatch_windows", "stop_profile", "assign_profile_proxy", "warmup_profile"].includes(ev.tool)) {
             refresh({ silent: true }).catch(() => {});
