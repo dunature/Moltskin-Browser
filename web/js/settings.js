@@ -180,6 +180,31 @@ document.addEventListener("click", (ev) => {
   }
 });
 
+function syncBgResidentUi(enabled) {
+  const on = enabled !== false;
+  document.querySelectorAll("#sBgResidentSeg [data-bg-resident]").forEach((btn) => {
+    const active = (btn.dataset.bgResident === "true") === on;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+}
+
+$("sBgResidentSeg")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-bg-resident]");
+  if (!btn) return;
+  const enabled = btn.dataset.bgResident === "true";
+  syncBgResidentUi(enabled);
+  try {
+    await api("/settings", { method: "PUT", body: JSON.stringify({ background_resident: enabled }) });
+    if (settingsCache) settingsCache.background_resident = enabled;
+    toast(enabled
+      ? "已开启常态驻留后台（关闭面板后保留菜单栏与定时服务）"
+      : "已关闭常态驻留（关闭面板且无运行窗口时自动彻底退出并清理后台进程）");
+  } catch (err) {
+    toast(err.message || "保存失败", true);
+  }
+});
+
 async function loadSettings() {
   try {
     const [s, engine] = await Promise.all([api("/settings"), api("/engine")]);
@@ -188,6 +213,7 @@ async function loadSettings() {
     $("sMax").value = s.max_concurrent;
     $("sHeadless").value = String(s.headless);
     $("sManager").value = String(s.open_manager_on_launch);
+    syncBgResidentUi(s.background_resident !== false);
     $("sProfileLimit").value = s.profile_limit ?? 200;
     $("sDailyLimit").value = s.daily_open_limit ?? 20000;
     $("sProxyUrl").value = s.proxy_check_url;

@@ -173,6 +173,7 @@ DEFAULTS = {
     "auto_swap_on_cap": True,
     "timeslice_concurrency": 3,
     "default_special_workspace": "social",
+    "background_resident": True,
 }
 
 

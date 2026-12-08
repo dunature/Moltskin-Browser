@@ -502,8 +502,17 @@ def get_settings():
         for row in rows
         if row["key"] != side_agent.SETTING_API_KEY and not row["key"].startswith("agent_")
     }
+    data.setdefault("background_resident", True)
     data["data_dir"] = str(config.DATA_DIR)
     return {"data": data}
+
+
+def _sync_background_resident_flag(enabled: bool) -> None:
+    try:
+        flag_path = config.DATA_DIR / "background_resident"
+        flag_path.write_text("1" if enabled else "0", encoding="utf-8")
+    except OSError:
+        pass
 
 
 @router.put("/api/v1/settings")
@@ -512,6 +521,8 @@ def put_settings(payload: dict[str, Any]):
     for key, value in payload.items():
         if key in allowed:
             db.set_setting(key, value)
+            if key == "background_resident":
+                _sync_background_resident_flag(bool(value))
     return get_settings()
 
 
