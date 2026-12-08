@@ -1481,3 +1481,70 @@
     </div>
   </form>
 </dialog>
+
+<!-- AI 防封环境导出弹窗（跨设备迁移相同环境） -->
+<dialog class="mask" id="aiWebExportMask" aria-labelledby="aiWebExportTitle">
+  <div class="modal" style="width:min(500px, 95vw)">
+    <div class="head">
+      <span id="aiWebExportTitle">导出 AI 防封环境</span>
+      <button type="button" class="x" data-close="aiWebExportMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <input type="hidden" id="aweTargetIds" value="">
+      <div class="muted" id="aweScopeText" style="font-size:12.5px"></div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer">
+        <span>包含绑定代理配置与密码（新设备免重填代理，自动恢复固定 IP 锁）</span>
+        <input class="mem-switch" type="checkbox" id="aweIncludeProxy" checked>
+      </label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer">
+        <span>包含浏览器登录态 Cookie（新设备导入后免重新登录）</span>
+        <input class="mem-switch" type="checkbox" id="aweIncludeCookies" checked>
+      </label>
+      <span class="hint">若只需将干净的指纹模板分享给他人，可取消勾选上方两项敏感信息。</span>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="aiWebExportMask">取消</button>
+      <button type="button" class="btn" id="aweCopyBtn"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>复制环境配置码</span></button>
+      <button type="button" class="btn primary" id="aweDownloadBtn"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>下载 .json 环境包</span></button>
+    </div>
+  </div>
+</dialog>
+
+<!-- AI 防封环境导入弹窗（跨设备复刻 1:1 相同环境） -->
+<dialog class="mask" id="aiWebImportMask" aria-labelledby="aiWebImportTitle">
+  <div class="modal" style="width:min(540px, 95vw)">
+    <div class="head">
+      <span id="aiWebImportTitle">导入 AI 防封环境</span>
+      <button type="button" class="x" data-close="aiWebImportMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:11px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px">
+          <input type="file" id="awiFileInput" accept=".json,.txt,application/json" hidden>
+          <button type="button" class="btn small" id="awiChooseFileBtn"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>选择 .json 环境包</span></button>
+          <span class="muted" id="awiFileName" style="font-size:12px">未选择文件（也可直接在下方粘贴）</span>
+        </div>
+        <select class="select" id="awiFallbackPlat" aria-label="默认归属 AI 平台" style="width:auto;height:30px;font-size:12px">
+          <option value="claude">默认平台：Claude</option>
+          <option value="chatgpt">默认平台：ChatGPT</option>
+          <option value="gemini">默认平台：Gemini</option>
+          <option value="grok">默认平台：Grok</option>
+          <option value="perplexity">默认平台：Perplexity</option>
+          <option value="deepseek">默认平台：DeepSeek</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="awiJsonText">环境配置 JSON 或 Cookie 内容</label>
+        <textarea class="input mono" id="awiJsonText" rows="6" dir="ltr" spellcheck="false" style="font-size:12px" placeholder="可直接粘贴从另一台电脑导出的 AI 环境配置码（同时兼容基础环境导出的 moltskin-profiles.json 与纯 Cookie JSON）…"></textarea>
+      </div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--text);cursor:pointer">
+        <span>跨系统自动适配本机硬件画像（同系统保持 1:1 相同指纹；仅 Mac 与 Windows 互迁时开启）</span>
+        <input class="mem-switch" type="checkbox" id="awiAdaptOs">
+      </label>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="aiWebImportMask">取消</button>
+      <button type="button" class="btn primary" id="awiSubmitBtn"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg><span>立即导入环境</span></button>
+    </div>
+  </div>
+</dialog>

@@ -246,6 +246,7 @@
             ${isRunning
               ? `<button class="btn small" type="button" data-ai-stop="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
               : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
+            <button class="icon-btn" type="button" data-ai-export="${esc(w.profile_id)}" title="导出该环境（可在其他电脑导入相同的指纹、代理与 Cookie）" aria-label="导出该环境">${icon("export")}</button>
             <button class="icon-btn" type="button" data-ai-fp="${esc(w.profile_id)}" title="编辑账号、接码邮箱/手机与指纹设置" aria-label="编辑窗口">${icon("sliders")}</button>
             <button class="icon-btn danger" type="button" data-ai-remove="${esc(w.profile_id)}" title="移入回收站" aria-label="移入回收站">${icon("trash")}</button>
           </div></td>
@@ -365,6 +366,131 @@
     window.loadAiWebHub();
   });
   $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal(""));
+
+  function openAiExportModal(singleProfileId = "") {
+    if ($("aweTargetIds")) $("aweTargetIds").value = singleProfileId || "";
+    if ($("aweScopeText")) {
+      if (singleProfileId) {
+        const w = aiWindowMap.get(singleProfileId);
+        const seq = profileSeq(singleProfileId);
+        $("aweScopeText").textContent = `导出目标：${seq ? "#" + seq + " " : ""}${w?.name || singleProfileId}（可在另一台设备 1:1 复刻相同环境）`;
+      } else {
+        const curPlat = $("aiWebPlatFilter")?.value || "all";
+        const cnt = aiWindowMap.size;
+        const pName = curPlat === "all" ? "全部 AI 平台" : (SOCIAL_META[curPlat]?.label || curPlat);
+        $("aweScopeText").textContent = `导出目标：当前列表 ${pName} 共 ${cnt} 个环境`;
+      }
+    }
+    openModal("aiWebExportMask");
+  }
+
+  async function fetchAiExportBundle() {
+    const singleId = ($("aweTargetIds")?.value || "").trim();
+    const curPlat = $("aiWebPlatFilter")?.value || "all";
+    return await api("/ai-web/export", {
+      method: "POST",
+      body: JSON.stringify({
+        profile_ids: singleId ? [singleId] : null,
+        platform: singleId ? "all" : curPlat,
+        include_proxy_secret: Boolean($("aweIncludeProxy")?.checked),
+        include_cookies: Boolean($("aweIncludeCookies")?.checked),
+      }),
+    });
+  }
+
+  $("aiWebExportOpenBtn")?.addEventListener("click", () => {
+    if (!aiWindowMap.size) return toast("当前列表没有可导出的 AI 环境", true);
+    openAiExportModal("");
+  });
+
+  $("aweCopyBtn")?.addEventListener("click", async () => {
+    const btn = $("aweCopyBtn");
+    btn.disabled = true;
+    try {
+      const bundle = await fetchAiExportBundle();
+      await navigator.clipboard.writeText(JSON.stringify(bundle, null, 2));
+      closeModal("aiWebExportMask");
+      toast(`已复制 ${bundle.count} 个 AI 环境配置码，可在另一台设备点击「导入环境」直接粘贴`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("aweDownloadBtn")?.addEventListener("click", async () => {
+    const btn = $("aweDownloadBtn");
+    btn.disabled = true;
+    try {
+      const bundle = await fetchAiExportBundle();
+      const singleId = ($("aweTargetIds")?.value || "").trim();
+      const w = singleId ? aiWindowMap.get(singleId) : null;
+      const slug = w ? String(w.platform || "ai") : (($("aiWebPlatFilter")?.value || "all") === "all" ? "all" : $("aiWebPlatFilter").value);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `moltskin-ai-env-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      closeModal("aiWebExportMask");
+      toast(`已导出 ${bundle.count} 个 AI 防封环境包`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("aiWebImportOpenBtn")?.addEventListener("click", () => {
+    const curPlat = $("aiWebPlatFilter")?.value || "all";
+    if ($("awiFallbackPlat")) {
+      $("awiFallbackPlat").value = curPlat !== "all" && SOCIAL_META[curPlat] ? curPlat : "claude";
+    }
+    if ($("awiFileInput")) $("awiFileInput").value = "";
+    if ($("awiFileName")) $("awiFileName").textContent = "未选择文件（也可直接在下方粘贴）";
+    if ($("awiJsonText")) $("awiJsonText").value = "";
+    if ($("awiAdaptOs")) $("awiAdaptOs").checked = false;
+    openModal("aiWebImportMask");
+  });
+
+  $("awiChooseFileBtn")?.addEventListener("click", () => $("awiFileInput")?.click());
+  $("awiFileInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      if ($("awiJsonText")) $("awiJsonText").value = txt;
+      if ($("awiFileName")) $("awiFileName").textContent = `已读取：${file.name}`;
+    } catch (err) {
+      toast("读取文件失败：" + err.message, true);
+    }
+  });
+
+  $("awiSubmitBtn")?.addEventListener("click", async () => {
+    const rawText = ($("awiJsonText")?.value || "").trim();
+    if (!rawText) return toast("请先选择 .json 环境包文件或粘贴配置内容", true);
+    const btn = $("awiSubmitBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/ai-web/import", {
+        method: "POST",
+        body: JSON.stringify({
+          text: rawText,
+          platform: $("awiFallbackPlat")?.value || "claude",
+          adapt_cross_os: Boolean($("awiAdaptOs")?.checked),
+        }),
+      });
+      closeModal("aiWebImportMask");
+      await refresh({ silent: true });
+      await window.loadAiWebHub();
+      const ckPart = res.cookies_restored > 0 ? `（已同步恢复 ${res.cookies_restored} 条登录 Cookie）` : "";
+      toast(`成功导入 ${res.created} 个 AI 防封环境${ckPart}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $("aiWebPlatFilter")?.addEventListener("change", () => window.loadAiWebHub());
   $("aiWebGradeFilter")?.addEventListener("change", () => window.loadAiWebHub());
 
@@ -470,6 +596,12 @@
       } finally {
         hardenBtn.disabled = false;
       }
+      return;
+    }
+
+    const expBtn = e.target.closest("[data-ai-export]");
+    if (expBtn) {
+      openAiExportModal(expBtn.dataset.aiExport);
       return;
     }
 

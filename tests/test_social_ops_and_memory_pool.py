@@ -490,6 +490,114 @@ def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api, monkeyp
     assert api.get(f"/api/v1/profiles/{pid}").status_code == 200
 
 
+def test_ai_web_cross_machine_export_and_import_preserves_fingerprint_proxy_and_cookies(api):
+    from moltskin.services.core import db
+    from moltskin.services.core.secret_store import decrypt
+
+    px = api.post(
+        "/api/v1/proxies",
+        json={
+            "name": "SG Static ISP",
+            "protocol": "http",
+            "host": "isp.decodo.example",
+            "port": 10001,
+            "username": "sg_user",
+            "password": "sg_secret_password_99",
+        },
+    ).json()["data"]
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE proxies SET exit_ip='144.225.200.9', country='SG', timezone='Asia/Singapore', status='ok' WHERE id=?",
+            (px["id"],),
+        )
+
+    created = api.post(
+        "/api/v1/ai-web",
+        json={
+            "platform": "gemini",
+            "name": "Gemini · 新加坡主力窗",
+            "fp_mode": "pure_native",
+            "proxy_id": px["id"],
+            "ip_lock": True,
+        },
+    ).json()["data"]
+    src_pid = created["profile_id"]
+    src_prof = api.get(f"/api/v1/profiles/{src_pid}").json()["data"]
+
+    # Seed login session cookies on Machine A
+    ck_put = api.put(
+        f"/api/v1/profiles/{src_pid}/cookies",
+        json={
+            "mode": "replace",
+            "cookies": [
+                {
+                    "name": "__Secure-1PSID",
+                    "value": "gemini_live_session_tok_123",
+                    "domain": ".google.com",
+                    "path": "/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "expires": 1999999999,
+                }
+            ],
+        },
+    )
+    assert ck_put.status_code == 200
+
+    # Export portable cross-machine AI bundle
+    bundle = api.post(
+        "/api/v1/ai-web/export",
+        json={"profile_ids": [src_pid], "include_proxy_secret": True, "include_cookies": True},
+    ).json()["data"]
+    assert bundle["kind"] == "moltskin_ai_env_bundle"
+    assert bundle["count"] == 1
+    assert bundle["environments"][0]["proxy"]["password"] == "sg_secret_password_99"
+    assert len(bundle["environments"][0]["cookies"]) == 1
+
+    # Simulate clean Machine B: delete both the profile and the proxy completely
+    assert api.delete(f"/api/v1/profiles/{src_pid}?delete_data=true").status_code == 200
+    assert api.delete(f"/api/v1/proxies/{px['id']}").status_code == 200
+
+    # Import onto Machine B
+    imp = api.post("/api/v1/ai-web/import", json={"bundle": bundle})
+    assert imp.status_code == 200
+    imp_data = imp.json()["data"]
+    assert imp_data["created"] == 1
+    assert imp_data["cookies_restored"] == 1
+    dst_pid = imp_data["items"][0]["profile_id"]
+
+    # Verify 1:1 fingerprint, AI guard IP lock, proxy password, and session cookies on Machine B
+    dst_prof = api.get(f"/api/v1/profiles/{dst_pid}").json()["data"]
+    for field in (
+        "chromium_platform",
+        "chromium_user_agent",
+        "chromium_webgl",
+        "chromium_screen",
+        "browser_window_size",
+        "browser_language",
+        "browser_timezone",
+        "webrtc_policy",
+        "chromium_canvas_noise",
+        "chromium_audio_noise",
+    ):
+        assert dst_prof[field] == src_prof[field]
+    assert dst_prof["modules"] == ["ai_web"]
+
+    dash = api.get("/api/v1/ai-web?platform=gemini").json()["data"]
+    w = next(x for x in dash["windows"] if x["profile_id"] == dst_pid)
+    assert w["ip_lock"] is True
+    assert w["locked_exit_ip"] == "144.225.200.9"
+    assert w["proxy_exit_ip"] == "144.225.200.9"
+    assert w["stability_grade"] == "hardened"
+
+    with db.session() as conn:
+        restored_px = conn.execute("SELECT password FROM proxies WHERE id=?", (w["proxy_id"],)).fetchone()
+        assert decrypt(restored_px["password"]) == "sg_secret_password_99"
+
+    restored_cks = api.get(f"/api/v1/profiles/{dst_pid}/cookies").json()["data"]["cookies"]
+    assert any(c["name"] == "__Secure-1PSID" and c["value"] == "gemini_live_session_tok_123" for c in restored_cks)
+
+
 def test_custom_warmup_templates_crud_and_execution(api, monkeypatch):
     from moltskin.services.core import cdp, launcher, memory_governor
 
