@@ -193,11 +193,8 @@ function profileRowIconHtml(p) {
       return `<span class="profile-row-ico" style="color:${color}" aria-hidden="true"><svg class="brand-ico"><use href="#${sym}"/></svg></span>`;
     }
   }
-  if (/数据采集|采集|scraper|crawler|collect/i.test(name)) {
-    return `<span class="profile-row-ico is-sys" style="color:#059669" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span>`;
-  }
-  if (/^cli[-_\s]/i.test(name)) {
-    return `<span class="profile-row-ico is-sys" style="color:#52525b" aria-hidden="true"><svg class="i"><use href="#i-bolt"/></svg></span>`;
+  if (/数据采集|采集|scraper|crawler|collect|^cli[-_\s]/i.test(name)) {
+    return `<span class="profile-row-ico is-sys" style="color:#27272a" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10.5 13 7 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg></span>`;
   }
   return "";
 }
