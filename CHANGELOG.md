@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0 — 2026-12-08
+
+### First General Availability Release
+
+- **应用内免跳转自动升级与零限流 GitHub 兜底（`updater.py` + `web/js/settings.js`）**：
+  - 左下角「检查更新」与设置页升级器完全统一：发现新版本后直接在应用内下载、校验 SHA-256 与 Apple Developer ID 签名、原子替换 `.app` 并自动重启刷新界面（100% 保留本地窗口与 Cookie）。
+  - 切换至 `yushui2022/Moltskin-Browser` 并新增公开 `releases.atom` + `expanded_assets` 零限流回退，彻底消除共享代理/VPN 下 GitHub API 60 次/小时 403 限流。
+- **AI 防封稳定窗口全面升级（`ai_web_ops.py` + `proxy_checker.py` + `ws-ai-web.js`）**：
+  - 新增 **IP 纯净度 + 指纹环境双维度评分（0–100）** 与三卡明细检测弹窗，附带 Scamalytics / Ping0 / BrowserScan / PixelScan 一键核验入口。
+  - 新增 **跨机导入/导出统一弹窗**（1:1 硬件指纹、固定 IP 锁、独立代理与可移植 Cookie，支持实时自动解析与导入覆盖优先）。
+  - 升级官方正版 Grok 与 Google 四色 Gemini 品牌 SVG 图标，优化 DeepSeek 直连与海外 AI 代理对齐逻辑。
+- **定时发帖日历矩阵化升级（`social_ops.py` + `social_publishers.py` + `workspaces.js`）**：
+  - 新增 **一稿多发 · 多窗口自动错峰**（`POST /api/v1/social-ops/calendar/fanout`）、按平台/账号窗口筛选、卡片拖拽跨天改期、`+N` 当日排期展开弹窗、大视频上传等待超时加固与电脑休眠防扎堆跳过保护。
+- **企业自有邮箱 & 短信验证码闭环（`db.py` + `sms_otp.py` + `launcher.py`）**：
+  - 开箱预置免密默认 `Gmail · 接码邮箱窗`，窗口行内直显 `<xxx>邮箱窗口绑定` 快捷弹窗。
+  - 新增合规自有号码短信接码网关（Inbound Webhook 推送 / 企业短信池 HTTP API / Twilio API），支持自动识别并填入 6 位分段验证码。
+- **新增「销售与询盘 · Beta」独立工作台占位模块（预计 12 月 12 日上线）**。
+
 ## 0.11.0-beta — 2026-12-03
 
 ### Added & Improved
