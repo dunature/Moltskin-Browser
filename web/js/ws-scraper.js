@@ -307,53 +307,122 @@
     };
   }
 
+  const expandedDatasetIds = new Set();
+
   function renderScraperResultsPage() {
     if (!scraperDash) return;
     const jobs = scraperDash.jobs || [];
-    const curFilter = $("scraperRecJobFilter")?.value || "all";
-    if ($("scraperRecJobFilter")) {
-      $("scraperRecJobFilter").innerHTML = `<option value="all">全部任务结果</option>` +
-        jobs.map((j) => `<option value="${esc(j.id)}"${j.id === curFilter ? " selected" : ""}>${esc(j.name)} (${j.record_count || 0})</option>`).join("");
-    }
-
+    const jobMap = new Map(jobs.map((j) => [j.id, j]));
     const q = ($("scraperRecSearch")?.value || "").trim().toLowerCase();
-    let recs = scraperDash.records || [];
-    if (q) {
-      recs = recs.filter((r) => {
-        const hay = `${r.source_url || ""} ${r.job_name || ""} ${JSON.stringify(r.data || {})}`.toLowerCase();
-        return hay.includes(q);
-      });
+    const allRecs = scraperDash.records || [];
+
+    // Group records by job_id into clean dataset modules
+    const groupsMap = new Map();
+    for (const r of allRecs) {
+      const jid = r.job_id || "ungrouped";
+      if (!groupsMap.has(jid)) {
+        const j = jobMap.get(jid);
+        groupsMap.set(jid, {
+          job_id: jid,
+          name: j?.name || r.job_name || "未命名采集数据集",
+          template_label: j?.template_label || "",
+          updated_at: j?.updated_at || r.created_at || "",
+          records: [],
+        });
+      }
+      groupsMap.get(jid).records.push(r);
     }
 
-    if ($("scraperRecordsCount")) $("scraperRecordsCount").textContent = `共 ${recs.length} 条结果`;
-    if ($("scraperSelectAllRecs")) $("scraperSelectAllRecs").checked = false;
-    const tbody = $("scraperRecordsRows");
-    if (!tbody) return;
+    let groups = [...groupsMap.values()];
+    if (q) {
+      groups = groups
+        .map((g) => {
+          const nameHit = `${g.name} ${g.template_label}`.toLowerCase().includes(q);
+          if (nameHit) return g;
+          const matchedRecs = g.records.filter((r) =>
+            `${r.source_url || ""} ${JSON.stringify(r.data || {})}`.toLowerCase().includes(q)
+          );
+          return matchedRecs.length ? { ...g, records: matchedRecs } : null;
+        })
+        .filter(Boolean);
+    }
 
-    if (!recs.length) {
-      tbody.innerHTML = `<tr><td colspan="4">
-        <div class="panel-empty-clean" style="padding:40px 20px">
+    const totalRecs = groups.reduce((acc, g) => acc + g.records.length, 0);
+    if ($("scraperRecordsCount")) {
+      $("scraperRecordsCount").textContent = `共 ${groups.length} 个数据集 · ${totalRecs} 条数据`;
+    }
+
+    const listEl = $("scraperDatasetList");
+    if (!listEl) return;
+    if (!groups.length) {
+      listEl.innerHTML = `<div class="card" style="padding:40px 20px">
+        <div class="panel-empty-clean">
           <span class="empty-badge"><svg class="i"><use href="#i-export"/></svg></span>
-          <strong>当前暂无采集结果</strong>
-          <span>在「网页数据采集」中抓取内容后，所有结构化结果都会汇总在这里，支持筛选与一键导出</span>
+          <strong>${q ? "没有匹配的采集数据集" : "当前暂无采集结果"}</strong>
+          <span>${q ? "可清空搜索关键词查看全部数据集" : "在「网页数据采集」中执行采集后，每一批结果都会打包为一个独立数据集，支持一键下载表格"}</span>
         </div>
-      </td></tr>`;
+      </div>`;
       return;
     }
 
-    tbody.innerHTML = recs.map((r) => {
-      const f = formatScraperRecordCells(r);
-      return `<tr>
-        <td style="vertical-align:top;padding-top:14px"><input type="checkbox" class="scr-rec-cb" value="${esc(r.id)}"></td>
-        <td style="vertical-align:top;padding:12px 12px">${f.titleCell}</td>
-        <td style="vertical-align:top;padding:12px 12px">${f.fieldsCell}</td>
-        <td style="text-align:right;white-space:nowrap;vertical-align:top;padding-top:11px"><div class="action-cell" style="justify-content:flex-end;gap:4px">
-          ${f.shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(f.shotFile)}">截图</button>` : ""}
-          ${f.emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(f.emailVal)}" title="复制邮箱 ${esc(f.emailVal)}">复制邮箱</button>` : ""}
-          ${!r.exported_to_social ? `<button class="btn small" type="button" data-scr-push-one="${esc(r.id)}">跟进</button>` : ""}
-          <button class="icon-btn danger" type="button" data-scr-del-rec="${esc(r.id)}" title="删除此条记录" aria-label="删除记录">${icon("trash")}</button>
-        </div></td>
-      </tr>`;
+    listEl.innerHTML = groups.map((g) => {
+      const isExpanded = expandedDatasetIds.has(g.job_id);
+      const emails = [...new Set(
+        g.records.flatMap((r) => String(r.data?.email || r.data?.["邮箱"] || "").split(",")).map((x) => x.trim()).filter(Boolean)
+      )];
+      const safeName = g.name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 40);
+      const previewRows = isExpanded ? g.records.slice(0, 30) : [];
+      const moreCount = isExpanded && g.records.length > 30 ? g.records.length - 30 : 0;
+
+      const previewHtml = isExpanded
+        ? `<div style="border-top:1px solid var(--border)">
+            <table class="grid aiw-table" aria-label="${esc(g.name)} 预览">
+              <colgroup>
+                <col style="width:48%">
+                <col>
+                <col style="width:92px">
+              </colgroup>
+              <tbody>
+                ${previewRows.map((r) => {
+                  const f = formatScraperRecordCells(r);
+                  return `<tr>
+                    <td style="vertical-align:top;padding:10px 14px">${f.titleCell}</td>
+                    <td style="vertical-align:top;padding:10px 12px">${f.fieldsCell}</td>
+                    <td style="text-align:right;white-space:nowrap;vertical-align:top;padding:10px 14px"><div class="action-cell" style="justify-content:flex-end;gap:4px">
+                      ${f.shotFile ? `<button class="btn small" type="button" data-scr-shot="${esc(f.shotFile)}">截图</button>` : ""}
+                      ${f.emailVal ? `<button class="btn small" type="button" data-scr-copy-email="${esc(f.emailVal)}" title="复制邮箱">邮箱</button>` : ""}
+                      <button class="icon-btn danger" type="button" data-scr-del-rec="${esc(r.id)}" title="删除此条" aria-label="删除记录">${icon("trash")}</button>
+                    </div></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+            ${moreCount > 0 ? `<div class="muted" style="padding:10px 16px;font-size:12px;text-align:center;border-top:1px solid var(--border)">界面仅预览前 30 条，其余 ${moreCount} 条请直接点击上方「下载 Excel」查看完整表格</div>` : ""}
+          </div>`
+        : "";
+
+      return `<div class="card" style="padding:0;overflow:hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;flex-wrap:wrap">
+          <div style="min-width:200px;flex:1">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:14.5px;color:var(--text);font-weight:600">${esc(g.name)}</strong>
+              <span style="padding:2px 8px;border-radius:999px;background:rgba(37,99,235,0.09);color:#2563eb;font-size:11.5px;font-weight:600">${g.records.length} 条数据</span>
+              ${emails.length ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.1);color:#059669;font-size:11.5px;font-weight:550">${emails.length} 个邮箱</span>` : ""}
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:4px">
+              ${[g.template_label, g.updated_at ? `更新于 ${String(g.updated_at).replace("T", " ").slice(0, 16)}` : ""].filter(Boolean).join(" · ")}
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <button class="btn small primary" type="button" data-ds-dl-csv="${esc(g.job_id)}" data-ds-name="${esc(safeName)}"><svg class="i" aria-hidden="true"><use href="#i-export"/></svg><span>下载 Excel</span></button>
+            <button class="btn small" type="button" data-ds-dl-md="${esc(g.job_id)}" data-ds-name="${esc(safeName)}">Markdown</button>
+            <button class="btn small" type="button" data-ds-dl-jsonl="${esc(g.job_id)}" data-ds-name="${esc(safeName)}">JSONL</button>
+            ${emails.length ? `<button class="btn small" type="button" data-ds-copy-emails="${esc(g.job_id)}">复制邮箱</button>` : ""}
+            <button class="btn small" type="button" data-ds-toggle="${esc(g.job_id)}">${isExpanded ? "收起预览 ▴" : "预览数据 ▾"}</button>
+          </div>
+        </div>
+        ${previewHtml}
+      </div>`;
     }).join("");
   }
 
@@ -1071,7 +1140,56 @@
     }
   });
 
+  $("scraperRecRefreshBtn")?.addEventListener("click", () => window.loadScraperHub());
+
   $("page-scraper-results")?.addEventListener("click", async (e) => {
+    const toggleDs = e.target.closest("[data-ds-toggle]");
+    if (toggleDs) {
+      const jid = toggleDs.dataset.dsToggle;
+      if (expandedDatasetIds.has(jid)) expandedDatasetIds.delete(jid);
+      else expandedDatasetIds.add(jid);
+      renderScraperResultsPage();
+      return;
+    }
+    const dlCsv = e.target.closest("[data-ds-dl-csv]");
+    if (dlCsv) {
+      const jid = dlCsv.dataset.dsDlCsv;
+      const fname = `${dlCsv.dataset.dsName || "dataset"}-${new Date().toISOString().slice(0, 10)}.csv`;
+      const qs = jid && jid !== "ungrouped" ? `?job_id=${encodeURIComponent(jid)}` : "";
+      downloadAuthedFile(`/api/v1/scraper-ops/records/export.csv${qs}`, fname, "已下载 Excel (CSV) 表格");
+      return;
+    }
+    const dlMd = e.target.closest("[data-ds-dl-md]");
+    if (dlMd) {
+      const jid = dlMd.dataset.dsDlMd;
+      const fname = `${dlMd.dataset.dsName || "dataset"}-${new Date().toISOString().slice(0, 10)}.md`;
+      const qs = jid && jid !== "ungrouped" ? `?job_id=${encodeURIComponent(jid)}` : "";
+      downloadAuthedFile(`/api/v1/scraper-ops/records/export.md${qs}`, fname, "已下载 Markdown 文档");
+      return;
+    }
+    const dlJsonl = e.target.closest("[data-ds-dl-jsonl]");
+    if (dlJsonl) {
+      const jid = dlJsonl.dataset.dsDlJsonl;
+      const fname = `${dlJsonl.dataset.dsName || "dataset"}-${new Date().toISOString().slice(0, 10)}.jsonl`;
+      const qs = jid && jid !== "ungrouped" ? `?job_id=${encodeURIComponent(jid)}` : "";
+      downloadAuthedFile(`/api/v1/scraper-ops/records/export.jsonl${qs}`, fname, "已下载 JSONL 文件");
+      return;
+    }
+    const dsEmails = e.target.closest("[data-ds-copy-emails]");
+    if (dsEmails) {
+      const jid = dsEmails.dataset.dsCopyEmails;
+      const emails = [...new Set(
+        (scraperDash?.records || [])
+          .filter((r) => (r.job_id || "ungrouped") === jid)
+          .flatMap((r) => String(r.data?.email || r.data?.["邮箱"] || "").split(","))
+          .map((x) => x.trim())
+          .filter(Boolean)
+      )];
+      if (!emails.length) return toast("该数据集中没有邮箱", true);
+      await navigator.clipboard.writeText(emails.join("\n")).catch(() => {});
+      toast(`已复制该数据集全部 ${emails.length} 个去重邮箱`);
+      return;
+    }
     const shotBtn = e.target.closest("[data-scr-shot]");
     if (shotBtn) {
       try {
