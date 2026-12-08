@@ -8,6 +8,22 @@
   const aiWebCheckCache = new Map();
   let activeAiCheckPid = "";
 
+  const AI_BRAND_INK = {
+    chatgpt: "#0d0d0d",
+    claude: "#D97757",
+    gemini: "#4285F4",
+    grok: "#09090b",
+    perplexity: "#20808D",
+    deepseek: "#4D6BFE",
+  };
+
+  function renderAiBrandMark(platformKey, meta, sizeClass) {
+    const key = String(platformKey || meta?.icon || "").toLowerCase();
+    const sym = key === "gemini" ? "gemini-color" : (meta?.icon || key || "web");
+    const ink = AI_BRAND_INK[key] || "#0f172a";
+    return `<span class="${sizeClass} aiw-bare-mark" style="color:${ink}">${brandIcon(sym)}</span>`;
+  }
+
   function cleanAiWinTitle(w, meta) {
     let raw = String(w.name || "").trim();
     raw = raw.replace(/\s*·\s*防封稳定窗(?=\s|$)/g, "").trim();
@@ -95,7 +111,7 @@
         gridEl.innerHTML = catalog.map((c) => {
           const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
           return `<button class="aiw-plat-btn" type="button" data-ai-quick-create="${esc(c.key)}" title="一键新建 ${esc(c.label)} 防封窗口">
-            <span class="aiw-plat-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+            ${renderAiBrandMark(c.key, meta, "aiw-plat-ico")}
             <span>${esc(c.label)}</span>
             ${c.count > 0 ? `<span class="aiw-plat-cnt">${c.count}</span>` : ""}
             <svg class="i aiw-plat-plus" aria-hidden="true"><use href="#i-plus"/></svg>
@@ -176,7 +192,7 @@
         return `<tr>
           <td>
             <div class="vault-site-cell">
-              <span class="vault-brand-ico" style="background:${meta.color}">${brandIcon(meta.icon)}</span>
+              ${renderAiBrandMark(w.platform, meta, "vault-brand-ico")}
               <div class="vault-site-meta">
                 <div style="display:flex;align-items:center;gap:5px;min-width:0">
                   ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
