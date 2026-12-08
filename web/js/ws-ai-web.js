@@ -246,7 +246,7 @@
             ${isRunning
               ? `<button class="btn small" type="button" data-ai-stop="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
               : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
-            <button class="icon-btn" type="button" data-ai-export="${esc(w.profile_id)}" title="导出该环境（可在其他电脑导入相同的指纹、代理与 Cookie）" aria-label="导出该环境">${icon("export")}</button>
+            <button class="btn small" type="button" data-ai-io="${esc(w.profile_id)}" title="导入外部指纹/代理/Cookie 覆盖该窗口，或导出该环境">导入/导出</button>
             <button class="icon-btn" type="button" data-ai-fp="${esc(w.profile_id)}" title="编辑账号、接码邮箱/手机与指纹设置" aria-label="编辑窗口">${icon("sliders")}</button>
             <button class="icon-btn danger" type="button" data-ai-remove="${esc(w.profile_id)}" title="移入回收站" aria-label="移入回收站">${icon("trash")}</button>
           </div></td>
@@ -367,41 +367,213 @@
   });
   $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal(""));
 
-  function openAiExportModal(singleProfileId = "") {
-    if ($("aweTargetIds")) $("aweTargetIds").value = singleProfileId || "";
-    if ($("aweScopeText")) {
-      if (singleProfileId) {
-        const w = aiWindowMap.get(singleProfileId);
-        const seq = profileSeq(singleProfileId);
-        $("aweScopeText").textContent = `导出目标：${seq ? "#" + seq + " " : ""}${w?.name || singleProfileId}（可在另一台设备 1:1 复刻相同环境）`;
-      } else {
-        const curPlat = $("aiWebPlatFilter")?.value || "all";
-        const cnt = aiWindowMap.size;
-        const pName = curPlat === "all" ? "全部 AI 平台" : (SOCIAL_META[curPlat]?.label || curPlat);
-        $("aweScopeText").textContent = `导出目标：当前列表 ${pName} 共 ${cnt} 个环境`;
-      }
-    }
-    openModal("aiWebExportMask");
+  function detectPlatFromEnvObj(env) {
+    const g = env?.ai_guard || {};
+    const direct = String(g.platform || env?.platform || env?.social_platform || "").split(",")[0].trim().toLowerCase();
+    if (SOCIAL_META[direct]) return direct;
+    const hay = [
+      env?.name || "",
+      ...(Array.isArray(env?.startup_urls) ? env.startup_urls : []),
+      ...(Array.isArray(env?.cookies) ? env.cookies.slice(0, 30).map((c) => c?.domain || "") : []),
+    ].join(" ").toLowerCase();
+    if (/claude|anthropic/.test(hay)) return "claude";
+    if (/chatgpt|openai/.test(hay)) return "chatgpt";
+    if (/gemini/.test(hay)) return "gemini";
+    if (/grok|x\.ai/.test(hay)) return "grok";
+    if (/perplexity/.test(hay)) return "perplexity";
+    if (/deepseek/.test(hay)) return "deepseek";
+    return "";
   }
 
+  function switchAiIoTab(tab) {
+    const isImp = tab !== "export";
+    if ($("aiIoTabImport")) {
+      $("aiIoTabImport").classList.toggle("active", isImp);
+      $("aiIoTabImport").setAttribute("aria-selected", String(isImp));
+    }
+    if ($("aiIoTabExport")) {
+      $("aiIoTabExport").classList.toggle("active", !isImp);
+      $("aiIoTabExport").setAttribute("aria-selected", String(!isImp));
+    }
+    if ($("aiIoImportPane")) $("aiIoImportPane").hidden = !isImp;
+    if ($("aiIoExportPane")) $("aiIoExportPane").hidden = isImp;
+    if ($("aiIoImportFoot")) $("aiIoImportFoot").hidden = !isImp;
+    if ($("aiIoExportFoot")) $("aiIoExportFoot").hidden = isImp;
+  }
+
+  function renderAiAutoParsePreview() {
+    const box = $("awiParsePreview");
+    if (!box) return;
+    const raw = ($("awiJsonText")?.value || "").trim();
+    const targetId = ($("aiIoTargetId")?.value || "").trim();
+    const overwrite = ($("awiConflictMode")?.value || "overwrite") === "overwrite";
+
+    if (!raw) {
+      if ($("awiFallbackPlatWrap")) $("awiFallbackPlatWrap").hidden = true;
+      const targetHint = targetId && aiWindowMap.get(targetId)
+        ? `当前指定窗口：#${profileSeq(targetId)} ${aiWindowMap.get(targetId).name}（粘贴后将默认以导入指纹覆盖此窗口）`
+        : "等待粘贴或选择文件后自动解析环境参数…";
+      box.innerHTML = `<span class="muted">${esc(targetHint)}</span>`;
+      return;
+    }
+
+    let envs = [];
+    let formatLabel = "";
+    let needPlatSelect = false;
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        if (parsed.length && parsed[0] && typeof parsed[0] === "object" && "domain" in parsed[0] && "value" in parsed[0]) {
+          formatLabel = "浏览器 Cookie JSON";
+          envs = [{ cookies: parsed }];
+        } else {
+          formatLabel = "环境配置列表";
+          envs = parsed.filter((x) => x && typeof x === "object");
+        }
+      } else if (parsed && typeof parsed === "object") {
+        if (Array.isArray(parsed.environments)) {
+          formatLabel = "AI 防封完整环境包";
+          envs = parsed.environments;
+        } else if (Array.isArray(parsed.profiles)) {
+          formatLabel = "基础环境指纹包 (moltskin-profiles.json)";
+          envs = parsed.profiles;
+        } else if (Array.isArray(parsed.cookies) && !parsed.name) {
+          formatLabel = "浏览器 Cookie 包";
+          envs = [{ cookies: parsed.cookies }];
+        } else if (parsed.name || parsed.chromium_platform) {
+          formatLabel = "单窗口指纹配置";
+          envs = [parsed];
+        }
+      }
+    } catch (_) {
+      const netscapeLines = raw.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith("#") && l.split("\t").length >= 6);
+      if (netscapeLines.length) {
+        formatLabel = "Netscape Cookie 文本";
+        envs = [{ cookies: netscapeLines.map((l) => ({ domain: l.split("\t")[0], value: "1" })) }];
+      } else {
+        box.innerHTML = `<span style="color:var(--danger)">解析失败：内容不是有效的环境 JSON 或 Cookie 格式，请检查粘贴是否完整。</span>`;
+        return;
+      }
+    }
+
+    if (!envs.length) {
+      box.innerHTML = `<span style="color:var(--danger)">未在内容中识别到有效的环境或 Cookie 条目。</span>`;
+      return;
+    }
+
+    const summaries = envs.map((env) => {
+      let plat = detectPlatFromEnvObj(env);
+      if (!plat) {
+        if (targetId && aiWindowMap.get(targetId)) {
+          plat = aiWindowMap.get(targetId).platform;
+        } else {
+          needPlatSelect = true;
+          plat = $("awiFallbackPlat")?.value || "claude";
+        }
+      }
+      const pLabel = SOCIAL_META[plat]?.label || plat;
+      const hw = (env?.ai_guard?.hardware_label || String(env?.chromium_webgl || "").split("|")[0] || env?.chromium_platform || "").trim();
+      const hasFp = Boolean(env?.chromium_platform || env?.chromium_user_agent || env?.chromium_webgl);
+      const px = env?.proxy;
+      const pxTxt = px?.host ? `含代理 ${px.exit_ip || px.host}${env?.ai_guard?.ip_lock ? " (已锁 IP)" : ""}` : "未带代理";
+      const ckCnt = Array.isArray(env?.cookies) ? env.cookies.length : 0;
+
+      let targetDesc = "另建新窗口";
+      if (targetId && envs.length === 1 && aiWindowMap.get(targetId)) {
+        const tw = aiWindowMap.get(targetId);
+        targetDesc = `直接覆盖 #${profileSeq(targetId)} ${tw.name}（以导入为准）`;
+      } else if (overwrite) {
+        const allWins = [...aiWindowMap.values()];
+        const matchWin = (env?.name && allWins.find((w) => w.name.toLowerCase() === String(env.name).toLowerCase()))
+          || allWins.find((w) => w.platform === plat);
+        targetDesc = matchWin
+          ? `覆盖本机现有 #${profileSeq(matchWin.profile_id)} ${matchWin.name}（以导入指纹为准）`
+          : `本机尚无 ${pLabel} 窗口，将自动新建`;
+      }
+      return { pLabel, hw: hasFp ? (hw || "含完整指纹") : "仅 Cookie（保留目标窗指纹）", pxTxt, ckCnt, targetDesc };
+    });
+
+    if ($("awiFallbackPlatWrap")) $("awiFallbackPlatWrap").hidden = !needPlatSelect;
+
+    if (summaries.length === 1) {
+      const s = summaries[0];
+      box.innerHTML = `<div style="color:var(--text);font-weight:600;margin-bottom:2px">✓ 已自动解析：${esc(formatLabel)} · ${esc(s.pLabel)}</div>
+        <div>指纹画像：${esc(s.hw)} · ${esc(s.pxTxt)} · 登录 Cookie：${s.ckCnt} 条</div>
+        <div style="color:var(--accent);font-weight:540">执行动作：${esc(s.targetDesc)}</div>`;
+    } else {
+      const platList = [...new Set(summaries.map((s) => s.pLabel))].join("、");
+      const totalCk = summaries.reduce((acc, s) => acc + s.ckCnt, 0);
+      box.innerHTML = `<div style="color:var(--text);font-weight:600;margin-bottom:2px">✓ 已自动解析：${esc(formatLabel)}（共 ${summaries.length} 个环境：${esc(platList)}）</div>
+        <div>累计包含 ${totalCk} 条登录 Cookie · ${overwrite ? "本机已有同名/同平台窗口将以导入指纹为准直接覆盖" : "将全部另建为新窗口"}</div>`;
+    }
+  }
+
+  function openAiIoModal(singleProfileId = "", defaultTab = "import") {
+    if ($("aiIoTargetId")) $("aiIoTargetId").value = singleProfileId || "";
+    const targetWin = singleProfileId ? aiWindowMap.get(singleProfileId) : null;
+    if ($("aiWebIoTitle")) {
+      const seq = singleProfileId ? profileSeq(singleProfileId) : "";
+      $("aiWebIoTitle").textContent = targetWin
+        ? `导入 / 导出环境 · ${seq ? "#" + seq + " " : ""}${targetWin.name}`
+        : "导入 / 导出 AI 防封环境";
+    }
+
+    // Populate Export scope dropdown
+    if ($("aweScopeSelect")) {
+      const curPlat = $("aiWebPlatFilter")?.value || "all";
+      const pName = curPlat === "all" ? "全部 AI 平台" : (SOCIAL_META[curPlat]?.label || curPlat);
+      const opts = [];
+      if (aiWindowMap.size > 0) {
+        opts.push(`<option value="__all__">当前列表 ${esc(pName)}（共 ${aiWindowMap.size} 个窗口）</option>`);
+      }
+      for (const w of aiWindowMap.values()) {
+        const seq = profileSeq(w.profile_id);
+        opts.push(`<option value="${esc(w.profile_id)}">${esc(`${seq ? "#" + seq + " " : ""}${w.name}`)}</option>`);
+      }
+      $("aweScopeSelect").innerHTML = opts.join("") || `<option value="">暂无可导出的窗口</option>`;
+      $("aweScopeSelect").value = (singleProfileId && aiWindowMap.has(singleProfileId)) ? singleProfileId : "__all__";
+    }
+
+    // Reset Import inputs
+    const curPlat = targetWin?.platform || $("aiWebPlatFilter")?.value || "all";
+    if ($("awiFallbackPlat")) {
+      $("awiFallbackPlat").value = curPlat !== "all" && SOCIAL_META[curPlat] ? curPlat : "claude";
+    }
+    if ($("awiFileInput")) $("awiFileInput").value = "";
+    if ($("awiFileName")) $("awiFileName").textContent = "支持粘贴或上传，自动解析识别";
+    if ($("awiJsonText")) $("awiJsonText").value = "";
+    if ($("awiConflictMode")) $("awiConflictMode").value = "overwrite";
+    if ($("awiAdaptOs")) $("awiAdaptOs").checked = false;
+    renderAiAutoParsePreview();
+
+    switchAiIoTab(defaultTab);
+    openModal("aiWebIoMask");
+  }
+
+  document.querySelectorAll("[data-ai-io-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchAiIoTab(btn.dataset.aiIoTab));
+  });
+
+  $("aiWebIoOpenBtn")?.addEventListener("click", () => openAiIoModal("", "import"));
+  $("awiJsonText")?.addEventListener("input", renderAiAutoParsePreview);
+  $("awiConflictMode")?.addEventListener("change", renderAiAutoParsePreview);
+  $("awiFallbackPlat")?.addEventListener("change", renderAiAutoParsePreview);
+
   async function fetchAiExportBundle() {
-    const singleId = ($("aweTargetIds")?.value || "").trim();
+    const scope = ($("aweScopeSelect")?.value || "__all__").trim();
+    const isSingle = scope && scope !== "__all__";
     const curPlat = $("aiWebPlatFilter")?.value || "all";
     return await api("/ai-web/export", {
       method: "POST",
       body: JSON.stringify({
-        profile_ids: singleId ? [singleId] : null,
-        platform: singleId ? "all" : curPlat,
+        profile_ids: isSingle ? [scope] : null,
+        platform: isSingle ? "all" : curPlat,
         include_proxy_secret: Boolean($("aweIncludeProxy")?.checked),
         include_cookies: Boolean($("aweIncludeCookies")?.checked),
       }),
     });
   }
-
-  $("aiWebExportOpenBtn")?.addEventListener("click", () => {
-    if (!aiWindowMap.size) return toast("当前列表没有可导出的 AI 环境", true);
-    openAiExportModal("");
-  });
 
   $("aweCopyBtn")?.addEventListener("click", async () => {
     const btn = $("aweCopyBtn");
@@ -409,8 +581,8 @@
     try {
       const bundle = await fetchAiExportBundle();
       await navigator.clipboard.writeText(JSON.stringify(bundle, null, 2));
-      closeModal("aiWebExportMask");
-      toast(`已复制 ${bundle.count} 个 AI 环境配置码，可在另一台设备点击「导入环境」直接粘贴`);
+      closeModal("aiWebIoMask");
+      toast(`已复制 ${bundle.count} 个 AI 环境配置码，可在另一台设备点「导入/导出」直接粘贴覆盖`);
     } catch (err) {
       toast(err.message, true);
     } finally {
@@ -423,8 +595,8 @@
     btn.disabled = true;
     try {
       const bundle = await fetchAiExportBundle();
-      const singleId = ($("aweTargetIds")?.value || "").trim();
-      const w = singleId ? aiWindowMap.get(singleId) : null;
+      const scope = ($("aweScopeSelect")?.value || "__all__").trim();
+      const w = scope !== "__all__" ? aiWindowMap.get(scope) : null;
       const slug = w ? String(w.platform || "ai") : (($("aiWebPlatFilter")?.value || "all") === "all" ? "all" : $("aiWebPlatFilter").value);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
@@ -432,25 +604,13 @@
       a.download = `moltskin-ai-env-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
-      closeModal("aiWebExportMask");
+      closeModal("aiWebIoMask");
       toast(`已导出 ${bundle.count} 个 AI 防封环境包`);
     } catch (err) {
       toast(err.message, true);
     } finally {
       btn.disabled = false;
     }
-  });
-
-  $("aiWebImportOpenBtn")?.addEventListener("click", () => {
-    const curPlat = $("aiWebPlatFilter")?.value || "all";
-    if ($("awiFallbackPlat")) {
-      $("awiFallbackPlat").value = curPlat !== "all" && SOCIAL_META[curPlat] ? curPlat : "claude";
-    }
-    if ($("awiFileInput")) $("awiFileInput").value = "";
-    if ($("awiFileName")) $("awiFileName").textContent = "未选择文件（也可直接在下方粘贴）";
-    if ($("awiJsonText")) $("awiJsonText").value = "";
-    if ($("awiAdaptOs")) $("awiAdaptOs").checked = false;
-    openModal("aiWebImportMask");
   });
 
   $("awiChooseFileBtn")?.addEventListener("click", () => $("awiFileInput")?.click());
@@ -461,6 +621,7 @@
       const txt = await file.text();
       if ($("awiJsonText")) $("awiJsonText").value = txt;
       if ($("awiFileName")) $("awiFileName").textContent = `已读取：${file.name}`;
+      renderAiAutoParsePreview();
     } catch (err) {
       toast("读取文件失败：" + err.message, true);
     }
@@ -468,7 +629,9 @@
 
   $("awiSubmitBtn")?.addEventListener("click", async () => {
     const rawText = ($("awiJsonText")?.value || "").trim();
-    if (!rawText) return toast("请先选择 .json 环境包文件或粘贴配置内容", true);
+    if (!rawText) return toast("请先选择文件或粘贴环境配置内容", true);
+    const overwrite = ($("awiConflictMode")?.value || "overwrite") === "overwrite";
+    const targetId = overwrite ? (($("aiIoTargetId")?.value || "").trim()) : "";
     const btn = $("awiSubmitBtn");
     btn.disabled = true;
     try {
@@ -477,14 +640,19 @@
         body: JSON.stringify({
           text: rawText,
           platform: $("awiFallbackPlat")?.value || "claude",
+          overwrite_existing: overwrite,
+          target_profile_id: targetId,
           adapt_cross_os: Boolean($("awiAdaptOs")?.checked),
         }),
       });
-      closeModal("aiWebImportMask");
+      closeModal("aiWebIoMask");
       await refresh({ silent: true });
       await window.loadAiWebHub();
-      const ckPart = res.cookies_restored > 0 ? `（已同步恢复 ${res.cookies_restored} 条登录 Cookie）` : "";
-      toast(`成功导入 ${res.created} 个 AI 防封环境${ckPart}`);
+      const actParts = [];
+      if (res.updated > 0) actParts.push(`覆盖更新 ${res.updated} 个现有窗口`);
+      if (res.created > 0) actParts.push(`新建 ${res.created} 个窗口`);
+      const ckPart = res.cookies_restored > 0 ? `（同步恢复 ${res.cookies_restored} 条登录 Cookie）` : "";
+      toast(`导入完成：${actParts.join("、") || "已应用"}${ckPart}`);
     } catch (err) {
       toast(err.message, true);
     } finally {
@@ -599,9 +767,9 @@
       return;
     }
 
-    const expBtn = e.target.closest("[data-ai-export]");
-    if (expBtn) {
-      openAiExportModal(expBtn.dataset.aiExport);
+    const ioBtn = e.target.closest("[data-ai-io]");
+    if (ioBtn) {
+      openAiIoModal(ioBtn.dataset.aiIo, "import");
       return;
     }
 

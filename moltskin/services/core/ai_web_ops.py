@@ -1278,10 +1278,17 @@ def export_ai_environments(
 
 
 def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
-    """Import portable AI environment bundle, standard moltskin-profiles.json, or raw Cookie JSON."""
-    from . import cookies as cookie_store
+    """Import portable AI environment bundle, standard moltskin-profiles.json, or raw Cookie JSON.
+
+    By default (`overwrite_existing=True`), if a target window (`target_profile_id`) or a matching
+    existing AI window (by name or platform) already exists, the imported fingerprint, proxy, IP lock,
+    and cookies take precedence and overwrite the existing window in-place.
+    """
+    from . import cookies as cookie_store, launcher
 
     adapt_cross_os = bool(payload.get("adapt_cross_os", False))
+    overwrite_existing = bool(payload.get("overwrite_existing", True))
+    explicit_target_id = str(payload.get("target_profile_id") or "").strip()
     fallback_plat = str(payload.get("platform") or "claude").strip().lower()
     if fallback_plat not in AI_WEB_CATALOG:
         fallback_plat = "claude"
@@ -1305,7 +1312,6 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
 
     raw_list: list[dict[str, Any]] = []
     if isinstance(raw_bundle, list):
-        # Either a list of cookie dicts or a list of environment dicts
         if raw_bundle and isinstance(raw_bundle[0], dict) and ("domain" in raw_bundle[0] and "value" in raw_bundle[0]):
             raw_list = [{"cookies": raw_bundle, "platform": fallback_plat}]
         else:
@@ -1324,9 +1330,12 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("环境包中未找到可导入的窗口配置")
 
     host_family = chromium_presets.resolve_os_family("auto")
-    created_items: list[dict[str, Any]] = []
+    result_items: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
+    created_cnt = 0
+    updated_cnt = 0
     total_cookies = 0
+    claimed_existing_ids: set[str] = set()
     ts = db.now()
 
     for idx, env in enumerate(raw_list, start=1):
@@ -1334,9 +1343,49 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
             plat_key = _infer_ai_platform_from_any(env, fallback=fallback_plat)
             cat = AI_WEB_CATALOG[plat_key]
             guard_in = env.get("ai_guard") if isinstance(env.get("ai_guard"), dict) else {}
+            has_fp_fields = any(
+                bool(env.get(k))
+                for k in ("chromium_platform", "chromium_user_agent", "chromium_webgl", "chromium_screen")
+            )
             fp_mode = str(guard_in.get("fp_mode") or ("isolated_persona" if env.get("chromium_canvas_noise") else "pure_native"))
             if fp_mode not in ("pure_native", "isolated_persona"):
                 fp_mode = "pure_native"
+
+            # Check whether an existing window should be overwritten in-place
+            target_existing: sqlite3.Row | None = None
+            req_name = str(env.get("name") or "").strip()
+            with db.session() as conn:
+                _ensure_ai_table(conn)
+                if explicit_target_id and len(raw_list) == 1:
+                    target_existing = conn.execute(
+                        "SELECT * FROM profiles WHERE id=?", (explicit_target_id,)
+                    ).fetchone()
+                elif overwrite_existing:
+                    if req_name:
+                        cand = conn.execute(
+                            "SELECT * FROM profiles WHERE LOWER(name)=LOWER(?) LIMIT 1",
+                            (req_name,),
+                        ).fetchone()
+                        if cand and str(cand["id"]) not in claimed_existing_ids:
+                            target_existing = cand
+                    if target_existing is None:
+                        plat_cands = conn.execute(
+                            "SELECT p.* FROM profiles p "
+                            "LEFT JOIN ai_web_guards aw ON aw.profile_id = p.id "
+                            "WHERE p.social_platform = ? OR aw.platform = ? "
+                            "ORDER BY CASE WHEN p.sort_order > 0 THEN 0 ELSE 1 END, p.sort_order ASC, p.created_at ASC",
+                            (plat_key, plat_key),
+                        ).fetchall()
+                        for cand in plat_cands:
+                            if str(cand["id"]) not in claimed_existing_ids:
+                                target_existing = cand
+                                break
+
+            if target_existing is not None and target_existing["status"] == "running":
+                try:
+                    launcher.stop(str(target_existing["id"]))
+                except Exception:  # noqa: BLE001
+                    pass
 
             with db.session() as conn:
                 _ensure_ai_table(conn)
@@ -1352,7 +1401,7 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                         (gid, gname, ts, ts),
                     )
 
-                # 2. Upsert/match proxy (preserving password, exit_ip, country, timezone across machines)
+                # 2. Upsert/match proxy (imported proxy takes precedence over existing proxy)
                 proxy_id: str | None = None
                 px_in = env.get("proxy") if isinstance(env.get("proxy"), dict) else None
                 if px_in and px_in.get("host") and px_in.get("port"):
@@ -1372,15 +1421,16 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                     ).fetchone()
                     if match:
                         proxy_id = str(match["id"])
-                        if enc_pw and not match["password"]:
+                        if enc_pw:
                             conn.execute("UPDATE proxies SET password=?, updated_at=? WHERE id=?", (enc_pw, ts, proxy_id))
-                        if px_in.get("exit_ip") and not match["exit_ip"]:
+                        if px_in.get("exit_ip"):
                             conn.execute(
-                                "UPDATE proxies SET exit_ip=?, country=?, timezone=?, updated_at=? WHERE id=?",
+                                "UPDATE proxies SET exit_ip=?, country=?, timezone=?, status=COALESCE(NULLIF(?,'unchecked'), status), updated_at=? WHERE id=?",
                                 (
                                     str(px_in.get("exit_ip") or ""),
                                     str(px_in.get("country") or ""),
                                     str(px_in.get("timezone") or ""),
+                                    str(px_in.get("status") or "unchecked"),
                                     ts,
                                     proxy_id,
                                 ),
@@ -1414,36 +1464,45 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                             ),
                         )
 
-                # 3. Resolve fingerprint (1:1 exact clone by default; optional host-OS adaptation for Mac<->Win)
+                eff_proxy_id = proxy_id or (str(target_existing["proxy_id"]) if (target_existing and target_existing["proxy_id"] and "proxy" not in env) else None)
+
+                # 3. Resolve fingerprint (imported fingerprint takes 100% precedence!)
                 src_plat = str(env.get("chromium_platform") or "")
                 need_preset = not src_plat or (adapt_cross_os and not src_plat.startswith(host_family))
-                fallback_preset, px_exit_ip = _build_hardened_bundle(conn, plat_key, fp_mode=fp_mode, proxy_id=proxy_id)
+                fallback_preset, px_exit_ip = _build_hardened_bundle(conn, plat_key, fp_mode=fp_mode, proxy_id=eff_proxy_id)
 
-                c_plat = fallback_preset["chromium_platform"] if need_preset else src_plat
-                c_ua = fallback_preset["chromium_user_agent"] if (need_preset or not env.get("chromium_user_agent")) else str(env.get("chromium_user_agent"))
-                c_webgl = fallback_preset["chromium_webgl"] if need_preset else str(env.get("chromium_webgl") or "")
-                c_screen = fallback_preset["chromium_screen"] if (need_preset or not env.get("chromium_screen")) else str(env.get("chromium_screen"))
-                c_winsize = fallback_preset["browser_window_size"] if (need_preset or not env.get("browser_window_size")) else str(env.get("browser_window_size"))
-                c_hc = int(fallback_preset["chromium_hardware_concurrency"]) if (need_preset or not env.get("chromium_hardware_concurrency")) else int(env.get("chromium_hardware_concurrency") or 0)
-                c_dm = int(fallback_preset["chromium_device_memory"]) if (need_preset or not env.get("chromium_device_memory")) else int(env.get("chromium_device_memory") or 0)
+                if target_existing is not None and not has_fp_fields:
+                    # Pure-cookie import onto an existing window: keep existing window's hardened fingerprint
+                    c_plat = str(target_existing["chromium_platform"] or fallback_preset["chromium_platform"])
+                    c_ua = str(target_existing["chromium_user_agent"] or fallback_preset["chromium_user_agent"])
+                    c_webgl = str(target_existing["chromium_webgl"] or fallback_preset["chromium_webgl"])
+                    c_screen = str(target_existing["chromium_screen"] or fallback_preset["chromium_screen"])
+                    c_winsize = str(target_existing["browser_window_size"] or fallback_preset["browser_window_size"])
+                    c_hc = int(target_existing["chromium_hardware_concurrency"] or fallback_preset["chromium_hardware_concurrency"])
+                    c_dm = int(target_existing["chromium_device_memory"] or fallback_preset["chromium_device_memory"])
+                    c_lang = str(target_existing["browser_language"] or fallback_preset["browser_language"])
+                    c_tz = str(target_existing["browser_timezone"] or fallback_preset["browser_timezone"])
+                    c_canvas = int(target_existing["chromium_canvas_noise"] or 0)
+                    c_audio = int(target_existing["chromium_audio_noise"] or 0)
+                else:
+                    c_plat = fallback_preset["chromium_platform"] if need_preset else src_plat
+                    c_ua = fallback_preset["chromium_user_agent"] if (need_preset or not env.get("chromium_user_agent")) else str(env.get("chromium_user_agent"))
+                    c_webgl = fallback_preset["chromium_webgl"] if need_preset else str(env.get("chromium_webgl") or "")
+                    c_screen = fallback_preset["chromium_screen"] if (need_preset or not env.get("chromium_screen")) else str(env.get("chromium_screen"))
+                    c_winsize = fallback_preset["browser_window_size"] if (need_preset or not env.get("browser_window_size")) else str(env.get("browser_window_size"))
+                    c_hc = int(fallback_preset["chromium_hardware_concurrency"]) if (need_preset or not env.get("chromium_hardware_concurrency")) else int(env.get("chromium_hardware_concurrency") or 0)
+                    c_dm = int(fallback_preset["chromium_device_memory"]) if (need_preset or not env.get("chromium_device_memory")) else int(env.get("chromium_device_memory") or 0)
+                    c_lang = str(env.get("browser_language") or fallback_preset["browser_language"])
+                    c_tz = str(env.get("browser_timezone") or fallback_preset["browser_timezone"])
+                    c_canvas = int(bool(env.get("chromium_canvas_noise", fp_mode == "isolated_persona")))
+                    c_audio = int(bool(env.get("chromium_audio_noise", fp_mode == "isolated_persona")))
 
-                c_lang = str(env.get("browser_language") or fallback_preset["browser_language"])
-                c_tz = str(env.get("browser_timezone") or fallback_preset["browser_timezone"])
-                c_canvas = int(bool(env.get("chromium_canvas_noise", fp_mode == "isolated_persona")))
-                c_audio = int(bool(env.get("chromium_audio_noise", fp_mode == "isolated_persona")))
                 c_webrtc = str(env.get("webrtc_policy") or "proxy")
                 if c_webrtc not in ("standard", "proxy", "disabled"):
                     c_webrtc = "proxy"
                 c_geo = str(env.get("geolocation") or "auto")
                 if c_geo not in ("standard", "blocked", "auto", "custom"):
                     c_geo = "auto"
-
-                base_name = str(env.get("name") or cat["label"]).strip() or cat["label"]
-                final_name = db.available_profile_name(conn, base_name)
-                pid = f"pf_{os.urandom(6).hex()}"
-                udd = config.PROFILES_DIR / pid
-                udd.mkdir(mode=0o700, parents=True, exist_ok=True)
-                next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
 
                 raw_urls = env.get("startup_urls") if isinstance(env.get("startup_urls"), list) else []
                 clean_urls = [str(u) for u in raw_urls if str(u).startswith(("http://", "https://"))][:10] or [cat["url"]]
@@ -1452,81 +1511,197 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                     spage = "custom"
                 tags = [str(t) for t in (env.get("tags") or [cat["label"], "跨机同步"]) if str(t).strip()][:12]
 
-                conn.execute(
-                    """
-                    INSERT INTO profiles (
-                      id, name, group_id, proxy_id, tags, remark, os, engine,
-                      chromium_version, chromium_platform, chromium_user_agent, chromium_webgl,
-                      chromium_screen, browser_window_size,
-                      browser_language, browser_timezone, locale_auto,
-                      local_fonts, media_capture, geolocation, geolocation_latitude, geolocation_longitude, geolocation_accuracy,
-                      webrtc_policy, hardware_reporting, canvas_readback, webgl_debug_info,
-                      chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit,
-                      chromium_hardware_concurrency, chromium_device_memory,
-                      chromium_canvas_noise, chromium_audio_noise,
-                      startup_page, startup_urls, block_images, headless,
-                      social_platform, sort_order, user_data_dir, status, created_at, updated_at
-                    ) VALUES (
-                      ?, ?, ?, ?, ?, ?, 'native', 'chromium',
-                      ?, ?, ?, ?,
-                      ?, ?,
-                      ?, ?, ?,
-                      ?, ?, ?, ?, ?, ?,
-                      ?, ?, ?, ?,
-                      ?, ?, ?,
-                      ?, ?,
-                      ?, ?,
-                      ?, ?, ?, ?,
-                      ?, ?, ?, 'ready', ?, ?
+                if target_existing is not None:
+                    pid = str(target_existing["id"])
+                    claimed_existing_ids.add(pid)
+                    udd = config.stored_profile_directory(pid, target_existing["user_data_dir"])
+                    udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    final_name = str(target_existing["name"])
+                    if req_name and req_name != final_name:
+                        conflict = conn.execute(
+                            "SELECT 1 FROM profiles WHERE LOWER(name)=LOWER(?) AND id!=?",
+                            (req_name, pid),
+                        ).fetchone()
+                        if not conflict:
+                            final_name = req_name
+
+                    conn.execute(
+                        """
+                        UPDATE profiles SET
+                          name = ?,
+                          proxy_id = ?,
+                          tags = CASE WHEN ? THEN ? ELSE tags END,
+                          remark = CASE WHEN ? != '' THEN ? ELSE remark END,
+                          chromium_version = ?,
+                          chromium_platform = ?,
+                          chromium_user_agent = ?,
+                          chromium_webgl = ?,
+                          chromium_screen = ?,
+                          browser_window_size = ?,
+                          browser_language = ?,
+                          browser_timezone = ?,
+                          locale_auto = ?,
+                          local_fonts = ?,
+                          media_capture = ?,
+                          geolocation = ?,
+                          geolocation_latitude = ?,
+                          geolocation_longitude = ?,
+                          geolocation_accuracy = ?,
+                          webrtc_policy = ?,
+                          hardware_reporting = ?,
+                          canvas_readback = ?,
+                          webgl_debug_info = ?,
+                          chromium_js_heap_mb = ?,
+                          chromium_mute_audio = ?,
+                          chromium_renderer_limit = ?,
+                          chromium_hardware_concurrency = ?,
+                          chromium_device_memory = ?,
+                          chromium_canvas_noise = ?,
+                          chromium_audio_noise = ?,
+                          startup_page = ?,
+                          startup_urls = ?,
+                          block_images = ?,
+                          headless = ?,
+                          social_platform = ?,
+                          updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            final_name,
+                            eff_proxy_id,
+                            1 if "tags" in env else 0,
+                            json.dumps(tags, ensure_ascii=False),
+                            str(env.get("remark") or ""),
+                            str(env.get("remark") or "")[:400],
+                            str(env.get("chromium_version") or target_existing["chromium_version"] or ""),
+                            c_plat,
+                            c_ua,
+                            c_webgl,
+                            c_screen,
+                            c_winsize,
+                            c_lang,
+                            c_tz,
+                            1 if bool(env.get("locale_auto", True)) else 0,
+                            str(env.get("local_fonts") if env.get("local_fonts") in ("standard", "restricted") else (target_existing["local_fonts"] or "standard")),
+                            str(env.get("media_capture") if env.get("media_capture") in ("standard", "blocked") else (target_existing["media_capture"] or "standard")),
+                            c_geo,
+                            env.get("geolocation_latitude"),
+                            env.get("geolocation_longitude"),
+                            float(env.get("geolocation_accuracy") or 0),
+                            c_webrtc,
+                            str(env.get("hardware_reporting") if env.get("hardware_reporting") in ("standard", "limited") else (target_existing["hardware_reporting"] or "standard")),
+                            str(env.get("canvas_readback") if env.get("canvas_readback") in ("standard", "blocked") else (target_existing["canvas_readback"] or "standard")),
+                            str(env.get("webgl_debug_info") if env.get("webgl_debug_info") in ("standard", "blocked") else (target_existing["webgl_debug_info"] or "standard")),
+                            int(env.get("chromium_js_heap_mb") or 0),
+                            1 if bool(env.get("chromium_mute_audio", False)) else 0,
+                            int(env.get("chromium_renderer_limit") or 0),
+                            c_hc,
+                            c_dm,
+                            c_canvas,
+                            c_audio,
+                            spage,
+                            json.dumps(clean_urls, ensure_ascii=False),
+                            1 if bool(env.get("block_images", False)) else 0,
+                            1 if bool(env.get("headless", False)) else 0,
+                            plat_key,
+                            ts,
+                            pid,
+                        ),
                     )
-                    """,
-                    (
-                        pid,
-                        final_name,
-                        gid,
-                        proxy_id,
-                        json.dumps(tags, ensure_ascii=False),
-                        str(env.get("remark") or f"{cat['label']} 跨机导入防封环境")[:400],
-                        str(env.get("chromium_version") or ""),
-                        c_plat,
-                        c_ua,
-                        c_webgl,
-                        c_screen,
-                        c_winsize,
-                        c_lang,
-                        c_tz,
-                        1 if bool(env.get("locale_auto", True)) else 0,
-                        str(env.get("local_fonts") if env.get("local_fonts") in ("standard", "restricted") else "standard"),
-                        str(env.get("media_capture") if env.get("media_capture") in ("standard", "blocked") else "standard"),
-                        c_geo,
-                        env.get("geolocation_latitude"),
-                        env.get("geolocation_longitude"),
-                        float(env.get("geolocation_accuracy") or 0),
-                        c_webrtc,
-                        str(env.get("hardware_reporting") if env.get("hardware_reporting") in ("standard", "limited") else "standard"),
-                        str(env.get("canvas_readback") if env.get("canvas_readback") in ("standard", "blocked") else "standard"),
-                        str(env.get("webgl_debug_info") if env.get("webgl_debug_info") in ("standard", "blocked") else "standard"),
-                        int(env.get("chromium_js_heap_mb") or 0),
-                        1 if bool(env.get("chromium_mute_audio", False)) else 0,
-                        int(env.get("chromium_renderer_limit") or 0),
-                        c_hc,
-                        c_dm,
-                        c_canvas,
-                        c_audio,
-                        spage,
-                        json.dumps(clean_urls, ensure_ascii=False),
-                        1 if bool(env.get("block_images", False)) else 0,
-                        1 if bool(env.get("headless", False)) else 0,
-                        plat_key,
-                        next_ord,
-                        str(udd),
-                        ts,
-                        ts,
-                    ),
+                    action_kind = "updated"
+                    updated_cnt += 1
+                else:
+                    base_name = req_name or cat["label"]
+                    final_name = db.available_profile_name(conn, base_name)
+                    pid = f"pf_{os.urandom(6).hex()}"
+                    claimed_existing_ids.add(pid)
+                    udd = config.PROFILES_DIR / pid
+                    udd.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
+
+                    conn.execute(
+                        """
+                        INSERT INTO profiles (
+                          id, name, group_id, proxy_id, tags, remark, os, engine,
+                          chromium_version, chromium_platform, chromium_user_agent, chromium_webgl,
+                          chromium_screen, browser_window_size,
+                          browser_language, browser_timezone, locale_auto,
+                          local_fonts, media_capture, geolocation, geolocation_latitude, geolocation_longitude, geolocation_accuracy,
+                          webrtc_policy, hardware_reporting, canvas_readback, webgl_debug_info,
+                          chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit,
+                          chromium_hardware_concurrency, chromium_device_memory,
+                          chromium_canvas_noise, chromium_audio_noise,
+                          startup_page, startup_urls, block_images, headless,
+                          social_platform, sort_order, user_data_dir, status, created_at, updated_at
+                        ) VALUES (
+                          ?, ?, ?, ?, ?, ?, 'native', 'chromium',
+                          ?, ?, ?, ?,
+                          ?, ?,
+                          ?, ?, ?,
+                          ?, ?, ?, ?, ?, ?,
+                          ?, ?, ?, ?,
+                          ?, ?, ?,
+                          ?, ?,
+                          ?, ?,
+                          ?, ?, ?, ?,
+                          ?, ?, ?, 'ready', ?, ?
+                        )
+                        """,
+                        (
+                            pid,
+                            final_name,
+                            gid,
+                            eff_proxy_id,
+                            json.dumps(tags, ensure_ascii=False),
+                            str(env.get("remark") or f"{cat['label']} 跨机导入防封环境")[:400],
+                            str(env.get("chromium_version") or ""),
+                            c_plat,
+                            c_ua,
+                            c_webgl,
+                            c_screen,
+                            c_winsize,
+                            c_lang,
+                            c_tz,
+                            1 if bool(env.get("locale_auto", True)) else 0,
+                            str(env.get("local_fonts") if env.get("local_fonts") in ("standard", "restricted") else "standard"),
+                            str(env.get("media_capture") if env.get("media_capture") in ("standard", "blocked") else "standard"),
+                            c_geo,
+                            env.get("geolocation_latitude"),
+                            env.get("geolocation_longitude"),
+                            float(env.get("geolocation_accuracy") or 0),
+                            c_webrtc,
+                            str(env.get("hardware_reporting") if env.get("hardware_reporting") in ("standard", "limited") else "standard"),
+                            str(env.get("canvas_readback") if env.get("canvas_readback") in ("standard", "blocked") else "standard"),
+                            str(env.get("webgl_debug_info") if env.get("webgl_debug_info") in ("standard", "blocked") else "standard"),
+                            int(env.get("chromium_js_heap_mb") or 0),
+                            1 if bool(env.get("chromium_mute_audio", False)) else 0,
+                            int(env.get("chromium_renderer_limit") or 0),
+                            c_hc,
+                            c_dm,
+                            c_canvas,
+                            c_audio,
+                            spage,
+                            json.dumps(clean_urls, ensure_ascii=False),
+                            1 if bool(env.get("block_images", False)) else 0,
+                            1 if bool(env.get("headless", False)) else 0,
+                            plat_key,
+                            next_ord,
+                            str(udd),
+                            ts,
+                            ts,
+                        ),
+                    )
+                    action_kind = "created"
+                    created_cnt += 1
+
+                cur_mod = conn.execute("SELECT module FROM profile_modules WHERE profile_id=?", (pid,)).fetchone()
+                merged_mod = db.format_profile_modules(
+                    [*db.parse_profile_modules(cur_mod["module"] if cur_mod else ""), "ai_web"]
                 )
                 conn.execute(
-                    "INSERT OR REPLACE INTO profile_modules(profile_id, module) VALUES (?, 'ai_web')",
-                    (pid,),
+                    "INSERT INTO profile_modules(profile_id, module) VALUES (?, ?) "
+                    "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
+                    (pid, merged_mod),
                 )
 
                 ip_lock = 1 if bool(guard_in.get("ip_lock", False)) else 0
@@ -1534,12 +1709,19 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                 hw_label = (
                     fallback_preset["template_label"]
                     if need_preset
-                    else str(guard_in.get("hardware_label") or fallback_preset["template_label"])
+                    else str(guard_in.get("hardware_label") or c_webgl.split("|")[0] or fallback_preset["template_label"])
                 )
                 conn.execute(
                     """
                     INSERT INTO ai_web_guards (profile_id, platform, fp_mode, ip_lock, locked_exit_ip, hardware_label, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(profile_id) DO UPDATE SET
+                      platform = excluded.platform,
+                      fp_mode = excluded.fp_mode,
+                      ip_lock = excluded.ip_lock,
+                      locked_exit_ip = excluded.locked_exit_ip,
+                      hardware_label = excluded.hardware_label,
+                      updated_at = excluded.updated_at
                     """,
                     (pid, plat_key, fp_mode, ip_lock, locked_ip, hw_label, ts),
                 )
@@ -1559,25 +1741,28 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                     applied_ck = int(ck_res.get("applied") or 0)
                     total_cookies += applied_ck
 
-            created_items.append(
+            result_items.append(
                 {
                     "profile_id": pid,
                     "name": final_name,
                     "platform": plat_key,
-                    "has_proxy": bool(proxy_id),
+                    "action": action_kind,
+                    "has_proxy": bool(eff_proxy_id),
                     "cookies_applied": applied_ck,
                 }
             )
         except Exception as exc:  # noqa: BLE001
             skipped.append({"index": idx, "name": str(env.get("name") or f"#{idx}"), "reason": str(exc)})
 
-    if not created_items and skipped:
+    if not result_items and skipped:
         raise ValueError(f"导入失败：{skipped[0]['reason']}")
 
-    db.log("ai_web.import", None, {"created": len(created_items), "cookies": total_cookies})
+    db.log("ai_web.import", None, {"created": created_cnt, "updated": updated_cnt, "cookies": total_cookies})
     return {
-        "created": len(created_items),
+        "created": created_cnt,
+        "updated": updated_cnt,
+        "total": len(result_items),
         "cookies_restored": total_cookies,
-        "items": created_items,
+        "items": result_items,
         "skipped": skipped,
     }

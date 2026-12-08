@@ -597,6 +597,28 @@ def test_ai_web_cross_machine_export_and_import_preserves_fingerprint_proxy_and_
     restored_cks = api.get(f"/api/v1/profiles/{dst_pid}/cookies").json()["data"]["cookies"]
     assert any(c["name"] == "__Secure-1PSID" and c["value"] == "gemini_live_session_tok_123" for c in restored_cks)
 
+    # Now mutate dst_pid's fingerprint to simulate a different pre-existing starter fingerprint on Machine C,
+    # then re-import the bundle with default `overwrite_existing=True`: imported fingerprint MUST take precedence!
+    api.patch(
+        f"/api/v1/profiles/{dst_pid}",
+        json={
+            "chromium_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OldStarter/1.0",
+            "browser_language": "fr-FR",
+            "browser_timezone": "Europe/Paris",
+            "proxy_id": None,
+        },
+    )
+    overwrite_res = api.post("/api/v1/ai-web/import", json={"bundle": bundle}).json()["data"]
+    assert overwrite_res["updated"] == 1
+    assert overwrite_res["created"] == 0
+    assert overwrite_res["items"][0]["profile_id"] == dst_pid
+
+    overwritten = api.get(f"/api/v1/profiles/{dst_pid}").json()["data"]
+    assert overwritten["chromium_user_agent"] == src_prof["chromium_user_agent"]
+    assert overwritten["browser_language"] == src_prof["browser_language"]
+    assert overwritten["browser_timezone"] == src_prof["browser_timezone"]
+    assert overwritten["proxy"]["exit_ip"] == "144.225.200.9"
+
 
 def test_custom_warmup_templates_crud_and_execution(api, monkeypatch):
     from moltskin.services.core import cdp, launcher, memory_governor
