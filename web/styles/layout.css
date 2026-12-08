@@ -155,7 +155,8 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .side[data-ws-mode="social"] .nav-group:not([data-ws-group="social"]),
 .side[data-ws-mode="ai_web"] .nav-group:not([data-ws-group="ai_web"]),
 .side[data-ws-mode="ecommerce"] .nav-group:not([data-ws-group="ecommerce"]),
-.side[data-ws-mode="scraper"] .nav-group:not([data-ws-group="scraper"]) { display: none; }
+.side[data-ws-mode="scraper"] .nav-group:not([data-ws-group="scraper"]),
+.side[data-ws-mode="sales"] .nav-group:not([data-ws-group="sales"]) { display: none; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .side-mem-strip {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;

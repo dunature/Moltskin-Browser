@@ -4,12 +4,13 @@
 (function initWorkspaceModesAndSocialOps() {
   const WS_MODES = {
     base: { label: "基础环境", sub: "指纹窗口、住宅代理池与加密保险箱", defaultPage: "windows" },
-    social: { label: "社媒运营", sub: "账号窗口、定时发帖日历、自动养号与竞品监听", defaultPage: "social-accounts", special: true },
+    social: { label: "社媒运营", sub: "账号窗口、定时发帖日历与自动养号", defaultPage: "social-accounts", special: true },
     ai_web: { label: "AI 网页", sub: "Claude / ChatGPT / Gemini 防封防降智稳定环境", defaultPage: "ai-web-hub", special: true, beta: true },
     ecommerce: { label: "跨境电商", sub: "一店一固定代理 IP、测试宽带/机房 IP 与老店 Cookie 免登录导入", defaultPage: "ecommerce-hub", special: true, beta: true },
     scraper: { label: "数据采集", sub: "多小号轮流抓取达人邮箱、客户联系方式与商品评价，抓完自动休眠省内存", defaultPage: "scraper-hub", special: true, beta: true },
+    sales: { label: "销售与询盘", sub: "外贸与社媒高意向询盘收件池、客户开发与线索跟进（规划中）", defaultPage: "sales-hub", special: true, beta: true },
   };
-  const SPECIAL_MODES = ["social", "ai_web", "ecommerce", "scraper"];
+  const SPECIAL_MODES = ["social", "ai_web", "ecommerce", "scraper", "sales"];
 
   let defaultSpecialMode = localStorage.getItem("moltskin.ws_default_special") || "social";
   if (!SPECIAL_MODES.includes(defaultSpecialMode)) defaultSpecialMode = "social";
@@ -105,6 +106,8 @@
       applyWsModeDom("ecommerce");
     } else if (["scraper-windows", "scraper-hub", "scraper-cli", "scraper-results"].includes(page)) {
       applyWsModeDom("scraper");
+    } else if (page === "sales-hub") {
+      applyWsModeDom("sales");
     } else if (["windows", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
       applyWsModeDom("base");
     }
