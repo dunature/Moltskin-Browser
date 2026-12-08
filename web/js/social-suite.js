@@ -110,6 +110,20 @@ function agentControlBadge(p) {
   return `<span class="ag-ctrl-tag ${active ? "is-active" : "is-idle"}" style="--ag-c:${m.color}" title="${esc(tip)}">${active ? `<span class="ag-ctrl-pulse" aria-hidden="true"></span>` : ""}${m.svg}<span>${esc(m.label)}</span><span class="ag-ctrl-time">· ${esc(timeText)}</span></span>`;
 }
 
+function formatBoundEmailBadgeLabel(p) {
+  const ep = (state.profiles || []).find((x) => x.id === p?.email_profile_id);
+  const rawName = String(ep?.name || p?.email_profile_name || "").trim();
+  let prefix = rawName
+    .replace(/[\s·\-_]*(?:接码)?邮箱(?:窗口|窗)?(\s*\d+)?$/i, "$1")
+    .trim();
+  if (!prefix) {
+    const platKey = (typeof parseProfilePlatforms === "function" && ep ? parseProfilePlatforms(ep)[0] : "") || "";
+    prefix = String(SOCIAL_META[platKey]?.label || "默认").replace(/邮箱$/i, "").trim() || "默认";
+  }
+  if (prefix.length > 14) prefix = prefix.slice(0, 13) + "…";
+  return `${prefix}邮箱窗口绑定`;
+}
+
 function socialRowBadges(p) {
   const parts = [];
   const plats = parseProfilePlatforms(p);
@@ -145,8 +159,11 @@ function socialRowBadges(p) {
     parts.push(`<button type="button" class="mini-act" data-action="copy-totp" data-id="${p.id}" title="点击复制当前 6 位 2FA 动态验证码">2FA</button>`);
   }
   if (p.email_profile_id) {
-    const epName = p.email_profile_name || "邮箱窗口";
-    parts.push(`<button type="button" class="mini-act" data-action="autofill-email-otp" data-id="${p.id}" title="${esc(`已绑定接码邮箱窗「${epName}」· 点击读取最新邮件验证码并自动填入`)}">邮箱接码</button>`);
+    const ep = (state.profiles || []).find((x) => x.id === p.email_profile_id);
+    const epName = ep?.name || p.email_profile_name || "邮箱窗口";
+    const epUser = ep?.account_username ? ` (${ep.account_username})` : "";
+    const badgeLabel = formatBoundEmailBadgeLabel(p);
+    parts.push(`<button type="button" class="mini-act" data-action="bound-email-menu" data-id="${p.id}" title="${esc(`已绑定「${epName}${epUser}」· 点击读取验证码或更换绑定`)}">${esc(badgeLabel)}</button>`);
   }
   return parts.join("");
 }

@@ -325,7 +325,7 @@ function cardHtml(p) {
       <input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}">
       <div class="grow">
         <button type="button" class="env-card-name" data-action="detail" data-id="${p.id}" aria-haspopup="dialog">${esc(p.name)}</button>
-        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-module" data-id="${p.id}" title="点击设置所属模块">${esc(moduleLabelsText(p))}</button>${(parseProfilePlatforms(p).length > 0 || p.account_username) && !p.has_account_password ? ` · <button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>` : ""}</div>
+        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-module" data-id="${p.id}" title="点击设置所属模块">${esc(moduleLabelsText(p))}</button>${(parseProfilePlatforms(p).length > 0 || p.account_username) && !p.has_account_password ? ` · <button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>` : ""}${p.email_profile_id && typeof formatBoundEmailBadgeLabel === "function" ? ` · <button type="button" class="mini-act" data-action="bound-email-menu" data-id="${p.id}">${esc(formatBoundEmailBadgeLabel(p))}</button>` : ""}</div>
       </div>
       ${statusHtml(p)}
     </div>
@@ -711,6 +711,19 @@ async function handleProfileAction(e) {
     return;
   }
   if (action === "copy-totp") return copyProfileTotp(id);
+  if (action === "bound-email-menu") {
+    const p = state.profiles.find((x) => x.id === id);
+    if (!p || !p.email_profile_id) return window.openQuickEmailBindModal(id);
+    const ep = state.profiles.find((x) => x.id === p.email_profile_id);
+    const epTitle = ep ? `${ep.name}${ep.account_username ? " · " + ep.account_username : ""}` : (p.email_profile_name || "绑定的邮箱窗口");
+    openPop(el, `
+      <div class="pop-title">${esc(epTitle)}</div>
+      <button data-cmd="autofill-email-otp" data-id="${esc(id)}">${icon("at")}读取最新邮件验证码并填入</button>
+      ${ep ? `<button data-cmd="start" data-id="${esc(ep.id)}">${icon("play")}打开该邮箱窗口</button>` : ""}
+      <button data-cmd="quick-bind-email" data-id="${esc(id)}">${icon("edit")}更换 / 解绑接码邮箱窗</button>
+    `);
+    return;
+  }
   if (action === "autofill-email-otp") return window.autofillProfileEmailOtp(id);
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
