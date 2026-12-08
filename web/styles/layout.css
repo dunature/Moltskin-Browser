@@ -159,7 +159,7 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .side-mem-strip {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  width: 100%; margin: 0 0 6px; padding: 6.5px 10px; border-radius: 7px;
+  width: 100%; margin: 6px 0 4px; padding: 6.5px 10px; border-radius: 7px;
   border: 1px solid var(--border); background: var(--panel); color: var(--muted);
   font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; text-align: start;
   transition: border-color .12s, background .12s;
