@@ -95,14 +95,19 @@
     .env-badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 11.5px;
+      gap: 7px;
+      margin-left: 2px;
+      padding: 0 0 0 12px;
+      border-left: 1px solid var(--rule);
+      font-size: 12px;
       font-weight: 500;
-      color: #047857;
-      background: var(--emerald-soft);
-      border: 1px solid var(--emerald-border);
+      color: var(--muted);
+      background: transparent;
+      border-top: 0;
+      border-right: 0;
+      border-bottom: 0;
+      border-radius: 0;
+      letter-spacing: 0.01em;
     }
     .env-dot {
       display: inline-block;
@@ -110,6 +115,7 @@
       height: 6px;
       border-radius: 50%;
       background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
     }
     .topbar-links {
       display: flex;
