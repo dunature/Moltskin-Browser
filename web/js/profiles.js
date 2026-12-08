@@ -325,7 +325,7 @@ function cardHtml(p) {
       <input type="checkbox" data-select="${p.id}" ${state.selected.has(p.id) ? "checked" : ""} aria-label="选择 ${esc(p.name)}">
       <div class="grow">
         <button type="button" class="env-card-name" data-action="detail" data-id="${p.id}" aria-haspopup="dialog">${esc(p.name)}</button>
-        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-module" data-id="${p.id}" title="点击设置所属模块">${esc(moduleLabelsText(p))}</button>${(parseProfilePlatforms(p).length > 0 || p.account_username) && !p.has_account_password ? ` · <button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>` : ""}${p.email_profile_id && typeof formatBoundEmailBadgeLabel === "function" ? ` · <button type="button" class="mini-act" data-action="bound-email-menu" data-id="${p.id}">${esc(formatBoundEmailBadgeLabel(p))}</button>` : ""}</div>
+        <div class="env-card-sub">${engineName(p)} · <button type="button" class="card-group-link" data-action="quick-module" data-id="${p.id}" title="点击设置所属模块">${esc(moduleLabelsText(p))}</button>${(parseProfilePlatforms(p).length > 0 || p.account_username) && !p.has_account_password ? ` · <button type="button" class="cred-pending-pill" data-action="edit-credentials" data-id="${p.id}" title="点击填写该窗口的账号与密码">账号密码待输入中</button>` : ""}${p.email_profile_id && typeof formatBoundEmailBadgeLabel === "function" ? ` · <button type="button" class="mini-act" data-action="bound-email-menu" data-id="${p.id}">${esc(formatBoundEmailBadgeLabel(p))}</button>` : ""}${p.sms_phone && typeof formatBoundSmsBadgeLabel === "function" ? ` · <button type="button" class="mini-act" data-action="bound-sms-menu" data-id="${p.id}">${esc(formatBoundSmsBadgeLabel(p))}</button>` : ""}</div>
       </div>
       ${statusHtml(p)}
     </div>
@@ -725,6 +725,17 @@ async function handleProfileAction(e) {
     return;
   }
   if (action === "autofill-email-otp") return window.autofillProfileEmailOtp(id);
+  if (action === "bound-sms-menu") {
+    const p = state.profiles.find((x) => x.id === id);
+    if (!p || !p.sms_phone) return window.openSmsGatewayModal(id);
+    openPop(el, `
+      <div class="pop-title">${esc(`绑定手机 · ${p.sms_phone}`)}</div>
+      <button data-cmd="autofill-sms-otp" data-id="${esc(id)}">${icon("bolt")}读取最新短信验证码并填入</button>
+      <button data-cmd="quick-bind-sms" data-id="${esc(id)}">${icon("sliders")}更换手机号 / 配置短信网关</button>
+    `);
+    return;
+  }
+  if (action === "autofill-sms-otp") return window.autofillProfileSmsOtp(id);
   if (action === "autofill") return autofillProfileLogin(id);
   if (action === "start") return startProfile(id);
   if (action === "stop") return stopProfile(id);
@@ -761,6 +772,8 @@ function openRowMenu(anchor, id) {
     ${p.has_totp ? `<button data-cmd="copy-totp" data-id="${id}">${icon("copy")}复制 2FA 动态码</button>` : ""}
     ${p.email_profile_id ? `<button data-cmd="autofill-email-otp" data-id="${id}">${icon("at")}读取邮箱验证码并填入</button>` : ""}
     <button data-cmd="quick-bind-email" data-id="${id}">${icon("at")}${p.email_profile_id ? "更换/解绑接码邮箱窗" : "绑定接码邮箱窗口"}</button>
+    ${p.sms_phone ? `<button data-cmd="autofill-sms-otp" data-id="${id}">${icon("bolt")}读取短信验证码并填入</button>` : ""}
+    <button data-cmd="quick-bind-sms" data-id="${id}">${icon("sliders")}${p.sms_phone ? "更换手机号 / 短信网关" : "绑定手机号 / 短信网关"}</button>
     <button data-cmd="paste-human" data-id="${id}" ${running ? "" : "disabled"}>${icon("bolt")}仿真人工输入文本</button>
     <button data-cmd="warmup" data-id="${id}">${icon("cookie")}Cookie Robot 自动养号</button>
     ${running ? `<button data-cmd="hibernate" data-id="${id}">${icon("layers")}休眠省内存（保留标签页）</button>` : ""}
@@ -795,6 +808,8 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "copy-totp") return copyProfileTotp(id);
   if (cmd === "autofill-email-otp") return window.autofillProfileEmailOtp(id);
   if (cmd === "quick-bind-email") return window.openQuickEmailBindModal(id);
+  if (cmd === "autofill-sms-otp") return window.autofillProfileSmsOtp(id);
+  if (cmd === "quick-bind-sms") return window.openSmsGatewayModal(id);
   if (cmd === "paste-human") return openPasteHumanModal(id);
   if (cmd === "warmup") return openWarmupModal([id]);
   if (cmd === "hibernate" && typeof window.hibernateWindowById === "function") return window.hibernateWindowById(id);
@@ -1703,6 +1718,7 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
     $("fEmailProfile").innerHTML = window.buildEmailProfileOptionsHtml(id || "", p?.email_profile_id || "");
     $("fEmailProfile").value = p?.email_profile_id || "";
   }
+  if ($("fSmsPhone")) $("fSmsPhone").value = p?.sms_phone || "";
   updateSocialSummary();
   $("fStartupPage").value = p?.startup_page || "default";
   $("fStartupUrls").value = (p?.startup_urls || []).join("\n");
@@ -1853,6 +1869,7 @@ $("confirmProfile").onclick = async () => {
     social_platform: $("fSocialPlatform").value,
     account_username: primaryDraft.username,
     email_profile_id: $("fEmailProfile")?.value || null,
+    sms_phone: ($("fSmsPhone")?.value || "").trim(),
     tags: ($("fTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
   };
   if (primaryDraft.password) payload.account_password = primaryDraft.password;

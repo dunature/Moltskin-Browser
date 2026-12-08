@@ -123,6 +123,7 @@ class ProfileCreate(ChromiumWindowSettings):
     account_password: str = Field(default="", max_length=512)
     totp_secret: str = Field(default="", max_length=512)
     email_profile_id: str | None = Field(default=None, max_length=80)
+    sms_phone: str = Field(default="", max_length=40)
     platform_credentials: list[dict[str, Any]] | None = None
     name: str = Field(min_length=1, max_length=120)
     group_id: str | None = None
@@ -148,6 +149,7 @@ class ProfileUpdate(ChromiumWindowSettings):
     account_password: str | None = Field(default=None, max_length=512)
     totp_secret: str | None = Field(default=None, max_length=512)
     email_profile_id: str | None = Field(default=None, max_length=80)
+    sms_phone: str | None = Field(default=None, max_length=40)
     platform_credentials: list[dict[str, Any]] | None = None
     name: str | None = None
     group_id: str | None = None
@@ -390,6 +392,7 @@ def serialize_profile(row: sqlite3.Row) -> dict[str, Any]:
         "email_profile_name": (row["email_profile_name"] if "email_profile_name" in row.keys() else None) or "",
         "email_profile_platform": (row["email_profile_platform"] if "email_profile_platform" in row.keys() else None) or "",
         "email_profile_account": (row["email_profile_account"] if "email_profile_account" in row.keys() else None) or "",
+        "sms_phone": (row["sms_phone"] if "sms_phone" in row.keys() else None) or "",
         "platform_accounts": plat_accounts,
         "missing_password_platforms": missing_pw_plats,
         "cookie_robot_warmed_at": row["cookie_robot_warmed_at"] if "cookie_robot_warmed_at" in row.keys() else None,
@@ -508,6 +511,16 @@ def _is_email_profile_row(row: sqlite3.Row) -> bool:
     if any(h in raw_urls for h in _WEBMAIL_URL_HINTS):
         return True
     return False
+
+
+def _validate_bound_sms_phone(raw_phone: str | None) -> str:
+    clean = str(raw_phone or "").strip()
+    if not clean:
+        return ""
+    digits = re.sub(r"\D+", "", clean)
+    if len(digits) < 5 or len(digits) > 18 or not re.fullmatch(r"\+?[0-9][0-9\-\s()]{3,28}[0-9]", clean):
+        raise HTTPException(422, detail={"code": "INVALID_SMS_PHONE", "message": "手机号格式无效（示例：+14155550199 或 13800138000）"})
+    return clean
 
 
 def _validate_bound_email_profile(conn: sqlite3.Connection, email_profile_id: str | None, *, self_id: str = "") -> str | None:
@@ -699,9 +712,17 @@ async def auth_middleware(request: Request, call_next):
         and path.startswith(("/api/v1/social-ops/media/", "/api/v1/social-ops/evidence/"))
         else ""
     )
+    is_sms_webhook = False
+    if path == "/api/v1/sms-inbox/webhook" and request.method == "POST":
+        from . import sms_otp
+
+        wh_key = request.query_params.get("key", "") or request.headers.get("x-webhook-key", "")
+        is_sms_webhook = sms_otp.verify_webhook_secret_value(wh_key)
+
     has_valid_auth = (
         verify_token_constant_time(auth, f"Bearer {expected_tok}")
         or verify_token_constant_time(query_tok, expected_tok)
+        or is_sms_webhook
     )
 
     # 1. Anti-DNS-Rebinding Host header validation
@@ -1283,6 +1304,7 @@ def create_profile(payload: NewProfile):
             if effective.proxy_id:
                 _check_chromium_proxy(conn, effective.proxy_id)
             bound_email_id = _validate_bound_email_profile(conn, effective.email_profile_id, self_id=profile_id)
+            bound_sms_phone = _validate_bound_sms_phone(effective.sms_phone)
             if limit > 0 and conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] >= limit:
                 raise HTTPException(409, detail={
                     "code": "PROFILE_LIMIT", "message": f"环境数量已达上限（{limit}），可在设置中调整",
@@ -1331,12 +1353,12 @@ def create_profile(payload: NewProfile):
                     "engine, chromium_version, local_fonts, media_capture, geolocation, "
                     "geolocation_latitude, geolocation_longitude, geolocation_accuracy, webrtc_policy, "
                     "startup_page, startup_urls, block_images, "
-                    "social_platform, account_username, account_password, totp_secret, email_profile_id, "
+                    "social_platform, account_username, account_password, totp_secret, email_profile_id, sms_phone, "
                     "chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit, "
                     "chromium_hardware_concurrency, chromium_device_memory, "
                     "browser_language, browser_timezone, locale_auto, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
                     "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (profile_id, effective.name.strip(), effective.group_id or None, effective.proxy_id or None,
                      json.dumps(effective.tags, ensure_ascii=False), effective.remark,
                      "native",
@@ -1344,7 +1366,7 @@ def create_profile(payload: NewProfile):
                      ts, ts, "chromium", effective.chromium_version, effective.local_fonts, effective.media_capture, effective.geolocation,
                      effective.geolocation_latitude, effective.geolocation_longitude, float(effective.geolocation_accuracy or 0), effective_webrtc,
                      effective.startup_page, json.dumps(effective.startup_urls, ensure_ascii=False), int(effective.block_images),
-                     norm_plat, (effective.account_username or "").strip(), enc_acc_pwd, clean_totp, bound_email_id,
+                     norm_plat, (effective.account_username or "").strip(), enc_acc_pwd, clean_totp, bound_email_id, bound_sms_phone,
                      effective.chromium_js_heap_mb,
                      int(effective.chromium_mute_audio), effective.chromium_renderer_limit,
                      effective.chromium_hardware_concurrency, effective.chromium_device_memory,
@@ -1466,6 +1488,8 @@ def update_profile(profile_id: str, payload: ProfileUpdate):
             fields["email_profile_id"] = _validate_bound_email_profile(
                 conn, provided["email_profile_id"], self_id=profile_id
             )
+    if "sms_phone" in provided:
+        fields["sms_phone"] = _validate_bound_sms_phone(provided["sms_phone"])
     if "startup_urls" in provided and payload.startup_urls is not None:
         fields["startup_urls"] = json.dumps(payload.startup_urls, ensure_ascii=False)
     if "tags" in provided and payload.tags is not None:

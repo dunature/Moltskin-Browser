@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   account_password TEXT NOT NULL DEFAULT '',
   totp_secret      TEXT NOT NULL DEFAULT '',
   email_profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+  sms_phone        TEXT NOT NULL DEFAULT '',
   cookie_robot_warmed_at TEXT,
   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
@@ -557,6 +558,19 @@ CREATE TABLE IF NOT EXISTS ecommerce_affiliate_seeds (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ecom_aff_stage ON ecommerce_affiliate_seeds(stage, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS sms_inbox_messages (
+  id          TEXT PRIMARY KEY,
+  phone       TEXT NOT NULL,
+  phone_norm  TEXT NOT NULL,
+  sender      TEXT NOT NULL DEFAULT '',
+  body        TEXT NOT NULL,
+  code        TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'webhook',
+  received_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sms_inbox_phone ON sms_inbox_messages(phone_norm, received_at DESC);
 """
 
 
@@ -1629,6 +1643,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "bound_exit_ip": "TEXT NOT NULL DEFAULT ''",
         "sort_order": "INTEGER NOT NULL DEFAULT 0",
         "email_profile_id": "TEXT REFERENCES profiles(id) ON DELETE SET NULL",
+        "sms_phone": "TEXT NOT NULL DEFAULT ''",
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -1706,6 +1721,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   account_password TEXT NOT NULL DEFAULT '',
                   totp_secret      TEXT NOT NULL DEFAULT '',
                   email_profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+                  sms_phone        TEXT NOT NULL DEFAULT '',
                   cookie_robot_warmed_at TEXT,
                   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
                   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',

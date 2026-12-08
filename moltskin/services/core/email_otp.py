@@ -157,6 +157,7 @@ _DETECT_OTP_TARGETS_JS = r"""
 
   const bodyText = ((document.body && document.body.innerText) || '').slice(0, 3500);
   const emailHint = /(邮箱|邮件|email|inbox|sent\s+(?:a\s+|you\s+a\s+)?code|check\s+your\s+mail|check\s+your\s+email)/i.test(bodyText);
+  const smsHint = /(手机|短信|电话|sms|text\s+message|phone\s+number|mobile)/i.test(bodyText);
   const pageHasOtpCopy = /(验证码|校验码|安全码|确认码|动态码|verification\s*code|security\s*code|confirmation\s*code|enter\s+the\s+(?:\d[-\s]?digit\s+)?code|one[-\s]?time\s*code)/i.test(bodyText);
 
   // 1. Check for segmented 4..8 single-digit OTP boxes (e.g. 6 adjacent maxlength=1 boxes)
@@ -201,6 +202,7 @@ _DETECT_OTP_TARGETS_JS = r"""
           is_empty: vals.every((v) => v === ''),
           user_typing: userTyping,
           email_hint: emailHint,
+          sms_hint: smsHint,
           url: location.href,
         };
       }
@@ -226,7 +228,7 @@ _DETECT_OTP_TARGETS_JS = r"""
   }
 
   if (!otpEl) {
-    return { found: false, url: location.href, email_hint: emailHint };
+    return { found: false, url: location.href, email_hint: emailHint, sms_hint: smsHint };
   }
   const ml = (otpEl.maxLength >= 4 && otpEl.maxLength <= 8) ? otpEl.maxLength : 0;
   const val = String(otpEl.value || '').trim();
@@ -239,6 +241,7 @@ _DETECT_OTP_TARGETS_JS = r"""
     is_empty: val.length === 0,
     user_typing: document.activeElement === otpEl && val.length > 0,
     email_hint: emailHint,
+    sms_hint: smsHint,
     url: location.href,
   };
 })()

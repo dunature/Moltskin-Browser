@@ -124,6 +124,13 @@ function formatBoundEmailBadgeLabel(p) {
   return `${prefix}邮箱窗口绑定`;
 }
 
+function formatBoundSmsBadgeLabel(p) {
+  const raw = String(p?.sms_phone || "").trim();
+  const digits = raw.replace(/\D+/g, "");
+  const tail = digits.length > 4 ? `尾号${digits.slice(-4)}` : (raw || "自有");
+  return `${tail}手机绑定`;
+}
+
 function socialRowBadges(p) {
   const parts = [];
   const plats = parseProfilePlatforms(p);
@@ -164,6 +171,10 @@ function socialRowBadges(p) {
     const epUser = ep?.account_username ? ` (${ep.account_username})` : "";
     const badgeLabel = formatBoundEmailBadgeLabel(p);
     parts.push(`<button type="button" class="mini-act" data-action="bound-email-menu" data-id="${p.id}" title="${esc(`已绑定「${epName}${epUser}」· 点击读取验证码或更换绑定`)}">${esc(badgeLabel)}</button>`);
+  }
+  if (p.sms_phone) {
+    const smsLabel = formatBoundSmsBadgeLabel(p);
+    parts.push(`<button type="button" class="mini-act" data-action="bound-sms-menu" data-id="${p.id}" title="${esc(`已绑定接码手机号 ${p.sms_phone} · 点击读取短信验证码或配置网关`)}">${esc(smsLabel)}</button>`);
   }
   return parts.join("");
 }
@@ -565,6 +576,194 @@ async function startNewEmailWindowFlow() {
 
 $("qebNewEmailWinBtn")?.addEventListener("click", startNewEmailWindowFlow);
 $("fNewEmailWinBtn")?.addEventListener("click", startNewEmailWindowFlow);
+
+/* 企业自有短信 API / Webhook 接码配置与手动读码 */
+window.autofillProfileSmsOtp = async function autofillProfileSmsOtp(id) {
+  if (!id) return;
+  try {
+    toast("正在读取绑定的手机短信验证码…");
+    const res = await api(`/profiles/${encodeURIComponent(id)}/autofill-sms-otp`, {
+      method: "POST",
+      body: JSON.stringify({ submit: false, timeout_sec: 10 }),
+    });
+    try { await navigator.clipboard.writeText(res.code); } catch (_) {}
+    if (res.filled) {
+      toast(`已读取手机号 ${res.sms_phone} 验证码 ${res.code} 并自动填入（已同步复制）`);
+    } else {
+      toast(`已读取手机号 ${res.sms_phone} 验证码：${res.code}（已复制到剪贴板）`);
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+function syncSmsGatewayModeVis() {
+  const mode = $("sgMode")?.value || "webhook";
+  if ($("sgWebhookBox")) $("sgWebhookBox").hidden = mode !== "webhook";
+  if ($("sgCustomApiBox")) $("sgCustomApiBox").hidden = mode !== "custom_api";
+  if ($("sgTwilioBox")) $("sgTwilioBox").hidden = mode !== "twilio";
+  if ($("sgTestBtn")) {
+    $("sgTestBtn").textContent = mode === "webhook" ? "模拟收码自检" : "测试接口拉取";
+  }
+}
+
+async function refreshSmsRecentList(filterPhone = "") {
+  const box = $("sgRecentList");
+  if (!box) return;
+  try {
+    const q = filterPhone ? `?phone=${encodeURIComponent(filterPhone)}&limit=6` : "?limit=6";
+    const data = await api(`/sms-inbox/messages${q}`);
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (!items.length) {
+      box.innerHTML = `<div class="muted" style="font-size:12px;padding:8px 10px;border:1px dashed var(--border);border-radius:var(--r-sm)">暂无短信记录。可在上方复制 Webhook 地址配置转发器，或点击「模拟收码自检」验证自动识别链路。</div>`;
+      return;
+    }
+    box.innerHTML = items.map((m) => {
+      const tStr = String(m.received_at || "").replace("T", " ").slice(5, 19);
+      const codePill = m.code
+        ? `<span class="ops-badge ok mono" style="flex:none">验证码 ${esc(m.code)}</span>`
+        : `<span class="ops-badge" style="flex:none">无验证码</span>`;
+      const phoneLabel = m.phone || "未指定号码";
+      return `<div style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--panel-2);display:flex;flex-direction:column;gap:3px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px">
+          <span class="mono" style="font-weight:600">${esc(phoneLabel)}</span>
+          <div style="display:flex;align-items:center;gap:6px"><span class="muted">${esc(tStr)}</span>${codePill}</div>
+        </div>
+        <div class="muted" style="font-size:12px;word-break:break-all">${esc(String(m.body || "").slice(0, 140))}</div>
+      </div>`;
+    }).join("");
+  } catch (err) {
+    box.innerHTML = `<div class="muted" style="font-size:12px">${esc(err.message)}</div>`;
+  }
+}
+
+function collectSmsGatewayPayload() {
+  const payload = {
+    mode: $("sgMode")?.value || "webhook",
+    api_url: ($("sgApiUrl")?.value || "").trim(),
+    api_header: ($("sgApiHeader")?.value || "Authorization").trim() || "Authorization",
+    twilio_sid: ($("sgTwilioSid")?.value || "").trim(),
+  };
+  const apiTok = ($("sgApiToken")?.value || "").trim();
+  if (apiTok) payload.api_token = apiTok;
+  const twTok = ($("sgTwilioToken")?.value || "").trim();
+  if (twTok) payload.twilio_token = twTok;
+  return payload;
+}
+
+window.openSmsGatewayModal = async function openSmsGatewayModal(targetProfileId = "") {
+  const p = targetProfileId ? (state.profiles || []).find((x) => x.id === targetProfileId) : null;
+  if ($("sgTargetProfileId")) $("sgTargetProfileId").value = p ? p.id : "";
+  if ($("sgProfileBindWrap")) $("sgProfileBindWrap").hidden = !p;
+  if (p) {
+    const seq = typeof profileSeq === "function" ? profileSeq(p.id) : "";
+    if ($("sgTargetProfileLabel")) {
+      $("sgTargetProfileLabel").textContent = `当前窗口绑定手机号（${seq ? "#" + seq + " " : ""}${p.name}）`;
+    }
+    if ($("sgProfilePhone")) $("sgProfilePhone").value = p.sms_phone || "";
+  }
+  try {
+    const cfg = await api("/sms-inbox/config");
+    if ($("sgMode")) $("sgMode").value = cfg.mode || "webhook";
+    if ($("sgWebhookUrl")) $("sgWebhookUrl").value = cfg.webhook_url || "";
+    if ($("sgApiUrl")) $("sgApiUrl").value = cfg.api_url || "";
+    if ($("sgApiHeader")) $("sgApiHeader").value = cfg.api_header || "Authorization";
+    if ($("sgApiToken")) {
+      $("sgApiToken").value = "";
+      $("sgApiToken").placeholder = cfg.has_api_token ? "已加密保存密钥（留空不修改）" : "可选，填入 Bearer / API Key";
+    }
+    if ($("sgTwilioSid")) $("sgTwilioSid").value = cfg.twilio_sid || "";
+    if ($("sgTwilioToken")) {
+      $("sgTwilioToken").value = "";
+      $("sgTwilioToken").placeholder = cfg.has_twilio_token ? "已加密保存 Token（留空不修改）" : "填入 Twilio Auth Token";
+    }
+    syncSmsGatewayModeVis();
+    const hintPhone = p?.sms_phone || ($("fSmsPhone")?.value || "").trim();
+    await refreshSmsRecentList(hintPhone);
+    openModal("smsGatewayMask");
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+$("sgMode")?.addEventListener("change", syncSmsGatewayModeVis);
+$("fSmsGatewayBtn")?.addEventListener("click", () => window.openSmsGatewayModal(""));
+
+$("sgCopyWebhookBtn")?.addEventListener("click", async () => {
+  const url = $("sgWebhookUrl")?.value || "";
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("已复制短信接收 Webhook 地址");
+  } catch (_) {
+    toast("复制失败，请手动选中复制", true);
+  }
+});
+
+$("sgRotateKeyBtn")?.addEventListener("click", async () => {
+  try {
+    const cfg = await api("/sms-inbox/rotate-secret", { method: "POST" });
+    if ($("sgWebhookUrl")) $("sgWebhookUrl").value = cfg.webhook_url || "";
+    toast("已重置 Webhook 密钥，请同步更新转发器地址");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+$("sgTestBtn")?.addEventListener("click", async () => {
+  const mode = $("sgMode")?.value || "webhook";
+  const tid = $("sgTargetProfileId")?.value || "";
+  const phone = (tid ? $("sgProfilePhone")?.value : $("fSmsPhone")?.value)?.trim() || "+14155550199";
+  try {
+    await api("/sms-inbox/config", { method: "PUT", body: JSON.stringify(collectSmsGatewayPayload()) });
+    const res = await api("/sms-inbox/test", {
+      method: "POST",
+      body: JSON.stringify({ action: mode === "webhook" ? "simulate" : "pull", phone }),
+    });
+    await refreshSmsRecentList(tid ? ($("sgProfilePhone")?.value || "").trim() : "");
+    if (mode === "webhook") {
+      toast(`模拟收码成功：已提取验证码 ${res.code || "618429"}`);
+    } else {
+      toast(`接口拉取成功（新增 ${res.ingested || 0} 条短信）`);
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+$("sgClearMsgsBtn")?.addEventListener("click", async () => {
+  try {
+    await api("/sms-inbox/messages", { method: "DELETE" });
+    await refreshSmsRecentList("");
+    toast("已清空短信收件缓存");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+$("smsGatewayForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/sms-inbox/config", {
+      method: "PUT",
+      body: JSON.stringify(collectSmsGatewayPayload()),
+    });
+    const tid = $("sgTargetProfileId")?.value || "";
+    if (tid) {
+      const nextPhone = ($("sgProfilePhone")?.value || "").trim();
+      const saved = await api(`/profiles/${encodeURIComponent(tid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sms_phone: nextPhone }),
+      });
+      state.profiles = state.profiles.map((p) => (p.id === saved.id ? saved : p));
+      renderList();
+    }
+    closeModal("smsGatewayMask");
+    toast("短信网关与号码配置已保存");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
 
 /* 窗口一键排列 */
 if ($("arrangeWinBtn")) $("arrangeWinBtn").onclick = (e) => {

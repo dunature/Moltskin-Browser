@@ -77,6 +77,14 @@
               </div>
               <span class="hint">仅展示邮箱类型窗口（Gmail / Outlook / Proton / Yahoo / 企业邮箱）；当网页弹出邮箱验证码输入框时会自动跨窗读码并拟人敲入。</span>
             </div>
+            <div class="field full">
+              <label for="fSmsPhone">绑定自有手机号（通过企业短信 API / Webhook 自动收码填入）</label>
+              <div class="field-row">
+                <input class="input" id="fSmsPhone" dir="ltr" spellcheck="false" autocomplete="off" style="flex:1" placeholder="例如 +14155550199（留空则不绑定手机接码）">
+                <button class="btn small" type="button" id="fSmsGatewayBtn">配置短信网关</button>
+              </div>
+              <span class="hint">仅限绑定个人或企业自持合法号码；支持 SmsForwarder、iOS 快捷指令、企业内网 4G/5G 猫池 HTTP 接口或 Twilio 自动收码填入。</span>
+            </div>
           </div>
         </details>
         <details class="editor-section" id="profileBrowser" name="profile-sections">
@@ -1382,6 +1390,94 @@
       <button type="button" class="btn" id="qebNewEmailWinBtn" style="margin-right:auto">+ 新建邮箱窗口</button>
       <button type="button" class="btn" data-close="quickEmailBindMask">取消</button>
       <button type="submit" class="btn primary">保存绑定</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 企业自有短信 API / Webhook 接码配置弹窗 -->
+<dialog class="mask" id="smsGatewayMask" aria-labelledby="smsGatewayTitle">
+  <form class="modal" id="smsGatewayForm" style="width:min(560px, 95vw)">
+    <div class="head">
+      <span id="smsGatewayTitle">自有手机号与企业短信网关</span>
+      <button type="button" class="x" data-close="smsGatewayMask" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <input type="hidden" id="sgTargetProfileId" value="">
+      <div id="sgProfileBindWrap" hidden>
+        <div class="field">
+          <label for="sgProfilePhone" id="sgTargetProfileLabel">当前窗口绑定手机号</label>
+          <input class="input" id="sgProfilePhone" dir="ltr" spellcheck="false" autocomplete="off" placeholder="例如 +14155550199（清空保存即可解除绑定）">
+          <span class="hint">仅用于匹配您自有号码收到的登录/安全验证码，网页出现短信验证码框时将自动提取并拟人输入。</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="sgMode">短信网关接入方式（全局共享）</label>
+        <select class="select" id="sgMode">
+          <option value="webhook">Webhook 推送接收（SmsForwarder / iOS 快捷指令 / 网络猫池推送）</option>
+          <option value="custom_api">企业自有短信池 HTTP API 拉取（内网 4G/5G 猫池网关 / 自建接口）</option>
+          <option value="twilio">Twilio 企业云号码 API 拉取</option>
+        </select>
+      </div>
+
+      <div id="sgWebhookBox">
+        <div class="field">
+          <label for="sgWebhookUrl">本地接收 Webhook 接口地址</label>
+          <div class="field-row">
+            <input class="input mono" id="sgWebhookUrl" dir="ltr" readonly style="flex:1;font-size:12px">
+            <button class="btn small" type="button" id="sgCopyWebhookBtn">复制地址</button>
+            <button class="btn small" type="button" id="sgRotateKeyBtn">重置密钥</button>
+          </div>
+          <span class="hint">支持 POST JSON 或 Form 表单推送（自动识别 phone / to / sim_info 与 content / body / sms 字段）。</span>
+        </div>
+      </div>
+
+      <div id="sgCustomApiBox" hidden>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="field">
+            <label for="sgApiUrl">企业短信池 GET 接口模板（支持 {phone} / {phone_digits} / {phone_e164}）</label>
+            <input class="input mono" id="sgApiUrl" dir="ltr" spellcheck="false" placeholder="例如 http://192.168.1.50:8080/api/sms?phone={phone}">
+          </div>
+          <div style="display:grid;grid-template-columns:150px 1fr;gap:8px">
+            <div class="field">
+              <label for="sgApiHeader">鉴权请求头</label>
+              <input class="input mono" id="sgApiHeader" dir="ltr" spellcheck="false" placeholder="Authorization">
+            </div>
+            <div class="field">
+              <label for="sgApiToken">接口密钥 Token（Fernet 本地加密）</label>
+              <input class="input" id="sgApiToken" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="可选，留空保持已存密钥不变">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="sgTwilioBox" hidden>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="field">
+            <label for="sgTwilioSid">Twilio Account SID</label>
+            <input class="input mono" id="sgTwilioSid" dir="ltr" spellcheck="false" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+          </div>
+          <div class="field">
+            <label for="sgTwilioToken">Twilio Auth Token（Fernet 本地加密）</label>
+            <input class="input" id="sgTwilioToken" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="留空保持已存 Token 不变">
+          </div>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <strong style="font-size:12.5px">最近收到的验证码短信</strong>
+          <div style="display:flex;gap:6px">
+            <button class="btn small" type="button" id="sgTestBtn">测试收码</button>
+            <button class="btn small" type="button" id="sgClearMsgsBtn">清空记录</button>
+          </div>
+        </div>
+        <div id="sgRecentList" style="display:flex;flex-direction:column;gap:6px;max-height:168px;overflow:auto"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button type="button" class="btn" data-close="smsGatewayMask">取消</button>
+      <button type="submit" class="btn primary">保存配置</button>
     </div>
   </form>
 </dialog>
