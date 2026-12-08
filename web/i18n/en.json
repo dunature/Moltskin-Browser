@@ -4149,6 +4149,7 @@
     "预览配置不能与旧版 fingerprint 对象同时传入": "Preview config cannot be passed together with the legacy fingerprint object",
     "预览页面未在限定时间内加载完成": "Preview page failed to load within the time limit",
     "预览验证码": "Preview 2FA",
+    "预计 12 月 12 日上线": "Est. launch: Dec 12",
     "预设": "Preset",
     "预设值": "Preset",
     "预设值与浏览器实测值对照": "Preset vs. Measured Values",
