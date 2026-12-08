@@ -97,10 +97,12 @@ def export_selected_profiles(selection: ProfileSelection):
 def _profile_export(ids: list[str] | None = None):
     query = """
         SELECT p.*, g.name AS group_name, px.name AS proxy_name,
+               COALESCE(pm.module, '') AS module_key,
                px.protocol, px.host, px.port, px.username
         FROM profiles p
         LEFT JOIN groups g ON g.id = p.group_id
         LEFT JOIN proxies px ON px.id = p.proxy_id
+        LEFT JOIN profile_modules pm ON pm.profile_id = p.id
     """
     params: tuple[Any, ...] = ()
     if ids is not None:
@@ -157,6 +159,8 @@ def _profile_export(ids: list[str] | None = None):
                 "startup_page": row["startup_page"],
                 "startup_urls": json.loads(row["startup_urls"] or "[]"),
                 "block_images": bool(row["block_images"]),
+                "module": db.format_profile_modules(row["module_key"]),
+                "modules": db.parse_profile_modules(row["module_key"]),
                 "group": row["group_name"],
                 "tags": json.loads(row["tags"] or "[]"),
                 "remark": row["remark"],
@@ -353,6 +357,9 @@ def _store_import_profile(item: Any) -> str:
                     item.webgl_debug_info,
                     item.hardware_reporting,
                 ),
+            )
+            _main._set_profile_module(
+                conn, profile_id, _main._normalize_modules(item.modules, item.module)
             )
             user_data_dir.mkdir(mode=0o700)
             cleanup.callback(user_data_dir.rmdir)
