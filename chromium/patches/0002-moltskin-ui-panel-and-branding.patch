@@ -336,7 +336,7 @@ index 92f0a46aa4..b0a2ad495c 100644
 +  // get immediate feedback and never accidentally jump to the manager panel.
 +  NavigateParams params(browser, target, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
 +  params.user_gesture = true;
-+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
 +  Navigate(&params);
 +}
 +#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
