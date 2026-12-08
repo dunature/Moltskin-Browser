@@ -537,6 +537,7 @@
     $("calTaskContent").value = prefill.content_body || "";
     $("calTaskUrl").value = prefill.target_url || "";
     $("calTaskSwapAfter").checked = prefill.swap_out_after !== false;
+    if ($("calTaskPublishMode")) $("calTaskPublishMode").value = prefill.publish_mode === "draft" ? "draft" : "auto";
     calModalMedia = Array.isArray(prefill.media_items) && prefill.media_items.length
       ? prefill.media_items.map((x) => ({ ...x }))
       : (prefill.media_urls || []).map((u) => ({
@@ -647,7 +648,10 @@
                 </div>
               </div>
             </td>
-            <td class="nowrap">${t.swap_out_after ? '<span class="ops-badge ok">跑完休眠省内存</span>' : '<span class="ops-badge">保持常驻</span>'}</td>
+            <td class="nowrap">
+              <span class="ops-badge ${t.publish_mode === "draft" ? "" : "accent"}" style="margin-right:4px">${t.publish_mode === "draft" ? "草稿待确认" : "自动发布"}</span>
+              ${t.swap_out_after ? '<span class="ops-badge ok">发完休眠</span>' : '<span class="ops-badge">保持常驻</span>'}
+            </td>
             <td style="max-width:220px">
               <span class="ops-badge ${stCls}">${esc(stLabel)}</span>
               ${t.result_summary ? `<div class="muted" style="font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.result_summary)}">${esc(t.result_summary)}</div>` : ""}
@@ -863,6 +867,7 @@
         body: JSON.stringify({
           profile_id: $("cbmProfile").value || null,
           platform: $("cbmPlatform").value,
+          publish_mode: $("cbmPublishMode")?.value || "auto",
           start_at: $("cbmStartAt").value,
           interval_minutes: intervalMin,
           items: cbmQueueItems.map((it) => ({
@@ -898,6 +903,7 @@
       media_urls: calModalMedia.map((m) => m.url),
       target_url: $("calTaskUrl").value.trim(),
       swap_out_after: $("calTaskSwapAfter").checked,
+      publish_mode: $("calTaskPublishMode")?.value || "auto",
     };
     try {
       if (id) {

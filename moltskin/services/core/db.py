@@ -279,6 +279,7 @@ CREATE TABLE IF NOT EXISTS ops_calendar_tasks (
   jitter_minutes     INTEGER NOT NULL DEFAULT 10,
   slice_duration_min INTEGER NOT NULL DEFAULT 8,
   swap_out_after     INTEGER NOT NULL DEFAULT 1 CHECK (swap_out_after IN (0,1)),
+  publish_mode       TEXT NOT NULL DEFAULT 'auto' CHECK (publish_mode IN ('auto','draft')),
   status             TEXT NOT NULL DEFAULT 'scheduled'
                        CHECK (status IN ('draft','pending_approval','scheduled','running','completed','failed','cancelled')),
   last_run_at        TEXT,
@@ -1559,6 +1560,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     ):
         if ecom_lst_cols and name not in ecom_lst_cols:
             conn.execute(f"ALTER TABLE ecommerce_listing_monitors ADD COLUMN {name} {ddl}")
+
+    cal_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ops_calendar_tasks)")}
+    if cal_cols and "publish_mode" not in cal_cols:
+        conn.execute("ALTER TABLE ops_calendar_tasks ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'auto'")
 
     if "locale_auto" not in columns:
         # Preserve manual overrides on pre-existing profiles whose timezone was set without matching their proxy.

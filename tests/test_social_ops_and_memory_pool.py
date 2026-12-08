@@ -351,7 +351,7 @@ def test_media_vault_batch_calendar_and_mcp_tools(api, tmp_path, monkeypatch):
     monkeypatch.setattr(cdp, "fill", lambda *a, **kw: {"typed": 10})
 
     ran = api.post(f"/api/v1/social-ops/calendar/{created_tasks[0]['id']}/run", json={}).json()["data"]
-    assert "挂入 1 个本地素材" in ran["summary"]
+    assert "上传 1 个素材" in ran["summary"]
     assert len(uploaded_calls) == 1
     assert uploaded_calls[0][0].endswith("codex_hook_01.mp4")
 

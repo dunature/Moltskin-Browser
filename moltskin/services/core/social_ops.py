@@ -22,31 +22,15 @@ import threading
 import time
 from typing import Any
 
-from . import bookmarks_warmup, cdp, config, cookies as cookie_store, db, memory_governor, social_accounts
+from . import bookmarks_warmup, cdp, config, cookies as cookie_store, db, memory_governor, social_accounts, social_publishers
 
 PLATFORM_HOME_URLS: dict[str, str] = {
-    "TikTok": "https://www.tiktok.com/explore",
-    "X": "https://x.com/explore",
-    "Instagram": "https://www.instagram.com/",
-    "YouTube": "https://www.youtube.com/",
-    "Reddit": "https://www.reddit.com/",
-    "LinkedIn": "https://www.linkedin.com/feed/",
-    "Facebook": "https://www.facebook.com/",
-    "Pinterest": "https://www.pinterest.com/",
+    **social_publishers.PLATFORM_HOME_URLS,
     "Discord": "https://discord.com/channels/@me",
     "Telegram": "https://web.telegram.org/",
 }
 
-PLATFORM_STUDIO_URLS: dict[str, str] = {
-    "TikTok": "https://www.tiktok.com/tiktokstudio/upload",
-    "X": "https://x.com/compose/post",
-    "Instagram": "https://www.instagram.com/",
-    "YouTube": "https://studio.youtube.com/",
-    "Reddit": "https://www.reddit.com/submit",
-    "LinkedIn": "https://www.linkedin.com/feed/",
-    "Facebook": "https://business.facebook.com/latest/composer",
-    "Pinterest": "https://www.pinterest.com/pin-creation-tool/",
-}
+PLATFORM_STUDIO_URLS: dict[str, str] = dict(social_publishers.PLATFORM_STUDIO_URLS)
 
 _HIGH_INTENT_KEYWORDS = (
     "price", "pricing", "quote", "quotation", "moq", "wholesale", "distributor",
@@ -298,6 +282,7 @@ def _hydrate_calendar_row(row: Any) -> dict[str, Any]:
     d["media_urls"] = urls
     d["media_items"] = [_describe_media_url(u) for u in urls]
     d["swap_out_after"] = bool(d.get("swap_out_after", 1))
+    d["publish_mode"] = "draft" if str(d.get("publish_mode") or "auto").lower() == "draft" else "auto"
     return d
 
 
@@ -396,20 +381,22 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
         jitter_min = max(0, min(int(payload.get("jitter_minutes", 10)), 180))
         slice_min = max(1, min(int(payload.get("slice_duration_min", 8)), 120))
         swap_after = 1 if payload.get("swap_out_after", True) else 0
+        publish_mode = "draft" if str(payload.get("publish_mode") or "auto").strip().lower() == "draft" else "auto"
+        norm_platform = social_publishers.normalize_platform(platform) if platform else "TikTok"
 
         conn.execute(
             """
             INSERT INTO ops_calendar_tasks (
               id, domain, profile_id, platform, task_type, title, content_body, media_urls,
               target_url, scheduled_at, timezone, jitter_minutes, slice_duration_min,
-              swap_out_after, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              swap_out_after, publish_mode, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tid,
                 domain,
                 profile_id,
-                platform or "TikTok",
+                norm_platform,
                 task_type,
                 title[:160],
                 str(payload.get("content_body") or ""),
@@ -420,6 +407,7 @@ def create_calendar_task(payload: dict[str, Any]) -> dict[str, Any]:
                 jitter_min,
                 slice_min,
                 swap_after,
+                publish_mode,
                 status,
                 now_iso,
                 now_iso,
@@ -451,6 +439,10 @@ def update_calendar_task(task_id: str, payload: dict[str, Any]) -> dict[str, Any
             fields["slice_duration_min"] = max(1, min(int(payload["slice_duration_min"]), 120))
         if "swap_out_after" in payload:
             fields["swap_out_after"] = 1 if payload["swap_out_after"] else 0
+        if "publish_mode" in payload:
+            fields["publish_mode"] = "draft" if str(payload["publish_mode"]).strip().lower() == "draft" else "auto"
+        if "platform" in fields and fields["platform"]:
+            fields["platform"] = social_publishers.normalize_platform(fields["platform"])
         if "media_urls" in payload or "media_paths" in payload:
             fields["media_urls"] = json.dumps(_normalize_media_urls_input(payload), ensure_ascii=False)
         if fields:
@@ -480,10 +472,11 @@ def batch_create_calendar_tasks(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("单次最多批量排入 60 条素材任务")
 
     default_profile_id = str(payload.get("profile_id") or "").strip() or None
-    default_platform = str(payload.get("platform") or "TikTok").strip() or "TikTok"
+    default_platform = social_publishers.normalize_platform(str(payload.get("platform") or "TikTok"))
     interval_min = max(5, min(int(payload.get("interval_minutes") or 720), 10080))
     jitter_min = max(0, min(int(payload.get("jitter_minutes", 12)), 180))
     swap_after = bool(payload.get("swap_out_after", True))
+    default_publish_mode = "draft" if str(payload.get("publish_mode") or "auto").strip().lower() == "draft" else "auto"
 
     raw_start = str(payload.get("start_at") or "").strip()
     try:
@@ -517,6 +510,7 @@ def batch_create_calendar_tasks(payload: dict[str, Any]) -> dict[str, Any]:
             "jitter_minutes": int(item.get("jitter_minutes", jitter_min)),
             "slice_duration_min": int(item.get("slice_duration_min", 10)),
             "swap_out_after": item.get("swap_out_after", swap_after),
+            "publish_mode": item.get("publish_mode", default_publish_mode),
             "force_override_lock": bool(payload.get("force_override_lock", False)),
         }
         created.append(create_calendar_task(task_payload))
@@ -569,6 +563,9 @@ def execute_calendar_task(task_id: str) -> dict[str, Any]:
         was_running = active_sess is not None
         memory_governor.acquire_lease(profile_id, f"timeslice:{task_type}")
         swapped_out = False
+        should_hibernate = swap_after
+        final_status = "completed"
+        summary = ""
         try:
             if not was_running:
                 memory_governor.ensure_capacity_for_launch(profile_id, force_evict_idle=True)
@@ -592,47 +589,42 @@ def execute_calendar_task(task_id: str) -> dict[str, Any]:
                 snap = inspect_profile_health_and_metrics(profile_id, auto_launch_slice=False)
                 summary = f"巡检完成：{snap['health_status']} · 粉丝 {snap['followers']} · 近7天曝光 {snap['views_7d']}"
             elif task_type == "post":
-                studio_url = task["target_url"] or PLATFORM_STUDIO_URLS.get(platform, "https://x.com/compose/post")
-                cdp.navigate(profile_dir, studio_url, wait_until="domcontentloaded", timeout=20.0)
+                pub_mode = "draft" if str(task["publish_mode"] if "publish_mode" in task.keys() else "auto").lower() == "draft" else "auto"
                 local_files = resolve_media_local_paths(json.loads(task["media_urls"] or "[]"))
-                uploaded_ok = False
-                if local_files:
-                    time.sleep(1.0)
-                    try:
-                        cdp.set_file_input(profile_dir, local_files)
-                        uploaded_ok = True
-                        time.sleep(0.8)
-                    except Exception:  # noqa: BLE001
-                        uploaded_ok = False
-                body = (task["content_body"] or "").strip()
-                typed_ok = False
-                if body:
-                    for sel in ("[contenteditable='true']", "textarea", "[role='textbox']"):
-                        try:
-                            cdp.fill(profile_dir, sel, body[:500], humanize_input=True, speed=1.35)
-                            typed_ok = True
-                            break
-                        except Exception:  # noqa: BLE001
-                            continue
-                parts_done = []
-                if uploaded_ok:
-                    parts_done.append(f"挂入 {len(local_files)} 个本地素材")
-                if typed_ok:
-                    parts_done.append("拟人敲入文案草稿")
-                summary = (
-                    f"已打开 {platform} 创作者页面并{'、'.join(parts_done)}（待确认发布）"
-                    if parts_done
-                    else f"已就绪 {platform} 创作者发布页（{studio_url}）"
+                pub = social_publishers.publish_to_platform(
+                    profile_dir,
+                    platform=platform,
+                    title=str(task["title"] or ""),
+                    body=str(task["content_body"] or ""),
+                    local_files=local_files,
+                    target_url=str(task["target_url"] or ""),
+                    publish_mode=pub_mode,
                 )
+                summary = pub.summary
+                if pub.login_required:
+                    final_status = "failed"
+                    should_hibernate = False
+                elif pub_mode == "draft" or not pub.published:
+                    # Never hibernate away an unpublished draft; bring window forward for review
+                    final_status = "pending_approval"
+                    should_hibernate = False
+                    try:
+                        from . import window_manager
+                        window_manager.bring_profile_to_front(profile_id)
+                    except Exception:  # noqa: BLE001
+                        pass
+                else:
+                    final_status = "completed"
+                    should_hibernate = swap_after
             else:
                 nav_url = task["target_url"] or PLATFORM_HOME_URLS.get(platform, "https://x.com/notifications")
                 cdp.navigate(profile_dir, nav_url, wait_until="domcontentloaded", timeout=18.0)
                 summary = f"已完成 {platform} 互动通知页时间片巡检"
-
-            final_status = "pending_approval" if (task_type == "post" and not swap_after) else "completed"
+                final_status = "completed"
+                should_hibernate = swap_after
         finally:
             memory_governor.release_lease(profile_id)
-            if swap_after and not int(prof["pinned_resident"] or 0):
+            if should_hibernate and not int(prof["pinned_resident"] or 0):
                 try:
                     memory_governor.hibernate_profile(profile_id, reason="timeslice_complete", force=False)
                     swapped_out = True

@@ -19,10 +19,21 @@
           <option value="X">X (Twitter)</option>
           <option value="Instagram">Instagram</option>
           <option value="YouTube">YouTube</option>
+          <option value="Xiaohongshu">小红书 (Xiaohongshu)</option>
+          <option value="Douyin">抖音 (Douyin)</option>
+          <option value="Bilibili">B站 (Bilibili)</option>
+          <option value="Threads">Threads</option>
           <option value="Reddit">Reddit</option>
           <option value="LinkedIn">LinkedIn</option>
           <option value="Facebook">Facebook</option>
           <option value="Pinterest">Pinterest</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="calTaskPublishMode">发布方式</label>
+        <select class="select" id="calTaskPublishMode">
+          <option value="auto">全自动发布（填完素材与文案后自动点击发布）</option>
+          <option value="draft">仅备好草稿（保留窗口，等你人工确认发布）</option>
         </select>
       </div>
       <div class="field">
@@ -57,7 +68,7 @@
       </div>
       <label class="field full" style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="calTaskSwapAfter" checked>
-        <span>发帖完成后<strong>自动保存标签页与 Cookie 并休眠省内存</strong></span>
+        <span>确认发布成功后<strong>自动保存 Cookie 并休眠省内存</strong>（草稿模式不会提前关窗）</span>
       </label>
     </div>
     <div class="foot">
@@ -86,10 +97,21 @@
           <option value="X">X (Twitter)</option>
           <option value="Instagram">Instagram</option>
           <option value="YouTube">YouTube</option>
+          <option value="Xiaohongshu">小红书 (Xiaohongshu)</option>
+          <option value="Douyin">抖音 (Douyin)</option>
+          <option value="Bilibili">B站 (Bilibili)</option>
+          <option value="Threads">Threads</option>
           <option value="Reddit">Reddit</option>
           <option value="LinkedIn">LinkedIn</option>
           <option value="Facebook">Facebook</option>
           <option value="Pinterest">Pinterest</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label for="cbmPublishMode">发布方式</label>
+        <select class="select" id="cbmPublishMode">
+          <option value="auto">全自动发布（到点依次传素材、填文案并自动点击发布）</option>
+          <option value="draft">仅备好草稿（保留窗口待人工确认）</option>
         </select>
       </div>
       <div class="field">
