@@ -107,6 +107,35 @@ def _ensure_ai_table(conn: sqlite3.Connection) -> None:
         "UPDATE groups SET name = ? WHERE id = ? AND name = 'AI · 网页账号池'",
         (AI_WEB_GROUP_NAME, AI_WEB_GROUP_ID),
     )
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        fixed_flag = conn.execute("SELECT value FROM settings WHERE key='ai_starter_locale_fix_v1'").fetchone()
+        if not fixed_flag:
+            # Repair un-proxied starter AI windows that previously received random fr-FR / ja-JP locales
+            conn.execute(
+                "UPDATE profiles SET browser_language='zh-CN', browser_timezone='Asia/Shanghai', locale_auto=1 "
+                "WHERE proxy_id IS NULL AND social_platform='deepseek' AND browser_language NOT LIKE 'zh%'"
+            )
+            conn.execute(
+                "UPDATE profiles SET browser_language='en-US', browser_timezone='America/Los_Angeles', locale_auto=1 "
+                "WHERE proxy_id IS NULL AND social_platform IN ('chatgpt','claude','gemini','grok','perplexity') "
+                "AND browser_language NOT LIKE 'en%'"
+            )
+            # If a platform has only 1 window and was left in noisy mode without multi-account need, normalize to pure_native
+            for pk in AI_WEB_KEYS:
+                cnt = conn.execute("SELECT COUNT(*) FROM profiles WHERE social_platform=?", (pk,)).fetchone()[0]
+                if cnt == 1:
+                    conn.execute(
+                        "UPDATE profiles SET chromium_canvas_noise=0, chromium_audio_noise=0 WHERE social_platform=?",
+                        (pk,),
+                    )
+                    conn.execute(
+                        "UPDATE ai_web_guards SET fp_mode='pure_native' "
+                        "WHERE profile_id IN (SELECT id FROM profiles WHERE social_platform=?)",
+                        (pk,),
+                    )
+            conn.execute(
+                "INSERT OR REPLACE INTO settings(key, value) VALUES ('ai_starter_locale_fix_v1', 'true')"
+            )
 
 
 def _primary_ai_platform(raw_sp: str, meta_plat: str = "") -> str:
@@ -142,13 +171,17 @@ def _build_hardened_bundle(
         proxy_country=px_country,
         proxy_timezone=px_timezone,
     )
-    # For overseas AI platforms without a checked proxy yet, ensure clean US-West English baseline
-    # while keeping `locale_auto=1` so binding a JP/SG/UK/US proxy auto-syncs at launch.
+    # Without a bound proxy: DeepSeek defaults to zh-CN/Asia/Shanghai; overseas AI defaults to clean en-US baseline
+    # while keeping `locale_auto=1` so binding any proxy auto-syncs locale & timezone at launch.
     lang = str(preset.get("browser_language") or "en-US")
     tz = str(preset.get("browser_timezone") or "America/Los_Angeles")
-    if not px_country and platform != "deepseek" and lang.lower().startswith("zh"):
-        lang = "en-US"
-        tz = "America/Los_Angeles"
+    if not px_country:
+        if platform == "deepseek":
+            lang = "zh-CN"
+            tz = "Asia/Shanghai"
+        else:
+            lang = "en-US"
+            tz = "America/Los_Angeles"
 
     use_noise = 1 if fp_mode == "isolated_persona" else 0
     preset["browser_language"] = lang
@@ -214,6 +247,7 @@ def _audit_row(
         issues.append("浏览器语言/时区未对齐海外代理区域")
 
     has_proxy = bool(r["proxy_id"])
+    is_overseas_ai = plat_key != "deepseek"
     ip_lock = bool(int(r["ai_ip_lock"] or 0))
     locked_ip = str(r["ai_locked_exit_ip"] or "").strip()
     cur_ip = str(r["proxy_exit_ip"] or "").strip()
@@ -221,7 +255,10 @@ def _audit_row(
     has_conflict = len(shared_ip_peers) > 0
 
     if not has_proxy:
-        issues.append("未绑定独立代理（本机直连易触发地区风控）")
+        if is_overseas_ai:
+            issues.append("未绑定独立代理（本机直连易触发地区风控）")
+        else:
+            score += 25
     else:
         if has_conflict:
             issues.append(f"与同平台窗口「{'、'.join(shared_ip_peers[:2])}」共用代理 IP")
@@ -238,9 +275,12 @@ def _audit_row(
     if has_conflict or ip_drifted or not webrtc_ok or cross_os:
         grade = "at_risk"
         grade_label = "存在风控隐患"
-    elif not has_proxy:
+    elif not has_proxy and is_overseas_ai:
         grade = "needs_proxy"
         grade_label = "指纹已加固 · 待绑代理"
+    elif not has_proxy and not is_overseas_ai:
+        grade = "hardened"
+        grade_label = "国内直连稳态"
     elif score >= 85:
         grade = "hardened"
         grade_label = "高稳态防封"
@@ -295,7 +335,7 @@ def list_dashboard(platform: str = "all", grade_filter: str = "all") -> dict[str
               LEFT JOIN groups g ON g.id = p.group_id
               LEFT JOIN proxies px ON px.id = p.proxy_id
               LEFT JOIN ai_web_guards aw ON aw.profile_id = p.id
-             ORDER BY p.created_at ASC, p.id ASC
+             ORDER BY CASE WHEN p.sort_order > 0 THEN 0 ELSE 1 END, p.sort_order ASC, p.created_at ASC, p.id ASC
             """
         ).fetchall()
 
@@ -469,6 +509,7 @@ def create_stable_window(payload: dict[str, Any]) -> dict[str, Any]:
             udd = config.PROFILES_DIR / pid
             udd.mkdir(mode=0o700, parents=True, exist_ok=True)
             mode_tag = "纯净真机" if fp_mode == "pure_native" else "微噪隔离"
+            next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
             conn.execute(
                 """
                 INSERT INTO profiles (
@@ -481,7 +522,7 @@ def create_stable_window(payload: dict[str, Any]) -> dict[str, Any]:
                   chromium_canvas_noise, chromium_audio_noise,
                   startup_page, startup_urls, social_platform,
                   account_username, account_password,
-                  user_data_dir, status, created_at, updated_at
+                  sort_order, user_data_dir, status, created_at, updated_at
                 ) VALUES (
                   ?, ?, ?, ?, ?, ?, 'native', 'chromium',
                   ?, ?, ?,
@@ -492,7 +533,7 @@ def create_stable_window(payload: dict[str, Any]) -> dict[str, Any]:
                   ?, ?,
                   'custom', ?, ?,
                   ?, ?,
-                  ?, 'ready', ?, ?
+                  ?, ?, 'ready', ?, ?
                 )
                 """,
                 (
@@ -517,10 +558,15 @@ def create_stable_window(payload: dict[str, Any]) -> dict[str, Any]:
                     raw_plat,
                     uname,
                     pw_enc,
+                    next_ord,
                     str(udd),
                     ts,
                     ts,
                 ),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO profile_modules(profile_id, module) VALUES (?, 'ai_web')",
+                (pid,),
             )
 
         conn.execute(

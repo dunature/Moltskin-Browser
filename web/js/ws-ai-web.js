@@ -6,6 +6,8 @@
 
   /* ---- 8. AI 防封稳定窗口生成与稳态体检 (AI Anti-Ban Stable Windows) ---- */
   const aiWebCheckCache = new Map();
+  const aiCatalogCounts = new Map();
+  let aiWindowMap = new Map();
   let activeAiCheckPid = "";
 
   const AI_BRAND_INK = {
@@ -103,20 +105,34 @@
       const qs = new URLSearchParams({ platform: plat, grade });
       const d = await api(`/ai-web?${qs.toString()}`);
       const catalog = d.catalog || [];
-      const windows = d.windows || [];
+      const rawWindows = d.windows || [];
+      const windows = [...rawWindows].sort((a, b) => {
+        const sa = Number(profileSeq(a.profile_id)) || 999999;
+        const sb = Number(profileSeq(b.profile_id)) || 999999;
+        return sa - sb;
+      });
+      aiCatalogCounts.clear();
+      for (const c of catalog) aiCatalogCounts.set(c.key, Number(c.count || 0));
+      aiWindowMap = new Map(windows.map((w) => [w.profile_id, w]));
       setNavBadge("navAiWebCount", d.total_count || 0);
 
       const gridEl = $("aiWebCatalogGrid");
       if (gridEl) {
-        gridEl.innerHTML = catalog.map((c) => {
+        const allActive = plat === "all";
+        const allPill = `<button class="aiw-plat-btn ${allActive ? "active" : ""}" type="button" role="tab" aria-selected="${allActive}" data-ai-filter-plat="all" style="padding:0 11px">
+          <span>全部</span>
+          <span class="aiw-plat-cnt">${Number(d.total_count || 0)}</span>
+        </button>`;
+        const platPills = catalog.map((c) => {
           const meta = SOCIAL_META[c.key] || { color: "#0f172a", icon: "web", label: c.label };
-          return `<button class="aiw-plat-btn" type="button" data-ai-quick-create="${esc(c.key)}" title="一键新建 ${esc(c.label)} 防封窗口">
+          const isAct = plat === c.key;
+          return `<button class="aiw-plat-btn ${isAct ? "active" : ""}" type="button" role="tab" aria-selected="${isAct}" data-ai-filter-plat="${esc(c.key)}" title="筛选 ${esc(c.label)} 窗口">
             ${renderAiBrandMark(c.key, meta, "aiw-plat-ico")}
             <span>${esc(c.label)}</span>
-            ${c.count > 0 ? `<span class="aiw-plat-cnt">${c.count}</span>` : ""}
-            <svg class="i aiw-plat-plus" aria-hidden="true"><use href="#i-plus"/></svg>
+            <span class="aiw-plat-cnt">${Number(c.count || 0)}</span>
           </button>`;
         }).join("");
+        gridEl.innerHTML = allPill + platPills;
       }
 
       if ($("aiWebCountLabel")) {
@@ -130,7 +146,7 @@
           <div class="panel-empty-clean" style="padding:36px 20px">
             <span class="empty-badge"><svg class="i"><use href="#i-shield"/></svg></span>
             <strong>暂无匹配的 AI 窗口</strong>
-            <span>点击上方任意平台按钮一键新建，或点击右上角「自定义新建」绑定现有窗口</span>
+            <span>点击右上角「新建防封窗口」即可创建独立 AI 防封环境</span>
           </div>
         </td></tr>`;
         return;
@@ -146,6 +162,22 @@
           ? '<span class="ops-badge ok">运行中</span>'
           : (w.hibernated ? '<span class="ops-badge">已休眠</span>' : "");
 
+        const fullProf = (state.profiles || []).find((x) => x.id === w.profile_id);
+        const extraBadges = [];
+        if (fullProf?.email_profile_id && typeof formatBoundEmailBadgeLabel === "function") {
+          extraBadges.push(`<span class="ops-badge" title="已绑定接码邮箱窗">${esc(formatBoundEmailBadgeLabel(fullProf))}</span>`);
+        }
+        if (fullProf?.sms_phone && typeof formatBoundSmsBadgeLabel === "function") {
+          extraBadges.push(`<span class="ops-badge" title="${esc(`已绑定手机 ${fullProf.sms_phone}`)}">${esc(formatBoundSmsBadgeLabel(fullProf))}</span>`);
+        }
+
+        const isDeepseek = w.platform === "deepseek";
+        const subMetaText = w.proxy_id
+          ? `${w.hardware_short} · ${w.browser_language} · ${w.browser_timezone}`
+          : (isDeepseek
+            ? `${w.hardware_short} · zh-CN · Asia/Shanghai`
+            : `${w.hardware_short} · 绑代理后自动对齐出口语言与时区`);
+
         const fpSelect = `<select class="select aiw-fp-select" data-ai-fpmode="${esc(w.profile_id)}" aria-label="指纹模式">
           <option value="pure_native"${w.fp_mode === "pure_native" ? " selected" : ""}>纯净真机 · 防降智</option>
           <option value="isolated_persona"${w.fp_mode === "isolated_persona" ? " selected" : ""}>微噪隔离 · 防关联</option>
@@ -158,16 +190,21 @@
           const bTxt = cachedRep.verdict === "pass" ? "检测通过" : (cachedRep.verdict === "warn" ? "有建议" : "检测拦截");
           checkBadgeHtml = `<button type="button" class="ops-badge ${bCls} ai-quota-btn" data-ai-view-report="${esc(w.profile_id)}" title="点击查看最近一次环境检测报告">${bTxt}</button>`;
         }
+        const hardenBtnHtml = w.needs_harden
+          ? `<button type="button" class="ops-badge danger ai-quota-btn" data-ai-harden="${esc(w.profile_id)}" title="${esc((w.issues || []).join("；") || "点击一键修复 WebRTC 与同宿主真机指纹")}">⚡ 一键加固</button>`
+          : "";
 
         const lockActive = Boolean(w.ip_lock);
         let proxyCellHtml = "";
         if (!w.proxy_id) {
           const bareLockChip = lockActive
-            ? `<button type="button" class="ops-badge warn ai-quota-btn" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="1" title="已开启禁直连保护（未绑代理将拦截启动），点击关闭">未绑代理禁开</button>`
-            : "";
+            ? `<button type="button" class="ops-badge danger ai-quota-btn" data-ai-toggle-iplock="${esc(w.profile_id)}" data-locked="1" title="已开启禁直连保护（未绑代理将拦截启动），点击关闭">未绑代理禁开</button>`
+            : (isDeepseek
+              ? `<span class="ops-badge ok" title="DeepSeek 国内网络直连即可稳定使用">国内直连可用</span>`
+              : `<span class="ops-badge warn" title="海外 AI 平台建议绑定美/新/日/英独立代理，防止直连暴露真实 IP">待绑代理</span>`);
           proxyCellHtml = `<div class="aiw-proxy-row">
-            <button type="button" class="aiw-bind-proxy" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="绑定独立住宅或 ISP 代理"><svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>绑定独立代理</span></button>
-            ${bareLockChip}${checkBadgeHtml}
+            <button type="button" class="aiw-bind-proxy" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="绑定独立住宅或 ISP 代理"><svg class="i" style="width:12px;height:12px" aria-hidden="true"><use href="#i-plus"/></svg><span>${isDeepseek ? "绑定代理" : "绑定独立代理"}</span></button>
+            ${bareLockChip}${hardenBtnHtml}${checkBadgeHtml}
           </div>`;
         } else {
           const fl = flagOf(w.proxy_country);
@@ -182,7 +219,7 @@
             : "";
           proxyCellHtml = `<div class="aiw-proxy-row">
             <button type="button" class="aiw-proxy-pill" data-ai-proxy="${esc(w.profile_id)}" data-seq="${seq}" ${isRunning ? "disabled" : ""} title="点击更换代理：${esc(proxyLabel)}"><span>${esc(proxyLabel)}</span><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></button>
-            ${lockPill}${conflictPill}${checkBadgeHtml}
+            ${lockPill}${conflictPill}${hardenBtnHtml}${checkBadgeHtml}
           </div>`;
         }
 
@@ -191,12 +228,12 @@
             <div class="vault-site-cell">
               ${renderAiBrandMark(w.platform, meta, "vault-brand-ico")}
               <div class="vault-site-meta">
-                <div style="display:flex;align-items:center;gap:5px;min-width:0">
+                <div style="display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap">
                   ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
                   <span class="vault-site-title" title="${esc(w.name)}">${esc(displayTitle)}</span>
-                  ${runBadge}
+                  ${runBadge}${extraBadges.join("")}
                 </div>
-                <div class="vault-site-sub" title="${esc(w.hardware_short + " · " + w.browser_language + " · " + w.browser_timezone)}">${esc(w.hardware_short)} · ${esc(w.browser_language)} · ${esc(w.browser_timezone)}</div>
+                <div class="vault-site-sub" title="${esc(subMetaText)}">${esc(subMetaText)}</div>
               </div>
             </div>
           </td>
@@ -209,8 +246,8 @@
             ${isRunning
               ? `<button class="btn small" type="button" data-ai-stop="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>关闭</button>`
               : `<button class="btn small primary" type="button" data-ai-open="${esc(w.profile_id)}" ${isBusy ? "disabled" : ""}>打开</button>`}
-            <button class="icon-btn" type="button" data-ai-fp="${esc(w.profile_id)}" title="编辑窗口与指纹参数" aria-label="编辑窗口与指纹参数">${icon("sliders")}</button>
-            <button class="icon-btn danger" type="button" data-ai-remove="${esc(w.profile_id)}" title="从列表移出（保留原窗口）" aria-label="移出列表">${icon("trash")}</button>
+            <button class="icon-btn" type="button" data-ai-fp="${esc(w.profile_id)}" title="编辑账号、接码邮箱/手机与指纹设置" aria-label="编辑窗口">${icon("sliders")}</button>
+            <button class="icon-btn danger" type="button" data-ai-remove="${esc(w.profile_id)}" title="移入回收站" aria-label="移入回收站">${icon("trash")}</button>
           </div></td>
         </tr>`;
       }).join("");
@@ -219,11 +256,21 @@
     }
   };
 
-  function openAiWebAddModal(presetPlatform = "claude") {
+  function syncRecommendedAiFpMode(plat) {
+    if (!$("awFpMode")) return;
+    const existingCnt = aiCatalogCounts.get(plat) || 0;
+    $("awFpMode").value = existingCnt >= 1 ? "isolated_persona" : "pure_native";
+  }
+
+  function openAiWebAddModal(presetPlatform = "") {
+    const curFilter = $("aiWebPlatFilter")?.value || "all";
+    const chosen = SOCIAL_META[presetPlatform]
+      ? presetPlatform
+      : (curFilter !== "all" && SOCIAL_META[curFilter] ? curFilter : "claude");
     if ($("awPlatform")) {
-      $("awPlatform").value = SOCIAL_META[presetPlatform] ? presetPlatform : "claude";
+      $("awPlatform").value = chosen;
     }
-    if ($("awFpMode")) $("awFpMode").value = "pure_native";
+    syncRecommendedAiFpMode(chosen);
     if ($("awBindProfile")) {
       $("awBindProfile").innerHTML = profileOptionsHtml("新建独立防封稳定窗口（推荐）");
       $("awBindProfile").value = "";
@@ -240,6 +287,10 @@
     if ($("awIpLock")) $("awIpLock").checked = false;
     openModal("aiWebAddMask");
   }
+
+  $("awPlatform")?.addEventListener("change", () => {
+    syncRecommendedAiFpMode($("awPlatform").value);
+  });
 
   $("awProxy")?.addEventListener("change", () => {
     if ($("awIpLock") && $("awProxy").value) $("awIpLock").checked = true;
@@ -313,7 +364,7 @@
     await startProfile(activeAiCheckPid);
     window.loadAiWebHub();
   });
-  $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal("claude"));
+  $("aiWebAddOpenBtn")?.addEventListener("click", () => openAiWebAddModal(""));
   $("aiWebPlatFilter")?.addEventListener("change", () => window.loadAiWebHub());
   $("aiWebGradeFilter")?.addEventListener("change", () => window.loadAiWebHub());
 
@@ -384,23 +435,11 @@
       }
       return;
     }
-    const quickBtn = e.target.closest("[data-ai-quick-create]");
-    if (quickBtn) {
-      const plat = quickBtn.dataset.aiQuickCreate;
-      quickBtn.disabled = true;
-      try {
-        const created = await api("/ai-web", {
-          method: "POST",
-          body: JSON.stringify({ platform: plat, fp_mode: "pure_native" }),
-        });
-        await refresh({ silent: true });
-        await window.loadAiWebHub();
-        toast(`已生成防封稳定窗口：${created.name || plat}`);
-      } catch (err) {
-        toast(err.message, true);
-      } finally {
-        quickBtn.disabled = false;
-      }
+    const filterPill = e.target.closest("[data-ai-filter-plat]");
+    if (filterPill) {
+      const nextPlat = filterPill.dataset.aiFilterPlat || "all";
+      if ($("aiWebPlatFilter")) $("aiWebPlatFilter").value = nextPlat;
+      window.loadAiWebHub();
       return;
     }
 
@@ -436,13 +475,24 @@
 
     const fpBtn = e.target.closest("[data-ai-fp]");
     if (fpBtn) {
-      openProfileModal(fpBtn.dataset.aiFp, { section: "profileFingerprint" });
+      openProfileModal(fpBtn.dataset.aiFp, { section: "profileSocial" });
       return;
     }
 
     const openBtn = e.target.closest("[data-ai-open]");
     if (openBtn) {
-      await startProfile(openBtn.dataset.aiOpen);
+      const pid = openBtn.dataset.aiOpen;
+      const w = aiWindowMap.get(pid);
+      if (w && !w.proxy_id && w.platform !== "deepseek" && !w.ip_lock) {
+        const pLabel = SOCIAL_META[w.platform]?.label || w.platform_label || "海外 AI";
+        const ok = await askConfirm({
+          title: `${pLabel} 窗口尚未绑定独立代理`,
+          text: `当前未绑定独立代理 IP，打开后将走本机系统网络（若本机已开启全局代理可继续；若为国内网络直连，极易触发 ${esc(pLabel)} 地区风控或封号）。确定仍直接打开吗？`,
+          okText: "仍直接打开",
+        });
+        if (!ok) return;
+      }
+      await startProfile(pid);
       window.loadAiWebHub();
       return;
     }
@@ -462,12 +512,8 @@
 
     const rmBtn = e.target.closest("[data-ai-remove]");
     if (rmBtn) {
-      try {
-        await api(`/ai-web/${rmBtn.dataset.aiRemove}`, { method: "DELETE" });
-        await refresh({ silent: true });
-        await window.loadAiWebHub();
-        toast("已从防封列表移出");
-      } catch (err) { toast(err.message, true); }
+      await trashProfile(rmBtn.dataset.aiRemove);
+      await window.loadAiWebHub();
     }
   });
 

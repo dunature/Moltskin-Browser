@@ -229,6 +229,8 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   transition: border-color .13s, background .13s, box-shadow .13s;
 }
 .aiw-plat-btn:hover { border-color: #cbd5e1; background: var(--panel-2); }
+.aiw-plat-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.aiw-plat-btn.active .aiw-plat-cnt { background: rgb(37 99 235 / 14%); color: var(--accent); }
 .aiw-plat-ico {
   width: 21px; height: 21px; border-radius: 5.5px; display: grid; place-items: center;
   color: #fff; flex: none;

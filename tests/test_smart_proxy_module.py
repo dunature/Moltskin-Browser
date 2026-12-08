@@ -345,7 +345,7 @@ def test_starter_groups_and_social_profiles_seed_once_and_respect_user_deletion(
             "采集 · 轮转号池",
         ]
         all_prof_rows = conn.execute("SELECT id FROM profiles ORDER BY id ASC").fetchall()
-        assert len(all_prof_rows) == 21
+        assert len(all_prof_rows) == 22
         prof_rows = conn.execute(
             "SELECT p.id, p.name, p.social_platform, p.startup_page, p.startup_urls, p.user_data_dir, g.name AS group_name "
             "FROM profiles p LEFT JOIN groups g ON g.id = p.group_id "

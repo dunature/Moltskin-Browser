@@ -948,21 +948,30 @@ def _starter_chromium_version_hint() -> str:
     return "159.0.0.0"
 
 
-def _build_starter_fingerprint_bundle(mod_key: str, *, ver_hint: str) -> dict[str, Any]:
+def _build_starter_fingerprint_bundle(mod_key: str, *, ver_hint: str, platform_key: str = "") -> dict[str, Any]:
     """Generate a host-OS-matched, randomized coherent hardware fingerprint bundle for a starter window."""
     from . import chromium_presets
 
     preset = chromium_presets.generate_chromium_preset("auto", chromium_version=ver_hint)
     # AI Web windows default to Zero-Noise Pure Native mode to prevent Turnstile / Sentinel PoW loops
     use_noise = 0 if mod_key == "ai_web" else 1
+    lang = preset["browser_language"]
+    tz = preset["browser_timezone"]
+    if mod_key == "ai_web":
+        if platform_key == "deepseek":
+            lang = "zh-CN"
+            tz = "Asia/Shanghai"
+        else:
+            lang = "en-US"
+            tz = "America/Los_Angeles"
     return {
         "chromium_platform": preset["chromium_platform"],
         "chromium_user_agent": preset["chromium_user_agent"],
         "chromium_webgl": preset["chromium_webgl"],
         "chromium_screen": preset["chromium_screen"],
         "browser_window_size": preset["browser_window_size"],
-        "browser_language": preset["browser_language"],
-        "browser_timezone": preset["browser_timezone"],
+        "browser_language": lang,
+        "browser_timezone": tz,
         "locale_auto": 1,
         "chromium_hardware_concurrency": int(preset["chromium_hardware_concurrency"]),
         "chromium_device_memory": int(preset["chromium_device_memory"]),
@@ -1219,7 +1228,7 @@ def ensure_default_module_presets(conn: sqlite3.Connection, *, force: bool = Fal
             udd = config.PROFILES_DIR / pid
             udd.mkdir(mode=0o700, parents=True, exist_ok=True)
             max_ord += 1
-            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint)
+            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint, platform_key=plat)
             conn.execute(
                 """
                 INSERT INTO profiles (
@@ -1430,7 +1439,7 @@ def backfill_starter_profile_fingerprints(conn: sqlite3.Connection, *, force: bo
 
     rows = conn.execute(
         """
-        SELECT p.id, p.proxy_id, p.browser_language, p.browser_timezone,
+        SELECT p.id, p.proxy_id, p.social_platform, p.browser_language, p.browser_timezone,
                COALESCE(pm.module, '') AS mod
         FROM profiles p
         LEFT JOIN profile_modules pm ON pm.profile_id = p.id
@@ -1451,7 +1460,8 @@ def backfill_starter_profile_fingerprints(conn: sqlite3.Connection, *, force: bo
             mod_key = "ai_web" if ("ai_web" in mods or str(r["id"]).startswith("pf_starter_ai_")) else (
                 "ecommerce" if "ecommerce" in mods else ("scraper" if "scraper" in mods else "social")
             )
-            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint)
+            plat_hint = str(r["social_platform"] or "").split(",")[0].strip().lower()
+            fp = _build_starter_fingerprint_bundle(mod_key, ver_hint=ver_hint, platform_key=plat_hint)
             lang = r["browser_language"] if (r["proxy_id"] and r["browser_language"]) else fp["browser_language"]
             tz = r["browser_timezone"] if (r["proxy_id"] and r["browser_timezone"]) else fp["browser_timezone"]
             conn.execute(
