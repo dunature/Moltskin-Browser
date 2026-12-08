@@ -1,29 +1,88 @@
-    <!-- ============ 数据采集工作台 1：网页数据采集（选窗口 + 说要干什么/新建模板 + 实时采集过程动效） ============ -->
+    <!-- ============ 数据采集工作台 1：网页数据采集（选窗口 + 说要干什么/新建模板 + 极简实时采集流水线） ============ -->
     <section class="page" id="page-scraper-hub" data-page="scraper-hub">
       <style>
-        @keyframes scrPulseDot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: .45; } }
-        @keyframes scrShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
         @keyframes scrSpin { to { transform: rotate(360deg); } }
-        .scr-live-dot { width: 8px; height: 8px; border-radius: 999px; background: #2563eb; display: inline-block; animation: scrPulseDot 1.3s ease-in-out infinite; }
-        .scr-live-dot.done { background: #10b981; animation: none; }
-        .scr-live-dot.idle { background: #94a3b8; animation: none; }
-        .scr-step-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-        .scr-step { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2, #f8fafc); font-size: 12px; color: var(--muted); transition: all .25s ease; }
-        .scr-step.is-active { border-color: rgba(37,99,235,.45); background: rgba(37,99,235,.06); color: #1d4ed8; font-weight: 560; }
-        .scr-step.is-done { border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.06); color: #047857; font-weight: 550; }
-        .scr-step-num { width: 18px; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: var(--border); color: var(--muted); flex-shrink: 0; }
-        .scr-step.is-active .scr-step-num { background: #2563eb; color: #fff; }
-        .scr-step.is-done .scr-step-num { background: #10b981; color: #fff; }
-        .scr-bar-track { height: 6px; border-radius: 999px; background: var(--surface-2, #f1f5f9); overflow: hidden; }
-        .scr-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #60a5fa, #2563eb); background-size: 200% 100%; transition: width .45s ease; }
-        .scr-bar-fill.is-running { animation: scrShimmer 1.6s linear infinite; }
-        .scr-bar-fill.is-done { background: #10b981; animation: none; }
-        .scr-log-box { margin-top: 10px; padding: 10px 12px; border-radius: 9px; background: var(--surface-2, #f8fafc); border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.7; max-height: 118px; overflow-y: auto; }
+        @keyframes scrSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+
+        /* Composer grid & calm graphite template pills */
+        .scr-comp-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 12px; }
+        .scr-comp-row + .scr-comp-row { margin-top: 11px; }
+        .scr-comp-lbl { font-size: 12.5px; font-weight: 550; color: var(--muted, #64748b); white-space: nowrap; }
+        .scr-tpl-pill-wrap { display: inline-flex; align-items: center; }
+        .scr-tpl-pill {
+          height: 27px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border, #e4e4e7);
+          background: var(--panel, #fff); color: var(--muted, #52525b); font-size: 12px; font-weight: 500;
+          cursor: pointer; transition: all .15s ease; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .scr-tpl-pill:hover { background: var(--panel-2, #f4f4f5); color: var(--text, #18181b); border-color: #d4d4d8; }
+        .scr-tpl-pill.is-active { background: #18181b; border-color: #18181b; color: #ffffff; font-weight: 550; }
+        .scr-tpl-pill.has-del { padding-right: 6px; }
+        .scr-tpl-del {
+          display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+          border-radius: 999px; font-size: 12px; line-height: 1; opacity: .6; margin-left: 2px;
+        }
+        .scr-tpl-del:hover { opacity: 1; background: rgba(127,127,127,.2); }
+        .scr-tpl-add {
+          height: 27px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--border, #d4d4d8);
+          background: transparent; color: var(--muted, #71717a); font-size: 12px; cursor: pointer; transition: all .15s ease;
+        }
+        .scr-tpl-add:hover { border-color: #a1a1aa; color: var(--text, #18181b); background: var(--panel-2, #fafafa); }
+
+        /* Minimalist Linear / Vercel pipeline monitor */
+        .scr-pipe-card { position: relative; padding: 0; overflow: hidden; margin-bottom: 14px; }
+        .scr-top-progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: transparent; overflow: hidden; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+        .scr-pipe-card.is-running .scr-top-progress { opacity: 1; background: rgba(37, 99, 235, 0.12); }
+        .scr-top-progress::after {
+          content: ""; display: block; width: 40%; height: 100%;
+          background: linear-gradient(90deg, transparent, #2563eb, transparent);
+          animation: scrSlide 1.35s cubic-bezier(.4, 0, .2, 1) infinite;
+        }
+        .scr-pipe-head {
+          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          padding: 12px 18px; flex-wrap: wrap;
+        }
+        .scr-pipe-status { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+        .scr-state-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #94a3b8; }
+        .scr-pipe-card.is-running .scr-state-ico { color: #2563eb; }
+        .scr-pipe-card.is-done .scr-state-ico { color: #16a34a; }
+        .scr-spin-svg { animation: scrSpin .85s linear infinite; }
+        .scr-goto-link {
+          display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px;
+          border-radius: 7px; border: 1px solid var(--border, #e4e4e7); background: var(--panel, #fff);
+          color: var(--text, #18181b); font-size: 12px; font-weight: 530; cursor: pointer;
+          transition: background .15s ease, border-color .15s ease; white-space: nowrap;
+        }
+        .scr-goto-link:hover { background: var(--panel-2, #f8fafc); border-color: #cbd5e1; }
+        .scr-goto-link .arr { transition: transform .15s ease; color: var(--muted, #71717a); }
+        .scr-goto-link:hover .arr { transform: translateX(2px); color: var(--text, #18181b); }
+
+        .scr-pipe-track {
+          display: flex; align-items: center; gap: 10px; padding: 9px 18px 10px;
+          border-top: 1px solid var(--border-soft, #f1f5f9); background: var(--panel-2, #fafafa);
+        }
+        .scr-stage {
+          display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+          color: #a1a1aa; white-space: nowrap; transition: color .2s ease;
+        }
+        .scr-stage-ico { width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .scr-stage-dot { width: 5px; height: 5px; border-radius: 999px; background: #d4d4d8; }
+        .scr-stage.is-active { color: var(--text, #09090b); font-weight: 580; }
+        .scr-stage.is-done { color: #52525b; }
+        .scr-stage.is-done .scr-stage-ico { color: #16a34a; }
+        .scr-stage-line { flex: 1; height: 1px; background: #e4e4e7; min-width: 16px; transition: background .25s ease; }
+        .scr-stage-line.is-done { background: #cbd5e1; }
+
+        .scr-log-box {
+          padding: 9px 18px; border-top: 1px solid var(--border-soft, #f1f5f9);
+          background: var(--panel-2, #fafafa); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11.5px; color: #52525b; line-height: 1.65; max-height: 104px; overflow-y: auto;
+        }
+        .scr-log-ts { color: #a1a1aa; margin-right: 6px; }
       </style>
       <header class="page-head">
         <div class="page-title">
           <h1>网页数据采集</h1>
-          <p>选择抓取窗口并用大白话描述需求或选模板，下方实时呈现采集进度；最终数据自动归档至「采集结果与导出」</p>
+          <p>选择抓取窗口并用大白话描述需求或选模板；采集完成后自动归档至「采集结果与导出」</p>
         </div>
         <div class="head-actions">
           <button class="btn" type="button" id="scraperGoCliBtn"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span>采集接口市场 (211 个接口)</span></button>
@@ -31,33 +90,37 @@
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
-        <!-- 统一抓取工作台卡片：1.选窗口 + 网址  2.要干什么（说人话 / 选模板 / 新建模板） -->
+        <!-- 统一抓取工作台卡片 -->
         <div class="card" id="scraperComposerCard" style="padding:16px 18px;margin-bottom:14px">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-            <label for="scraperWindowSelect" style="font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;min-width:56px">抓取窗口</label>
-            <select class="select" id="scraperWindowSelect" style="width:auto;min-width:230px;max-width:320px;height:34px;font-size:12.5px" aria-label="选择进行抓取的浏览器窗口">
-              <option value="auto">自动选择采集窗口（免登录默认）</option>
-            </select>
-            <input class="input" id="scraperTargetUrl" type="url" placeholder="粘贴目标网址（如 https://example.com）；若选已打开窗口可留空直接抓当前页" style="flex:1;min-width:240px;height:34px;font-size:12.5px" autocomplete="off">
+          <div class="scr-comp-row">
+            <label class="scr-comp-lbl" for="scraperWindowSelect">抓取窗口</label>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <select class="select" id="scraperWindowSelect" style="width:auto;min-width:220px;max-width:310px;height:34px;font-size:12.5px" aria-label="选择进行抓取的浏览器窗口">
+                <option value="auto">自动选择采集窗口（免登录默认）</option>
+              </select>
+              <input class="input" id="scraperTargetUrl" type="url" placeholder="粘贴目标网址（如 https://example.com）；若选已打开窗口可留空直接抓当前页" style="flex:1;min-width:230px;height:34px;font-size:12.5px" autocomplete="off">
+            </div>
           </div>
 
-          <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:10px">
-            <span style="font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;min-width:56px;line-height:28px">抓取模板</span>
-            <div id="scraperTemplateChips" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1"></div>
+          <div class="scr-comp-row" style="align-items:flex-start">
+            <span class="scr-comp-lbl" style="line-height:27px">抓取模板</span>
+            <div id="scraperTemplateChips" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"></div>
           </div>
 
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <label for="scraperTaskPrompt" style="font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;min-width:56px">要干什么</label>
-            <input class="input" id="scraperTaskPrompt" type="text" placeholder="直接说人话描述你要抓什么，例如：提取页面里的产品名、价格、评分和联系邮箱…" style="flex:1;min-width:260px;height:36px;font-size:13px" autocomplete="off">
-            <button class="btn" type="button" id="scraperOpenNewTplBtn" style="height:36px;white-space:nowrap">存为模板</button>
-            <button class="btn primary" type="button" id="scraperRunNowBtn" style="height:36px;padding:0 18px;white-space:nowrap">立即抓取</button>
+          <div class="scr-comp-row">
+            <label class="scr-comp-lbl" for="scraperTaskPrompt">要干什么</label>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <input class="input" id="scraperTaskPrompt" type="text" placeholder="直接说人话描述你要抓什么，例如：提取页面里的产品名、价格、评分和联系邮箱…" style="flex:1;min-width:250px;height:35px;font-size:12.8px" autocomplete="off">
+              <button class="btn" type="button" id="scraperOpenNewTplBtn" style="height:35px;white-space:nowrap">存为模板</button>
+              <button class="btn primary" type="button" id="scraperRunNowBtn" style="height:35px;padding:0 18px;white-space:nowrap">立即抓取</button>
+            </div>
           </div>
 
           <!-- 内联「新建模板」小面板 -->
-          <div id="scraperNewTplDrawer" hidden style="margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2, #f8fafc)">
+          <div id="scraperNewTplDrawer" hidden style="margin-top:12px;padding:11px 13px;border:1px solid var(--border);border-radius:9px;background:var(--panel-2, #fafafa)">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <input class="input" id="scraperNewTplName" type="text" placeholder="模板名称，如：竞品价格与差评" style="width:180px;height:32px;font-size:12.5px">
-              <select class="select" id="scraperNewTplBase" style="width:auto;min-width:140px;height:32px;font-size:12px" aria-label="基础提取方式">
+              <input class="input" id="scraperNewTplName" type="text" placeholder="模板名称，如：竞品价格与差评" style="width:180px;height:31px;font-size:12.5px">
+              <select class="select" id="scraperNewTplBase" style="width:auto;min-width:140px;height:31px;font-size:12px" aria-label="基础提取方式">
                 <option value="ai_prompt">AI 按描述自由提取</option>
                 <option value="kol_contact">达人账号 / 粉丝 / 邮箱</option>
                 <option value="b2b_lead_directory">官网邮箱 / 电话</option>
@@ -66,30 +129,38 @@
                 <option value="list_table_items">网页列表 / 排行榜 / 表格</option>
                 <option value="social_pain_points">评论区舆情痛点</option>
               </select>
-              <input class="input" id="scraperNewTplPrompt" type="text" placeholder="具体要抓的内容描述（说人话）…" style="flex:1;min-width:200px;height:32px;font-size:12.5px">
-              <button class="btn small primary" type="button" id="scraperSaveTplConfirmBtn" style="height:32px">保存模板</button>
-              <button class="btn small" type="button" id="scraperSaveTplCancelBtn" style="height:32px">取消</button>
+              <input class="input" id="scraperNewTplPrompt" type="text" placeholder="具体要抓的内容描述（说人话）…" style="flex:1;min-width:200px;height:31px;font-size:12.5px">
+              <button class="btn small primary" type="button" id="scraperSaveTplConfirmBtn" style="height:31px">保存</button>
+              <button class="btn small" type="button" id="scraperSaveTplCancelBtn" style="height:31px">取消</button>
             </div>
           </div>
         </div>
 
-        <!-- 实时采集过程动效卡片 -->
-        <div class="card" id="scraperLiveProcessCard" style="padding:16px 18px;margin-bottom:14px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:9px">
-              <span class="scr-live-dot idle" id="scrProcDot"></span>
-              <strong id="scrProcTitle" style="font-size:13.5px;color:var(--text)">采集过程监视器 · 待命</strong>
-              <span class="muted" id="scrProcSub" style="font-size:12px">在上方输入网址或选择已开窗口点击「立即抓取」，这里将实时显示抓取进度</span>
+        <!-- 极简采集流水线状态条（Linear / Vercel 风格，无色块盒子） -->
+        <div class="card scr-pipe-card" id="scraperLiveProcessCard">
+          <div class="scr-top-progress"></div>
+          <div class="scr-pipe-head">
+            <div class="scr-pipe-status">
+              <span class="scr-state-ico" id="scrProcIcon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"/></svg>
+              </span>
+              <strong id="scrProcTitle" style="font-size:13px;font-weight:580;color:var(--text)">准备就绪</strong>
+              <span class="muted" id="scrProcSep" style="font-size:12px">·</span>
+              <span class="muted" id="scrProcSub" style="font-size:12px">输入网址或选已开窗口点击「立即抓取」，完成后自动归档为可下载表格</span>
             </div>
-            <button class="btn small" type="button" id="scrProcGotoResultsBtn" data-scr-goto="scraper-results">查看采集结果与导出 →</button>
+            <button class="scr-goto-link" type="button" id="scrProcGotoResultsBtn" data-scr-goto="scraper-results">
+              <span>采集结果与导出</span><span class="arr">→</span>
+            </button>
           </div>
-          <div class="scr-step-grid" id="scrProcSteps">
-            <div class="scr-step" data-step="1"><span class="scr-step-num">1</span><span>唤醒指纹窗口</span></div>
-            <div class="scr-step" data-step="2"><span class="scr-step-num">2</span><span>加载目标页面</span></div>
-            <div class="scr-step" data-step="3"><span class="scr-step-num">3</span><span>解析提取字段</span></div>
-            <div class="scr-step" data-step="4"><span class="scr-step-num">4</span><span>归档写入数据集</span></div>
+          <div class="scr-pipe-track" id="scrProcSteps">
+            <div class="scr-stage" data-step="1"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>唤醒窗口</span></div>
+            <div class="scr-stage-line" data-line="1"></div>
+            <div class="scr-stage" data-step="2"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>加载页面</span></div>
+            <div class="scr-stage-line" data-line="2"></div>
+            <div class="scr-stage" data-step="3"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>提取字段</span></div>
+            <div class="scr-stage-line" data-line="3"></div>
+            <div class="scr-stage" data-step="4"><span class="scr-stage-ico"><span class="scr-stage-dot"></span></span><span>写入数据集</span></div>
           </div>
-          <div class="scr-bar-track"><div class="scr-bar-fill" id="scrProcBar" style="width:0%"></div></div>
           <div class="scr-log-box" id="scrProcLogs" hidden></div>
         </div>
 

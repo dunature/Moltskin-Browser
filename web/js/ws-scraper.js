@@ -495,7 +495,7 @@
       syncScraperUrlPlaceholder();
     }
 
-    // 2. Render template chips (built-in + user custom + "+ 新建模板")
+    // 2. Render template chips (calm graphite active pill, no competing blue block)
     const wrap = $("scraperTemplateChips");
     if (wrap) {
       const customs = loadCustomScraperTemplates();
@@ -504,10 +504,10 @@
       wrap.innerHTML = all.map((t) => {
         const active = t.id === scraperActiveChipId;
         const isCustom = Boolean(t.custom);
-        return `<span style="display:inline-flex;align-items:center">
-          <button type="button" class="btn small${active ? " primary" : ""}" data-scr-tpl-chip="${esc(t.id)}" style="height:28px;font-size:12px${isCustom ? ";border-top-right-radius:0;border-bottom-right-radius:0" : ""}">${esc(t.label)}</button>${isCustom ? `<button type="button" class="btn small" data-scr-tpl-del="${esc(t.id)}" title="删除自定义模板" aria-label="删除模板" style="height:28px;padding:0 6px;border-left:none;border-top-left-radius:0;border-bottom-left-radius:0;color:var(--muted)">×</button>` : ""}
-        </span>`;
-      }).join("") + `<button type="button" class="btn small" id="scraperAddTplChipBtn" style="height:28px;font-size:12px;border-style:dashed;color:var(--muted)">+ 新建模板</button>`;
+        return `<button type="button" class="scr-tpl-pill${active ? " is-active" : ""}${isCustom ? " has-del" : ""}" data-scr-tpl-chip="${esc(t.id)}">
+          <span>${esc(t.label)}</span>${isCustom ? `<span class="scr-tpl-del" data-scr-tpl-del="${esc(t.id)}" title="删除自定义模板" role="button" aria-label="删除模板">×</span>` : ""}
+        </button>`;
+      }).join("") + `<button type="button" class="scr-tpl-add" id="scraperAddTplChipBtn">+ 新建模板</button>`;
     }
   }
 
@@ -522,50 +522,68 @@
       : "粘贴要抓取的网址（如 https://example.com），回车立即抓取…";
   }
 
+  const SCR_ICO_IDLE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8"/></svg>`;
+  const SCR_ICO_SPIN = `<svg class="scr-spin-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
+  const SCR_ICO_CHECK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.8-5"/></svg>`;
+  const SCR_STAGE_SPIN = `<svg class="scr-spin-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.3" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
+  const SCR_STAGE_CHECK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 9.6 17 19 7.5"/></svg>`;
+  const SCR_STAGE_DOT = `<span class="scr-stage-dot"></span>`;
+
   const scraperProcLogs = [];
   function pushScrProcLog(msg) {
     const ts = new Date().toTimeString().slice(0, 8);
-    scraperProcLogs.push(`[${ts}] ${msg}`);
+    scraperProcLogs.push({ ts, msg });
     if (scraperProcLogs.length > 20) scraperProcLogs.shift();
     const box = $("scrProcLogs");
     if (box) {
       box.hidden = false;
-      box.innerHTML = scraperProcLogs.map((l) => `<div>${esc(l)}</div>`).join("");
+      box.innerHTML = scraperProcLogs
+        .map((l) => `<div><span class="scr-log-ts">${esc(l.ts)}</span>${esc(l.msg)}</div>`)
+        .join("");
       box.scrollTop = box.scrollHeight;
     }
   }
 
   function updateScraperProcessMonitor(mode, opts = {}) {
     // mode: "idle" | "running" | "done"
-    const dot = $("scrProcDot");
+    const card = $("scraperLiveProcessCard");
+    const ico = $("scrProcIcon");
     const title = $("scrProcTitle");
     const sub = $("scrProcSub");
-    const bar = $("scrProcBar");
-    const btn = $("scrProcGotoResultsBtn");
     const step = Number(opts.step || 0);
-    const pct = Number(opts.pct ?? (mode === "done" ? 100 : mode === "running" ? 35 : 0));
 
-    if (dot) {
-      dot.className = `scr-live-dot ${mode === "done" ? "done" : mode === "running" ? "" : "idle"}`;
+    if (card) {
+      card.classList.remove("is-running", "is-done");
+      if (mode === "running") card.classList.add("is-running");
+      else if (mode === "done") card.classList.add("is-done");
+    }
+    if (ico) {
+      ico.innerHTML = mode === "running" ? SCR_ICO_SPIN : mode === "done" ? SCR_ICO_CHECK : SCR_ICO_IDLE;
     }
     if (title) {
-      title.textContent = opts.title || (mode === "running" ? "正在执行网页数据采集…" : mode === "done" ? "采集完成 · 已归档至数据集" : "采集过程监视器 · 待命");
+      title.textContent = opts.title || (mode === "running" ? "正在采集" : mode === "done" ? "采集已完成" : "准备就绪");
     }
     if (sub && opts.sub !== undefined) {
       sub.textContent = opts.sub;
     }
-    if (bar) {
-      bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-      bar.className = `scr-bar-fill${mode === "done" ? " is-done" : mode === "running" ? " is-running" : ""}`;
-    }
-    if (btn) {
-      btn.className = `btn small${mode === "done" ? " primary" : ""}`;
-    }
-    document.querySelectorAll("#scrProcSteps .scr-step").forEach((el) => {
+
+    document.querySelectorAll("#scrProcSteps .scr-stage").forEach((el) => {
       const n = Number(el.dataset.step);
+      const icoWrap = el.querySelector(".scr-stage-ico");
       el.classList.remove("is-active", "is-done");
-      if (mode === "done" || n < step) el.classList.add("is-done");
-      else if (mode === "running" && n === step) el.classList.add("is-active");
+      if (mode === "done" || n < step) {
+        el.classList.add("is-done");
+        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_CHECK;
+      } else if (mode === "running" && n === step) {
+        el.classList.add("is-active");
+        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_SPIN;
+      } else {
+        if (icoWrap) icoWrap.innerHTML = SCR_STAGE_DOT;
+      }
+    });
+    document.querySelectorAll("#scrProcSteps .scr-stage-line").forEach((line) => {
+      const n = Number(line.dataset.line);
+      line.classList.toggle("is-done", mode === "done" || n < step);
     });
   }
 
@@ -577,10 +595,9 @@
       const pct = running.progress_total ? Math.max(15, Math.round((running.progress_done / running.progress_total) * 100)) : 35;
       const step = pct < 30 ? 1 : pct < 60 ? 2 : pct < 90 ? 3 : 4;
       updateScraperProcessMonitor("running", {
-        title: `正在采集：${running.name}`,
-        sub: `进度 ${running.progress_done}/${running.progress_total} · 已入库 ${running.record_count || 0} 条`,
+        title: running.name,
+        sub: `进度 ${running.progress_done} / ${running.progress_total} · 已提取 ${running.record_count || 0} 条`,
         step,
-        pct,
       });
       return;
     }
@@ -588,10 +605,9 @@
     if (totalRecs > 0 && jobs.length > 0 && !scraperProcLogs.length) {
       const latest = jobs[0];
       updateScraperProcessMonitor("done", {
-        title: `最近完成：${latest.name}`,
-        sub: `已归档 ${latest.record_count || totalRecs} 条结构化数据，点击右侧前往下载表格`,
+        title: latest.name,
+        sub: `已归档 ${latest.record_count || totalRecs} 条数据`,
         step: 4,
-        pct: 100,
       });
     }
   }
@@ -1174,12 +1190,20 @@
     const runBtn = e.target.closest("[data-scr-run]");
     if (runBtn) {
       try {
-        toast("已开始采集（多窗口自动轮换，抓完自动休眠省内存）…");
+        const jObj = (scraperDash?.jobs || []).find((x) => x.id === runBtn.dataset.scrRun);
+        updateScraperProcessMonitor("running", {
+          title: jObj?.name || "正在执行采集任务",
+          sub: "正在唤醒指纹窗口并加载目标页面…",
+          step: 1,
+        });
+        pushScrProcLog(`启动采集任务「${jObj?.name || runBtn.dataset.scrRun}」…`);
+        toast("已开始采集…");
         await api(`/scraper-ops/jobs/${runBtn.dataset.scrRun}/run`, {
           method: "POST",
           body: JSON.stringify({ async_run: true, reset_progress: true }),
         });
         setTimeout(() => { if (state.page === "scraper-hub") window.loadScraperHub(); }, 1500);
+        setTimeout(() => { if (state.page === "scraper-hub") window.loadScraperHub(); }, 4000);
       } catch (err) { toast(err.message, true); }
       return;
     }
