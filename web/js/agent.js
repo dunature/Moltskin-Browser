@@ -47,33 +47,17 @@ const AGENT_PLATFORM_NAMES = {
 };
 
 function agentAvatar(p, small = false) {
-  const keys = parseProfilePlatforms(p).filter((k) => AGENT_PLATFORMS[k]);
-  if (keys.length === 1) {
-    const hit = AGENT_PLATFORMS[keys[0]];
-    return `<span class="agent-avatar${small ? " sm" : ""}" style="background:${hit[1]}" aria-hidden="true">${brandIcon(hit[0])}</span>`;
-  }
-  if (keys.length > 1) {
-    if (small) {
-      const chips = keys.slice(0, 3).map((k) => {
-        const hit = AGENT_PLATFORMS[k];
-        return `<span class="agent-avatar sm" style="background:${hit[1]}">${brandIcon(hit[0])}</span>`;
-      }).join("");
-      return `<span class="agent-avatar-stack" aria-hidden="true">${chips}</span>`;
-    }
-    const cells = keys.slice(0, 4).map((k) => {
-      const hit = AGENT_PLATFORMS[k];
-      return `<span style="background:${hit[1]}">${brandIcon(hit[0])}</span>`;
-    }).join("");
-    return `<span class="agent-avatar-mosaic" aria-hidden="true">${cells}</span>`;
+  if (typeof window.bareBrandMarkHtml === "function") {
+    return window.bareBrandMarkHtml(p, `mem-row-ico is-bare${small ? " sm" : ""}`, true);
   }
   return `<span class="agent-avatar neutral${small ? " sm" : ""}" aria-hidden="true">${icon("window")}</span>`;
 }
 
 function monitorPlatformIcon(p) {
-  const keys = parseProfilePlatforms(p).filter((k) => AGENT_PLATFORMS[k]);
-  if (!keys.length) return "";
-  const hit = AGENT_PLATFORMS[keys[0]];
-  return `<span class="mon-plat-ico" style="background:${hit[1]}" aria-hidden="true">${brandIcon(hit[0])}</span>`;
+  if (typeof window.bareBrandMarkHtml === "function") {
+    return window.bareBrandMarkHtml(p, "mem-row-ico is-bare", false);
+  }
+  return "";
 }
 
 function agentProfileMain(p) {

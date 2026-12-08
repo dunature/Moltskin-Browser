@@ -452,6 +452,14 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; flex: none; color: #fff;
 }
 .wmp-tpl-ico svg.brand-ico { width: 13px; height: 13px; }
+.wmp-tpl-ico.is-bare {
+  width: 20px; height: 20px; border-radius: 0; background: transparent !important; box-shadow: none !important;
+}
+.wmp-tpl-ico.is-bare svg.brand-ico, .wmp-tpl-ico.is-bare svg.i { width: 18px; height: 18px; }
+.wmp-inline-ico {
+  width: 17px; height: 17px; display: inline-grid; place-items: center; flex: none;
+}
+.wmp-inline-ico svg.brand-ico, .wmp-inline-ico svg.i { width: 16px; height: 16px; }
 .wmp-tpl-name {
   font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -731,6 +739,12 @@ input[type="checkbox"].mem-switch:focus-visible { outline: 2px solid var(--accen
   flex: none; color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
 }
 .mem-row-ico svg.brand-ico { width: 14px; height: 14px; }
+.mem-row-ico.is-bare {
+  width: 22px; height: 22px; border-radius: 0; background: transparent !important;
+  box-shadow: none !important; border: 0 !important;
+}
+.mem-row-ico.is-bare svg.brand-ico, .mem-row-ico.is-bare svg.i { width: 19px; height: 19px; }
+.mem-row-ico.is-neutral-bare { color: var(--muted); }
 .mem-row-ico.is-neutral {
   background: var(--panel) !important; color: var(--text);
   border: 1px solid var(--border); box-shadow: 0 1px 1px rgb(15 23 42 / 4%);

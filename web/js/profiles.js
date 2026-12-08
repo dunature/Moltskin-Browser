@@ -157,46 +157,78 @@ function presetScreenSize(preview) {
   return typeof size === "string" && /^[1-9]\d*[x×][1-9]\d*$/.test(size) ? size : null;
 }
 
-function profileRowIconHtml(p) {
-  const name = String(p?.name || "").trim();
-  const low = name.toLowerCase();
-  const brandRules = [
-    [/\b(cli-)?github\b/, "b-github", "#181717"],
-    [/\b(cli-)?(xhs|xiaohongshu)\b|小红书/, "b-xiaohongshu", "#FF2442"],
-    [/\b(cli-)?(amz|amazon)\b|亚马逊/, "b-amazon-color", "#FF9900"],
-    [/\b(cli-)?(hn|hacker\s?news|ycombinator)\b/, "b-ycombinator", "#FF6600"],
-    [/\b(cli-)?(bili|bilibili)\b|b站/, "b-bilibili", "#00A1D6"],
-    [/\b(cli-)?(douyin|tiktok)\b|抖音/, "b-tiktok-color", "#09090b"],
-    [/\b(cli-)?(yt|youtube)\b/, "b-youtube", "#FF0000"],
-    [/\b(cli-)?(ig|instagram)\b/, "b-instagram", "#E4405F"],
-    [/\b(cli-)?reddit\b/, "b-reddit", "#FF4500"],
-    [/\b(cli-)?linkedin\b/, "b-linkedin", "#0A66C2"],
-    [/\b(cli-)?(fb|facebook)\b/, "b-facebook", "#1877F2"],
-    [/\b(cli-)?discord\b/, "b-discord", "#5865F2"],
-    [/\b(cli-)?telegram\b/, "b-telegram", "#26A5E4"],
-    [/\b(cli-)?pinterest\b/, "b-pinterest", "#E60023"],
-    [/\b(cli-)?threads\b/, "b-threads", "#09090b"],
-    [/\bchatgpt\b|\bopenai\b/, "b-chatgpt", "#0d0d0d"],
-    [/\bclaude\b/, "b-claude", "#D97757"],
-    [/\bgemini\b/, "b-gemini-color", "#4285F4"],
-    [/\bgrok\b/, "b-grok", "#09090b"],
-    [/\bperplexity\b/, "b-perplexity", "#20808D"],
-    [/\bdeepseek\b/, "b-deepseek", "#4D6BFE"],
-    [/\b(cli-x|twitter)\b|^x\s*[·\-]/, "b-x", "#09090b"],
-    [/\bshopify\b/, "b-shopify", "#95BF47"],
-    [/\bshopee\b/, "b-shopee", "#EE4D2D"],
-    [/\btemu\b/, "b-temu", "#FB7701"],
-    [/\bgoogle\b|\bgmail\b/, "b-google", "#4285F4"],
-  ];
-  for (const [re, sym, color] of brandRules) {
-    if (re.test(low)) {
-      return `<span class="profile-row-ico" style="color:${color}" aria-hidden="true"><svg class="brand-ico"><use href="#${sym}"/></svg></span>`;
+const BARE_BRAND_RULES = [
+  [/\b(cli-)?github\b/, "b-github", "#181717"],
+  [/\b(cli-)?(xhs|xiaohongshu)\b|小红书/, "b-xiaohongshu", "#FF2442"],
+  [/\b(cli-)?(amz|amazon)\b|亚马逊/, "b-amazon-color", "#FF9900"],
+  [/\b(cli-)?(hn|hacker\s?news|ycombinator)\b/, "b-ycombinator", "#FF6600"],
+  [/\b(cli-)?(bili|bilibili)\b|b站/, "b-bilibili", "#00A1D6"],
+  [/\b(cli-)?(douyin|tiktok|tiktok_shop)\b|抖音/, "b-tiktok-color", "#09090b"],
+  [/\b(cli-)?(yt|youtube)\b/, "b-youtube", "#FF0000"],
+  [/\b(cli-)?(ig|instagram)\b/, "b-instagram", "#E4405F"],
+  [/\b(cli-)?reddit\b/, "b-reddit", "#FF4500"],
+  [/\b(cli-)?linkedin\b/, "b-linkedin", "#0A66C2"],
+  [/\b(cli-)?(fb|facebook)\b/, "b-facebook", "#0866FF"],
+  [/\b(cli-)?discord\b/, "b-discord", "#5865F2"],
+  [/\b(cli-)?telegram\b/, "b-telegram", "#26A5E4"],
+  [/\b(cli-)?pinterest\b/, "b-pinterest", "#E60023"],
+  [/\b(cli-)?threads\b/, "b-threads", "#09090b"],
+  [/\bchatgpt\b|\bopenai\b/, "b-chatgpt", "#0d0d0d"],
+  [/\bclaude\b/, "b-claude", "#D97757"],
+  [/\bgemini\b/, "b-gemini-color", "#4285F4"],
+  [/\bgrok\b/, "b-grok", "#09090b"],
+  [/\bperplexity\b/, "b-perplexity", "#20808D"],
+  [/\bdeepseek\b/, "b-deepseek", "#4D6BFE"],
+  [/\b(cli-x|twitter)\b|^x$|^x\s*[·\-]/, "b-x", "#09090b"],
+  [/\bshopify\b/, "b-shopify", "#5E8E3E"],
+  [/\bshopee\b/, "b-shopee", "#EE4D2D"],
+  [/\btemu\b/, "b-temu", "#FB7701"],
+  [/\bebay\b/, "b-ebay", "#0064D2"],
+  [/\betsy\b/, "b-etsy", "#F1641E"],
+  [/\bwalmart\b/, "b-walmart", "#0071CE"],
+  [/\bgoogle\b|\bgmail\b/, "b-google", "#4285F4"],
+  [/\boutlook\b/, "b-outlook", "#0078D4"],
+  [/\bproton(mail)?\b/, "b-protonmail", "#6D4AFF"],
+  [/\byahoo\b/, "b-yahoo", "#6001D2"],
+];
+
+function matchBareBrandSpec(input) {
+  const candidates = [];
+  if (typeof input === "string") {
+    candidates.push(input);
+  } else if (input && typeof input === "object") {
+    if (input.name) candidates.push(String(input.name));
+    if (Array.isArray(input.social_platforms)) candidates.push(...input.social_platforms.map(String));
+    if (input.social_platform) candidates.push(...String(input.social_platform).split(","));
+  }
+  for (const raw of candidates) {
+    const s = String(raw || "").trim();
+    if (!s) continue;
+    const low = s.toLowerCase();
+    for (const [re, sym, color] of BARE_BRAND_RULES) {
+      if (re.test(low)) return { kind: "brand", sym, color };
+    }
+    if (/数据采集|采集|scraper|crawler|collect|^cli[-_\s]/i.test(s)) {
+      return { kind: "cli" };
     }
   }
-  if (/数据采集|采集|scraper|crawler|collect|^cli[-_\s]/i.test(name)) {
-    return `<span class="profile-row-ico is-sys" style="color:#27272a" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10.5 13 7 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg></span>`;
+  return null;
+}
+
+window.bareBrandMarkHtml = function bareBrandMarkHtml(input, cls = "mem-row-ico is-bare", fallbackNeutral = true) {
+  const hit = matchBareBrandSpec(input);
+  if (hit?.kind === "brand") {
+    return `<span class="${cls}" style="color:${hit.color}" aria-hidden="true"><svg class="brand-ico"><use href="#${hit.sym}"/></svg></span>`;
   }
-  return "";
+  if (hit?.kind === "cli") {
+    return `<span class="${cls}" style="color:#27272a" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10.5 13 7 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg></span>`;
+  }
+  if (!fallbackNeutral) return "";
+  return `<span class="${cls} is-neutral-bare" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 9h19"/><path d="M6 6.5h.01M9 6.5h.01"/></svg></span>`;
+};
+
+function profileRowIconHtml(p) {
+  return window.bareBrandMarkHtml(p, "profile-row-ico", false);
 }
 
 function lastOpenedHtml(value) {

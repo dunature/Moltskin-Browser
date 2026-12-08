@@ -214,16 +214,12 @@
     }
   };
 
-  function resolveMemRowBrand(profileId, winName) {
+  function renderMemRowIconHtml(profileId, winName) {
     const prof = (state.profiles || []).find((p) => p.id === profileId);
-    const plats = prof ? parseProfilePlatforms(prof) : [];
-    if (plats.length && SOCIAL_META[plats[0]]) return SOCIAL_META[plats[0]];
-    const low = String(winName || "").toLowerCase();
-    for (const [k, meta] of Object.entries(SOCIAL_META)) {
-      if (k === "custom") continue;
-      if (low.includes(meta.label.toLowerCase()) || low.includes(k)) return meta;
+    if (typeof window.bareBrandMarkHtml === "function") {
+      return window.bareBrandMarkHtml(prof || String(winName || ""), "mem-row-ico is-bare", true);
     }
-    return SOCIAL_META.custom;
+    return "";
   }
 
   function syncMemPolicyStatusUi(markDirty = false) {
@@ -296,14 +292,13 @@
 
     $("memResidentList").innerHTML = data.resident_windows.length
       ? data.resident_windows.map((w) => {
-          const brand = resolveMemRowBrand(w.profile_id, w.name);
           const idleLabel = w.idle_seconds < 60 ? `${w.idle_seconds}s` : `${Math.floor(w.idle_seconds / 60)}m`;
           const badge = w.protected_reason
             ? `<span class="ops-badge accent">${esc(w.protected_reason)}</span>`
             : `<span class="ops-badge">闲置 ${esc(idleLabel)}</span>`;
           const seq = profileSeq(w.profile_id);
           return `<div class="mini-row">
-            ${brand === SOCIAL_META.custom ? `<span class="mem-row-ico is-neutral"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 9h19"/><path d="M6 6.5h.01M9 6.5h.01"/></svg></span>` : `<span class="mem-row-ico" style="background:${brand.color}">${brandIcon(brand.icon)}</span>`}
+            ${renderMemRowIconHtml(w.profile_id, w.name)}
             <div class="grow">
               <div class="nm-line">
                 ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
@@ -327,14 +322,13 @@
 
     $("memHibernatedList").innerHTML = data.hibernated_windows.length
       ? data.hibernated_windows.map((h) => {
-          const brand = resolveMemRowBrand(h.profile_id, h.name);
           const tabPreview = (h.tabs || []).map((t) => t.title || t.url).filter(Boolean).slice(0, 2).join(" · ");
           const tabSub = h.tabs_count > 0
             ? `<div class="sub">${h.tabs_count} 个标签页${tabPreview ? ` · ${esc(tabPreview)}` : ""}</div>`
             : "";
           const seq = profileSeq(h.profile_id);
           return `<div class="mini-row">
-            ${brand === SOCIAL_META.custom ? `<span class="mem-row-ico is-neutral"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 9h19"/><path d="M6 6.5h.01M9 6.5h.01"/></svg></span>` : `<span class="mem-row-ico" style="background:${brand.color}">${brandIcon(brand.icon)}</span>`}
+            ${renderMemRowIconHtml(h.profile_id, h.name)}
             <div class="grow">
               <div class="nm-line">
                 ${seq ? `<span class="home-seq">#${seq}</span>` : ""}
@@ -1163,11 +1157,13 @@
     const playbooks = warmupDash.playbooks || [];
     if ($("wmpTemplatesGrid")) {
       const cardsHtml = playbooks.map((tpl) => {
-        const m = warmupMetaFor(tpl.icon, tpl.platform);
         const isCustom = Boolean(tpl.custom);
+        const icoHtml = typeof window.bareBrandMarkHtml === "function"
+          ? window.bareBrandMarkHtml(tpl.icon || tpl.platform || tpl.label, "wmp-tpl-ico is-bare", true)
+          : "";
         return `<div class="wmp-tpl-card">
           <div class="wmp-tpl-top">
-            <span class="wmp-tpl-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+            ${icoHtml}
             <span class="wmp-tpl-name">${esc(tpl.label)}</span>
             ${isCustom ? `<span class="wmp-tpl-actions"><span class="ops-badge accent">自定义</span><button class="wmp-tpl-icon-btn" type="button" data-edit-tpl="${esc(tpl.key)}" title="编辑模版" aria-label="编辑模版">${icon("edit")}</button><button class="wmp-tpl-icon-btn danger" type="button" data-del-tpl="${esc(tpl.key)}" title="删除模版" aria-label="删除模版">${icon("trash")}</button></span>` : ""}
           </div>
@@ -1201,7 +1197,9 @@
       $("wmpPlansRows").innerHTML = plans.length
         ? plans.map((w) => {
             const pct = Math.min(100, Math.round((w.current_day / Math.max(1, w.total_days)) * 100));
-            const m = warmupMetaFor(w.template_icon, w.platform);
+            const icoHtml = typeof window.bareBrandMarkHtml === "function"
+              ? window.bareBrandMarkHtml(w.template_icon || w.platform, "wmp-inline-ico", true)
+              : "";
             return `<tr>
               <td style="width:22%">
                 <div style="font-weight:580;color:var(--text)">#${profileSeq(w.profile_id)} ${esc(w.profile_name)}</div>
@@ -1209,7 +1207,7 @@
               </td>
               <td style="width:27%">
                 <div style="display:flex;align-items:center;gap:6px;font-weight:550">
-                  <span class="social-opt-ico" style="background:${m.color}">${brandIcon(m.icon)}</span>
+                  ${icoHtml}
                   <span>${esc(w.template_label)}</span>
                 </div>
                 <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(w.niche_keywords || "推荐流自然浏览")} · ${w.daily_minutes} 分钟/次</div>
