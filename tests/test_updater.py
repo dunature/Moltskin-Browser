@@ -81,6 +81,8 @@ def test_update_check_and_status_endpoints(api, monkeypatch):
         )
 
     orig_client = httpx.Client
+    monkeypatch.setattr(updater.sys, "platform", "darwin")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "arm64")
     monkeypatch.setattr(
         updater.httpx,
         "Client",
@@ -127,6 +129,8 @@ def test_updater_falls_back_to_atom_and_expanded_assets_on_api_rate_limit(api, m
         return httpx.Response(404)
 
     orig_client = httpx.Client
+    monkeypatch.setattr(updater.sys, "platform", "darwin")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "arm64")
     monkeypatch.setattr(
         updater.httpx,
         "Client",
