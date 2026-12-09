@@ -215,13 +215,16 @@ function matchBareBrandSpec(input) {
   return null;
 }
 
+const _DARK_MONO_COLORS = new Set(["#000", "#000000", "#09090b", "#0f172a", "#111", "#111111", "#111827", "#18181b", "#1f2937", "#27272a"]);
+
 window.bareBrandMarkHtml = function bareBrandMarkHtml(input, cls = "mem-row-ico is-bare", fallbackNeutral = true) {
   const hit = matchBareBrandSpec(input);
   if (hit?.kind === "brand") {
-    return `<span class="${cls}" style="color:${hit.color}" aria-hidden="true"><svg class="brand-ico"><use href="#${hit.sym}"/></svg></span>`;
+    const monoCls = _DARK_MONO_COLORS.has(String(hit.color || "").trim().toLowerCase()) ? " is-dark-mono" : "";
+    return `<span class="${cls}${monoCls}" style="color:${hit.color}" aria-hidden="true"><svg class="brand-ico"><use href="#${hit.sym}"/></svg></span>`;
   }
   if (hit?.kind === "cli") {
-    return `<span class="${cls}" style="color:#27272a" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10.5 13 7 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg></span>`;
+    return `<span class="${cls} is-dark-mono" style="color:#27272a" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10.5 13 7 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg></span>`;
   }
   if (!fallbackNeutral) return "";
   return `<span class="${cls} is-neutral-bare" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 9h19"/><path d="M6 6.5h.01M9 6.5h.01"/></svg></span>`;

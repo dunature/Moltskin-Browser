@@ -32,7 +32,10 @@ def _ordered_profiles_with_seq() -> list[dict[str, Any]]:
             LEFT JOIN groups g ON g.id = p.group_id
             LEFT JOIN proxies px ON px.id = p.proxy_id
             LEFT JOIN agent_window_memories m ON m.profile_id = p.id
-            ORDER BY p.created_at ASC, p.id ASC
+            ORDER BY CASE WHEN COALESCE(p.sort_order, 0) > 0 THEN 0 ELSE 1 END ASC,
+                     COALESCE(p.sort_order, 0) ASC,
+                     p.created_at ASC,
+                     p.id ASC
             """
         ).fetchall()
     out: list[dict[str, Any]] = []

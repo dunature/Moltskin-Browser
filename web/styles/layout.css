@@ -251,6 +251,7 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
   width: 16px; height: 16px; flex: none; margin-right: 1px;
 }
 .profile-row-ico svg.brand-ico, .profile-row-ico svg.i { width: 15px; height: 15px; }
+:root[data-mode="dark"] .is-dark-mono { color: #e2e8f0 !important; }
 .aiw-plat-cnt {
   display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
   padding: 0 4.5px; border-radius: 999px; background: var(--panel-2); color: var(--muted);
