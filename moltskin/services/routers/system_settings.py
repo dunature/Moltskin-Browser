@@ -26,7 +26,13 @@ from platforms import current as host_platform
 from ..core import agent as side_agent
 from ..core import config, db, launcher
 from ..core.proxy_settings import chromium_proxy_server
-from ..core.security import get_token
+from ..core.security import (
+    VALID_SCOPES,
+    create_scoped_token,
+    get_token,
+    list_scoped_tokens,
+    revoke_scoped_token,
+)
 
 router = APIRouter()
 
@@ -684,3 +690,44 @@ def check_system_update(force: bool = False):
     _UPDATE_CACHE["ts"] = now_ts
     _UPDATE_CACHE["data"] = result
     return {"data": result}
+
+
+class ScopedTokenCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    scopes: list[str] = Field(min_length=1)
+    profile_ids: list[str] = Field(default_factory=list)
+    expires_in_seconds: int | None = Field(default=None, gt=0, le=31536000)
+
+
+@router.get("/api/v1/auth/tokens")
+def list_api_tokens():
+    """List issued scoped API tokens (admin-only; never exposes raw tokens)."""
+    return {
+        "data": {
+            "valid_scopes": sorted(VALID_SCOPES),
+            "tokens": list_scoped_tokens(),
+        }
+    }
+
+
+@router.post("/api/v1/auth/tokens", status_code=201)
+def create_api_token(payload: ScopedTokenCreate):
+    """Mint a short-lived / revocable scoped token with optional per-profile ACL."""
+    try:
+        item = create_scoped_token(
+            payload.name,
+            payload.scopes,
+            profile_ids=payload.profile_ids,
+            expires_in_seconds=payload.expires_in_seconds,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_TOKEN_REQUEST", "message": str(exc)}) from exc
+    return {"data": item}
+
+
+@router.delete("/api/v1/auth/tokens/{token_id}")
+def delete_api_token(token_id: str):
+    """Revoke an issued scoped API token immediately."""
+    if not revoke_scoped_token(token_id):
+        raise HTTPException(404, detail={"code": "TOKEN_NOT_FOUND", "message": "未找到对应 token"})
+    return {"data": {"id": token_id, "revoked": True}}

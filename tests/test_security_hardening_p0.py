@@ -165,3 +165,95 @@ def test_kernel_uninstall_fails_closed_on_db_error(data_dir, monkeypatch):
     monkeypatch.setattr(kernel_manager.chromium_native, "build_catalog", lambda: ([], "159.0.8154.59", None))
     with pytest.raises(kernel_manager.KernelError, match="无法确认内核占用状态"):
         kernel_manager.uninstall_kernel("158.0.8127.88")
+
+
+def test_scoped_tokens_per_profile_acl_expiry_and_revocation(data_dir):
+    from moltskin.services.core import security
+
+    db.init_db()
+    client = TestClient(main.app)
+    master_headers = {"Authorization": f"Bearer {security.get_token()}"}
+
+    # Seed two profiles
+    now = db.now()
+    with db.session() as conn:
+        for pid, name in (("pf_allowed", "Allowed Win"), ("pf_other", "Restricted Win")):
+            conn.execute(
+                "INSERT INTO profiles(id, name, engine, user_data_dir, created_at, updated_at) "
+                "VALUES (?, ?, 'chromium', ?, ?, ?)",
+                (pid, name, pid, now, now),
+            )
+
+    # 1. Mint a read-only token via admin endpoint
+    r = client.post(
+        "/api/v1/auth/tokens",
+        headers=master_headers,
+        json={"name": "ro-agent", "scopes": ["read-only"]},
+    )
+    assert r.status_code == 201
+    ro_data = r.json()["data"]
+    ro_tok = ro_data["token"]
+    assert ro_tok.startswith("msk_")
+    ro_headers = {"Authorization": f"Bearer {ro_tok}"}
+
+    # List tokens must NOT expose raw token
+    r_list = client.get("/api/v1/auth/tokens", headers=master_headers)
+    assert r_list.status_code == 200
+    assert all("token" not in t for t in r_list.json()["data"]["tokens"])
+
+    # Read-only token can read profiles, cannot mutate, cannot read vault/cookies, cannot manage tokens
+    assert client.get("/api/v1/profiles", headers=ro_headers).status_code == 200
+    assert client.post("/api/v1/profiles", headers=ro_headers, json={"name": "x"}).status_code == 403
+    assert client.get("/api/v1/vault/items", headers=ro_headers).status_code == 403
+    assert client.get("/api/v1/profiles/pf_allowed/cookies", headers=ro_headers).status_code == 403
+    assert client.get("/api/v1/auth/tokens", headers=ro_headers).status_code == 403
+
+    # 2. Mint a browser-control token scoped to pf_allowed only (Per-Profile ACL)
+    r2 = client.post(
+        "/api/v1/auth/tokens",
+        headers=master_headers,
+        json={"name": "pf1-agent", "scopes": ["browser-control"], "profile_ids": ["pf_allowed"]},
+    )
+    assert r2.status_code == 201
+    acl_tok = r2.json()["data"]["token"]
+    acl_headers = {"Authorization": f"Bearer {acl_tok}"}
+
+    # Listing profiles only returns pf_allowed
+    listed = client.get("/api/v1/profiles", headers=acl_headers)
+    assert listed.status_code == 200
+    listed_ids = [p["id"] for p in listed.json()["data"]["items"]]
+    assert listed_ids == ["pf_allowed"]
+
+    # Direct access: allowed profile passes, other profile blocked with PROFILE_ACL_DENIED
+    assert client.get("/api/v1/profiles/pf_allowed", headers=acl_headers).status_code == 200
+    deny_other = client.get("/api/v1/profiles/pf_other", headers=acl_headers)
+    assert deny_other.status_code == 403
+    assert deny_other.json()["error"]["code"] == "PROFILE_ACL_DENIED"
+
+    # High-privilege capabilities remain blocked without explicit scopes
+    deny_eval = client.post("/api/v1/profiles/pf_allowed/page/evaluate", headers=acl_headers, json={"expression": "1"})
+    assert deny_eval.status_code == 403
+    assert deny_eval.json()["error"]["required_scope"] == "evaluate"
+
+    deny_cookie = client.get("/api/v1/profiles/pf_allowed/cookies", headers=acl_headers)
+    assert deny_cookie.status_code == 403
+    assert deny_cookie.json()["error"]["required_scope"] == "cookies"
+
+    deny_upd = client.post("/api/v1/system/update/install", headers=acl_headers)
+    assert deny_upd.status_code == 403
+    assert deny_upd.json()["error"]["required_scope"] == "update"
+
+    # 3. Revocation immediately blocks the token with 401 TOKEN_REVOKED
+    rev = client.delete(f"/api/v1/auth/tokens/{ro_data['id']}", headers=master_headers)
+    assert rev.status_code == 200
+    after_rev = client.get("/api/v1/profiles", headers=ro_headers)
+    assert after_rev.status_code == 401
+    assert after_rev.json()["error"]["code"] == "TOKEN_REVOKED"
+
+    # 4. Expired token returns 401 TOKEN_EXPIRED
+    exp_item = security.create_scoped_token("expired-agent", ["read-only"], expires_in_seconds=60)
+    with db.session() as conn:
+        conn.execute("UPDATE api_tokens SET expires_at = '2020-01-01T00:00:00Z' WHERE id = ?", (exp_item["id"],))
+    after_exp = client.get("/api/v1/profiles", headers={"Authorization": f"Bearer {exp_item['token']}"})
+    assert after_exp.status_code == 401
+    assert after_exp.json()["error"]["code"] == "TOKEN_EXPIRED"

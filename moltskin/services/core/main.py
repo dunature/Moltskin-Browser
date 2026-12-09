@@ -58,9 +58,11 @@ from . import (
 from .proxy_settings import chromium_proxy_server
 from .secret_store import encrypt
 from .security import (
+    authorize_api_request,
     get_token,
     is_allowed_host,
     is_allowed_origin,
+    resolve_bearer_token,
     verify_token_constant_time,
     workbench_signature,
 )
@@ -719,11 +721,9 @@ async def auth_middleware(request: Request, call_next):
         wh_key = request.query_params.get("key", "") or request.headers.get("x-webhook-key", "")
         is_sms_webhook = sms_otp.verify_webhook_secret_value(wh_key)
 
-    has_valid_auth = (
-        verify_token_constant_time(auth, f"Bearer {expected_tok}")
-        or verify_token_constant_time(query_tok, expected_tok)
-        or is_sms_webhook
-    )
+    has_query_auth = verify_token_constant_time(query_tok, expected_tok)
+    auth_ctx, auth_err = resolve_bearer_token(auth)
+    has_valid_auth = (auth_ctx is not None) or has_query_auth or is_sms_webhook
 
     # 1. Anti-DNS-Rebinding Host header validation
     host_header = request.headers.get("host", "")
@@ -741,13 +741,32 @@ async def auth_middleware(request: Request, call_next):
             content={"error": {"code": "ORIGIN_NOT_ALLOWED", "message": "禁止跨站 Origin 访问本地服务"}},
         )
 
-    # 3. Constant-time Bearer token gate for /api/v1/*
+    # 3. Constant-time Bearer token & scoped ACL gate for /api/v1/*
     if path.startswith("/api/v1") and path != "/api/v1/health":
         if not has_valid_auth:
+            err_code = auth_err or "UNAUTHORIZED"
+            err_msg = {
+                "TOKEN_EXPIRED": "token 已过期，请重新签发",
+                "TOKEN_REVOKED": "token 已被撤销",
+            }.get(err_code, "token 无效")
             return JSONResponse(
                 status_code=401,
-                content={"error": {"code": "UNAUTHORIZED", "message": "token 无效"}},
+                content={"error": {"code": err_code, "message": err_msg}},
             )
+        if auth_ctx is not None:
+            request.state.auth = auth_ctx
+            allowed, deny_code, deny_msg, req_scope = authorize_api_request(auth_ctx, request.method, path)
+            if not allowed:
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "error": {
+                            "code": deny_code,
+                            "message": deny_msg,
+                            "required_scope": req_scope,
+                        }
+                    },
+                )
 
     # 4. Track external AI Agent ownership on /api/v1/profiles/{id}/...
     agent_hdr = request.headers.get("x-moltskin-agent", "").strip()
@@ -1120,13 +1139,18 @@ def font(name: str):
 
 
 @app.get("/api/v1/profiles")
-def list_profiles(q: str = "", status: str = "", group_id: str = "",
+def list_profiles(request: Request, q: str = "", status: str = "", group_id: str = "",
                   tag: str = "", opened: str = "", field: str = "all",
                   op: str = "contains", sort: str = "last_opened", order: str = "desc",
                   page: int = 1, page_size: int = 50):
     """环境列表：支持关键词 + 字段/运算符、分组、标签、打开状态、排序与分页。"""
     launcher.reap_stale()
     where, params = [], []
+
+    auth_ctx = getattr(request.state, "auth", None)
+    if auth_ctx is not None and not auth_ctx.is_master and "admin" not in auth_ctx.scopes and auth_ctx.profile_ids:
+        where.append("p.id IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(sorted(auth_ctx.profile_ids)))
 
     if q:
         like = f"%{q}%"

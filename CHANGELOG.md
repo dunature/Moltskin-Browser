@@ -1,18 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Security & Reliability Hardening
+
+- **细粒度 Scoped Token 与每环境（Per-Profile）ACL（`security.py` + `main.py` + `system_settings.py` + `mcp_server.py`）**：
+  - 新增 `GET/POST/DELETE /api/v1/auth/tokens`（仅主 token / `admin` scope 可调用），支持签发短期、可撤销、按能力划分（`read-only`、`browser-control`、`cookies`、`evaluate`、`vault`、`update`、`admin`）及按 `profile_ids` 限制环境范围的 `msk_*` 代理 token，并在 HTTP 中间件层强制校验。
+- **P0/P1 安全与可靠性加固（`main.py` + `backup.py` + `updater.py` + `kernel_manager.py` + `ws-scraper.js` + `proxy_checker.py`）**：
+  - `/fonts/{name}` 严格白名单与规范路径防穿越校验；
+  - 备份/恢复支持同机 OS 密钥（Keychain/DPAPI）无明文 `proxy.key` 恢复、便携口令加密主密钥，以及全量密文字段（`proxies`/`profiles`/`vault_items`/`settings`/`trashed_profiles`）统一迁移；
+  - 更新器改为严格 fail-closed SHA-256 校验（支持 `SHA256SUMS.txt`），macOS 应用替换增加签名校验与失败自动回滚；
+  - 修复采集截图按钮 401、内核卸载 DB 异常 fail-closed、发布脚本显式 HTTP 200 校验，以及 IP 检测启发式口径与未知值保留。
+
 ## 1.0.1 — 2026-12-08
 
 ### Added & Improved
 
-- **代理 IP 纯净度与家宽/机房检测打分（`proxy_checker.py` + `db.py` + `proxies.js`）**：
-  - 代理列表新增「IP 类型 / 纯净度」列，自动识别 **原生家宽 / 移动蜂窝 / 本土宽带 / 机房 IP**，结合 `hosting` / `proxy` / `mobile` 特征输出 **0–100 纯净度评分** 与 **真人使用为主 / 真人与代理混用 / 机器·爬虫高频段** 结论，并支持点击一键前往 Ping0 交叉核验。
+- **代理 IP 类型与纯净度启发式评估（`proxy_checker.py` + `db.py` + `proxies.js`）**：
+  - 代理列表新增「IP 类型 / 纯净度」列，自动识别 **原生家宽 / 移动蜂窝 / 本土宽带 / 机房 IP**，结合 `hosting` / `proxy` / `mobile` 特征输出 **0–100 启发式参考评分**，并支持点击一键前往 Ping0 交叉核验。
   - 顶部「系统网络」栏同步展示本机公网出口类型与评分；检测结果持久化至数据库。
 - **全模块统一补齐「AI 中控 ⌘J」入口（`agent.js` + 各工作台页面）**：
   - 在社媒运营、AI 防封稳定窗口、跨境电商、数据采集、销售与询盘各模块的创建按钮旁统一加入「AI 中控 ⌘J」触发按钮。
 
 ## 1.0.0 — 2026-12-08
 
-### First General Availability Release
+### Public Beta Milestone (v1.0.0)
 
 - **应用内免跳转自动升级与零限流 GitHub 兜底（`updater.py` + `web/js/settings.js`）**：
   - 左下角「检查更新」与设置页升级器完全统一：发现新版本后直接在应用内下载、校验 SHA-256 与 Apple Developer ID 签名、原子替换 `.app` 并自动重启刷新界面（100% 保留本地窗口与 Cookie）。

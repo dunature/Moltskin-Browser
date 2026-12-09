@@ -131,7 +131,7 @@ mcp = MCPServer(
     "moltskin",
     instructions=(
         "Moltskin manages isolated anti-detect browser environments built on patched Moltskin Chromium "
-        "(C++ patches 0001..0032). Every profile has its own OS process, user_data_dir, coherent hardware "
+        "(10 orthogonal C++ subsystem patches 0001..0010). Every profile has its own OS process, user_data_dir, coherent hardware "
         "fingerprint, and optional authenticated HTTP/HTTPS/SOCKS5 proxy bridge.\n"
         "Typical workflow:\n"
         "1. Discover or create an environment (`list_profiles`, `create_profile`), optionally binding a raw "
@@ -143,7 +143,10 @@ mcp = MCPServer(
         "`schedule_social_post`, `batch_schedule_social_posts`, `list_social_calendar`, `run_social_calendar_task`), "
         "which automatically attaches media to Studio upload inputs via stealth DOM.setFileInputFiles.\n"
         "4. `snapshot_page` runs in an isolated world (zero Runtime.enable) and redacts password values; "
-        "`screenshot_page` returns a native MCP Image block for visual inspection."
+        "`screenshot_page` returns a native MCP Image block for visual inspection.\n"
+        "5. Least-privilege auth: pass a scoped `MOLTSKIN_TOKEN` (`msk_...`, minted via POST /api/v1/auth/tokens "
+        "with scopes such as `read-only`, `browser-control`, `cookies`, `evaluate`, `vault`, `update` and optional "
+        "`profile_ids` ACL) instead of the master token whenever connecting untrusted or third-party agents."
     ),
 )
 
