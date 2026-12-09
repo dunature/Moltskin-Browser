@@ -14,7 +14,14 @@ import socket
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+_SCRIPT_DIR = Path(__file__).resolve().parent
+for _p in (str(ROOT), str(_SCRIPT_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 try:  # POSIX advisory locking
     import fcntl
@@ -28,8 +35,6 @@ else:
     import native
 
 from platforms import locks as file_locks
-
-ROOT = Path(__file__).resolve().parents[1]
 ACTIVATE_MANAGER = """
 ObjC.import('AppKit')
 ObjC.import('CoreGraphics')
@@ -532,15 +537,28 @@ def main() -> int:
             return 0
         open_manager(port, data)
         return 0
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        message = str(exc)
-        print(message, file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        message = str(exc) or exc.__class__.__name__
+        err_log_path = None
+        try:
+            err_dir = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data")).expanduser().resolve()
+            err_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            err_log_path = err_dir / "startup-error.log"
+            err_log_path.write_text(traceback.format_exc(), encoding="utf-8")
+        except OSError:
+            err_log_path = None
+        if sys.stderr is not None:
+            try:
+                print(message, file=sys.stderr)
+            except OSError:
+                pass
+        display_msg = f"{message}\n\nLog: {err_log_path}" if err_log_path else message
         if args.show_errors and sys.platform == "darwin":
             alert = 'on run argv\n display alert "Moltskin" message (item 1 of argv) as critical\nend run'
-            subprocess.run(["/usr/bin/osascript", "-e", alert, message], check=False)
+            subprocess.run(["/usr/bin/osascript", "-e", alert, display_msg], check=False)
         elif args.show_errors and sys.platform == "win32":
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, message, "Moltskin", 0x00000010)
+            ctypes.windll.user32.MessageBoxW(None, display_msg, "Moltskin", 0x00000010)
         return 1
 
 
