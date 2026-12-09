@@ -240,7 +240,20 @@ def _summarize_gate_chip(tool_name: str, args: dict[str, Any]) -> str:
         return "关闭窗口环境"
     if tool_name == "warmup_profile":
         return "Cookie 预热养号"
-    return tool_name
+    if tool_name == "run_browser_steps":
+        steps = args.get("steps") if isinstance(args.get("steps"), list) else []
+        return f"网页动作（{len(steps)} 步）" if steps else "执行网页动作"
+    if tool_name == "schedule_calendar_post":
+        return "写入发帖排期"
+    if tool_name == "manage_calendar_post":
+        return "调整发帖排期"
+    if tool_name == "create_recurring_schedule":
+        return "创建定时任务"
+    if tool_name == "read_verification_code":
+        return "读取验证码"
+    if tool_name == "get_profile_totp":
+        return "生成 2FA 动态码"
+    return "执行窗口操作"
 
 
 def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, dict[str, Any] | None]:
@@ -340,9 +353,24 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         return (f"创建定时任务 · {args.get('name', '')}", f"{args.get('action', '')} · {args.get('mode') or 'daily'} {args.get('time_of_day') or ''}".strip(), prof)
     if tool_name == "run_browser_steps":
         steps = args.get("steps") if isinstance(args.get("steps"), list) else []
-        acts = " → ".join(str(s.get("action") or "") for s in steps[:4] if isinstance(s, dict))
-        suffix = f" 等 {len(steps)} 步" if len(steps) > 4 else f"（{len(steps)} 步）"
-        return (f"批量执行网页动作 · {p_tag}", f"{acts}{suffix}", prof)
+        _act_names = {
+            "goto": "跳转",
+            "navigate": "跳转",
+            "click": "点击",
+            "fill": "输入",
+            "type": "输入",
+            "press": "按键",
+            "sleep": "等待",
+            "wait": "等待",
+            "scroll": "滚动",
+        }
+        acts = " → ".join(
+            _act_names.get(str(s.get("action") or "").lower(), str(s.get("action") or ""))
+            for s in steps[:4]
+            if isinstance(s, dict) and s.get("action")
+        )
+        suffix = f" 等 {len(steps)} 步" if len(steps) > 4 else (f"（{len(steps)} 步）" if steps else "")
+        return (f"执行网页动作 · {p_tag}", f"{acts}{suffix}", prof)
     return (tool_name, json.dumps(args, ensure_ascii=False)[:80], prof)
 
 

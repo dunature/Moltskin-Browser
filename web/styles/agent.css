@@ -725,8 +725,8 @@
   border-bottom-color: #e4e7ef;
   padding: 9px 12px;
 }
-.agent-confirm-card.publish .agent-card-body, .agent-confirm-card.gate-card .agent-card-body { padding: 10px 12px; gap: 9px; }
-.agent-confirm-card.publish .agent-card-foot, .agent-confirm-card.gate-card .agent-card-foot { background: #f8fafc; border-top-color: #e6e9f0; padding: 8px 12px; flex-wrap: wrap; }
+.agent-confirm-card.publish .agent-card-body, .agent-confirm-card.gate-card .agent-card-body { padding: 10px 12px; gap: 8px; }
+.agent-confirm-card.publish .agent-card-foot, .agent-confirm-card.gate-card .agent-card-foot { background: #f8fafc; border-top-color: #e6e9f0; padding: 8px 12px; flex-wrap: nowrap; }
 .agent-pill.publish-pill { background: #fff7ed; color: #c2410c; border-color: #fed7aa; font-weight: 600; }
 .agent-pill.publish-pill .i { width: 11px; height: 11px; stroke-width: 2; }
 .agent-gate-list {
