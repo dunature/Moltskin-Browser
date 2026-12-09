@@ -1,16 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-09
 
-### Security & Reliability Hardening
+### Security, Reliability & Cross-Platform Hardening
 
 - **细粒度 Scoped Token 与每环境（Per-Profile）ACL（`security.py` + `main.py` + `system_settings.py` + `mcp_server.py`）**：
   - 新增 `GET/POST/DELETE /api/v1/auth/tokens`（仅主 token / `admin` scope 可调用），支持签发短期、可撤销、按能力划分（`read-only`、`browser-control`、`cookies`、`evaluate`、`vault`、`update`、`admin`）及按 `profile_ids` 限制环境范围的 `msk_*` 代理 token，并在 HTTP 中间件层强制校验。
 - **P0/P1 安全与可靠性加固（`main.py` + `backup.py` + `updater.py` + `kernel_manager.py` + `ws-scraper.js` + `proxy_checker.py`）**：
   - `/fonts/{name}` 严格白名单与规范路径防穿越校验；
   - 备份/恢复支持同机 OS 密钥（Keychain/DPAPI）无明文 `proxy.key` 恢复、便携口令加密主密钥，以及全量密文字段（`proxies`/`profiles`/`vault_items`/`settings`/`trashed_profiles`）统一迁移；
-  - 更新器改为严格 fail-closed SHA-256 校验（支持 `SHA256SUMS.txt`），macOS 应用替换增加签名校验与失败自动回滚；
+  - 更新器改为严格 fail-closed SHA-256 校验（支持 Windows `SHA256SUMS.txt`），macOS 应用替换增加签名校验与失败自动回滚；
   - 修复采集截图按钮 401、内核卸载 DB 异常 fail-closed、发布脚本显式 HTTP 200 校验，以及 IP 检测启发式口径与未知值保留。
+- **右侧 AI 中控全功能接入与拖拽发帖（`agent_tools.py` + `agent.js`）**：
+  - 支持直接拖拽/上传图片与视频到右侧对话窗并自动排期到定时发帖日历，新增日历排期管理、接码读取、代理纯净度检测、AI 窗口管理、定时任务等 7 个内置工具。
+- **Windows 与体验修复（`open_panel.py` + `layout.css` + `profiles.js`）**：
+  - 修复 Windows HiDPI 缩放下主面板右侧裁切与根滚动条错位问题；
+  - 加固 Windows `open_panel.py` 顶层 `sys.path` 与 `pythonw.exe` 报错弹窗/日志写入（`data/startup-error.log`）；
+  - 彻底关闭控制面板 Chromium 自带「保存密码」提示弹窗，并支持新建窗口留空名称自动随机生成。
 
 ## 1.0.1 — 2026-12-08
 
