@@ -36,7 +36,7 @@ function preferredView() {
   return saved === "grid" || saved === "table" ? saved : (phoneLayout.matches ? "grid" : "table");
 }
 
-/* 所属模块：窗口属于哪个业务模块（创建窗口时必选）；各模块页面只显示属于自己的窗口 */
+/* 所属模块：窗口属于哪个业务模块（可选，支持多选）；各模块页面只显示属于自己的窗口 */
 const MODULES = [
   { key: "social", label: "社媒运营", hint: "社媒账号窗口、发帖与养号" },
   { key: "ai_web", label: "AI 网页", hint: "Claude / ChatGPT / Gemini 稳定窗口" },

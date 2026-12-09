@@ -1874,11 +1874,6 @@ $("confirmProfile").onclick = async () => {
   }
   if (Array.from(name).length > 120) return reportNameError("窗口名称最多 120 个字符");
   const selectedModules = readModuleCheckboxes("fModule");
-  if (!state.editingId && !selectedModules.length) {
-    toast("请至少选择 1 个所属模块", true);
-    $("fModule")?.querySelector('input[type="checkbox"]')?.focus();
-    return;
-  }
   if (!validateProxyChoice("f") || !validatePrivacyChoices("f") || !updatePlatformPreviewActions("f", true) || !validateUserAgent("f", true)) return;
   flushActiveSocialCredDraft();
   const selPlats = getSelectedSocialPlatformList();
@@ -2053,11 +2048,6 @@ function fillBatchSelects() {
 }
 $("confirmBatch").onclick = async () => {
   const batchModules = readModuleCheckboxes("bModule");
-  if (!batchModules.length) {
-    toast("请至少选择 1 个所属模块", true);
-    $("bModule")?.querySelector('input[type="checkbox"]')?.focus();
-    return;
-  }
   if (!validateProxyChoice("b") || !validatePrivacyChoices("b") || !updatePlatformPreviewActions("b", true) || !validateUserAgent("b", true)) return;
   const count = Math.max(1, Math.min(200, Number($("bCount").value) || 1));
   const prefix = $("bPrefix").value.trim() || "环境";
@@ -2350,16 +2340,12 @@ async function openModulePicker(ids) {
   });
   if (!res) return;
   const chosen = Array.isArray(res.values) ? res.values : [];
-  if (!chosen.length) {
-    toast("请至少勾选 1 个所属模块", true);
-    return;
-  }
   try {
     await api("/profiles/batch", {
       method: "POST",
       body: JSON.stringify({ action: "module", ids, modules: chosen, module: chosen.join(",") }),
     });
-    toast(`已设为「${moduleLabelsText(chosen)}」`);
+    toast(chosen.length ? `已设为「${moduleLabelsText(chosen)}」` : "已清除所属模块");
     await refresh({ silent: true });
   } catch (err) { toast(err.message, true); }
 }

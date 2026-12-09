@@ -247,11 +247,12 @@ def test_module_ui_wiring_in_static_assets():
 
     html = render_index_html()
     assert 'id="fModule"' in html and 'id="bModule"' in html and 'id="fGroup"' not in html
+    assert 'id="fModuleLabel">所属模块（支持多选）</label>' in html
     assert 'id="chooseMulti"' in html
     assert 'id="page-groups"' not in html and 'href="#/groups"' not in html
     js = (config.WEB_DIR / "js" / "profiles.js").read_text(encoding="utf-8")
     core_js = (config.WEB_DIR / "js" / "core.js").read_text(encoding="utf-8")
-    assert "请至少选择 1 个所属模块" in js and "profileModulesOf" in core_js and "defaultNewWindowModule" in core_js
+    assert "请至少选择 1 个所属模块" not in js and "profileModulesOf" in core_js and "defaultNewWindowModule" in core_js
 
 
 def test_default_email_window_seed_creates_credential_free_bindable_gmail(api):

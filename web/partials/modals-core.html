@@ -20,9 +20,9 @@
           <summary><strong>基本信息</strong><span class="editor-summary" id="fBasicSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
           <div class="editor-fields">
             <div class="field full"><label for="fName">窗口名称</label><input class="input" id="fName" aria-describedby="fNameError" placeholder="例如：店铺-菲律宾-01" data-initial-focus><span id="fNameError" class="hint field-error" hidden></span></div>
-            <div class="field full"><label id="fModuleLabel">所属模块（支持多选） <span class="required-mark" aria-hidden="true">*</span></label>
+            <div class="field full"><label id="fModuleLabel">所属模块（支持多选）</label>
               <div class="module-check-grid" id="fModule" role="group" aria-labelledby="fModuleLabel" aria-describedby="fModuleHint"></div>
-              <span class="hint" id="fModuleHint">决定这个窗口出现在哪些模块里，可多选，新建时至少选 1 个</span>
+              <span class="hint" id="fModuleHint">决定这个窗口出现在哪些模块里，支持多选，留空仅保留在基础环境</span>
             </div>
             <div class="field"><label for="fBadgeText">地址栏与图标短标签</label><input class="input" id="fBadgeText" maxlength="24" placeholder="留空自动使用窗口简称"></div>
             <div class="field"><label for="fBadgeColor">标识样式</label>
@@ -383,7 +383,7 @@
       <div class="field"><label for="bHeadless">启动方式</label>
         <select class="select" id="bHeadless"><option value="0">有头（显示窗口）</option><option value="1">无头（后台）</option></select>
       </div>
-      <div class="field full"><label id="bModuleLabel">所属模块（支持多选） <span class="required-mark" aria-hidden="true">*</span></label>
+      <div class="field full"><label id="bModuleLabel">所属模块（支持多选）</label>
         <div class="module-check-grid" id="bModule" role="group" aria-labelledby="bModuleLabel"></div>
       </div>
       <div class="field"><label for="bProxy">窗口代理</label><select class="select" id="bProxy" aria-describedby="bProxyHint"><option value="">不使用代理</option></select><span class="hint" id="bProxyHint"></span></div>
