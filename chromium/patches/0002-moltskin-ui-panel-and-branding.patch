@@ -1,10 +1,3 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Moltskin Rebase Bot <rebase-bot@moltskin.local>
-Date: Fri, 4 Dec 2026 13:06:00 +0800
-Subject: [PATCH] Moltskin browser UI, workbench toolbar, panel shortcut & macOS branding
-
-Rebased to Chromium 159.0.8154.59 (feb46ee808abee961e9321277b70b55697d3f8ad).
----
 diff --git a/chrome/browser/taskbar/taskbar_decorator_win.cc b/chrome/browser/taskbar/taskbar_decorator_win.cc
 index 75904415b2..0a1dd3a410 100644
 --- a/chrome/browser/taskbar/taskbar_decorator_win.cc
@@ -85,7 +78,7 @@ index 75904415b2..0a1dd3a410 100644
        // Browser process and profile manager may be null in tests.
        (g_browser_process && g_browser_process->profile_manager() &&
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 5e507eb268..c193c565cc 100644
+index 5e507eb268..42cd611732 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -6,9 +6,11 @@
@@ -100,7 +93,7 @@ index 5e507eb268..c193c565cc 100644
  #include "build/branding_buildflags.h"
  #include "chrome/app/chrome_command_ids.h"
  #include "chrome/browser/browser_features.h"
-@@ -616,6 +618,117 @@
+@@ -616,6 +618,123 @@
                        const std::u16string& product_name,
                        bool is_pwa,
                        bool is_rtl) {
@@ -164,37 +157,43 @@ index 5e507eb268..c193c565cc 100644
 +                            fromRect:NSZeroRect
 +                           operation:NSCompositingOperationSourceOver
 +                            fraction:1.0];
-+               NSRect pill_rect = NSMakeRect(16, 20, 480, 174);
++               NSRect pill_rect = NSMakeRect(10, 18, 492, 196);
 +               NSBezierPath* pill_path =
 +                   [NSBezierPath bezierPathWithRoundedRect:pill_rect
-+                                                   xRadius:87
-+                                                   yRadius:87];
++                                                   xRadius:98
++                                                   yRadius:98];
 +               [NSGraphicsContext saveGraphicsState];
 +               NSShadow* shadow = [[NSShadow alloc] init];
 +               shadow.shadowOffset = NSMakeSize(0, -6);
 +               shadow.shadowBlurRadius = 14;
-+               shadow.shadowColor = [NSColor colorWithWhite:0.0 alpha:0.42];
++               shadow.shadowColor = [NSColor colorWithWhite:0.0 alpha:0.48];
 +               [shadow set];
 +               [pill_fill setFill];
 +               [pill_path fill];
 +               [NSGraphicsContext restoreGraphicsState];
 +
-+               [[NSColor colorWithWhite:1.0 alpha:0.22] setStroke];
-+               pill_path.lineWidth = 3.0;
++               [[NSColor colorWithWhite:1.0 alpha:0.28] setStroke];
++               pill_path.lineWidth = 4.0;
 +               [pill_path stroke];
 +
-+               CGFloat font_pt = 114.0;
++               NSShadow* txt_shadow = [[NSShadow alloc] init];
++               txt_shadow.shadowOffset = NSMakeSize(0, -2);
++               txt_shadow.shadowBlurRadius = 4;
++               txt_shadow.shadowColor = [NSColor colorWithWhite:0.0 alpha:0.45];
++
++               CGFloat font_pt = 128.0;
 +               NSDictionary* attrs = nil;
 +               NSSize txt_sz = NSZeroSize;
-+               while (font_pt >= 52.0) {
++               while (font_pt >= 54.0) {
 +                 NSFont* font = [NSFont systemFontOfSize:font_pt
-+                                                  weight:NSFontWeightBold];
++                                                  weight:NSFontWeightHeavy];
 +                 attrs = @{
 +                   NSFontAttributeName : font,
 +                   NSForegroundColorAttributeName : NSColor.whiteColor,
++                   NSShadowAttributeName : txt_shadow,
 +                 };
 +                 txt_sz = [badge_ns sizeWithAttributes:attrs];
-+                 if (txt_sz.width <= 436.0 && txt_sz.height <= 148.0) {
++                 if (txt_sz.width <= 454.0 && txt_sz.height <= 168.0) {
 +                   break;
 +                 }
 +                 font_pt -= 6.0;
@@ -218,7 +217,7 @@ index 5e507eb268..c193c565cc 100644
    AcceleratorsCocoa::CreateForPWA(is_pwa);
  
    NSMenu* main_menu = [[NSMenu alloc] initWithTitle:@""];
-@@ -631,7 +744,8 @@
+@@ -631,7 +750,8 @@
             &BuildWindowMenu,
             &BuildHelpMenu,
         }) {
@@ -386,7 +385,7 @@ index 211453abc0..defd94d25a 100644
      "//chrome/browser/ui/tabs:tab_strip",
      "//chrome/browser/ui/tabs:tab_strip_model_observer",
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 92f0a46aa4..fb7f137f7e 100644
+index 92f0a46aa4..d1a795e350 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -20,6 +20,7 @@
@@ -410,7 +409,12 @@ index 92f0a46aa4..fb7f137f7e 100644
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/browser/ui/tabs/tab_strip_prefs.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
-@@ -154,6 +158,7 @@
+@@ -150,13 +154,16 @@
+ #include "ui/color/color_provider.h"
+ #include "ui/compositor/layer.h"
+ #include "ui/gfx/canvas.h"
++#include "ui/gfx/font_list.h"
+ #include "ui/gfx/geometry/insets.h"
  #include "ui/gfx/image/canvas_image_source.h"
  #include "ui/gfx/paint_vector_icon.h"
  #include "ui/gfx/scoped_canvas.h"
@@ -418,7 +422,11 @@ index 92f0a46aa4..fb7f137f7e 100644
  #include "ui/views/accessibility/view_accessibility.h"
  #include "ui/views/actions/action_view_controller.h"
  #include "ui/views/background.h"
-@@ -189,6 +194,139 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
++#include "ui/views/border.h"
+ #include "ui/views/cascading_property.h"
+ #include "ui/views/controls/button/label_button.h"
+ #include "ui/views/controls/separator.h"
+@@ -189,6 +196,208 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
  
  namespace {
  
@@ -553,12 +561,81 @@ index 92f0a46aa4..fb7f137f7e 100644
 +  }
 +  return SkColorSetRGB(0x1E, 0x6F, 0x63);
 +}
++
++class MoltskinProfileChipButton : public ToolbarButton {
++  METADATA_HEADER(MoltskinProfileChipButton, ToolbarButton)
++
++ public:
++  MoltskinProfileChipButton(PressedCallback callback,
++                            const std::u16string& text,
++                            std::optional<SkColor> pill_color,
++                            bool plain_text_only)
++      : ToolbarButton(std::move(callback)),
++        pill_color_(pill_color),
++        plain_text_only_(plain_text_only) {
++    SetElideBehavior(gfx::ELIDE_TAIL);
++    SetMaxSize(gfx::Size(176, 0));
++    if (plain_text_only_) {
++      SetInternalPadding(gfx::Insets::VH(2, 2));
++      SetLayoutInsets(gfx::Insets::TLBR(4, 8, 4, 2));
++    } else {
++      SetInternalPadding(gfx::Insets::VH(2, 3));
++      SetLayoutInsets(gfx::Insets::TLBR(4, 11, 4, 4));
++    }
++    label()->SetAutoColorReadabilityEnabled(false);
++    label()->SetFontList(label()->font_list().DeriveWithWeight(
++        gfx::Font::Weight::SEMIBOLD));
++    SetHighlight(text, pill_color_);
++  }
++
++ protected:
++  bool ShouldPaintBorder() const override { return !plain_text_only_; }
++
++  std::optional<SkColor> GetHighlightTextColor() const override {
++    if (!plain_text_only_ && pill_color_.has_value()) {
++      return SK_ColorWHITE;
++    }
++    if (const auto* cp = GetColorProvider()) {
++      return cp->GetColor(kColorToolbarButtonIcon);
++    }
++    return SK_ColorWHITE;
++  }
++
++  std::optional<SkColor> GetHighlightBorderColor() const override {
++    if (!plain_text_only_ && pill_color_.has_value()) {
++      return SkColorSetARGB(0x38, 0xFF, 0xFF, 0xFF);
++    }
++    return std::nullopt;
++  }
++
++  void UpdateColorsAndInsets() override {
++    ToolbarButton::UpdateColorsAndInsets();
++    if (plain_text_only_) {
++      SetBackground(nullptr);
++      if (const auto* cp = GetColorProvider()) {
++        label()->SetBackgroundColor(cp->GetColor(kColorToolbar));
++        SetEnabledTextColors(cp->GetColor(kColorToolbarButtonIcon));
++      }
++    } else if (pill_color_.has_value()) {
++      label()->SetAutoColorReadabilityEnabled(false);
++      label()->SetBackgroundColor(*pill_color_);
++      SetEnabledTextColors(SK_ColorWHITE);
++    }
++  }
++
++ private:
++  std::optional<SkColor> pill_color_;
++  bool plain_text_only_ = false;
++};
++
++BEGIN_METADATA(MoltskinProfileChipButton)
++END_METADATA
 +#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 +
  // Gets the display mode for a given browser.
  ToolbarView::DisplayMode GetDisplayMode(BrowserWindowInterface* browser) {
    // Checked in this order because even tabbed PWAs use the CUSTOM_TAB
-@@ -470,6 +608,32 @@ void ToolbarView::Init() {
+@@ -470,6 +679,31 @@ void ToolbarView::Init() {
          AddChildView(std::make_unique<SplitTabsToolbarButton>(browser_));
    }
  
@@ -573,14 +650,13 @@ index 92f0a46aa4..fb7f137f7e 100644
 +      }
 +      std::u16string label16 = base::UTF8ToUTF16(label_utf8);
 +      if (!label16.empty()) {
-+        auto* profile_chip = AddChildView(std::make_unique<ToolbarButton>(
-+            base::BindRepeating(&OpenMoltskinWorkbench, browser_)));
 +        bool plain_chip = false;
 +        std::optional<SkColor> chip_color = ParseMoltskinBadgeColor(
 +            GetMoltskinSwitchUTF8(cmd, "moltskin-badge-color"), &plain_chip);
-+        profile_chip->SetElideBehavior(gfx::ELIDE_TAIL);
-+        profile_chip->SetMaxSize(gfx::Size(164, 0));
-+        profile_chip->SetHighlight(label16, chip_color);
++        auto* profile_chip = AddChildView(
++            std::make_unique<MoltskinProfileChipButton>(
++                base::BindRepeating(&OpenMoltskinWorkbench, browser_),
++                label16, chip_color, plain_chip));
 +        profile_chip->SetTooltipText(label16);
 +        profile_chip->GetViewAccessibility().SetName(label16);
 +      }
@@ -591,7 +667,7 @@ index 92f0a46aa4..fb7f137f7e 100644
    if (location_bar_view) {
      location_bar_view_ = AddChildView(std::move(location_bar_view));
      location_bar_ = location_bar_view_;
-@@ -597,6 +761,14 @@ void ToolbarView::Init() {
+@@ -597,6 +831,14 @@ void ToolbarView::Init() {
      UpdateGlicButtonVisibility();
    }
  
