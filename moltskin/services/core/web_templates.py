@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 
+from moltskin import __version__
 from . import config
 
 _INCLUDE_RE = re.compile(r"<!--\s*@include\s+([A-Za-z0-9_./-]+)\s*-->")
@@ -35,4 +36,4 @@ def render_index_html(web_dir: Path | None = None) -> str:
 
         return _INCLUDE_RE.sub(_replace, text)
 
-    return _expand(raw)
+    return _expand(raw).replace("__MOLTSKIN_VERSION__", f"v{__version__}")
