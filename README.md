@@ -347,6 +347,25 @@ export MOLTSKIN_CHROMIUM_BINARY="/path/to/Moltskin Browser.app"
 
 ## Verification & Reproducible Acceptance
 
+### Independent One-Command Self-Verification (Zero Extra Dependencies)
+
+Don't trust screenshots — verify your own installed `Moltskin.app` / `Moltskin.exe` in ~60 seconds using only Python 3.10+ stdlib (no Playwright or `pip install` required):
+
+```bash
+# Auto-detect installed Moltskin Chromium, probe 31 C++ capabilities, run dual-profile
+# isolation + live Bot.SannySoft / CreepJS / BrowserScan + local API boundary checks,
+# and emit verify-report.md + verify-report.json + raw screenshots:
+python3 scripts/verify_moltskin.py
+
+# Fast ~10s offline-only verification (binary probe + dual-profile isolation + API boundary):
+python3 scripts/verify_moltskin.py --offline
+
+# Test live detectors through your own residential/ISP proxy:
+python3 scripts/verify_moltskin.py --proxy socks5://user:pass@host:port
+```
+
+### Developer CI & Native Acceptance Suite
+
 ```bash
 # Offline lint, byte-compile & unit tests (matches GitHub Actions CI):
 uv tool run ruff check --select E9,F chromium moltskin tests

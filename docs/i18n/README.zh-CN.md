@@ -347,6 +347,23 @@ export MOLTSKIN_CHROMIUM_BINARY="/path/to/Moltskin Browser.app"
 
 ## 离线测试与可复核原生验收
 
+### 一键独立公开验证脚本（零额外依赖，“你可以自己验”）
+
+无需轻信仓库截图，安装 `Moltskin.app` / `Moltskin.exe` 后，仅用 Python 3.10+ 标准库即可在 1 分钟内独立验证本机二进制、31 项 C++ 补丁、双窗口指纹/存储隔离、第三方检测站实时结果与本地 API 安全边界，并导出 `verify-report.md`、`verify-report.json` 与现场截图：
+
+```bash
+# 全量独立验证（自动发现本机已安装的 Moltskin Chromium，含 SannySoft / CreepJS / BrowserScan）：
+python3 scripts/verify_moltskin.py
+
+# 纯离线 10 秒快验（二进制与 31 项 C++ 探针 + 双窗口隔离 + 本地 API 安全边界）：
+python3 scripts/verify_moltskin.py --offline
+
+# 通过你自己的住宅/家宽代理实测外网检测站：
+python3 scripts/verify_moltskin.py --proxy socks5://user:pass@host:port
+```
+
+### 开发者 CI 与全量原生验收
+
 ```bash
 # 离线 Lint、字节码编译与回归测试（与 GitHub Actions CI 一致）：
 uv tool run ruff check --select E9,F chromium moltskin tests
