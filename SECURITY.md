@@ -28,3 +28,7 @@ Please report security issues privately to the maintainers before opening a publ
 - **Honest limitations**:
   - Live browser profile directories (`data/profiles/`) still contain active Chromium session state and cookies. Use OS full-disk encryption (FileVault / BitLocker / LUKS) and treat `data/` as sensitive.
   - Moltskin is a local-first tool and has not yet undergone an independent third-party security audit. Do not entrust high-value production accounts to it without performing your own review and backup drills.
+
+## Code Signing Policy
+
+See [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) for our macOS Developer ID notarization and Windows Authenticode (SignPath Foundation) code signing policies, team roles, and MFA requirements.
