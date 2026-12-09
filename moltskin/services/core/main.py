@@ -818,11 +818,23 @@ PANEL_CSP = (
 )
 
 
+def _is_loopback_client(request: Request) -> bool:
+    client_host = (request.client.host if request.client else "") or ""
+    if client_host in ("127.0.0.1", "::1", "localhost"):
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST") and client_host == "testclient":
+        return True
+    return False
+
+
 @app.get("/", response_class=HTMLResponse)
-def index():
+def index(request: Request):
     html = web_templates.render_index_html()
+    # Never auto-inject the master Bearer token into HTML served to non-loopback clients
+    # (prevents accidental credential exposure if someone overrides MOLTSKIN_HOST=0.0.0.0).
+    injected_token = get_token() if _is_loopback_client(request) else ""
     return HTMLResponse(
-        html.replace("__MOLTSKIN_TOKEN__", get_token()),
+        html.replace("__MOLTSKIN_TOKEN__", injected_token),
         headers={"Cache-Control": "no-store", "Content-Security-Policy": PANEL_CSP},
     )
 

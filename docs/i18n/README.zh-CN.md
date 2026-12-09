@@ -102,9 +102,9 @@
 
 > **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](../../chromium/README.md) · [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)。
 
-### 公开指纹检测平台实测报告（`2026-12-06` · Chromium `159.0.8154.59`）
+### 公开指纹检测站实测观测值（`2026-12-06` · macOS arm64 · Chromium `159.0.8154.59`）
 
-同宿主原生 GPU 画像 + 出口 IP 时区对齐（`Asia/Tokyo`）+ 开启 Canvas/Audio 微扰，完整指标与适用边界见 [docs/fingerprint-verification-report.md](../fingerprint-verification-report.md)：
+以下为特定日期、特定宿主硬件（macOS 同宿主画像 + 出口 IP 时区对齐 + Canvas/Audio 微扰）下的单次观测结果——**通过公开检测站不等同于保证通过商业 WAF 或行为风控**；建议直接运行 `python3 scripts/verify_moltskin.py` 在你的本机和代理上独立复核（完整说明见 [docs/fingerprint-verification-report.md](../fingerprint-verification-report.md)）：
 
 | BrowserScan — 真实度 `100%` · `Bot Detection: No` | CreepJS — `0% Headless` · `0% Stealth` · 主线程/Worker 一致 |
 | :---: | :---: |

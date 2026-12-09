@@ -102,9 +102,9 @@ Every profile launches in an isolated OS process with its own `user_data_dir`, b
 
 > **Host-OS Fidelity Note**: Same-host OS presets (`macOS` on macOS, `Windows` on Windows, `Linux` on Linux) are enabled by default and recommended whenever consistency matters, because GPU rasterization and font glyph metrics run on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL parameters, and CSS font visibility as a compatibility layer. Details: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
-### Live Public Detector Verification (`2026-12-06`, Chromium `159.0.8154.59`)
+### Observed Public Detector Snapshot (`2026-12-06`, macOS arm64, Chromium `159.0.8154.59`)
 
-Same-OS profile with IP-aligned timezone (`Asia/Tokyo`) + Canvas/Audio noise enabled — full metrics & scope notes in [docs/fingerprint-verification-report.md](docs/fingerprint-verification-report.md):
+Point-in-time observation on a same-OS macOS profile with IP-aligned timezone (`Asia/Tokyo`) + Canvas/Audio noise enabled — **passing public detector sites is not a guarantee against commercial WAFs or behavioral risk engines**; reproduce on your own machine and proxy via `python3 scripts/verify_moltskin.py` (full scope notes in [docs/fingerprint-verification-report.md](docs/fingerprint-verification-report.md)):
 
 | BrowserScan — `100%` Authenticity · `Bot Detection: No` | CreepJS — `0% Headless` · `0% Stealth` · `Worker Parity` |
 | :---: | :---: |

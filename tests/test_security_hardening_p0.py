@@ -257,3 +257,104 @@ def test_scoped_tokens_per_profile_acl_expiry_and_revocation(data_dir):
     after_exp = client.get("/api/v1/profiles", headers={"Authorization": f"Bearer {exp_item['token']}"})
     assert after_exp.status_code == 401
     assert after_exp.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+def test_every_api_route_has_valid_explicit_scope():
+    from moltskin.services.core import security
+
+    schema = main.app.openapi()
+    checked = 0
+    for path, methods in schema.get("paths", {}).items():
+        if not path.startswith("/api/v1/") or path == "/api/v1/health":
+            continue
+        sample_path = path.replace("{profile_id}", "pf_test123").replace("{id}", "pf_test123")
+        for method in sorted(methods.keys()):
+            m_upper = method.upper()
+            if m_upper not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+                continue
+            scope = security.required_scope_for_request(m_upper, sample_path)
+            assert scope in security.VALID_SCOPES, f"Invalid scope {scope!r} for {m_upper} {path}"
+            if "/vault" in sample_path or "/totp" in sample_path or "/credentials" in sample_path:
+                assert scope == "vault", f"Expected vault scope for {m_upper} {path}, got {scope}"
+            if "/cookies" in sample_path:
+                assert scope == "cookies", f"Expected cookies scope for {m_upper} {path}, got {scope}"
+            if "/page/evaluate" in sample_path:
+                assert scope == "evaluate", f"Expected evaluate scope for {m_upper} {path}, got {scope}"
+            if sample_path.startswith("/api/v1/auth/tokens") or sample_path.startswith("/api/v1/security/"):
+                assert scope == "admin", f"Expected admin scope for {m_upper} {path}, got {scope}"
+            checked += 1
+    assert checked >= 100
+
+
+def test_docker_default_host_and_non_loopback_token_guard():
+    dockerfile = (config.ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "MOLTSKIN_HOST=127.0.0.1" in dockerfile
+    assert "MOLTSKIN_HOST=0.0.0.0" not in dockerfile
+
+    class _FakeClient:
+        def __init__(self, host: str):
+            self.host = host
+
+    class _FakeReq:
+        def __init__(self, host: str):
+            self.client = _FakeClient(host)
+
+    assert main._is_loopback_client(_FakeReq("127.0.0.1")) is True
+    assert main._is_loopback_client(_FakeReq("::1")) is True
+    assert main._is_loopback_client(_FakeReq("192.168.1.50")) is False
+    assert main._is_loopback_client(_FakeReq("203.0.113.10")) is False
+
+
+def test_master_key_rotation_and_pre_migrate_backup(data_dir, monkeypatch):
+    from moltskin.services.core import security
+
+    monkeypatch.setenv("MOLTSKIN_KEY_BACKEND", "file")
+    db.init_db()
+    # Second init_db on existing DB must create pre-migrate backup
+    db.init_db()
+    assert config.DB_PATH.with_name(config.DB_PATH.name + ".pre-migrate.bak").is_file()
+
+    old_key = secret_store._master_key()
+    now = db.now()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO proxies(id, name, protocol, host, port, username, password, status, created_at, updated_at) "
+            "VALUES ('px_rot', 'Rot', 'http', '1.2.3.4', 8080, 'u', ?, 'ok', ?, ?)",
+            (secret_store.encrypt("rot_secret_1"), now, now),
+        )
+
+    client = TestClient(main.app)
+    master_headers = {"Authorization": f"Bearer {security.get_token()}"}
+    resp = client.post("/api/v1/security/rotate-key", headers=master_headers)
+    assert resp.status_code == 200
+    assert resp.json()["data"]["rotated"] is True
+
+    new_key = secret_store._master_key()
+    assert new_key != old_key
+    with db.session() as conn:
+        enc_pw = conn.execute("SELECT password FROM proxies WHERE id='px_rot'").fetchone()["password"]
+    assert secret_store.decrypt(enc_pw, new_key) == "rot_secret_1"
+    with pytest.raises(ValueError):
+        secret_store.decrypt(enc_pw, old_key)
+
+
+def test_cloud_llm_pii_redaction_and_local_only_helper():
+    from moltskin.services.core import agent_tools
+
+    assert agent_tools.is_local_llm_url("http://127.0.0.1:11434/v1") is True
+    assert agent_tools.is_local_llm_url("http://localhost:1234/v1") is True
+    assert agent_tools.is_local_llm_url("https://api.deepseek.com") is False
+
+    sample = {
+        "url": "https://shop.example.com/order",
+        "text": "Contact alice@example.com or +1 415-555-0199, card 4111-1111-1111-1111, key sk-abcdef1234567890",
+        "elements": [{"ref": "@1", "text": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"}],
+    }
+    redacted = agent_tools.redact_pii_for_cloud_llm(sample)
+    assert redacted["url"] == "https://shop.example.com/order"
+    assert "alice@example.com" not in redacted["text"]
+    assert "415-555-0199" not in redacted["text"]
+    assert "4111-1111-1111-1111" not in redacted["text"]
+    assert "sk-abcdef1234567890" not in redacted["text"]
+    assert "[REDACTED_EMAIL]" in redacted["text"]
+    assert "[REDACTED_SECRET]" in redacted["elements"][0]["text"]

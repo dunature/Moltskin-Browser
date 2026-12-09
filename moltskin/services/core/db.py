@@ -637,8 +637,34 @@ def session():
         conn.close()
 
 
+def _backup_db_before_migration() -> None:
+    """Create a safe pre-migration SQLite snapshot when an existing DB is opened."""
+    db_path = config.DB_PATH
+    if not db_path.is_file() or db_path.stat().st_size == 0:
+        return
+    bak_path = db_path.with_name(db_path.name + ".pre-migrate.bak")
+    tmp_path = db_path.with_name(db_path.name + ".pre-migrate.tmp")
+    try:
+        src = sqlite3.connect(db_path, timeout=5)
+        try:
+            dst = sqlite3.connect(tmp_path)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        tmp_path.replace(bak_path)
+    except OSError:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def init_db() -> None:
     config.ensure_dirs()
+    _backup_db_before_migration()
     with session() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)

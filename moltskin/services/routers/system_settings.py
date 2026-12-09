@@ -731,3 +731,15 @@ def delete_api_token(token_id: str):
     if not revoke_scoped_token(token_id):
         raise HTTPException(404, detail={"code": "TOKEN_NOT_FOUND", "message": "未找到对应 token"})
     return {"data": {"id": token_id, "revoked": True}}
+
+
+@router.post("/api/v1/security/rotate-key")
+def rotate_master_encryption_key():
+    """Rotate the Fernet master key and re-encrypt all stored database secrets (admin-only)."""
+    from ..core import secret_store
+
+    try:
+        result = secret_store.rotate_master_key()
+    except ValueError as exc:
+        raise HTTPException(409, detail={"code": "KEY_ROTATION_FAILED", "message": str(exc)}) from exc
+    return {"data": result}

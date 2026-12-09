@@ -20,6 +20,7 @@ from ctypes import wintypes
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -31,6 +32,7 @@ PREFIX = "enc:v1:"
 KEY_NAME = "proxy.key"
 KEYCHAIN_REF_NAME = "proxy.key.ref"
 DPAPI_NAME = "proxy.key.dpapi"
+LIBSECRET_REF_NAME = "proxy.key.libsecret"
 KEYCHAIN_SERVICE = "org.moltskin.master-key"
 DPAPI_PREFIX = "dpapi:v1:"
 
@@ -45,6 +47,10 @@ def keychain_ref_path() -> Path:
 
 def dpapi_key_path() -> Path:
     return config.DATA_DIR / DPAPI_NAME
+
+
+def libsecret_ref_path() -> Path:
+    return config.DATA_DIR / LIBSECRET_REF_NAME
 
 
 def _backend_preference() -> str:
@@ -145,12 +151,104 @@ def _win_dpapi_unprotect(ciphertext: bytes) -> bytes | None:
         return None
 
 
+def _linux_libsecret_read(account: str) -> bytes | None:
+    if not sys.platform.startswith("linux") or not shutil.which("secret-tool"):
+        return None
+    proc = subprocess.run(
+        ["secret-tool", "lookup", "service", KEYCHAIN_SERVICE, "account", account],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout.strip().encode("ascii")
+    return raw or None
+
+
+def _linux_libsecret_write(account: str, key: bytes) -> bool:
+    if not sys.platform.startswith("linux") or not shutil.which("secret-tool"):
+        return False
+    proc = subprocess.run(
+        ["secret-tool", "store", "--label", "Moltskin Master Key", "service", KEYCHAIN_SERVICE, "account", account],
+        input=key.decode("ascii"),
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
 def key_storage_mode() -> str:
     """Report which key protection backend is currently backing ``DATA_DIR``."""
     if keychain_ref_path().is_file():
         return "macos-keychain"
     if dpapi_key_path().is_file():
         return "windows-dpapi"
+    if libsecret_ref_path().is_file():
+        return "linux-libsecret"
+    return "file-0600"
+
+
+def _persist_master_key(key: bytes, *, prefer_existing_backend: bool = False) -> str:
+    """Persist ``key`` to the active OS keyring or 0600 file backend and return backend name."""
+    pref = _backend_preference()
+    plain_path = key_path()
+    ref_path = keychain_ref_path()
+    dpapi_path = dpapi_key_path()
+    ls_path = libsecret_ref_path()
+
+    allow_os = pref in {"os", "keychain", "dpapi", "libsecret"} or (
+        pref == "auto" and not _is_temp_dir(config.DATA_DIR)
+    )
+    if prefer_existing_backend:
+        if ref_path.is_file() and sys.platform == "darwin":
+            account = ref_path.read_text(encoding="ascii").strip().removeprefix("keychain:") or _keychain_account_for(config.DATA_DIR)
+            if _macos_keychain_write(account, key):
+                return "macos-keychain"
+        if dpapi_path.is_file() and sys.platform == "win32":
+            protected = _win_dpapi_protect(key)
+            if protected is not None:
+                dpapi_path.write_text(DPAPI_PREFIX + base64.b64encode(protected).decode("ascii") + "\n", encoding="ascii")
+                return "windows-dpapi"
+        if ls_path.is_file() and sys.platform.startswith("linux"):
+            account = ls_path.read_text(encoding="ascii").strip().removeprefix("libsecret:") or _keychain_account_for(config.DATA_DIR)
+            if _linux_libsecret_write(account, key):
+                return "linux-libsecret"
+
+    if allow_os and sys.platform == "darwin":
+        account = _keychain_account_for(config.DATA_DIR)
+        if _macos_keychain_write(account, key):
+            ref_path.write_text(f"keychain:{account}\n", encoding="ascii")
+            try:
+                ref_path.chmod(0o600)
+            except OSError:
+                pass
+            return "macos-keychain"
+
+    if allow_os and sys.platform == "win32":
+        protected = _win_dpapi_protect(key)
+        if protected is not None:
+            dpapi_path.write_text(DPAPI_PREFIX + base64.b64encode(protected).decode("ascii") + "\n", encoding="ascii")
+            return "windows-dpapi"
+
+    if allow_os and sys.platform.startswith("linux"):
+        account = _keychain_account_for(config.DATA_DIR)
+        if _linux_libsecret_write(account, key):
+            ls_path.write_text(f"libsecret:{account}\n", encoding="ascii")
+            try:
+                ls_path.chmod(0o600)
+            except OSError:
+                pass
+            return "linux-libsecret"
+
+    plain_path.write_bytes(key)
+    try:
+        plain_path.chmod(0o600)
+    except OSError:
+        pass
     return "file-0600"
 
 
@@ -160,6 +258,7 @@ def _master_key() -> bytes:
     plain_path = key_path()
     ref_path = keychain_ref_path()
     dpapi_path = dpapi_key_path()
+    ls_path = libsecret_ref_path()
 
     # 1. Existing OS-backed Keychain reference (macOS)
     if ref_path.is_file() and pref != "file":
@@ -178,40 +277,42 @@ def _master_key() -> bytes:
             if loaded:
                 return loaded.strip()
 
-    # 3. Existing legacy plaintext 0600 key file (backward-compatible)
+    # 3. Existing OS-backed libsecret reference (Linux desktop)
+    if ls_path.is_file() and pref != "file":
+        ref_text = ls_path.read_text(encoding="ascii").strip()
+        account = ref_text.removeprefix("libsecret:") or _keychain_account_for(config.DATA_DIR)
+        loaded = _linux_libsecret_read(account)
+        if loaded:
+            return loaded
+
+    # 4. Existing legacy plaintext 0600 key file (backward-compatible)
     if plain_path.is_file():
         key = plain_path.read_bytes().strip()
         if not key:
             raise ValueError("代理密钥文件为空")
         return key
 
-    # 4. Provision a new master key (prefer OS backend unless forced to file or temp dir in auto mode)
+    # 5. Provision a new master key
     key = Fernet.generate_key()
-    allow_os = pref in {"os", "keychain", "dpapi"} or (pref == "auto" and not _is_temp_dir(config.DATA_DIR))
-
-    if allow_os and sys.platform == "darwin":
-        account = _keychain_account_for(config.DATA_DIR)
-        if _macos_keychain_write(account, key):
-            ref_path.write_text(f"keychain:{account}\n", encoding="ascii")
-            try:
-                ref_path.chmod(0o600)
-            except OSError:
-                pass
-            return key
-
-    if allow_os and sys.platform == "win32":
-        protected = _win_dpapi_protect(key)
-        if protected is not None:
-            encoded = DPAPI_PREFIX + base64.b64encode(protected).decode("ascii") + "\n"
-            dpapi_path.write_text(encoded, encoding="ascii")
-            return key
-
-    plain_path.write_bytes(key)
-    try:
-        plain_path.chmod(0o600)
-    except OSError:
-        pass
+    _persist_master_key(key)
     return key
+
+
+def rotate_master_key() -> dict[str, object]:
+    """Generate a fresh Fernet master key and re-encrypt all database secrets atomically."""
+    from . import backup, db
+
+    old_key = _master_key()
+    new_key = Fernet.generate_key()
+    backend = _persist_master_key(new_key, prefer_existing_backend=True)
+    try:
+        if config.DB_PATH.is_file():
+            with db.session() as conn:
+                backup._migrate_all_secrets(conn, old_key)
+    except Exception:
+        _persist_master_key(old_key, prefer_existing_backend=True)
+        raise
+    return {"rotated": True, "backend": backend}
 
 
 def _fernet() -> Fernet:

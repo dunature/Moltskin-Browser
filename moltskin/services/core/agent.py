@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
+import os
 import queue
 import threading
 import time
@@ -106,6 +107,8 @@ from .agent_tools import (  # noqa: F401
     _tool_search_scrape_endpoints,
     describe_tool_call,
     execute_agent_tool,
+    is_local_llm_url,
+    redact_pii_for_cloud_llm,
 )
 
 BASE_SYSTEM_PROMPT = """你是内嵌于 Moltskin 指纹浏览器控制台的 **多窗口中控助手**，负责协助用户查询、记忆并无痕操控本地多个独立的指纹浏览器窗口（底层默认启用拟人鼠标轨迹、二维高斯热区、双字母组逐字输入与零 Runtime.enable 隔离保护）。
@@ -1205,6 +1208,11 @@ class AgentOrchestrator:
             cfg = get_agent_config()
             eff_mode = mode if mode in AGENT_MODES else cfg["mode"]
             resolved = resolve_model_target(model)
+            local_only = bool(db.get_setting("agent_local_only", False)) or os.environ.get("MOLTSKIN_AGENT_LOCAL_ONLY", "").strip() == "1"
+            if local_only and not is_local_llm_url(str(resolved.get("base_url") or "")):
+                raise AgentError(
+                    "已开启「禁止上云」本地安全模式，当前模型接口为远程云端地址，已阻止发送数据。请切换至本地 Ollama / LM Studio 或关闭禁止上云开关。"
+                )
             eff_model = f"{resolved['provider']}::{resolved['model']}" if "::" in (model or "") else resolved["model"]
             api_key = resolved["api_key"]
 

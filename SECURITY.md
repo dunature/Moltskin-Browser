@@ -27,6 +27,7 @@ Please report security issues privately to the maintainers before opening a publ
   - **Reproducible 12-control OWASP Agentic / AgentDojo security benchmark**: Run `uv run python chromium/benchmark_security.py` (live report in [`docs/security-benchmark-report.md`](docs/security-benchmark-report.md)).
 - **Honest limitations**:
   - Live browser profile directories (`data/profiles/`) still contain active Chromium session state and cookies. Use OS full-disk encryption (FileVault / BitLocker / LUKS) and treat `data/` as sensitive.
+  - Per-profile local proxy bridges (`proxy_bridge.py`) listen on `127.0.0.1` without per-session local proxy authentication (because Chromium does not accept proxy passwords on `--proxy-server`). Any local OS process running as the same user could reach a running bridge port; isolate high-value accounts in separate OS users or VMs.
   - Moltskin is a local-first tool and has not yet undergone an independent third-party security audit. Do not entrust high-value production accounts to it without performing your own review and backup drills.
 
 ## Code Signing Policy
