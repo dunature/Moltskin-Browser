@@ -130,6 +130,7 @@ const agentState = {
   monitorGrid: false,
   userChoseSingle: false,
   activeAiCalls: new Map(), // call_id -> string[] (profile_ids)
+  activeAiLabels: new Map(), // profile_id -> concise action label string
   aiHoldUntil: new Map(),   // profile_id -> timestamp ms
   aiHoldTimers: new Map(),  // profile_id -> timeout id
   awaitingConfirmPids: new Set(),
@@ -456,13 +457,197 @@ function hasAnyAiActing() {
   return agentState.activeAiCalls.size > 0;
 }
 
+/* 60fps Organic Fluid Breathing Edge-Wave Shader (Ego Lite Royal Cobalt Gaussian Field) */
+const _FLUID_EXP_LUT = (() => {
+  const lut = new Float32Array(257);
+  for (let i = 0; i <= 256; i++) {
+    const z = (i / 256) * 2.8;
+    lut[i] = Math.exp(-(z * z));
+  }
+  return lut;
+})();
+
+const _fluidAuraStates = new WeakMap(); // stageEl -> { canvas, ctx, imgData, u32, w, h, ar, dist, c1, s1, c2, s2, c3, s3, active, alpha, rafId, lastTs, phaseOffset }
+
+function _buildFluidGeometry(st, w, h, ar) {
+  const n = w * h;
+  st.w = w;
+  st.h = h;
+  st.ar = ar;
+  st.imgData = st.ctx.createImageData(w, h);
+  st.u32 = new Uint32Array(st.imgData.data.buffer);
+  st.dist = new Float32Array(n);
+  st.c1 = new Float32Array(n);
+  st.s1 = new Float32Array(n);
+  st.c2 = new Float32Array(n);
+  st.s2 = new Float32Array(n);
+  st.c3 = new Float32Array(n);
+  st.s3 = new Float32Array(n);
+
+  const hx = 0.5 * ar;
+  const hy = 0.5;
+  const rc = Math.min(0.22, hx * 0.42, hy * 0.42); // Rounded inner cavity corner radius
+  const ix = hx - rc;
+  const iy = hy - rc;
+
+  let idx = 0;
+  for (let y = 0; y < h; y++) {
+    const py = ((y + 0.5) / h) - 0.5;
+    const apy = Math.abs(py);
+    const qy = apy - iy;
+    const qyPos = qy > 0 ? qy : 0;
+    for (let x = 0; x < w; x++, idx++) {
+      const px = (((x + 0.5) / w) - 0.5) * ar;
+      const apx = Math.abs(px);
+      const qx = apx - ix;
+      const qxPos = qx > 0 ? qx : 0;
+      const outside = Math.hypot(qxPos, qyPos);
+      const inside = Math.min(Math.max(qx, qy), 0);
+      // Signed distance inward from the outer rounded-corner frame (>= 0 near edges)
+      const d = Math.max(0, rc - (outside + inside));
+      st.dist[idx] = d;
+
+      const th = Math.atan2(py, px);
+      const c = Math.cos(th);
+      const s = Math.sin(th);
+      const c2 = c * c - s * s;
+      const s2 = 2 * s * c;
+      st.c1[idx] = c;
+      st.s1[idx] = s;
+      st.c2[idx] = c2;
+      st.s2[idx] = s2;
+      st.c3[idx] = c2 * c - s2 * s;
+      st.s3[idx] = s2 * c + c2 * s;
+    }
+  }
+}
+
+window.syncAiFluidAura = function syncAiFluidAura(stageEl, active) {
+  if (!stageEl) return;
+  let st = _fluidAuraStates.get(stageEl);
+  if (!st && !active) return;
+  if (!st) {
+    let canvas = stageEl.querySelector(":scope > canvas.ai-fluid-aura-canvas");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "ai-fluid-aura-canvas";
+      canvas.width = 160;
+      canvas.height = 102;
+      canvas.setAttribute("aria-hidden", "true");
+      stageEl.appendChild(canvas);
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    st = {
+      canvas,
+      ctx,
+      active: false,
+      alpha: 0,
+      rafId: 0,
+      lastTs: 0,
+      phaseOffset: Math.random() * 6.28,
+      ar: 0,
+    };
+    _fluidAuraStates.set(stageEl, st);
+  }
+  st.active = Boolean(active);
+  if (st.rafId) return;
+
+  const renderFrame = (nowMs) => {
+    st.rafId = 0;
+    if (!stageEl.isConnected) {
+      st.alpha = 0;
+      return;
+    }
+    const dt = st.lastTs ? Math.min(0.08, (nowMs - st.lastTs) / 1000) : 0.016;
+    st.lastTs = nowMs;
+    if (st.active) {
+      st.alpha = Math.min(1, st.alpha + dt * 2.6);
+    } else {
+      st.alpha = Math.max(0, st.alpha - dt * 2.3);
+    }
+    if (st.alpha <= 0.004 && !st.active) {
+      st.ctx.clearRect(0, 0, st.canvas.width, st.canvas.height);
+      st.lastTs = 0;
+      return;
+    }
+
+    const cw = stageEl.clientWidth || 360;
+    const ch = stageEl.clientHeight || 225;
+    const ar = Math.max(0.7, Math.min(2.6, cw / Math.max(1, ch)));
+    if (!st.dist || Math.abs(ar - st.ar) > 0.12) {
+      _buildFluidGeometry(st, st.canvas.width, st.canvas.height, ar);
+    }
+
+    const t = (nowMs * 0.001) + st.phaseOffset;
+    // Ego Lite measured 3.27s global inhale/exhale tide + 3 traveling organic perimeter lobes
+    const globalBreath = 0.34 + 0.23 * Math.sin(t * 1.92);
+    const p1 = -t * 1.24;
+    const cp1 = Math.cos(p1), sp1 = Math.sin(p1);
+    const p2 = t * 0.89 + 0.9;
+    const cp2 = Math.cos(p2), sp2 = Math.sin(p2);
+    const p3 = -t * 0.56 + 2.1;
+    const cp3 = Math.cos(p3), sp3 = Math.sin(p3);
+
+    const dist = st.dist;
+    const c1 = st.c1, s1 = st.s1, c2 = st.c2, s2 = st.s2, c3 = st.c3, s3 = st.s3;
+    const u32 = st.u32;
+    const n = dist.length;
+    const masterA = st.alpha;
+    const maxReach = 0.255; // Cutoff beyond which Gaussian is 0
+
+    for (let i = 0; i < n; i++) {
+      const d = dist[i];
+      if (d >= maxReach) {
+        u32[i] = 0;
+        continue;
+      }
+      // sin(k*th + p) = sin(k*th)*cos(p) + cos(k*th)*sin(p)
+      const w2 = s2[i] * cp1 + c2[i] * sp1;
+      const w3 = s3[i] * cp2 + c3[i] * sp2;
+      const w1 = s1[i] * cp3 + c1[i] * sp3;
+      const raw = globalBreath + 0.35 * w2 + 0.24 * w3 + 0.14 * w1;
+      if (raw <= 0.025) {
+        u32[i] = 0;
+        continue;
+      }
+      const wEnv = raw > 1.08 ? 1.08 : raw;
+      // Physical wave depth swells inward at crests (~9.8% of height) and recedes to 0 at troughs
+      const sigma = 0.010 + 0.088 * wEnv;
+      const ratio = d / sigma;
+      if (ratio >= 2.75) {
+        u32[i] = 0;
+        continue;
+      }
+      const lutIdx = (ratio * (256 / 2.8)) | 0;
+      const g = _FLUID_EXP_LUT[lutIdx];
+      const intensity = g * Math.min(1, wEnv * 0.94) * masterA;
+      const a = (intensity * 204) | 0; // Peak alpha ~0.80 matching measured (24,90,188) over #181818
+      if (a <= 1) {
+        u32[i] = 0;
+        continue;
+      }
+      // Pure Ego Lite Royal Cobalt Blue: edge core rgb(22, 112, 248) -> inner mist rgb(16, 92, 224)
+      const r = (16 + 8 * g) | 0;
+      const gr = (90 + 24 * g) | 0;
+      const b = (224 + 26 * g) | 0;
+      // Little-endian ABGR packing for ImageData Uint32Array
+      u32[i] = (a << 24) | (b << 16) | (gr << 8) | r;
+    }
+    st.ctx.putImageData(st.imgData, 0, 0);
+    st.rafId = requestAnimationFrame(renderFrame);
+  };
+
+  st.rafId = requestAnimationFrame(renderFrame);
+};
+
 function _ensureCursorEl(layerEl) {
   if (!layerEl) return null;
   let cur = layerEl.querySelector(".ai-cursor");
   if (!cur) {
     cur = document.createElement("div");
     cur.className = "ai-cursor ai-anim";
-    cur.innerHTML = _AI_CURSOR_SVG;
+    cur.innerHTML = `${_AI_CURSOR_SVG}<span class="ai-cursor-label" hidden></span>`;
     layerEl.appendChild(cur);
   }
   return cur;
@@ -534,6 +719,16 @@ function _applyAiCursorToLayer(layerEl, stageEl, msg, mode = "cover", pid = "") 
   cur.style.top = topStyle;
   cur.classList.add("visible");
   cur.classList.toggle("pressed", Boolean(msg.pressed));
+  const lblEl = cur.querySelector(".ai-cursor-label");
+  if (lblEl) {
+    const lblText = (msg.label || (pid && agentState.activeAiLabels.get(pid)) || "").trim();
+    if (lblText) {
+      lblEl.textContent = lblText;
+      lblEl.hidden = false;
+    } else {
+      lblEl.hidden = true;
+    }
+  }
   if (msg.pressed) {
     _spawnClickRipple(layerEl, leftStyle, topStyle);
   }
@@ -709,7 +904,7 @@ async function ensureMonitorLiveStream(pid) {
   }
 }
 
-function markAiStepStart(callId, toolName, evProfile, evProfiles) {
+function markAiStepStart(callId, toolName, evProfile, evProfiles, stepTitle = "") {
   if (!_AI_BROWSER_TOOLS.has(toolName)) return;
   const list = Array.isArray(evProfiles) && evProfiles.length
     ? evProfiles
@@ -717,8 +912,12 @@ function markAiStepStart(callId, toolName, evProfile, evProfiles) {
   const pids = list.map((p) => p?.id).filter(Boolean);
   if (!pids.length) return;
 
+  const shortLbl = String(stepTitle || "").replace(/\s*·\s*#\d+\s+.+$/, "").trim().slice(0, 18);
   agentState.monitorHiddenByUser = false;
   agentState.activeAiCalls.set(callId, pids);
+  if (shortLbl) {
+    for (const pid of pids) agentState.activeAiLabels.set(pid, shortLbl);
+  }
   // Keep clean 2-up or 4-up grid by pruning idle unpinned frames if adding new AI targets exceeds 4
   for (const prof of list) {
     if (!prof?.id) continue;
@@ -764,6 +963,7 @@ function markAiStepDone(callId, holdMs = 1150) {
     agentState.aiHoldTimers.set(pid, setTimeout(() => {
       if ((agentState.aiHoldUntil.get(pid) || 0) <= Date.now()) {
         agentState.aiHoldUntil.delete(pid);
+        if (!isProfileAiActing(pid)) agentState.activeAiLabels.delete(pid);
       }
       syncAgentMonitorChrome();
     }, holdMs + 40));
@@ -939,6 +1139,7 @@ function syncAgentMonitorChrome() {
       cell.classList.toggle("ai-anim", acting);
       const badge = cell.querySelector(".mon-ai-badge");
       if (badge) badge.hidden = !acting;
+      window.syncAiFluidAura(cell.querySelector(".agent-monitor-stage"), acting);
     });
   }
   const single = $("agentMonitorSingle");
@@ -946,6 +1147,7 @@ function syncAgentMonitorChrome() {
     const acting = isProfileAiActing(agentState.activeMonitorPid);
     single.classList.toggle("ai-acting", acting);
     single.classList.toggle("ai-anim", acting);
+    window.syncAiFluidAura($("agentMonitorSingleStage"), acting);
   }
   if ($("liveViewMask")?.open && typeof liveViewState !== "undefined" && typeof window._syncLiveStageAiAura === "function") {
     window._syncLiveStageAiAura(liveViewState.profileId, 0);
@@ -2874,7 +3076,7 @@ async function consumeAgentSSE(path, payload, botContainer) {
           ensureTextEl().innerHTML = renderAgentMarkdown(rawTextBuf);
         } else if (ev.type === "step_start") {
           resetTextSegment();
-          markAiStepStart(ev.call_id, ev.tool, ev.profile, ev.profiles);
+          markAiStepStart(ev.call_id, ev.tool, ev.profile, ev.profiles, ev.title || "");
           const step = document.createElement("div");
           step.className = "agent-step";
           step.innerHTML = `

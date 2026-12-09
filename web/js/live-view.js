@@ -328,6 +328,7 @@ window._syncLiveStageAiAura = function _syncLiveStageAiAura(profileId, pulseMs =
   const stopBtn = $("liveAiStopBtn");
   const acting = Boolean(pulseMs > 0) || (typeof isProfileAiActing === "function" && isProfileAiActing(profileId));
   stg.classList.toggle("ai-acting", acting);
+  if (typeof window.syncAiFluidAura === "function") window.syncAiFluidAura(stg, acting);
   if (pill) {
     pill.hidden = !acting;
     if (acting) {
@@ -351,6 +352,7 @@ $("liveAiTakeoverBtn")?.addEventListener("click", () => {
   if (stg) {
     clearTimeout(stg._aiAuraTimer);
     stg.classList.remove("ai-acting");
+    if (typeof window.syncAiFluidAura === "function") window.syncAiFluidAura(stg, false);
   }
   const pill = $("liveStageAiPill");
   if (pill) pill.hidden = true;
@@ -365,6 +367,7 @@ $("liveAiStopBtn")?.addEventListener("click", () => {
   if (stg) {
     clearTimeout(stg._aiAuraTimer);
     stg.classList.remove("ai-acting");
+    if (typeof window.syncAiFluidAura === "function") window.syncAiFluidAura(stg, false);
   }
   const pill = $("liveStageAiPill");
   if (pill) pill.hidden = true;
