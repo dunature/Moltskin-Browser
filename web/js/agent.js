@@ -576,6 +576,7 @@ function _handleAiCursorPacket(pid, msg) {
   // 3) Update Full Live Viewport modal cursor layer if open for pid
   if ($("liveViewMask")?.open && liveViewState.profileId === pid) {
     _applyAiCursorToLayer($("liveStageCursorLayer"), $("liveStage"), msg, "canvas", pid);
+    if (typeof window._syncLiveStageAiAura === "function") window._syncLiveStageAiAura(pid, 5200);
   }
 }
 

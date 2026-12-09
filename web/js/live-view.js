@@ -266,24 +266,7 @@ async function _liveConnectStream(profileId, isReconnect = false) {
           if (msg.type === "meta") _liveApplyMeta(msg);
           else if (msg.type === "cursor") {
             _applyAiCursorToLayer($("liveStageCursorLayer"), $("liveStage"), msg, "canvas", profileId);
-            const stg = $("liveStage");
-            if (stg) {
-              stg.classList.add("ai-acting");
-              const pill = $("liveStageAiPill");
-              if (pill) {
-                pill.hidden = false;
-                const txt = $("liveStageAiText");
-                if (txt) txt.textContent = "AI 正在操控中…";
-              }
-              clearTimeout(stg._aiAuraTimer);
-              stg._aiAuraTimer = setTimeout(() => {
-                const stillActing = typeof isProfileAiActing === "function" && isProfileAiActing(profileId);
-                if (!stillActing) {
-                  stg.classList.remove("ai-acting");
-                  if (pill) pill.hidden = true;
-                }
-              }, 4600);
-            }
+            if (typeof window._syncLiveStageAiAura === "function") window._syncLiveStageAiAura(profileId, 5200);
           }
           else if (msg.type === "error" && msg.message) toast(msg.message, true);
         } catch (_) {}
@@ -335,6 +318,25 @@ function closeLiveViewport() {
   closeModal("liveViewMask");
 }
 
+window._syncLiveStageAiAura = function _syncLiveStageAiAura(profileId, pulseMs = 0) {
+  const stg = $("liveStage");
+  if (!stg || !$("liveViewMask")?.open || liveViewState.profileId !== profileId) return;
+  const pill = $("liveStageAiPill");
+  const txt = $("liveStageAiText");
+  const acting = Boolean(pulseMs > 0) || (typeof isProfileAiActing === "function" && isProfileAiActing(profileId));
+  stg.classList.toggle("ai-acting", acting);
+  if (pill) {
+    pill.hidden = !acting;
+    if (txt) txt.textContent = "AI 正在操控中…";
+  }
+  if (pulseMs > 0) {
+    clearTimeout(stg._aiAuraTimer);
+    stg._aiAuraTimer = setTimeout(() => {
+      window._syncLiveStageAiAura(profileId, 0);
+    }, pulseMs);
+  }
+};
+
 function openLiveViewport(profileId) {
   const p = state.profiles.find((x) => x.id === profileId);
   if (!p) return toast("未找到对应窗口", true);
@@ -348,6 +350,7 @@ function openLiveViewport(profileId) {
   $("liveMinHostBtn").hidden = true;
   $("liveRestoreHostBtn").hidden = false;
   openModal("liveViewMask", $("liveViewCanvas"));
+  window._syncLiveStageAiAura(profileId, 0);
   _liveConnectStream(profileId, false);
   setTimeout(() => $("liveViewCanvas").focus({ preventScroll: true }), 80);
 }
