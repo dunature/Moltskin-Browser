@@ -82,11 +82,13 @@ def derive_profile_badges(profile, window_seq: int) -> tuple[str, str, str]:
 
     if raw_custom:
         toolbar_label = _truncate_visual_width(raw_custom, 18.0)
-        dock_badge = _truncate_visual_width(raw_custom, 8.5)
+        dock_badge = _truncate_visual_width(raw_custom, 8.5).rstrip(" ·-|/") or _truncate_visual_width(raw_custom, 8.5)
+    elif raw_name:
+        toolbar_label = _truncate_visual_width(raw_name, 18.0)
+        dock_badge = _truncate_visual_width(raw_name, 8.5).rstrip(" ·-|/") or _truncate_visual_width(raw_name, 8.5)
     else:
-        stem = raw_name.split("·", 1)[0].strip() or raw_name
-        toolbar_label = _truncate_visual_width(f"#{window_seq} {stem}" if stem else f"#{window_seq}", 18.0)
-        dock_badge = _truncate_visual_width(stem, 8.2) or str(window_seq)
+        toolbar_label = f"#{window_seq}"
+        dock_badge = str(window_seq)
 
     if raw_color in ("plain", "text"):
         eff_color = "plain"

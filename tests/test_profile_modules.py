@@ -312,14 +312,21 @@ def test_profile_badge_crud_derivation_and_chromium_switches(api, tmp_path, monk
 
     assert api.patch(f"/api/v1/profiles/{prof['id']}", json={"badge_color": "not-a-color"}).status_code == 422
 
-    # 2. Smart badge derivation (auto vs custom vs plain vs none)
+    # 2. Smart badge derivation (window name first — no forced #seq prefix)
     dock_auto, toolbar_auto, color_auto = launcher.derive_profile_badges(
-        {"name": "DeepSeek · 对话稳定窗", "badge_text": "", "badge_color": ""},
+        {"name": "davvid", "badge_text": "", "badge_color": ""},
+        28,
+    )
+    assert dock_auto == "davvid"
+    assert toolbar_auto == "davvid"
+    assert color_auto == "b45309"
+
+    dock_preset, toolbar_preset, _ = launcher.derive_profile_badges(
+        {"name": "Gmail · 接码邮箱窗", "badge_text": "", "badge_color": ""},
         1,
     )
-    assert dock_auto == "DeepSeek"
-    assert toolbar_auto == "#1 DeepSeek"
-    assert color_auto == "1e6f63"
+    assert dock_preset == "Gmail"
+    assert toolbar_preset == "Gmail · 接码邮箱窗"
 
     dock_custom, toolbar_custom, color_custom = launcher.derive_profile_badges(
         {"name": "Google", "badge_text": "DANE TYLER", "badge_color": "#2563EB"},
