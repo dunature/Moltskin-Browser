@@ -1,5 +1,5 @@
 /* ---------------- shell ---------------- */
-.shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
+.shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); width: 100%; max-width: 100vw; height: 100%; overflow: hidden; }
 .side {
   background: #f7f8fa; border-right: 1px solid #e5e7ec;
   display: flex; flex-direction: column; min-height: 0; padding: 0 11px 14px;

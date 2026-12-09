@@ -169,8 +169,8 @@
 :root[data-font="mono"] .agent-dock {
   font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "PingFang SC", monospace;
 }
-:root[data-font-size="sm"] body { zoom: 0.93; }
-:root[data-font-size="lg"] body { zoom: 1.07; }
+:root[data-font-size="sm"] body { font-size: 12px; }
+:root[data-font-size="lg"] body { font-size: 14px; }
 
 /* Codex-style Data Analytics Panel (Stacked Bar + Vertical-Bar Breakdown + Multi-Series Line Chart) */
 .cx-analytics {
@@ -1113,7 +1113,7 @@ tr:hover .group-edit-btn, .group-cell:focus-within .group-edit-btn { opacity: 1;
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; width: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
   margin: 0;
   font-family: "Inter", "Moltskin Sans", -apple-system, BlinkMacSystemFont, "PingFang SC",
