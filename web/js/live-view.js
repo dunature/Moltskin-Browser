@@ -322,12 +322,21 @@ window._syncLiveStageAiAura = function _syncLiveStageAiAura(profileId, pulseMs =
   const stg = $("liveStage");
   if (!stg || !$("liveViewMask")?.open || liveViewState.profileId !== profileId) return;
   const pill = $("liveStageAiPill");
+  const titleEl = $("liveStageAiTitle");
   const txt = $("liveStageAiText");
+  const takeBtn = $("liveAiTakeoverBtn");
+  const stopBtn = $("liveAiStopBtn");
   const acting = Boolean(pulseMs > 0) || (typeof isProfileAiActing === "function" && isProfileAiActing(profileId));
   stg.classList.toggle("ai-acting", acting);
   if (pill) {
     pill.hidden = !acting;
-    if (txt) txt.textContent = "AI 正在操控中…";
+    if (acting) {
+      const p = (state.profiles || []).find((x) => x.id === profileId);
+      if (titleEl) titleEl.textContent = p ? p.name : "Moltskin Agent";
+      if (txt) txt.textContent = "Agent 正在控制";
+      if (takeBtn) takeBtn.textContent = "接管";
+      if (stopBtn) stopBtn.textContent = "终止任务";
+    }
   }
   if (pulseMs > 0) {
     clearTimeout(stg._aiAuraTimer);
@@ -336,6 +345,30 @@ window._syncLiveStageAiAura = function _syncLiveStageAiAura(profileId, pulseMs =
     }, pulseMs);
   }
 };
+
+$("liveAiTakeoverBtn")?.addEventListener("click", () => {
+  const stg = $("liveStage");
+  if (stg) {
+    clearTimeout(stg._aiAuraTimer);
+    stg.classList.remove("ai-acting");
+  }
+  const pill = $("liveStageAiPill");
+  if (pill) pill.hidden = true;
+  $("liveViewCanvas")?.focus({ preventScroll: true });
+  toast("已切换为手动接管操控");
+});
+
+$("liveAiStopBtn")?.addEventListener("click", () => {
+  const stopBtn = $("agentStopBtn");
+  if (stopBtn && !stopBtn.hidden) stopBtn.click();
+  const stg = $("liveStage");
+  if (stg) {
+    clearTimeout(stg._aiAuraTimer);
+    stg.classList.remove("ai-acting");
+  }
+  const pill = $("liveStageAiPill");
+  if (pill) pill.hidden = true;
+});
 
 function openLiveViewport(profileId) {
   const p = state.profiles.find((x) => x.id === profileId);

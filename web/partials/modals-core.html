@@ -1103,7 +1103,17 @@
     <div class="live-stage" id="liveStage">
       <canvas class="live-canvas" id="liveViewCanvas" tabindex="0" width="1280" height="800"></canvas>
       <div class="live-ai-aura" id="liveStageAiAura" aria-hidden="true"></div>
-      <div class="live-ai-pill" id="liveStageAiPill" hidden aria-live="polite"><span class="live-ai-dot"></span><span id="liveStageAiText" data-no-i18n>AI</span></div>
+      <div class="live-ai-dock" id="liveStageAiPill" hidden aria-live="polite">
+        <span class="live-ai-spinner" aria-hidden="true"></span>
+        <div class="live-ai-dock-copy">
+          <div class="live-ai-dock-title" id="liveStageAiTitle" data-no-i18n>Moltskin Agent</div>
+          <div class="live-ai-dock-sub" id="liveStageAiText" data-no-i18n>Agent Active</div>
+        </div>
+        <div class="live-ai-dock-actions">
+          <button type="button" class="live-ai-btn" id="liveAiTakeoverBtn" data-no-i18n>Take Over</button>
+          <button type="button" class="live-ai-btn danger" id="liveAiStopBtn" data-no-i18n>Stop</button>
+        </div>
+      </div>
       <div class="ai-cursor-layer" id="liveStageCursorLayer"></div>
       <textarea class="live-ime-proxy" id="liveImeProxy" aria-hidden="true"></textarea>
       <div class="live-empty" id="liveEmptyState" hidden>
