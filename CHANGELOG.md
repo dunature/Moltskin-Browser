@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.3 — 2026-12-09
+
+### Security, Trust & Engineering Hygiene
+
+- **一键零依赖公开独立验证脚本（`scripts/verify_moltskin.py`）**：
+  - 仅依赖 Python 3.10+ 标准库，1 分钟独立验证本机二进制 SHA-256、31 项 C++ 补丁探针、双窗口指纹/存储隔离、第三方检测站（Bot.SannySoft / CreepJS / BrowserScan）实时结果与本地 API 安全边界，并导出 `verify-report.md`、`verify-report.json` 与现场截图。
+- **P1 安全边界与密钥加固（`Dockerfile` + `main.py` + `secret_store.py` + `db.py` + `agent_tools.py` + `agent.py`）**：
+  - `Dockerfile` 默认 `MOLTSKIN_HOST` 改回 `127.0.0.1`，`GET /` 仅对回环客户端自动注入 master token；
+  - 新增 `POST /api/v1/security/rotate-key` 原子轮换 Fernet 主密钥并重加密全部 5 张表密文，Linux 桌面接入 `libsecret`（`secret-tool`），`db.init_db()` 迁移前自动生成 `moltskin.db.pre-migrate.bak`；
+  - 发往云端 LLM 的 `snapshot_page` 默认自动脱敏 PII/密钥，新增 `agent_local_only`（禁止上云）开关；
+  - 新增遍历 OpenAPI 全部 100+ `/api/v1/*` 路由的强制 Scope 契约测试。
+- **UI、文档与工程规范收口（`web_templates.py` + `pyproject.toml` + `uv.lock` + `build_release.ps1`）**：
+  - 左上角与设置页版本徽标统一由 `__version__` 动态注入，彻底消除版本号不同步；
+  - 新增 `pyproject.toml` 与 `uv.lock`，精简聚焦中英双语文档，明确 Chromium `159` 单主力线及站点适配器/垂直工作台的 Experimental 边界，并在 Windows 打包脚本内置 Azure Trusted Signing / Authenticode 签名与强校验钩子。
+
 ## 1.0.2 — 2026-12-09
 
 ### Security, Reliability & Cross-Platform Hardening
