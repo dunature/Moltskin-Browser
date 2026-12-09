@@ -8,6 +8,13 @@
     return (window.MoltskinI18n && window.MoltskinI18n.getLang) ? window.MoltskinI18n.getLang() : "zh-CN";
   }
 
+  function _translate(text, lang) {
+    if (window.MoltskinI18n && typeof window.MoltskinI18n.t === "function") {
+      return window.MoltskinI18n.t(text, lang || _getLang());
+    }
+    return text;
+  }
+
   const MODE_STORAGE_KEY = "moltskin_ui_mode";
   const ACCENT_STORAGE_KEY = "moltskin_ui_accent";
   const FONT_STORAGE_KEY = "moltskin_ui_font";
@@ -523,7 +530,7 @@
     }
 
     const rawWinSeries = winGroup === "platform" ? (win.daily_by_platform || []) : (win.daily_by_profile || []);
-    const winSeries = rawWinSeries.map((s) => ({ ...s, label: translateText(String(s.label || ""), _getLang()) }));
+    const winSeries = rawWinSeries.map((s) => ({ ...s, label: _translate(String(s.label || ""), _getLang()) }));
     renderStackedBarChart(
       document.getElementById("usageWinChart"),
       document.getElementById("usageWinTooltip"),
@@ -590,7 +597,7 @@
     }));
     const tokSeries = ((tokGroup === "model" && rawModels.length) ? rawModels : ioSeries).map((s) => ({
       ...s,
-      label: translateText(String(s.label || ""), _getLang()),
+      label: _translate(String(s.label || ""), _getLang()),
     }));
 
     renderMultiLineChart(
@@ -652,14 +659,6 @@
 
   function initAppearanceAndUsage() {
     applyAppearance();
-    renderUsageSummary(lastUsageData || { dates: [], windows: { daily_limit: 20000 }, tokens: {} });
-    loadUsageSummary();
-    window.addEventListener("hashchange", () => {
-      if ((location.hash || "").includes("settings")) loadUsageSummary();
-    });
-    window.addEventListener("moltskin:langchange", () => {
-      renderUsageSummary(lastUsageData || { dates: [], windows: { daily_limit: 20000 }, tokens: {} });
-    });
     document.addEventListener("click", (ev) => {
       const target = ev.target;
       if (!target || !target.closest) return;
@@ -696,6 +695,18 @@
         return;
       }
     });
+    window.addEventListener("hashchange", () => {
+      if ((location.hash || "").includes("settings")) loadUsageSummary();
+    });
+    window.addEventListener("moltskin:langchange", () => {
+      try {
+        renderUsageSummary(lastUsageData || { dates: [], windows: { daily_limit: 20000 }, tokens: {} });
+      } catch (_) {}
+    });
+    try {
+      renderUsageSummary(lastUsageData || { dates: [], windows: { daily_limit: 20000 }, tokens: {} });
+    } catch (_) {}
+    loadUsageSummary();
   }
 
   window.MoltskinAppearance = {
