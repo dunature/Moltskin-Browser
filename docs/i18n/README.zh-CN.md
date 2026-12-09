@@ -73,8 +73,8 @@
 | 平台 | 安装形态 | 直链下载 | 说明与校验 |
 | :--- | :--- | :--- | :--- |
 | **macOS (`arm64`)** | Apple Silicon `.dmg` | [`Moltskin-1.0.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-macOS-arm64.dmg) (`226 MB`) | Developer ID 签名 + Apple 公证 · [`.sha256`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-macOS-arm64.dmg.sha256) |
-| **Windows (`x64`)** | 安装向导 `.exe` | [`Moltskin-1.0.2-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Setup-x64.exe) (`167 MB`) | Windows 10/11 Inno Setup 6 安装包 · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
-| **Windows (`x64`)** | 免安装便携 `.zip` | [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip) (`244 MB`) | 解压至无空格英文目录运行 `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **Windows (`x64`)** | 安装向导 `.exe` | [`Moltskin-1.0.2-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Setup-x64.exe) (`163 MB`) | Windows 10/11 Inno Setup 6 安装包 · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **Windows (`x64`)** | 免安装便携 `.zip` | [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip) (`239 MB`) | 解压至无空格英文目录运行 `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **Linux (`x86_64`)** | 源码编译 | [`chromium/build_linux.py`](../../chromium/build_linux.py) | 从源码编译定制 Chromium `159` 与 Python 运行时 |
 
 ### 独立多版本 Chromium 内核（[`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels)）
