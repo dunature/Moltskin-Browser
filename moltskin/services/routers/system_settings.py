@@ -167,6 +167,8 @@ def _profile_export(ids: list[str] | None = None):
                 "block_images": bool(row["block_images"]),
                 "module": db.format_profile_modules(row["module_key"]),
                 "modules": db.parse_profile_modules(row["module_key"]),
+                "badge_text": row["badge_text"] if "badge_text" in row.keys() else "",
+                "badge_color": row["badge_color"] if "badge_color" in row.keys() else "",
                 "group": row["group_name"],
                 "tags": json.loads(row["tags"] or "[]"),
                 "remark": row["remark"],
@@ -315,8 +317,8 @@ def _store_import_profile(item: Any) -> str:
                 "startup_page, startup_urls, block_images, chromium_js_heap_mb, chromium_mute_audio, chromium_renderer_limit, "
                 "chromium_hardware_concurrency, chromium_device_memory, "
                 "browser_language, browser_timezone, browser_window_size, chromium_screen, chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent, "
-                "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "preview_platform, preview_platform_version, preview_architecture, canvas_readback, webgl_debug_info, hardware_reporting, badge_text, badge_color) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     profile_id,
                     name,
@@ -362,6 +364,8 @@ def _store_import_profile(item: Any) -> str:
                     item.canvas_readback,
                     item.webgl_debug_info,
                     item.hardware_reporting,
+                    str(item.badge_text or "").strip()[:32],
+                    _main._validate_badge_color(item.badge_color),
                 ),
             )
             _main._set_profile_module(

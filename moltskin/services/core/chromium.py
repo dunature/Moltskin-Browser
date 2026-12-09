@@ -15,7 +15,7 @@ from platforms import current as host_platform
 
 from chromium.native import (
     CANVAS_READBACK_SWITCH, CAPABILITY, DOCK_BADGE_CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
-    MEDIA_CAPTURE_CAPABILITY, PORT_SCAN_PROTECTION_CAPABILITY, VERSION_PATTERN,
+    MEDIA_CAPTURE_CAPABILITY, PORT_SCAN_PROTECTION_CAPABILITY, PROFILE_BADGE_CAPABILITY, VERSION_PATTERN,
     AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, CLIENT_RECTS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
     SCREEN_METRICS_CAPABILITY, SCREEN_AVAIL_CAPABILITY,
@@ -61,6 +61,8 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
                    startup_urls: Iterable[str] = (),
                    extension_dirs: Iterable[str | Path] = (),
                    dock_badge: str = "",
+                   profile_label: str = "",
+                   badge_color: str = "",
                    port_scan_protection: bool = True,
                    port_scan_allowlist: str = "") -> tuple[list[str], str]:
     if not host_platform.supports_chromium:
@@ -150,10 +152,19 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         # Keep ui::Compositor and renderer frame production active at 60fps even when the external
         # browser window is 100% behind Moltskin on macOS/Windows (prevents occluded capture hangs).
         args.extend(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"])
+    has_rich_badge = PROFILE_BADGE_CAPABILITY in capabilities
     if dock_badge and not headless and DOCK_BADGE_CAPABILITY in capabilities:
-        clean_badge = str(dock_badge).strip()[:16]
-        if clean_badge and clean_badge.isascii():
+        clean_badge = re.sub(r"[\r\n\t\x00]+", " ", str(dock_badge)).strip()[:24]
+        if clean_badge and (has_rich_badge or clean_badge.isascii()):
             args.append(f"--{DOCK_BADGE_CAPABILITY}={clean_badge}")
+    if profile_label and not headless and has_rich_badge:
+        clean_label = re.sub(r"[\r\n\t\x00]+", " ", str(profile_label)).strip()[:36]
+        if clean_label:
+            args.append(f"--moltskin-profile-label={clean_label}")
+    if badge_color and not headless and has_rich_badge:
+        clean_color = str(badge_color).strip().lstrip("#").lower()
+        if clean_color in ("plain", "text") or re.fullmatch(r"[0-9a-f]{6}", clean_color):
+            args.append(f"--moltskin-badge-color={clean_color}")
     if port_scan_protection and PORT_SCAN_PROTECTION_CAPABILITY in capabilities:
         allow_ports = [
             p.strip() for p in str(port_scan_allowlist or "").replace("，", ",").split(",")

@@ -52,6 +52,8 @@ def settings() -> dict:
         "chromium_webgl": config.CHROMIUM_WEBGL_PRESETS[0],
         "chromium_canvas_noise": True,
         "chromium_audio_noise": True,
+        "badge_text": "DANE TYLER",
+        "badge_color": "1e6f63",
     }
 
 

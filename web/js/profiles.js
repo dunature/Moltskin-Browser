@@ -1733,6 +1733,8 @@ async function openProfileModal(id = null, {engine = "chromium", section = "prof
   renderModuleCheckboxes("fModule", isEdit ? profileModulesOf(p) : (defaultNewWindowModule() ? [defaultNewWindowModule()] : []));
   $("fHeadless").value = p?.headless ? "1" : "0";
   if ($("fTags")) $("fTags").value = (p?.tags || []).join(", ");
+  if ($("fBadgeText")) $("fBadgeText").value = p?.badge_text || "";
+  if ($("fBadgeColor")) $("fBadgeColor").value = p?.badge_color || "";
   $("fRemark").value = p?.remark || "";
   initSocialCredDrafts(p, credPlatform);
   if ($("fEmailProfile") && typeof window.buildEmailProfileOptionsHtml === "function") {
@@ -1890,6 +1892,8 @@ $("confirmProfile").onclick = async () => {
     module: selectedModules.join(","),
     modules: selectedModules,
     headless: $("fHeadless").value === "1",
+    badge_text: ($("fBadgeText")?.value || "").trim(),
+    badge_color: $("fBadgeColor")?.value || "",
     remark: $("fRemark").value.trim(),
     social_platform: $("fSocialPlatform").value,
     account_username: primaryDraft.username,

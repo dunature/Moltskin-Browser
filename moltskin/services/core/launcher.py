@@ -47,6 +47,58 @@ SESSION_QUERY = (
 )
 
 
+_AUTO_BADGE_PALETTE = (
+    "1e6f63",  # Deep Teal (Multilogin/AdsPower signature capsule)
+    "2563eb",  # Royal Cobalt Blue
+    "6d28d9",  # Indigo Violet
+    "b45309",  # Warm Amber
+    "be123c",  # Crimson Rose
+    "0f766e",  # Ocean Teal
+)
+
+
+def _truncate_visual_width(text: str, max_units: float) -> str:
+    """Truncate string by visual width (CJK char = 1.85 units, ASCII = 1.0 unit)."""
+    acc = 0.0
+    out: list[str] = []
+    for ch in text:
+        w = 1.85 if ord(ch) > 0x2E7F else 1.0
+        if acc + w > max_units and out:
+            break
+        out.append(ch)
+        acc += w
+    return "".join(out).strip()
+
+
+def derive_profile_badges(profile, window_seq: int) -> tuple[str, str, str]:
+    """Return `(dock_badge, toolbar_label, badge_color)` for native Chromium UI chrome."""
+    keys = profile.keys() if hasattr(profile, "keys") else ()
+    raw_color = str((profile["badge_color"] if "badge_color" in keys else "") or "").strip().lstrip("#").lower()
+    if raw_color == "none":
+        return ("", "", "")
+
+    raw_custom = str((profile["badge_text"] if "badge_text" in keys else "") or "").strip()
+    raw_name = str((profile["name"] if "name" in keys else "") or "").strip()
+
+    if raw_custom:
+        toolbar_label = _truncate_visual_width(raw_custom, 18.0)
+        dock_badge = _truncate_visual_width(raw_custom, 8.5)
+    else:
+        stem = raw_name.split("·", 1)[0].strip() or raw_name
+        toolbar_label = _truncate_visual_width(f"#{window_seq} {stem}" if stem else f"#{window_seq}", 18.0)
+        dock_badge = _truncate_visual_width(stem, 8.2) or str(window_seq)
+
+    if raw_color in ("plain", "text"):
+        eff_color = "plain"
+    elif len(raw_color) == 6 and all(c in "0123456789abcdef" for c in raw_color):
+        eff_color = raw_color
+    else:
+        idx = max(0, int(window_seq or 1) - 1) % len(_AUTO_BADGE_PALETTE)
+        eff_color = _AUTO_BADGE_PALETTE[idx]
+
+    return (dock_badge, toolbar_label, eff_color)
+
+
 def _session_alive(session) -> bool:
     if not _pid_alive(session["pid"]):
         return False
@@ -583,6 +635,7 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             and db.get_setting("open_manager_on_launch", True)
         )
         workbench_button_url = chromium.workbench_url(session_id)
+        eff_dock_badge, eff_toolbar_label, eff_badge_color = derive_profile_badges(profile, window_seq)
         command, browser_version = chromium.prepare_launch(
             profile_dir,
             profile["local_fonts"],
@@ -623,7 +676,9 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
                 else (effective_custom_urls if (effective_custom_urls and not deferred_startup_urls) else ())
             ),
             extension_dirs=extensions.paths_for(planned_ext_ids, engine="chromium"),
-            dock_badge=str(window_seq),
+            dock_badge=eff_dock_badge,
+            profile_label=eff_toolbar_label,
+            badge_color=eff_badge_color,
             port_scan_protection=bool(db.get_setting("port_scan_protection", True)),
             port_scan_allowlist=str(db.get_setting("port_scan_allowlist", "") or ""),
         )

@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   totp_secret      TEXT NOT NULL DEFAULT '',
   email_profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
   sms_phone        TEXT NOT NULL DEFAULT '',
+  badge_text       TEXT NOT NULL DEFAULT '',
+  badge_color      TEXT NOT NULL DEFAULT '',
   cookie_robot_warmed_at TEXT,
   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',
@@ -1691,6 +1693,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "sort_order": "INTEGER NOT NULL DEFAULT 0",
         "email_profile_id": "TEXT REFERENCES profiles(id) ON DELETE SET NULL",
         "sms_phone": "TEXT NOT NULL DEFAULT ''",
+        "badge_text": "TEXT NOT NULL DEFAULT ''",
+        "badge_color": "TEXT NOT NULL DEFAULT ''",
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -1769,6 +1773,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
                   totp_secret      TEXT NOT NULL DEFAULT '',
                   email_profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
                   sms_phone        TEXT NOT NULL DEFAULT '',
+                  badge_text       TEXT NOT NULL DEFAULT '',
+                  badge_color      TEXT NOT NULL DEFAULT '',
                   cookie_robot_warmed_at TEXT,
                   pinned_resident  INTEGER NOT NULL DEFAULT 0 CHECK (pinned_resident IN (0,1)),
                   hibernated_tabs  TEXT NOT NULL DEFAULT '[]',

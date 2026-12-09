@@ -5,8 +5,87 @@ Subject: [PATCH] Moltskin browser UI, workbench toolbar, panel shortcut & macOS 
 
 Rebased to Chromium 159.0.8154.59 (feb46ee808abee961e9321277b70b55697d3f8ad).
 ---
+diff --git a/chrome/browser/taskbar/taskbar_decorator_win.cc b/chrome/browser/taskbar/taskbar_decorator_win.cc
+index 75904415b2..0a1dd3a410 100644
+--- a/chrome/browser/taskbar/taskbar_decorator_win.cc
++++ b/chrome/browser/taskbar/taskbar_decorator_win.cc
+@@ -13,6 +13,7 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "base/command_line.h"
+ #include "base/functional/bind.h"
+ #include "base/location.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -194,6 +195,66 @@ void DrawTaskbarDecoration(gfx::NativeWindow window, const gfx::Image* image) {
+ }
+ 
+ void UpdateTaskbarDecoration(Profile* profile, gfx::NativeWindow window) {
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  if (cmd && cmd->HasSwitch("moltskin-dock-badge")) {
++    std::string badge_utf8 =
++        base::WideToUTF8(cmd->GetSwitchValueNative("moltskin-dock-badge"));
++    if (!badge_utf8.empty()) {
++      HWND hwnd = views::HWNDForNativeWindow(window);
++      std::string c_raw = cmd->GetSwitchValueASCII("moltskin-badge-color");
++      if (!c_raw.empty() && c_raw.front() == '#') {
++        c_raw.erase(0, 1);
++      }
++      SkColor bg = SkColorSetRGB(0x1E, 0x6F, 0x63);
++      if (c_raw == "plain" || c_raw == "text") {
++        bg = SkColorSetRGB(0x26, 0x30, 0x42);
++      } else if (c_raw.size() == 6) {
++        auto nib = [](char ch) -> int {
++          if (ch >= '0' && ch <= '9') return ch - '0';
++          if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
++          if (ch >= 'A' && ch <= 'F') return 10 + (ch - 'A');
++          return -1;
++        };
++        int r1 = nib(c_raw[0]), r2 = nib(c_raw[1]);
++        int g1 = nib(c_raw[2]), g2 = nib(c_raw[3]);
++        int b1 = nib(c_raw[4]), b2 = nib(c_raw[5]);
++        if (r1 >= 0 && r2 >= 0 && g1 >= 0 && g2 >= 0 && b1 >= 0 && b2 >= 0) {
++          bg = SkColorSetRGB((r1 << 4) | r2, (g1 << 4) | g2, (b1 << 4) | b2);
++        }
++      }
++      auto badge = std::make_unique<SkBitmap>();
++      badge->allocN32Pixels(kOverlayIconSize, kOverlayIconSize);
++      SkCanvas canvas(*badge.get(),
++                      skia::LegacyDisplayGlobals::GetSkSurfaceProps());
++      canvas.clear(SK_ColorTRANSPARENT);
++      SkPaint paint;
++      paint.setAntiAlias(true);
++      paint.setColor(bg);
++      canvas.drawRRect(
++          SkRRect::MakeRectXY(SkRect::MakeXYWH(0, 2, kOverlayIconSize, 12), 6,
++                              6),
++          paint);
++      paint.reset();
++      paint.setAntiAlias(true);
++      paint.setColor(SK_ColorWHITE);
++      SkFont font = skia::DefaultFont();
++      std::string short_txt = badge_utf8.substr(0, 4);
++      SkRect bounds;
++      int text_size = 11;
++      do {
++        font.setSize(text_size--);
++        font.measureText(short_txt.c_str(), short_txt.size(),
++                         SkTextEncoding::kUTF8, &bounds);
++      } while (text_size >= 6 &&
++               (bounds.width() > kOverlayIconSize - 2 || bounds.height() > 10));
++      canvas.drawSimpleText(
++          short_txt.c_str(), short_txt.size(), SkTextEncoding::kUTF8,
++          (kOverlayIconSize - bounds.width()) * 0.5f - bounds.x(),
++          8.0f - bounds.height() * 0.5f - bounds.y(), font, paint);
++      PostSetOverlayIcon(hwnd, std::move(badge), badge_utf8);
++      return;
++    }
++  }
+   if (profile->IsGuestSession() ||
+       // Browser process and profile manager may be null in tests.
+       (g_browser_process && g_browser_process->profile_manager() &&
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 5e507eb268..d2296f5181 100644
+index 5e507eb268..c193c565cc 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -6,9 +6,11 @@
@@ -21,7 +100,7 @@ index 5e507eb268..d2296f5181 100644
  #include "build/branding_buildflags.h"
  #include "chrome/app/chrome_command_ids.h"
  #include "chrome/browser/browser_features.h"
-@@ -616,6 +618,31 @@
+@@ -616,6 +618,117 @@
                        const std::u16string& product_name,
                        bool is_pwa,
                        bool is_rtl) {
@@ -43,17 +122,103 @@ index 5e507eb268..d2296f5181 100644
 +  if (nsapp) {
 +    const auto* cmd = base::CommandLine::ForCurrentProcess();
 +    if (cmd->HasSwitch("moltskin-dock-badge")) {
-+      std::string badge = cmd->GetSwitchValueASCII("moltskin-dock-badge");
-+      if (!badge.empty() && badge.size() <= 16) {
-+        nsapp.dockTile.badgeLabel = base::SysUTF8ToNSString(badge);
-+        [nsapp.dockTile display];
++      std::string badge = cmd->GetSwitchValueNative("moltskin-dock-badge");
++      if (!badge.empty() && badge.size() <= 32) {
++        NSString* badge_ns = base::SysUTF8ToNSString(badge);
++        NSImage* base_icon = [nsapp applicationIconImage];
++        std::string color_raw = cmd->GetSwitchValueASCII("moltskin-badge-color");
++        if (!color_raw.empty() && color_raw.front() == '#') {
++          color_raw.erase(0, 1);
++        }
++        CGFloat r_c = 0x1E / 255.0, g_c = 0x6F / 255.0, b_c = 0x63 / 255.0;
++        if (color_raw == "plain" || color_raw == "text") {
++          r_c = 0x24 / 255.0;
++          g_c = 0x30 / 255.0;
++          b_c = 0x42 / 255.0;
++        } else if (color_raw.size() == 6) {
++          auto hex_nib = [](char c) -> int {
++            if (c >= '0' && c <= '9') return c - '0';
++            if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
++            if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
++            return -1;
++          };
++          int r1 = hex_nib(color_raw[0]), r2 = hex_nib(color_raw[1]);
++          int g1 = hex_nib(color_raw[2]), g2 = hex_nib(color_raw[3]);
++          int b1 = hex_nib(color_raw[4]), b2 = hex_nib(color_raw[5]);
++          if (r1 >= 0 && r2 >= 0 && g1 >= 0 && g2 >= 0 && b1 >= 0 && b2 >= 0) {
++            r_c = ((r1 << 4) | r2) / 255.0;
++            g_c = ((g1 << 4) | g2) / 255.0;
++            b_c = ((b1 << 4) | b2) / 255.0;
++          }
++        }
++        if (badge_ns.length > 0 && base_icon) {
++          NSColor* pill_fill = [NSColor colorWithSRGBRed:r_c
++                                                   green:g_c
++                                                    blue:b_c
++                                                   alpha:0.97];
++          NSImage* badged_icon = [NSImage
++              imageWithSize:NSMakeSize(512, 512)
++                    flipped:NO
++             drawingHandler:^BOOL(NSRect dst_rect) {
++               [base_icon drawInRect:dst_rect
++                            fromRect:NSZeroRect
++                           operation:NSCompositingOperationSourceOver
++                            fraction:1.0];
++               NSRect pill_rect = NSMakeRect(16, 20, 480, 174);
++               NSBezierPath* pill_path =
++                   [NSBezierPath bezierPathWithRoundedRect:pill_rect
++                                                   xRadius:87
++                                                   yRadius:87];
++               [NSGraphicsContext saveGraphicsState];
++               NSShadow* shadow = [[NSShadow alloc] init];
++               shadow.shadowOffset = NSMakeSize(0, -6);
++               shadow.shadowBlurRadius = 14;
++               shadow.shadowColor = [NSColor colorWithWhite:0.0 alpha:0.42];
++               [shadow set];
++               [pill_fill setFill];
++               [pill_path fill];
++               [NSGraphicsContext restoreGraphicsState];
++
++               [[NSColor colorWithWhite:1.0 alpha:0.22] setStroke];
++               pill_path.lineWidth = 3.0;
++               [pill_path stroke];
++
++               CGFloat font_pt = 114.0;
++               NSDictionary* attrs = nil;
++               NSSize txt_sz = NSZeroSize;
++               while (font_pt >= 52.0) {
++                 NSFont* font = [NSFont systemFontOfSize:font_pt
++                                                  weight:NSFontWeightBold];
++                 attrs = @{
++                   NSFontAttributeName : font,
++                   NSForegroundColorAttributeName : NSColor.whiteColor,
++                 };
++                 txt_sz = [badge_ns sizeWithAttributes:attrs];
++                 if (txt_sz.width <= 436.0 && txt_sz.height <= 148.0) {
++                   break;
++                 }
++                 font_pt -= 6.0;
++               }
++               NSPoint pt = NSMakePoint(
++                   NSMidX(pill_rect) - txt_sz.width * 0.5,
++                   NSMidY(pill_rect) - txt_sz.height * 0.5);
++               [badge_ns drawAtPoint:pt withAttributes:attrs];
++               return YES;
++             }];
++          [nsapp setApplicationIconImage:badged_icon];
++          nsapp.dockTile.badgeLabel = nil;
++          [nsapp.dockTile display];
++        } else if (badge_ns.length > 0) {
++          nsapp.dockTile.badgeLabel = badge_ns;
++          [nsapp.dockTile display];
++        }
 +      }
 +    }
 +  }
    AcceleratorsCocoa::CreateForPWA(is_pwa);
  
    NSMenu* main_menu = [[NSMenu alloc] initWithTitle:@""];
-@@ -631,7 +658,8 @@
+@@ -631,7 +744,8 @@
             &BuildWindowMenu,
             &BuildHelpMenu,
         }) {
@@ -221,7 +386,7 @@ index 211453abc0..defd94d25a 100644
      "//chrome/browser/ui/tabs:tab_strip",
      "//chrome/browser/ui/tabs:tab_strip_model_observer",
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 92f0a46aa4..b0a2ad495c 100644
+index 92f0a46aa4..fb7f137f7e 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -20,6 +20,7 @@
@@ -253,7 +418,7 @@ index 92f0a46aa4..b0a2ad495c 100644
  #include "ui/views/accessibility/view_accessibility.h"
  #include "ui/views/actions/action_view_controller.h"
  #include "ui/views/background.h"
-@@ -189,6 +194,92 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
+@@ -189,6 +194,139 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
  
  namespace {
  
@@ -341,12 +506,92 @@ index 92f0a46aa4..b0a2ad495c 100644
 +  params.disposition = WindowOpenDisposition::kNewForegroundTab;
 +  Navigate(&params);
 +}
++
++std::string GetMoltskinSwitchUTF8(const base::CommandLine* cmd,
++                                  const char* name) {
++  if (!cmd || !cmd->HasSwitch(name)) {
++    return std::string();
++  }
++#if BUILDFLAG(IS_WIN)
++  return base::WideToUTF8(cmd->GetSwitchValueNative(name));
++#else
++  return cmd->GetSwitchValueNative(name);
++#endif
++}
++
++int HexNibbleValue(char c) {
++  if (c >= '0' && c <= '9') {
++    return c - '0';
++  }
++  if (c >= 'a' && c <= 'f') {
++    return 10 + (c - 'a');
++  }
++  if (c >= 'A' && c <= 'F') {
++    return 10 + (c - 'A');
++  }
++  return -1;
++}
++
++std::optional<SkColor> ParseMoltskinBadgeColor(const std::string& raw,
++                                               bool* out_plain) {
++  *out_plain = false;
++  std::string s = raw;
++  if (!s.empty() && s.front() == '#') {
++    s.erase(0, 1);
++  }
++  if (s == "plain" || s == "text") {
++    *out_plain = true;
++    return std::nullopt;
++  }
++  if (s.size() == 6) {
++    int r1 = HexNibbleValue(s[0]), r2 = HexNibbleValue(s[1]);
++    int g1 = HexNibbleValue(s[2]), g2 = HexNibbleValue(s[3]);
++    int b1 = HexNibbleValue(s[4]), b2 = HexNibbleValue(s[5]);
++    if (r1 >= 0 && r2 >= 0 && g1 >= 0 && g2 >= 0 && b1 >= 0 && b2 >= 0) {
++      return SkColorSetRGB((r1 << 4) | r2, (g1 << 4) | g2, (b1 << 4) | b2);
++    }
++  }
++  return SkColorSetRGB(0x1E, 0x6F, 0x63);
++}
 +#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 +
  // Gets the display mode for a given browser.
  ToolbarView::DisplayMode GetDisplayMode(BrowserWindowInterface* browser) {
    // Checked in this order because even tabbed PWAs use the CUSTOM_TAB
-@@ -597,6 +688,14 @@ void ToolbarView::Init() {
+@@ -470,6 +608,32 @@ void ToolbarView::Init() {
+         AddChildView(std::make_unique<SplitTabsToolbarButton>(browser_));
+   }
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++  {
++    const auto* cmd = base::CommandLine::ForCurrentProcess();
++    std::string label_utf8 =
++        GetMoltskinSwitchUTF8(cmd, "moltskin-profile-label");
++    if (!label_utf8.empty()) {
++      if (label_utf8.size() > 64) {
++        label_utf8.resize(64);
++      }
++      std::u16string label16 = base::UTF8ToUTF16(label_utf8);
++      if (!label16.empty()) {
++        auto* profile_chip = AddChildView(std::make_unique<ToolbarButton>(
++            base::BindRepeating(&OpenMoltskinWorkbench, browser_)));
++        bool plain_chip = false;
++        std::optional<SkColor> chip_color = ParseMoltskinBadgeColor(
++            GetMoltskinSwitchUTF8(cmd, "moltskin-badge-color"), &plain_chip);
++        profile_chip->SetElideBehavior(gfx::ELIDE_TAIL);
++        profile_chip->SetMaxSize(gfx::Size(164, 0));
++        profile_chip->SetHighlight(label16, chip_color);
++        profile_chip->SetTooltipText(label16);
++        profile_chip->GetViewAccessibility().SetName(label16);
++      }
++    }
++  }
++#endif
++
+   if (location_bar_view) {
+     location_bar_view_ = AddChildView(std::move(location_bar_view));
+     location_bar_ = location_bar_view_;
+@@ -597,6 +761,14 @@ void ToolbarView::Init() {
      UpdateGlicButtonVisibility();
    }
  

@@ -42,6 +42,7 @@ WEBRTC_IP_CAPABILITY = "moltskin-webrtc-public-ip"
 WEBRTC_IPV6_RELAY_CAPABILITY = "moltskin-webrtc-ipv6-relay"
 HARDWARE_PROFILE_CAPABILITY = "moltskin-hardware-profile"
 DOCK_BADGE_CAPABILITY = "moltskin-dock-badge"
+PROFILE_BADGE_CAPABILITY = "moltskin-profile-badge"
 PORT_SCAN_PROTECTION_CAPABILITY = "moltskin-port-scan-protection"
 MOBILE_CAPABILITY = "moltskin-mobile"
 CANVAS_READBACK_SWITCH = CANVAS_READBACK_CAPABILITY

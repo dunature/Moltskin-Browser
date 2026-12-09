@@ -277,3 +277,118 @@ def test_default_email_window_seed_creates_credential_free_bindable_gmail(api):
     assert r.json()["data"]["email_profile_id"] == pid
     assert r.json()["data"]["email_profile_name"] == "Gmail · 接码邮箱窗"
 
+
+def test_profile_badge_crud_derivation_and_chromium_switches(api, tmp_path, monkeypatch):
+    from chromium.native import (
+        BRAND_CAPABILITY,
+        CAPABILITY,
+        DOCK_BADGE_CAPABILITY,
+        GEOLOCATION_CAPABILITY,
+        GEOLOCATION_SPOOF_CAPABILITY,
+        HARDWARE_REPORTING_CAPABILITY,
+        MEDIA_CAPTURE_CAPABILITY,
+        PROFILE_BADGE_CAPABILITY,
+        WEBDRIVER_CAPABILITY,
+        WEBGL_DEBUG_INFO_CAPABILITY,
+        WEBRTC_IP_CAPABILITY,
+    )
+    from moltskin.services.core import chromium, launcher
+
+    # 1. CRUD & validation for badge_text / badge_color
+    prof = _make(api, "DeepSeek · 对话稳定窗", badge_text="DANE TYLER", badge_color="#1E6F63")
+    assert prof["badge_text"] == "DANE TYLER"
+    assert prof["badge_color"] == "1e6f63"
+
+    patched = api.patch(
+        f"/api/v1/profiles/{prof['id']}",
+        json={"badge_text": "美区主号", "badge_color": "plain"},
+    ).json()["data"]
+    assert patched["badge_text"] == "美区主号"
+    assert patched["badge_color"] == "plain"
+
+    dup = api.post(f"/api/v1/profiles/{prof['id']}/duplicate").json()["data"]
+    assert dup["badge_text"] == "美区主号"
+    assert dup["badge_color"] == "plain"
+
+    assert api.patch(f"/api/v1/profiles/{prof['id']}", json={"badge_color": "not-a-color"}).status_code == 422
+
+    # 2. Smart badge derivation (auto vs custom vs plain vs none)
+    dock_auto, toolbar_auto, color_auto = launcher.derive_profile_badges(
+        {"name": "DeepSeek · 对话稳定窗", "badge_text": "", "badge_color": ""},
+        1,
+    )
+    assert dock_auto == "DeepSeek"
+    assert toolbar_auto == "#1 DeepSeek"
+    assert color_auto == "1e6f63"
+
+    dock_custom, toolbar_custom, color_custom = launcher.derive_profile_badges(
+        {"name": "Google", "badge_text": "DANE TYLER", "badge_color": "#2563EB"},
+        2,
+    )
+    assert dock_custom == "DANE TYL"
+    assert toolbar_custom == "DANE TYLER"
+    assert color_custom == "2563eb"
+
+    assert launcher.derive_profile_badges(
+        {"name": "隐藏标识窗", "badge_text": "HIDE", "badge_color": "none"},
+        3,
+    ) == ("", "", "")
+
+    # 3. Native Chromium command-line flags (zero web DOM injection)
+    base_caps = {
+        CAPABILITY,
+        MEDIA_CAPTURE_CAPABILITY,
+        GEOLOCATION_CAPABILITY,
+        GEOLOCATION_SPOOF_CAPABILITY,
+        HARDWARE_REPORTING_CAPABILITY,
+        WEBGL_DEBUG_INFO_CAPABILITY,
+        WEBDRIVER_CAPABILITY,
+        WEBRTC_IP_CAPABILITY,
+        BRAND_CAPABILITY,
+        DOCK_BADGE_CAPABILITY,
+    }
+    fake_bin = tmp_path / "chromium-bin"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(chromium.macos_bundle, "ensure_browser_app_branded", lambda _b: None)
+
+    # Rich badge kernel emits UTF-8 dock badge, toolbar profile label, and badge color
+    monkeypatch.setattr(
+        chromium,
+        "resolve_build",
+        lambda _ver="": (fake_bin, "159.0.8154.59", base_caps | {PROFILE_BADGE_CAPABILITY}),
+    )
+    args_rich, _ = chromium.prepare_launch(
+        tmp_path / "p_rich",
+        local_fonts="standard",
+        headless=False,
+        dock_badge="美区主号",
+        profile_label="#1 美区主号",
+        badge_color="1e6f63",
+    )
+    assert "--moltskin-dock-badge=美区主号" in args_rich
+    assert "--moltskin-profile-label=#1 美区主号" in args_rich
+    assert "--moltskin-badge-color=1e6f63" in args_rich
+
+    # Legacy kernel without PROFILE_BADGE_CAPABILITY omits UTF-8/toolbar/color switches cleanly
+    monkeypatch.setattr(
+        chromium,
+        "resolve_build",
+        lambda _ver="": (fake_bin, "159.0.8154.59", base_caps),
+    )
+    args_legacy, _ = chromium.prepare_launch(
+        tmp_path / "p_legacy",
+        local_fonts="standard",
+        headless=False,
+        dock_badge="美区主号",
+        profile_label="#1 美区主号",
+        badge_color="1e6f63",
+    )
+    assert not any(a.startswith("--moltskin-dock-badge=") for a in args_legacy)
+    assert not any(a.startswith("--moltskin-profile-label=") for a in args_legacy)
+    assert not any(a.startswith("--moltskin-badge-color=") for a in args_legacy)
+
+    # UI modal includes badge inputs
+    html = render_index_html()
+    assert 'id="fBadgeText"' in html and 'id="fBadgeColor"' in html
+
+
