@@ -1124,6 +1124,90 @@
   display: flex; align-items: stretch; justify-content: stretch;
   background: #ffffff; overflow: hidden; user-select: none;
 }
+/* Ego-lite / Apple-Intelligence style luminous breathing inner-edge aura when AI is controlling */
+.live-ai-aura {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  opacity: 0; transition: opacity .42s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: inherit;
+}
+.live-ai-aura::before,
+.live-ai-aura::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+}
+.live-ai-aura::before {
+  box-shadow:
+    inset 0 0 0 2px rgba(96, 165, 250, 0.78),
+    inset 0 0 24px 4px rgba(59, 130, 246, 0.42),
+    inset 0 0 64px 10px rgba(139, 92, 246, 0.28),
+    inset 0 0 110px 14px rgba(56, 189, 248, 0.16);
+}
+.live-ai-aura::after {
+  background:
+    radial-gradient(60% 24% at 50% 0%, rgba(56, 189, 248, 0.28), transparent 72%),
+    radial-gradient(60% 24% at 50% 100%, rgba(139, 92, 246, 0.28), transparent 72%),
+    radial-gradient(22% 60% at 0% 50%, rgba(59, 130, 246, 0.22), transparent 72%),
+    radial-gradient(22% 60% at 100% 50%, rgba(99, 102, 241, 0.24), transparent 72%);
+  mix-blend-mode: screen;
+}
+.live-stage.ai-acting .live-ai-aura {
+  opacity: 1;
+  animation: liveAiAuraBreathe 2.5s ease-in-out infinite;
+}
+.live-stage.ai-acting .live-ai-aura::after {
+  animation: liveAiAuraDrift 4.8s ease-in-out infinite alternate;
+}
+@keyframes liveAiAuraBreathe {
+  0%, 100% {
+    opacity: 0.62;
+    filter: saturate(1) brightness(0.96);
+  }
+  50% {
+    opacity: 1;
+    filter: saturate(1.22) brightness(1.12);
+  }
+}
+@keyframes liveAiAuraDrift {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0.95; transform: scale(1.015); }
+}
+.live-ai-pill {
+  position: absolute; left: 50%; bottom: 16px; z-index: 8;
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35), 0 0 18px rgba(59, 130, 246, 0.28);
+  color: #f8fafc; font-size: 12px; font-weight: 560; letter-spacing: 0.01em;
+  pointer-events: none; user-select: none;
+  animation: liveAiPillFadeIn .26s ease-out;
+}
+.live-ai-pill[hidden] { display: none !important; }
+.live-ai-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #60a5fa;
+  box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.75);
+  animation: liveAiDotPulse 1.8s ease-in-out infinite;
+}
+@keyframes liveAiDotPulse {
+  0%, 100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.7); background: #60a5fa; }
+  50% { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(139, 92, 246, 0); background: #a78bfa; }
+}
+@keyframes liveAiPillFadeIn {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+/* Subtle inner breathing aura on mini monitor stages as well */
+.agent-monitor-cell.ai-acting .agent-monitor-stage::after,
+#agentMonitorSingle.ai-acting #agentMonitorSingleStage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  box-shadow:
+    inset 0 0 0 2px rgba(96, 165, 250, 0.72),
+    inset 0 0 18px 3px rgba(59, 130, 246, 0.36),
+    inset 0 0 38px 6px rgba(139, 92, 246, 0.24);
+  animation: liveAiAuraBreathe 2.5s ease-in-out infinite;
+}
 .live-canvas {
   width: 100%; height: 100%;
   display: block; outline: none; cursor: default; background: #ffffff;

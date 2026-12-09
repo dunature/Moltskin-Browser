@@ -946,6 +946,17 @@ function syncAgentMonitorChrome() {
     single.classList.toggle("ai-acting", acting);
     single.classList.toggle("ai-anim", acting);
   }
+  const liveStage = $("liveStage");
+  if (liveStage && $("liveViewMask")?.open && typeof liveViewState !== "undefined") {
+    const liveActing = isProfileAiActing(liveViewState.profileId);
+    liveStage.classList.toggle("ai-acting", liveActing);
+    const pill = $("liveStageAiPill");
+    if (pill) {
+      pill.hidden = !liveActing;
+      const txt = $("liveStageAiText");
+      if (txt) txt.textContent = "AI 正在操控中…";
+    }
+  }
 }
 
 function renderAgentMonitor() {

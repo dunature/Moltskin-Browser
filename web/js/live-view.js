@@ -264,7 +264,27 @@ async function _liveConnectStream(profileId, isReconnect = false) {
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "meta") _liveApplyMeta(msg);
-          else if (msg.type === "cursor") _applyAiCursorToLayer($("liveStageCursorLayer"), $("liveStage"), msg, "canvas");
+          else if (msg.type === "cursor") {
+            _applyAiCursorToLayer($("liveStageCursorLayer"), $("liveStage"), msg, "canvas", profileId);
+            const stg = $("liveStage");
+            if (stg) {
+              stg.classList.add("ai-acting");
+              const pill = $("liveStageAiPill");
+              if (pill) {
+                pill.hidden = false;
+                const txt = $("liveStageAiText");
+                if (txt) txt.textContent = "AI 正在操控中…";
+              }
+              clearTimeout(stg._aiAuraTimer);
+              stg._aiAuraTimer = setTimeout(() => {
+                const stillActing = typeof isProfileAiActing === "function" && isProfileAiActing(profileId);
+                if (!stillActing) {
+                  stg.classList.remove("ai-acting");
+                  if (pill) pill.hidden = true;
+                }
+              }, 4600);
+            }
+          }
           else if (msg.type === "error" && msg.message) toast(msg.message, true);
         } catch (_) {}
       }
