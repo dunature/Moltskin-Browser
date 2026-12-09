@@ -17,37 +17,13 @@
   <strong>English</strong> · <a href="docs/i18n/README.zh-CN.md">简体中文</a>
 </p>
 
-<details>
-<summary>More README languages (18)</summary>
-<p dir="ltr">
-  <a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
-  <a href="docs/i18n/README.ja.md">日本語</a> ·
-  <a href="docs/i18n/README.ko.md">한국어</a> ·
-  <a href="docs/i18n/README.ru.md">Русский</a> ·
-  <a href="docs/i18n/README.uk.md">Українська</a> ·
-  <a href="docs/i18n/README.pt.md">Português</a> ·
-  <a href="docs/i18n/README.vi.md">Tiếng Việt</a> ·
-  <a href="docs/i18n/README.th.md">ไทย</a> ·
-  <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
-  <a href="docs/i18n/README.de.md">Deutsch</a> ·
-  <a href="docs/i18n/README.es.md">Español</a> ·
-  <a href="docs/i18n/README.fr.md">Français</a> ·
-  <a href="docs/i18n/README.it.md">Italiano</a> ·
-  <a href="docs/i18n/README.pl.md">Polski</a> ·
-  <a href="docs/i18n/README.tr.md">Türkçe</a> ·
-  <a href="docs/i18n/README.id.md">Bahasa Indonesia</a> ·
-  <a href="docs/i18n/README.fa.md">فارسی</a> ·
-  <a href="docs/i18n/README.ar.md">العربية</a>
-</p>
-</details>
-
 <p>
-  <a href="#downloads-v0130-beta">Downloads</a> ·
+  <a href="#downloads-v102">Downloads</a> ·
+  <a href="#verification--reproducible-acceptance">Self-Verify (1 min)</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="docs/BENCHMARKS.md">Benchmarks</a> ·
   <a href="#core-1-patched-chromium-1590815459-kernel">Chromium Patches</a> ·
   <a href="#core-2-local-first-control-plane--automation">Local Control &amp; MCP</a> ·
-  <a href="chromium/UPSTREAM_SLA.md">Upstream SLA</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="docs/API.md">API Reference</a>
 </p>
@@ -94,6 +70,16 @@ All three Chromium milestones (`159` / `158` / `156`) are published for **both m
 | **macOS (`arm64`)** | **Beta (`v1.0.2`)** | 10-patch Chromium `159` / `158` / `156` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) |
 | **Windows (`x64`)** | **Beta (`v1.0.2`)** | 10-patch Chromium `159` / `158` / `156` · Inno Setup `.exe` & Portable `.zip` (unsigned) | Native Windows `159` / `158` / `156` builds published to [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) & [`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels) with `SHA256SUMS.txt` |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch Chromium `159.0.8154.59` · build from source via `chromium/build_linux.py` | GitHub Actions CI runs Ubuntu offline lint, byte-compile & unit tests (no Chromium compile in CI) |
+
+### Core vs. Experimental Scope
+
+To keep maintenance sustainable and reliability high, Moltskin explicitly separates **Core** capabilities from **Experimental / Community** extensions:
+
+| Tier | Scope | Support Policy |
+| :--- | :--- | :--- |
+| **Core (First-Class)** | 10-patch Chromium `159` (primary line; `158`/`156` archived on demand), isolated profiles/proxies/cookies/vault, fail-closed updater & portable backups, Scoped API Tokens + Per-Profile ACL, and the **15 Core MCP/CLI browser primitives** (`list/create/launch/stop_profile`, `assign_profile_proxy`, `navigate/snapshot/click/fill/hover/scroll/press_key/upload/screenshot/wait_for_page`). | Actively maintained, regression-tested, priority bug fixes. |
+| **Experimental / Community** | Site-specific DOM adapters (`moltskin/site_adapters/` for X/TikTok/IG/etc.), vertical workspaces (Social Ops, E-Commerce, Scraper, Sales & Inquiry preview), and extra high-level MCP wrappers. | Best-effort, no SLA; AI Agents can drive any site directly via generic `snapshot_page` + `click`/`fill`/`upload` without depending on site DOM adapters. PRs welcome. |
+| **Docs & Signing** | Official docs maintained in **English** & **简体中文**; Windows Authenticode signing guide & CI hooks ready in [docs/windows-code-signing.md](docs/windows-code-signing.md). | Prevents stale translation drift and prepares SmartScreen-free Windows releases. |
 
 ---
 

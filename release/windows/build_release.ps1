@@ -18,10 +18,50 @@ param(
 
     [string]$Version = "",
     [string]$OutputRoot = "",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+
+    # Optional Authenticode signing (none | azure | pfx | thumbprint)
+    [ValidateSet("none", "azure", "pfx", "thumbprint")]
+    [string]$SigningMode = "none",
+    [string]$AzureDlibPath = "",
+    [string]$AzureMetadataJson = "",
+    [string]$PfxPath = "",
+    [string]$PfxPassword = "",
+    [string]$CertThumbprint = "",
+    [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 
 $ErrorActionPreference = "Stop"
+
+function Invoke-MoltskinSign {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+    if ($SigningMode -eq "none") { return }
+    $signtool = Get-Command "signtool.exe" -ErrorAction SilentlyContinue
+    if (-not $signtool) {
+        throw "signtool.exe not found in PATH (install Windows 10/11 SDK or run from VS Developer PowerShell)"
+    }
+    Write-Host "    Signing $(Split-Path -Leaf $FilePath) (mode=$SigningMode)..." -ForegroundColor Yellow
+    if ($SigningMode -eq "azure") {
+        if (-not (Test-Path $AzureDlibPath) -or -not (Test-Path $AzureMetadataJson)) {
+            throw "Azure Trusted Signing requires valid -AzureDlibPath and -AzureMetadataJson"
+        }
+        $ts = if ($TimestampUrl -eq "http://timestamp.digicert.com") { "http://timestamp.acs.microsoft.com" } else { $TimestampUrl }
+        & $signtool.Source sign /v /debug /fd SHA256 /tr $ts /td SHA256 /dlib $AzureDlibPath /dmdf $AzureMetadataJson $FilePath
+    } elseif ($SigningMode -eq "pfx") {
+        if (-not (Test-Path $PfxPath)) { throw "PFX file not found: $PfxPath" }
+        $pass = if ($PfxPassword) { $PfxPassword } else { $env:MOLTSKIN_PFX_PASSWORD }
+        & $signtool.Source sign /v /fd SHA256 /tr $TimestampUrl /td SHA256 /f $PfxPath /p $pass $FilePath
+    } elseif ($SigningMode -eq "thumbprint") {
+        if (-not $CertThumbprint) { throw "-CertThumbprint is required for thumbprint signing mode" }
+        & $signtool.Source sign /v /fd SHA256 /tr $TimestampUrl /td SHA256 /sha1 $CertThumbprint $FilePath
+    }
+    if ($LASTEXITCODE -ne 0) { throw "signtool failed for $FilePath (exit=$LASTEXITCODE)" }
+    $sig = Get-AuthenticodeSignature -FilePath $FilePath
+    if ($sig.Status -ne "Valid") {
+        throw "Authenticode verification failed for ${FilePath}: $($sig.Status) ($($sig.StatusMessage))"
+    }
+    Write-Host "    Verified Authenticode signature: $($sig.SignerCertificate.Subject)" -ForegroundColor Green
+}
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $WinDir = $PSScriptRoot
@@ -45,8 +85,9 @@ try {
     & rc.exe /nologo /fo $ResFile "launcher.rc"
     if ($LASTEXITCODE -ne 0) { throw "rc.exe failed (run from a VS 2022 x64 Developer PowerShell)" }
 
-    & cl.exe /nologo /O2 /EHsc /DUNICODE /D_UNICODE /Fo"$BuildTmp\" "launcher.cpp" $ResFile /Fe:$LauncherExe /link /SUBSYSTEM:WINDOWS user32.lib
+    & cl.exe /nologo /O2 /EHsc /MT /DUNICODE /D_UNICODE /Fo"$BuildTmp\" "launcher.cpp" $ResFile /Fe:$LauncherExe /link /SUBSYSTEM:WINDOWS user32.lib
     if ($LASTEXITCODE -ne 0) { throw "cl.exe failed (run from a VS 2022 x64 Developer PowerShell)" }
+    Invoke-MoltskinSign -FilePath $LauncherExe
 } finally {
     Pop-Location
 }
@@ -86,7 +127,10 @@ if (-not $SkipInstaller) {
         & $Iscc "/DAppVersion=$Version" "/DBundleDir=$BundleDir" "/DOutputDir=$OutputRoot" (Join-Path $WinDir "MoltskinSetup.iss")
         if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed" }
         $SetupExe = Join-Path $OutputRoot "Moltskin-$Version-Setup-x64.exe"
-        if (Test-Path $SetupExe) { $Artifacts += $SetupExe }
+        if (Test-Path $SetupExe) {
+            Invoke-MoltskinSign -FilePath $SetupExe
+            $Artifacts += $SetupExe
+        }
     } else {
         Write-Warning "[4/5] Inno Setup 6 (ISCC.exe) not found; skipping Setup.exe. Install Inno Setup 6 to build the installer."
     }

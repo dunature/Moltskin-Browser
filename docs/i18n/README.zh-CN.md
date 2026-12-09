@@ -17,37 +17,13 @@
   <a href="../../README.md">English</a> · <strong>简体中文</strong>
 </p>
 
-<details>
-<summary>更多语言版本（18）</summary>
-<p dir="ltr">
-  <a href="README.zh-TW.md">繁體中文</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="README.ru.md">Русский</a> ·
-  <a href="README.uk.md">Українська</a> ·
-  <a href="README.pt.md">Português</a> ·
-  <a href="README.vi.md">Tiếng Việt</a> ·
-  <a href="README.th.md">ไทย</a> ·
-  <a href="README.hi.md">हिन्दी</a> ·
-  <a href="README.de.md">Deutsch</a> ·
-  <a href="README.es.md">Español</a> ·
-  <a href="README.fr.md">Français</a> ·
-  <a href="README.it.md">Italiano</a> ·
-  <a href="README.pl.md">Polski</a> ·
-  <a href="README.tr.md">Türkçe</a> ·
-  <a href="README.id.md">Bahasa Indonesia</a> ·
-  <a href="README.fa.md">فارسی</a> ·
-  <a href="README.ar.md">العربية</a>
-</p>
-</details>
-
 <p>
-  <a href="#下载中心v0130-beta">下载中心（macOS / Windows / 多内核）</a> ·
+  <a href="#下载中心v102">下载中心（macOS / Windows）</a> ·
+  <a href="#离线测试与可复核原生验收">1 分钟自验脚本</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="../BENCHMARKS.md">实测跑分</a> ·
   <a href="#核心一可审计的-chromium-1590815459-内核补丁">Chromium 内核补丁</a> ·
   <a href="#核心二本地优先环境管理与自动化控制">本地控制与 MCP</a> ·
-  <a href="../../chromium/UPSTREAM_SLA.md">上游安全 SLA</a> ·
   <a href="../../SECURITY.md">安全说明</a> ·
   <a href="../API.md">API 文档</a>
 </p>
@@ -94,6 +70,16 @@
 | **macOS (`arm64`)** | **Beta（`v1.0.2`）** | 10 组正交补丁 Chromium `159` / `158` / `156` · Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `31/31` C++ 能力探针 + `101/101` 原生验收证据包已随 [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 发布 |
 | **Windows (`x64`)** | **Beta（`v1.0.2`）** | 10 组正交补丁 Chromium `159` / `158` / `156` · Inno Setup `.exe` 与便携 `.zip`（未签名） | Windows `159` / `158` / `156` 三代真机内核与客户端安装包已随 [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 及 [`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels) 发布（附 `SHA256SUMS.txt`） |
 | **Linux (`x86_64`)** | **Beta（源码）** | 10 组正交补丁 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 从源码编译 | GitHub Actions CI 仅运行 Ubuntu 离线 Lint、字节码编译与单元测试（CI 不编 Chromium） |
+
+### 核心能力 vs. 实验扩展边界
+
+为保证核心底座稳定可控、避免外围适配拖垮维护节奏，项目明确区分 **Core 核心能力** 与 **Experimental 实验扩展**：
+
+| 层级 | 包含范围 | 维护承诺 |
+| :--- | :--- | :--- |
+| **Core（主力维护）** | 10 组 C++ 补丁 Chromium `159` 主线（`158`/`156` 按需归档）、环境/代理/Cookie/凭证物理隔离、Fail-Closed 更新器与便携口令备份、Scoped Token + 每环境 ACL，以及 **15 个核心 MCP/CLI 浏览器原语**（`list/create/launch/stop_profile`、`assign_profile_proxy`、`navigate/snapshot/click/fill/hover/scroll/press_key/upload/screenshot/wait_for_page`）。 | 持续维护、回归测试覆盖、优先修复 Bug。 |
+| **Experimental / 社区共建** | 针对特定站点的 DOM 适配器（`moltskin/site_adapters/`：X/TikTok/IG 等）、垂直工作台（社媒运营、跨境电商、数据采集、销售与询盘预览）及上层业务封装工具。 | 尽力而为、不承诺 SLA；AI Agent 可直接通过通用 `snapshot_page` + `click`/`fill`/`upload` 驱动任意网站，不依赖脆弱的站点 DOM 适配器，欢迎社区 PR。 |
+| **文档与签名** | 官方文档聚焦维护 **English** 与 **简体中文**；Windows Authenticode 代码签名脚本与接入指南已就绪，详见 [docs/windows-code-signing.md](../windows-code-signing.md)。 | 消除多语文档漂移，推进 Windows 端零 SmartScreen 拦截发布。 |
 
 ---
 
