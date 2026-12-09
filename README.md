@@ -53,22 +53,22 @@ Desktop builds ship with Chromium `159.0.8154.59` bundled out of the box (macOS 
 | **Windows (`x64`)** | Portable `.zip` | [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip) (`239 MB`) | Extract to ASCII path & run `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **Linux (`x86_64`)** | Source Build | [`chromium/build_linux.py`](chromium/build_linux.py) | Build patched Chromium `159` + Python runtime from source |
 
-### Standalone Multi-Milestone Chromium Kernels ([`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels))
+### Standalone Chromium Kernels ([`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels))
 
-All three Chromium milestones (`159` / `158` / `156`) are published for **both macOS arm64 and Windows x64** and can be downloaded and switched with one click inside **Settings → Kernel Manager** (manifest: [`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)):
+**Current Stable `159` is the single actively maintained primary kernel line** (built & updated for macOS arm64 and Windows x64). Older `158` / `156` milestones remain archived for one-click download in **Settings → Kernel Manager** on an **on-demand / archived** basis rather than rebuilt on every release (manifest: [`chromium/kernels_catalog.json`](chromium/kernels_catalog.json)):
 
-| Chromium Kernel | Channel | macOS (`arm64`) | Windows (`x64`) |
+| Chromium Kernel | Maintenance Status | macOS (`arm64`) | Windows (`x64`) |
 | :--- | :--- | :--- | :--- |
-| **`159.0.8154.59`** | **Current Stable** *(Default)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz) (`187 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-windows-x64.zip) (`201 MB`) |
-| **`158.0.8127.88`** | **Previous Stable (N-1)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz) (`184 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-windows-x64.zip) (`199 MB`) |
-| **`156.0.8078.129`** | **Extended Stable (ES)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz) (`178 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-windows-x64.zip) (`193 MB`) |
+| **`159.0.8154.59`** | **Current Stable · Primary Active Line** *(Default)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz) (`187 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-windows-x64.zip) (`201 MB`) |
+| **`158.0.8127.88`** | **Archived · On-Demand Only** *(N-1)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz) (`184 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-windows-x64.zip) (`199 MB`) |
+| **`156.0.8078.129`** | **Archived · On-Demand Only** *(ES)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz) (`178 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-windows-x64.zip) (`193 MB`) |
 
 ### Platform Maturity & Verification Matrix
 
 | Platform | Current Release Status | Kernel & Distribution | Verification Scope |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta (`v1.0.2`)** | 10-patch Chromium `159` / `158` / `156` · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `101/101` native acceptance report attached to [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) |
-| **Windows (`x64`)** | **Beta (`v1.0.2`)** | 10-patch Chromium `159` / `158` / `156` · Inno Setup `.exe` & Portable `.zip` (unsigned) | Native Windows `159` / `158` / `156` builds published to [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) & [`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels) with `SHA256SUMS.txt` |
+| **macOS (`arm64`)** | **Beta (`v1.0.2`)** | Primary 10-patch Chromium `159` (`158`/`156` archived) · Developer ID signed & Apple-notarized `.dmg` | Local native compile + `31/31` C++ capability probe + `scripts/verify_moltskin.py` + native acceptance on [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) |
+| **Windows (`x64`)** | **Beta (`v1.0.2`)** | Primary 10-patch Chromium `159` (`158`/`156` archived) · Inno Setup `.exe` & Portable `.zip` (unsigned; Azure Trusted Signing ready) | Native Windows `159` build published to [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) with `SHA256SUMS.txt` |
 | **Linux (`x86_64`)** | **Beta (Source)** | 10-patch Chromium `159.0.8154.59` · build from source via `chromium/build_linux.py` | GitHub Actions CI runs Ubuntu offline lint, byte-compile & unit tests (no Chromium compile in CI) |
 
 ### Core vs. Experimental Scope
@@ -155,7 +155,9 @@ flowchart TB
   <img src="docs/screenshots/live-multi-window-demo.gif" width="100%" alt="Multi-window control and live embedded viewport demo">
 </p>
 
-### Built-In Workspace Modules
+### Built-In Workspace Modules *(Experimental)*
+
+> **Maintenance Note**: Vertical workspaces (Social Ops, E-Commerce, Scraper, Sales & Inquiry preview) are classified as **Experimental / Community-Maintained**. Core maintenance prioritizes the patched Chromium `159` kernel, profile/proxy/credential isolation, and generic Agent/MCP browser primitives.
 
 Beyond core profile and kernel management, the local panel includes modular workspaces:
 - **Proxy Pool & Parser**: Parses standard proxy strings and vendor `curl` snippets (Decodo, Oxylabs, Bright Data, etc.), checks latency/exit IP, and aligns profile timezone/locale to the proxy exit.
@@ -192,7 +194,7 @@ Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude 
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **Optional Pluggable Site CLI Adapters (`moltskin-browser site`)**: Covers **14 platforms** split transparently into **Tier 1 Stable** (GitHub, HN, Reddit, YouTube, Bilibili, Amazon) and **Tier 2 Community Best-Effort** (X, TikTok, Instagram, LinkedIn, Douyin, Xiaohongshu, Facebook, Threads — executed inside real isolated Chromium sessions rather than fragile reverse-engineered HTTP signing, with **automatic generic page-snapshot fallback** on DOM changes and zero-rebuild hot-patching via `~/.moltskin/adapters/*.py`; see [Site Adapters & Resilience](docs/SITE_ADAPTERS.md), [CLI Command Reference](docs/cli-reference.md) & [Timestamped Benchmark](docs/platform-cli-benchmark.md)):
+- **Experimental / Community-Maintained Site CLI Adapters (`moltskin-browser site`, new adapters paused — PRs welcome)**: Existing adapters (GitHub, HN, Reddit, YouTube, Bilibili, Amazon, X, TikTok, Instagram, LinkedIn, Douyin, Xiaohongshu, Facebook, Threads) are **experimental and community-maintained** with no SLA. Because AI Agents can drive any website directly via generic `snapshot_page` + `click` / `fill` / `upload` primitives, we have paused adding new DOM adapters; existing ones automatically fall back to generic page snapshots on DOM changes and support hot-patching via `~/.moltskin/adapters/*.py` (see [Site Adapters & Resilience](docs/SITE_ADAPTERS.md) & [CLI Command Reference](docs/cli-reference.md)):
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
   moltskin-browser site bilibili hot --limit 8 --format table

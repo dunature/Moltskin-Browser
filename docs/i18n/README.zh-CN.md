@@ -53,22 +53,22 @@
 | **Windows (`x64`)** | 免安装便携 `.zip` | [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip) (`239 MB`) | 解压至无空格英文目录运行 `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **Linux (`x86_64`)** | 源码编译 | [`chromium/build_linux.py`](../../chromium/build_linux.py) | 从源码编译定制 Chromium `159` 与 Python 运行时 |
 
-### 独立多版本 Chromium 内核（[`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels)）
+### 独立 Chromium 内核（[`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels)）
 
-**macOS arm64** 与 **Windows x64** 均已配齐 `159` / `158` / `156` 三代内核，支持在客户端 **设置 → 内核管理** 中一键在线下载与热切换（清单文件：[`chromium/kernels_catalog.json`](../../chromium/kernels_catalog.json)）：
+**当前主力仅维护 Current Stable `159` 一条线**（macOS arm64 与 Windows x64 同步更新）；`158` / `156` 标记为**归档按需维护**，不再每次发版三代齐发，仍可在 **设置 → 内核管理** 中按需下载切换（清单文件：[`chromium/kernels_catalog.json`](../../chromium/kernels_catalog.json)）：
 
-| Chromium 内核 | 通道定位 | macOS (`arm64`) | Windows (`x64`) |
+| Chromium 内核 | 维护状态 | macOS (`arm64`) | Windows (`x64`) |
 | :--- | :--- | :--- | :--- |
-| **`159.0.8154.59`** | **最新稳定版** *(默认主力)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz) (`187 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-windows-x64.zip) (`201 MB`) |
-| **`158.0.8127.88`** | **上一代稳定版 (N-1)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz) (`184 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-windows-x64.zip) (`199 MB`) |
-| **`156.0.8078.129`** | **企业扩展稳定版 (ES)** | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz) (`178 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-windows-x64.zip) (`193 MB`) |
+| **`159.0.8154.59`** | **最新稳定版 · 主力维护线** *(默认)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-macos-arm64.tar.gz) (`187 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.59-windows-x64.zip) (`201 MB`) |
+| **`158.0.8127.88`** | **已归档 · 按需维护** *(N-1)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-macos-arm64.tar.gz) (`184 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-158.0.8127.88-windows-x64.zip) (`199 MB`) |
+| **`156.0.8078.129`** | **已归档 · 按需维护** *(ES)* | [`macos-arm64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-macos-arm64.tar.gz) (`178 MB`) | [`windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-156.0.8078.129-windows-x64.zip) (`193 MB`) |
 
 ### 平台成熟度与验证范围
 
 | 平台 | 当前发布状态 | 内核与分发形态 | 当前验证范围 |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta（`v1.0.2`）** | 10 组正交补丁 Chromium `159` / `158` / `156` · Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `31/31` C++ 能力探针 + `101/101` 原生验收证据包已随 [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 发布 |
-| **Windows (`x64`)** | **Beta（`v1.0.2`）** | 10 组正交补丁 Chromium `159` / `158` / `156` · Inno Setup `.exe` 与便携 `.zip`（未签名） | Windows `159` / `158` / `156` 三代真机内核与客户端安装包已随 [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 及 [`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels) 发布（附 `SHA256SUMS.txt`） |
+| **macOS (`arm64`)** | **Beta（`v1.0.2`）** | 主力 10 组补丁 Chromium `159`（`158`/`156` 归档）· Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `31/31` C++ 能力探针 + `scripts/verify_moltskin.py` 自验脚本已随 [v1.0.2](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 发布 |
+| **Windows (`x64`)** | **Beta（`v1.0.2`）** | 主力 10 组补丁 Chromium `159`（`158`/`156` 归档）· Inno Setup `.exe` 与便携 `.zip`（未签名，已备好 Azure Trusted Signing 钩子） | Windows `159` 真机安装包已随 [`v1.0.2`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.2) 发布（附 `SHA256SUMS.txt`） |
 | **Linux (`x86_64`)** | **Beta（源码）** | 10 组正交补丁 Chromium `159.0.8154.59` · 通过 `chromium/build_linux.py` 从源码编译 | GitHub Actions CI 仅运行 Ubuntu 离线 Lint、字节码编译与单元测试（CI 不编 Chromium） |
 
 ### 核心能力 vs. 实验扩展边界
@@ -155,7 +155,9 @@ flowchart TB
   <img src="../screenshots/live-multi-window-demo.gif" width="100%" alt="多窗口并发控制与内嵌实时视口演示">
 </p>
 
-### 内置工作台模块
+### 内置工作台模块（Experimental · 实验扩展）
+
+> **维护说明**：以下垂直业务工作台（社媒运营、跨境电商、数据采集、销售与询盘占位等）现明确归类为 **Experimental / 社区共建模块**，核心团队优先保障浏览器内核、隔离底座与通用 Agent 原语的稳定性。
 
 在环境与内核管理之上，控制台内置了以下常用模块：
 - **代理池与命令解析**：支持常规代理格式及主流代理商 `curl` 命令直接粘贴解析、测速探针与按出口 IP 对齐时区/语言。
@@ -192,7 +194,7 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **可选热插拔平台适配器（`moltskin-browser site`）**：覆盖 **14 大平台**，透明划分为 **Tier 1 高稳定**（GitHub / HN / Reddit / YouTube / B站 / Amazon）与 **Tier 2 社区维护**（X / TikTok / Instagram / LinkedIn / 抖音 / 小红书 / Facebook / Threads —— 运行在真实隔离浏览器会话内，不依赖易失效的 HTTP 逆向签名，页面改版时**自动回退通用语义快照**，并支持通过 `~/.moltskin/adapters/*.py` 免重编热修复；详见 [站点适配器与容错架构](../SITE_ADAPTERS.md)、[CLI 命令大全](../cli-reference.md) 与 [实测耗时报告](../platform-cli-benchmark.md)）：
+- **Experimental / 社区维护站点适配器（`moltskin-browser site`，暂停新增 · 欢迎 PR）**：现有站点适配器（GitHub / HN / Reddit / YouTube / B站 / Amazon / X / TikTok / Instagram / LinkedIn / 抖音 / 小红书 / Facebook / Threads）均标记为 **Experimental / 社区共建（不承诺 SLA）**。在 AI Agent 时代，通用 `snapshot_page` + `click` / `fill` / `upload` 原语已可直接驱动任意网站，我们不再继续手写脆弱的站点 DOM 适配器；现有适配器在页面改版时自动回退通用语义快照，并支持通过 `~/.moltskin/adapters/*.py` 热修复（详见 [站点适配器与容错架构](../SITE_ADAPTERS.md) 与 [CLI 命令大全](../cli-reference.md)）：
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
   moltskin-browser site bilibili hot --limit 8 --format table

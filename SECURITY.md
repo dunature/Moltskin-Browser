@@ -31,4 +31,4 @@ Please report security issues privately to the maintainers before opening a publ
 
 ## Code Signing Policy
 
-See [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) for our macOS Developer ID notarization and Windows Authenticode (SignPath Foundation) code signing policies, team roles, and MFA requirements.
+See [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) for our macOS Developer ID notarization and Windows Authenticode signing status & roadmap.
