@@ -236,9 +236,10 @@ def evaluate_ip_purity(
         "ip_type_label": IP_TYPE_LABELS.get(ip_type, IP_TYPE_LABELS["unknown"]),
         "purity_score": score,
         "usage_label": usage_label,
-        "is_hosting": bool(is_hosting) if is_hosting is not None else (ip_type == "datacenter"),
-        "is_proxy": bool(is_proxy) if is_proxy is not None else False,
-        "is_mobile": bool(is_mobile) if is_mobile is not None else (ip_type == "mobile"),
+        "heuristic": True,
+        "is_hosting": is_hosting,
+        "is_proxy": is_proxy,
+        "is_mobile": is_mobile,
     }
 
 
@@ -329,7 +330,7 @@ def _probe_urls_for_channel(channel: str | None) -> list[str]:
     return [configured] + [u for u in defaults if u != configured]
 
 
-def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int) -> dict[str, Any]:
+def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int, *, allow_external_intel: bool = True) -> dict[str, Any]:
     exit_ip = parsed["exit_ip"]
     country = parsed.get("country")
     region = parsed.get("region")
@@ -358,7 +359,7 @@ def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int) -> dict[str,
     is_hosting = parsed.get("is_hosting")
     is_proxy = parsed.get("is_proxy")
     is_mobile = parsed.get("is_mobile")
-    if is_hosting is None or not isp_org:
+    if allow_external_intel and (is_hosting is None or not isp_org):
         intel = _lookup_ip_intel(exit_ip)
         if intel:
             isp_org = isp_org or intel.get("isp_org")
@@ -393,6 +394,7 @@ def _enrich_with_local_geo(parsed: dict[str, Any], latency_ms: int) -> dict[str,
         "ip_type_label": purity["ip_type_label"],
         "purity_score": purity["purity_score"],
         "usage_label": purity["usage_label"],
+        "heuristic": True,
         "is_hosting": purity["is_hosting"],
         "is_proxy": purity["is_proxy"],
         "is_mobile": purity["is_mobile"],
@@ -460,7 +462,7 @@ def check_proxy(
         failed["error"] = last_error or "代理探测失败"
         return failed
 
-    return _enrich_with_local_geo(parsed, latency_ms)
+    return _enrich_with_local_geo(parsed, latency_ms, allow_external_intel=(channel or "").strip().lower() != "ipify")
 
 
 def check_direct_ip(*, channel: str = "ipinfo", force_refresh: bool = False) -> dict[str, Any]:
@@ -522,7 +524,7 @@ def check_direct_ip(*, channel: str = "ipinfo", force_refresh: bool = False) -> 
             "error": last_error or "无法探测本机公网出口 IP",
         }
 
-    result = _enrich_with_local_geo(parsed, latency_ms)
+    result = _enrich_with_local_geo(parsed, latency_ms, allow_external_intel=(chan != "ipify"))
     with _direct_cache_lock:
         if result["status"] in ("ok", "slow"):
             _direct_cache[cache_key] = (time.monotonic(), dict(result))

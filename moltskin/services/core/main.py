@@ -1083,12 +1083,35 @@ def agent_icon_png(name: str):
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
+_SAFE_FONT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_FONT_MIME_TYPES: dict[str, str] = {
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+}
+
+
 @app.get("/fonts/{name}")
 def font(name: str):
-    path = config.WEB_DIR / "fonts" / name
-    if not path.is_file():
+    if (
+        not name
+        or "/" in name
+        or "\\" in name
+        or ":" in name
+        or ".." in name
+        or not _SAFE_FONT_NAME_RE.fullmatch(name)
+    ):
         raise HTTPException(404, detail={"code": "FONT_NOT_FOUND", "message": "字体不存在"})
-    return FileResponse(path, media_type="font/woff2")
+    ext = Path(name).suffix.lower()
+    mime = _FONT_MIME_TYPES.get(ext)
+    if not mime:
+        raise HTTPException(404, detail={"code": "FONT_NOT_FOUND", "message": "字体不存在"})
+    fonts_root = (config.WEB_DIR / "fonts").resolve()
+    path = (fonts_root / name).resolve()
+    if path.parent != fonts_root or not path.is_file():
+        raise HTTPException(404, detail={"code": "FONT_NOT_FOUND", "message": "字体不存在"})
+    return FileResponse(path, media_type=mime)
 
 
 # ---------------------------------------------------------------------------

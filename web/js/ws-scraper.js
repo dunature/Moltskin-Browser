@@ -1063,7 +1063,17 @@
     const shotBtn = e.target.closest("[data-scr-shot]");
     if (shotBtn) {
       const fname = shotBtn.dataset.scrShot;
-      window.open(`/api/v1/scraper-ops/screenshots/${encodeURIComponent(fname)}?token=${encodeURIComponent(TOKEN)}`, "_blank", "noopener");
+      try {
+        const res = await fetch(`/api/v1/scraper-ops/screenshots/${encodeURIComponent(fname)}`, {
+          headers: { Authorization: "Bearer " + TOKEN },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blobUrl = URL.createObjectURL(await res.blob());
+        window.open(blobUrl, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      } catch (err) {
+        toast(`无法打开截图：${err.message}`, true);
+      }
       return;
     }
     const copyEmailBtn = e.target.closest("[data-scr-copy-email]");

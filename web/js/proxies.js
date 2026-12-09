@@ -182,7 +182,7 @@ function renderIpPurityBadgeHtml(p, { compact = false } = {}) {
       : ""
   );
   const orgTip = p.isp_org ? `运营商：${p.isp_org}` : "";
-  const tip = [typeLabel, Number.isFinite(numScore) ? `纯净度 ${numScore}/100` : "", usageLabel, orgTip, p.exit_ip ? "点击前往 Ping0 核验" : ""].filter(Boolean).join(" · ");
+  const tip = [typeLabel, Number.isFinite(numScore) ? `启发式估计 ${numScore}/100（仅供参考）` : "", usageLabel, orgTip, p.exit_ip ? "点击前往 Ping0 核验" : ""].filter(Boolean).join(" · ");
   const verifyHref = p.exit_ip ? `https://ping0.cc/ip/${encodeURIComponent(p.exit_ip)}` : "";
 
   if (compact) {

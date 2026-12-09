@@ -10,8 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import datetime, timezone
+import base64
+import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -19,15 +22,49 @@ import tempfile
 from typing import Any
 import zipfile
 
+from cryptography.fernet import Fernet, InvalidToken
+
 from moltskin import __version__
 
 from . import config, cookies as cookie_store, db
 from .cookies import CHROMIUM_PORTABLE_FILENAME, PENDING_SESSION_FILENAME
-from .secret_store import decrypt, encrypt, is_encrypted, key_path
+from .secret_store import _master_key, decrypt, encrypt, is_encrypted, key_path, key_storage_mode
 from .state_sync import CHROMIUM_EXCLUDED_SUBDIRS, CHROMIUM_STORAGE_DIRS, CHROMIUM_STORAGE_FILES
 
 MANIFEST = "manifest.json"
 DB_NAME = "moltskin.db"
+WRAPPED_KEY_ARC = "secrets/master.key.enc"
+_PBKDF2_ITERS = 310_000
+
+
+def _derive_passphrase_fernet(passphrase: str, salt: bytes) -> Fernet:
+    dk = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, _PBKDF2_ITERS, dklen=32)
+    return Fernet(base64.urlsafe_b64encode(dk))
+
+
+def _wrap_master_key_with_passphrase(master_key: bytes, passphrase: str) -> bytes:
+    salt = os.urandom(16)
+    token = _derive_passphrase_fernet(passphrase, salt).encrypt(master_key).decode("ascii")
+    payload = {
+        "v": 1,
+        "kdf": "pbkdf2-sha256",
+        "iter": _PBKDF2_ITERS,
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "token": token,
+    }
+    return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+def _unwrap_master_key_with_passphrase(raw: bytes, passphrase: str | None) -> bytes:
+    if not passphrase:
+        raise ValueError("该便携备份已受口令保护，恢复时必须提供备份口令")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+        salt = base64.b64decode(payload["salt"])
+        token = str(payload["token"]).encode("ascii")
+        return _derive_passphrase_fernet(passphrase, salt).decrypt(token)
+    except (ValueError, KeyError, InvalidToken) as exc:
+        raise ValueError("备份口令错误或加密密钥文件已损坏") from exc
 
 MAX_BACKUP_MEMBERS = 100_000
 MAX_BACKUP_UNCOMPRESSED = 4 * 1024**3
@@ -111,17 +148,17 @@ def _is_allowed_chromium_restore_rel(rel_posix: str) -> bool:
     return True
 
 
-def create(include_profiles: bool = False) -> Path:
+def create(include_profiles: bool = False, *, passphrase: str | None = None) -> Path:
     """生成备份文件，返回临时路径（同目录会在响应结束后删除）。"""
     workdir = Path(tempfile.mkdtemp(prefix="moltskin-backup-"))
     try:
-        return _write_archive(workdir, include_profiles)
+        return _write_archive(workdir, include_profiles, passphrase=passphrase)
     except BaseException:
         shutil.rmtree(workdir, ignore_errors=True)
         raise
 
 
-def _write_archive(workdir: Path, include_profiles: bool) -> Path:
+def _write_archive(workdir: Path, include_profiles: bool, *, passphrase: str | None = None) -> Path:
     tmp = workdir / "moltskin-backup.zip"
     db_copy = tmp.parent / DB_NAME
     _copy_database(config.DB_PATH.resolve(), db_copy)
@@ -149,7 +186,9 @@ def _write_archive(workdir: Path, include_profiles: bool) -> Path:
                 if path.is_file() and not path.is_symlink():
                     zf.write(path, str(Path("extensions") / path.relative_to(ext_dir)))
         secret_key = key_path()
-        if secret_key.exists():
+        if passphrase and passphrase.strip():
+            zf.writestr(WRAPPED_KEY_ARC, _wrap_master_key_with_passphrase(_master_key(), passphrase.strip()))
+        elif secret_key.exists():
             zf.write(secret_key, "secrets/proxy.key")
         if include_profiles:
             for profile in all_profiles:
@@ -167,6 +206,7 @@ def _write_archive(workdir: Path, include_profiles: bool) -> Path:
                     "version": __version__,
                     "created_at": datetime.now(timezone.utc).isoformat(),
                     "include_profiles": include_profiles,
+                    "key_mode": "passphrase" if (passphrase and passphrase.strip()) else key_storage_mode(),
                     "profiles": profiles,
                     "trashed_profiles": trashed,
                     "profile_data_excluded": [
@@ -228,6 +268,129 @@ def _safe_extract(zf: zipfile.ZipFile, destination: Path) -> None:
                 output.write(chunk)
 
 
+def _migrate_cipher_string(value: str, backup_key: bytes | None) -> tuple[str, bool]:
+    """Migrate one `enc:v1:...` string to the host's current master key (or verify same-machine key)."""
+    if not isinstance(value, str) or not is_encrypted(value):
+        return value, False
+    if backup_key is not None:
+        try:
+            plain = decrypt(value, backup_key)
+        except ValueError as exc:
+            raise ValueError("备份中的加密凭据无法用备份密钥解密，文件可能已损坏") from exc
+        return encrypt(plain) or "", True
+    # No key file inside archive (typical for macOS Keychain / Windows DPAPI same-machine backups):
+    # verify that the host's active OS master key can decrypt it cleanly.
+    try:
+        decrypt(value)
+    except ValueError as exc:
+        raise ValueError("备份包含加密凭据，但缺少 proxy.key 且无法使用本机密钥解密（跨机迁移请使用带口令的便携备份）") from exc
+    return value, False
+
+
+def _migrate_json_secrets(obj: Any, backup_key: bytes | None) -> tuple[Any, bool]:
+    """Recursively migrate every `enc:v1:...` string inside a JSON value."""
+    if isinstance(obj, str):
+        return _migrate_cipher_string(obj, backup_key)
+    if isinstance(obj, list):
+        changed = False
+        out = []
+        for item in obj:
+            new_item, item_changed = _migrate_json_secrets(item, backup_key)
+            out.append(new_item)
+            changed = changed or item_changed
+        return out, changed
+    if isinstance(obj, dict):
+        changed = False
+        out_d: dict[str, Any] = {}
+        for k, v in obj.items():
+            new_v, v_changed = _migrate_json_secrets(v, backup_key)
+            out_d[k] = new_v
+            changed = changed or v_changed
+        return out_d, changed
+    return obj, False
+
+
+def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> None:
+    """Re-encrypt or verify all encrypted fields across proxies, profiles, vault, settings, and trash."""
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+    if "proxies" in tables:
+        for proxy_id, password in conn.execute(
+            "SELECT id, password FROM proxies WHERE password IS NOT NULL AND password != ''"
+        ):
+            new_val, changed = _migrate_cipher_string(password, backup_key)
+            if changed:
+                conn.execute("UPDATE proxies SET password=? WHERE id=?", (new_val, proxy_id))
+
+    if "profiles" in tables:
+        pcols = {row[1] for row in conn.execute("PRAGMA table_info(profiles)")}
+        for col in ("account_password", "totp_secret"):
+            if col not in pcols:
+                continue
+            for pid, raw_val in conn.execute(
+                f"SELECT id, {col} FROM profiles WHERE {col} IS NOT NULL AND {col} != ''"
+            ):
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                if changed:
+                    conn.execute(f"UPDATE profiles SET {col}=? WHERE id=?", (new_val, pid))
+        if "platform_credentials" in pcols:
+            for pid, raw_json in conn.execute(
+                "SELECT id, platform_credentials FROM profiles WHERE platform_credentials IS NOT NULL AND platform_credentials != ''"
+            ):
+                if "enc:v1:" not in str(raw_json):
+                    continue
+                try:
+                    parsed = json.loads(raw_json)
+                except json.JSONDecodeError:
+                    continue
+                migrated, changed = _migrate_json_secrets(parsed, backup_key)
+                if changed:
+                    conn.execute(
+                        "UPDATE profiles SET platform_credentials=? WHERE id=?",
+                        (json.dumps(migrated, ensure_ascii=False), pid),
+                    )
+
+    if "vault_items" in tables:
+        vcols = {row[1] for row in conn.execute("PRAGMA table_info(vault_items)")}
+        for col in ("password_enc", "totp_secret_enc"):
+            if col not in vcols:
+                continue
+            for vid, raw_val in conn.execute(
+                f"SELECT id, {col} FROM vault_items WHERE {col} IS NOT NULL AND {col} != ''"
+            ):
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                if changed:
+                    conn.execute(f"UPDATE vault_items SET {col}=? WHERE id=?", (new_val, vid))
+
+    if "settings" in tables:
+        for skey, raw_val in conn.execute("SELECT key, value FROM settings WHERE value LIKE '%enc:v1:%'"):
+            try:
+                parsed = json.loads(raw_val)
+            except json.JSONDecodeError:
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                if changed:
+                    conn.execute("UPDATE settings SET value=? WHERE key=?", (new_val, skey))
+                continue
+            migrated, changed = _migrate_json_secrets(parsed, backup_key)
+            if changed:
+                conn.execute("UPDATE settings SET value=? WHERE key=?", (json.dumps(migrated, ensure_ascii=False), skey))
+
+    if "trashed_profiles" in tables:
+        for tid, raw_json in conn.execute(
+            "SELECT id, profile_json FROM trashed_profiles WHERE profile_json LIKE '%enc:v1:%'"
+        ):
+            try:
+                parsed = json.loads(raw_json)
+            except json.JSONDecodeError:
+                continue
+            migrated, changed = _migrate_json_secrets(parsed, backup_key)
+            if changed:
+                conn.execute(
+                    "UPDATE trashed_profiles SET profile_json=? WHERE id=?",
+                    (json.dumps(migrated, ensure_ascii=False), tid),
+                )
+
+
 def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> set[str]:
     """Rebase a private backup copy before changing the live database."""
     restorable: set[str] = set()
@@ -283,17 +446,7 @@ def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> set[st
                 if not purge_started:
                     restorable.add(ident)
 
-        for proxy_id, password in conn.execute(
-            "SELECT id, password FROM proxies WHERE password IS NOT NULL AND password != ''"
-        ):
-            if not is_encrypted(password):
-                continue
-            if backup_key is None:
-                raise ValueError("备份包含加密代理密码，但缺少 proxy.key")
-            conn.execute(
-                "UPDATE proxies SET password=? WHERE id=?",
-                (encrypt(decrypt(password, backup_key)), proxy_id),
-            )
+        _migrate_all_secrets(conn, backup_key)
 
         conn.execute("UPDATE profiles SET status='ready' WHERE status='running'")
         conn.execute("UPDATE profiles SET last_session_id=NULL")
@@ -306,7 +459,7 @@ def _prepare_incoming(incoming: Path, backup_key: bytes | None = None) -> set[st
     return restorable
 
 
-def restore(archive: bytes) -> dict[str, Any]:
+def restore(archive: bytes, *, passphrase: str | None = None) -> dict[str, Any]:
     """从备份包恢复。会先校验、再把当前数据库备份成 .bak。"""
     try:
         zf = zipfile.ZipFile(io.BytesIO(archive))
@@ -331,8 +484,11 @@ def restore(archive: bytes) -> dict[str, Any]:
         incoming = workdir / DB_NAME
 
         backup_key = None
+        wrapped_key_path = workdir / WRAPPED_KEY_ARC
         backup_key_path = workdir / "secrets" / "proxy.key"
-        if backup_key_path.is_file():
+        if wrapped_key_path.is_file():
+            backup_key = _unwrap_master_key_with_passphrase(wrapped_key_path.read_bytes(), passphrase)
+        elif backup_key_path.is_file():
             backup_key = backup_key_path.read_bytes().strip()
         try:
             restorable = _prepare_incoming(incoming, backup_key)

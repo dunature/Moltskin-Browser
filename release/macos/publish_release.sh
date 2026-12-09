@@ -119,6 +119,9 @@ else
 fi
 
 echo "==> Verifying public download URL returns HTTP 200..."
-curl -sIL "https://github.com/yushui2022/Moltskin-Browser/releases/download/${TAG}/$(basename "$DMG_PATH")" \
-  | grep -iE "^HTTP/|^content-length:"
-echo "==> Release ${TAG} published & verified!"
+HTTP_CODE="$(curl -fsSLI -o /dev/null -w "%{http_code}" "https://github.com/yushui2022/Moltskin-Browser/releases/download/${TAG}/$(basename "$DMG_PATH")")"
+if [[ "$HTTP_CODE" != "200" ]]; then
+  echo "ERROR: Expected HTTP 200 for DMG download URL, got HTTP ${HTTP_CODE}" >&2
+  exit 1
+fi
+echo "==> Verified HTTP ${HTTP_CODE}. Release ${TAG} published & verified!"

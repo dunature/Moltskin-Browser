@@ -139,7 +139,40 @@ def _pick_platform_asset(
     candidates.sort(key=lambda item: item[0], reverse=True)
     chosen = candidates[0][1]
     sha_asset = by_name.get(f"{chosen['name']}.sha256")
+    if sha_asset is None:
+        for cand_name, cand_obj in by_name.items():
+            if cand_name.lower() in ("sha256sums.txt", "sha256sums", "checksums.txt"):
+                sha_asset = cand_obj
+                break
     return chosen, sha_asset
+
+
+def _parse_expected_sha256(text: str, asset_name: str) -> str:
+    """Extract the 64-hex SHA-256 digest matching `asset_name` from `.sha256` or `SHA256SUMS.txt`."""
+    target = Path(asset_name).name.lower()
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    matched = ""
+    bare_hashes: list[str] = []
+    for ln in lines:
+        m = re.match(r"^([a-fA-F0-9]{64})(?:\s+\*?(.+))?$", ln)
+        if not m:
+            continue
+        digest = m.group(1).lower()
+        fname_raw = (m.group(2) or "").strip()
+        if fname_raw:
+            fname = Path(fname_raw.replace("\\", "/")).name.lower()
+            if fname == target:
+                matched = digest
+                break
+        else:
+            bare_hashes.append(digest)
+    if matched:
+        return matched
+    if len(lines) == 1 and len(bare_hashes) == 1:
+        return bare_hashes[0]
+    return ""
 
 
 def _summarize_release_body(body: str, max_lines: int = 8) -> str:
@@ -410,13 +443,15 @@ class UpdateManager:
             expected_sha = ""
             sha_url = str(info.get("sha256_url") or "").strip()
             headers = {"User-Agent": f"Moltskin-Updater/{__version__}"}
-            if sha_url:
-                with httpx.Client(timeout=12.0, follow_redirects=True) as client:
-                    s_resp = client.get(sha_url, headers=headers)
-                    if s_resp.status_code == 200:
-                        m = re.search(r"\b([a-fA-F0-9]{64})\b", s_resp.text)
-                        if m:
-                            expected_sha = m.group(1).lower()
+            if not sha_url:
+                raise RuntimeError("该发行版缺少安装包 SHA-256 校验文件，为保障安全已中止自动更新")
+            with httpx.Client(timeout=12.0, follow_redirects=True) as client:
+                s_resp = client.get(sha_url, headers=headers)
+                if s_resp.status_code != 200:
+                    raise RuntimeError(f"无法获取安装包 SHA-256 校验文件（HTTP {s_resp.status_code}），已中止更新")
+                expected_sha = _parse_expected_sha256(s_resp.text, asset_name)
+            if not expected_sha:
+                raise RuntimeError(f"校验文件中未找到 {asset_name} 对应的 SHA-256 摘要，已安全中止更新")
 
             hasher = hashlib.sha256()
             downloaded = 0
@@ -446,7 +481,7 @@ class UpdateManager:
 
             self._set_job(state="verifying", percent=99, message="正在校验安装包完整性与数字签名…")
             actual_sha = hasher.hexdigest().lower()
-            if expected_sha and actual_sha != expected_sha:
+            if not expected_sha or actual_sha != expected_sha:
                 part_file.unlink(missing_ok=True)
                 raise RuntimeError("安装包 SHA-256 校验不一致，已拦截不完整文件，请重试")
 
@@ -547,16 +582,23 @@ class UpdateManager:
         daemon_pid = os.getpid()
         app_parent = target_app.parent
         tmp_swap = app_parent / f".Moltskin.app.update-{daemon_pid}"
+        backup_swap = app_parent / f".Moltskin.app.backup-{daemon_pid}"
         panel_copy = config.DATA_DIR / "Moltskin.app"
 
         script = f"""#!/bin/bash
-set -u
+set -euo pipefail
 MNT={shlex.quote(mount_dir)}
 DMG={shlex.quote(str(dmg_path))}
 TARGET={shlex.quote(str(target_app))}
 TMP_APP={shlex.quote(str(tmp_swap))}
+BACKUP_APP={shlex.quote(str(backup_swap))}
 PANEL_CACHE={shlex.quote(str(panel_copy))}
 DAEMON_PID={daemon_pid}
+
+cleanup() {{
+  /usr/bin/hdiutil detach "$MNT" -quiet 2>/dev/null || /usr/bin/hdiutil detach "$MNT" -force -quiet 2>/dev/null || true
+}}
+trap cleanup EXIT
 
 sleep 0.8
 /usr/bin/pkill -TERM -f "$TARGET/Contents/MacOS/Moltskin" 2>/dev/null || true
@@ -567,14 +609,21 @@ for _i in 1 2 3 4 5 6 7 8 9 10; do
   sleep 0.4
 done
 
-rm -rf "$TMP_APP"
-if /usr/bin/ditto "$MNT/Moltskin.app" "$TMP_APP"; then
-  /usr/bin/xattr -cr "$TMP_APP" 2>/dev/null || true
-  rm -rf "$TARGET" "$PANEL_CACHE"
-  mv "$TMP_APP" "$TARGET"
+rm -rf "$TMP_APP" "$BACKUP_APP"
+/usr/bin/ditto "$MNT/Moltskin.app" "$TMP_APP"
+/usr/bin/xattr -cr "$TMP_APP" 2>/dev/null || true
+/usr/bin/codesign --verify --strict "$TMP_APP"
+
+if [[ -d "$TARGET" ]]; then
+  mv "$TARGET" "$BACKUP_APP"
 fi
-/usr/bin/hdiutil detach "$MNT" -quiet || /usr/bin/hdiutil detach "$MNT" -force -quiet
-rm -f "$DMG"
+if ! mv "$TMP_APP" "$TARGET"; then
+  if [[ -d "$BACKUP_APP" && ! -d "$TARGET" ]]; then
+    mv "$BACKUP_APP" "$TARGET" || true
+  fi
+  exit 1
+fi
+rm -rf "$BACKUP_APP" "$PANEL_CACHE" "$DMG"
 /usr/bin/open "$TARGET"
 """
         updater_sh.write_text(script, encoding="utf-8")

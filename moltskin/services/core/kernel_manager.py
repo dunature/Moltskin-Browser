@@ -78,7 +78,7 @@ def load_catalog() -> list[dict[str, Any]]:
     return [dict(item) for item in items if isinstance(item, dict) and item.get("version")]
 
 
-def _profile_usage_by_version() -> dict[str, dict[str, int]]:
+def _profile_usage_by_version(*, strict: bool = False) -> dict[str, dict[str, int]]:
     usage: dict[str, dict[str, int]] = {}
     try:
         with db.session() as conn:
@@ -93,8 +93,9 @@ def _profile_usage_by_version() -> dict[str, dict[str, int]]:
             slot["profiles"] += 1
             if r["status"] == "running":
                 slot["running"] += 1
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        if strict:
+            raise KernelError(f"无法确认内核占用状态（数据库查询失败）：{exc}") from exc
     return usage
 
 
@@ -405,7 +406,7 @@ def uninstall_kernel(version: str) -> dict[str, Any]:
     if ver == default_ver:
         raise KernelError(f"Cannot uninstall the built-in default Chromium kernel ({ver})")
 
-    usage = _profile_usage_by_version().get(ver, {})
+    usage = _profile_usage_by_version(strict=True).get(ver, {})
     if usage.get("running", 0) > 0:
         raise KernelError(f"Chromium {ver} is currently used by {usage['running']} running window(s); stop them first")
 
