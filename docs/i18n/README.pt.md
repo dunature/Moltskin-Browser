@@ -7,7 +7,7 @@
 ### Navegador Antidetecção Nativo · Estúdio IA Multi-Janela Local-First
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin-Browser/releases"><img src="https://img.shields.io/badge/Release-v1.0.1-2563eb?style=flat-square" alt="Release v1.0.1"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/releases"><img src="https://img.shields.io/badge/Release-v1.0.2-2563eb?style=flat-square" alt="Release v1.0.2"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
@@ -60,8 +60,8 @@
 
 ## Início Rápido
 
-- **macOS Apple Silicon (`.dmg` notarizado pela Apple)**: Baixe [`Moltskin-1.0.1-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-macOS-arm64.dmg), arraste **`Moltskin`** para **`Applications`** e altere o idioma para **Português** em *Configurações → Idioma da interface*.
-- **Windows 10 / 11 x64 (`.zip` portátil)**: Baixe [`Moltskin-1.0.1-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-Setup-x64.exe) / [`Moltskin-1.0.1-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-Windows-x64.zip), extraia e execute **`Moltskin.exe`**.
+- **macOS Apple Silicon (`.dmg` notarizado pela Apple)**: Baixe [`Moltskin-1.0.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-macOS-arm64.dmg), arraste **`Moltskin`** para **`Applications`** e altere o idioma para **Português** em *Configurações → Idioma da interface*.
+- **Windows 10 / 11 x64 (`.zip` portátil)**: Baixe [`Moltskin-1.0.2-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Setup-x64.exe) / [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip), extraia e execute **`Moltskin.exe`**.
 - **Documentação completa e SDK Python**: Consulte o guia principal em inglês em [README.md](../../README.md) e [docs/API.md](../API.md).
 
 ## Licença e Aviso Legal

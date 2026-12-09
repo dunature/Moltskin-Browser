@@ -7,7 +7,7 @@
 ### 네이티브 안티디텍트 지문 브라우저 · 로컬 퍼스트 멀티 윈도우 AI 스튜디오
 
 <p>
-  <a href="https://github.com/yushui2022/Moltskin-Browser/releases"><img src="https://img.shields.io/badge/Release-v1.0.1-2563eb?style=flat-square" alt="Release v1.0.1"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/releases"><img src="https://img.shields.io/badge/Release-v1.0.2-2563eb?style=flat-square" alt="Release v1.0.2"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/Platform-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="Platform">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License"></a>
@@ -60,8 +60,8 @@
 
 ## 빠른 시작
 
-- **macOS Apple Silicon (Apple 공증 `.dmg`)**: [`Moltskin-1.0.1-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-macOS-arm64.dmg)를 다운로드해 `Applications`로 드래그 후 실행하세요 (설정 → 언어에서 **한국어** 선택).
-- **Windows 10 / 11 x64 (포터블 `.zip`)**: [`Moltskin-1.0.1-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-Setup-x64.exe) / [`Moltskin-1.0.1-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.1/Moltskin-1.0.1-Windows-x64.zip) 압축 해제 후 `Moltskin.exe`를 실행하세요.
+- **macOS Apple Silicon (Apple 공증 `.dmg`)**: [`Moltskin-1.0.2-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-macOS-arm64.dmg)를 다운로드해 `Applications`로 드래그 후 실행하세요 (설정 → 언어에서 **한국어** 선택).
+- **Windows 10 / 11 x64 (포터블 `.zip`)**: [`Moltskin-1.0.2-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Setup-x64.exe) / [`Moltskin-1.0.2-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.2/Moltskin-1.0.2-Windows-x64.zip) 압축 해제 후 `Moltskin.exe`를 실행하세요.
 - **소스 실행 및 상세 아키텍처 / MCP 레퍼런스**: [README.md](../../README.md) 및 [docs/API.md](../API.md)를 참고하세요.
 
 ## 라이선스 및 면책 조항
