@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import threading
 import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -434,6 +435,119 @@ def _apply_draft_overrides(remaining_calls: list[dict[str, Any]], overrides: dic
                     changed = True
         if changed:
             fn["arguments"] = json.dumps(args, ensure_ascii=False)
+
+
+_EPHEMERAL_AUTOFILL_LOCK = threading.Lock()
+_EPHEMERAL_AUTOFILL: dict[str, dict[str, str]] = {}
+
+
+def _apply_autofill_overrides(
+    remaining_calls: list[dict[str, Any]],
+    autofill_overrides: dict[str, dict[str, Any]],
+) -> None:
+    """Apply human-supplied local credentials & submit flags from the approval card (never exposed to LLM)."""
+    if not autofill_overrides:
+        return
+    for raw_pid, ov in autofill_overrides.items():
+        pid = str(raw_pid or "").strip()
+        if not pid or not isinstance(ov, dict):
+            continue
+        has_user_key = "username" in ov
+        username = str(ov.get("username") or "").strip()
+        password = str(ov.get("password") or "")
+        save_to_profile = bool(ov.get("save", True))
+        if save_to_profile and (has_user_key or password):
+            with db.session() as conn:
+                row = conn.execute("SELECT id FROM profiles WHERE id=?", (pid,)).fetchone()
+                if row:
+                    if has_user_key and username:
+                        conn.execute(
+                            "UPDATE profiles SET account_username=?, updated_at=? WHERE id=?",
+                            (username, db.now(), pid),
+                        )
+                    if password:
+                        conn.execute(
+                            "UPDATE profiles SET account_password=?, updated_at=? WHERE id=?",
+                            (encrypt(password), db.now(), pid),
+                        )
+        elif not save_to_profile and (username or password):
+            with _EPHEMERAL_AUTOFILL_LOCK:
+                _EPHEMERAL_AUTOFILL[pid] = {"username": username, "password": password}
+
+    for tc in remaining_calls:
+        fn = tc.get("function") or {}
+        t_name = str(fn.get("name") or "")
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(args, dict):
+            continue
+        changed = False
+        if t_name == "autofill_login":
+            pid = str(args.get("profile_id") or "").strip()
+            ov = autofill_overrides.get(pid)
+            if isinstance(ov, dict) and "submit" in ov:
+                args["submit"] = bool(ov["submit"])
+                changed = True
+        if changed:
+            fn["arguments"] = json.dumps(args, ensure_ascii=False)
+
+
+def _filter_calls_by_selected_profiles(
+    remaining_calls: list[dict[str, Any]],
+    allowed_pids: set[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Filter queued tool calls when a user unchecks specific windows in a multi-window approval card."""
+    kept: list[dict[str, Any]] = []
+    skipped_msgs: list[dict[str, Any]] = []
+    for tc in remaining_calls:
+        fn = tc.get("function") or {}
+        t_name = str(fn.get("name") or "")
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except Exception:  # noqa: BLE001
+            kept.append(tc)
+            continue
+        if not isinstance(args, dict):
+            kept.append(tc)
+            continue
+        pids = _extract_target_profile_ids(t_name, args)
+        if not pids:
+            kept.append(tc)
+            continue
+        if t_name == "batch_dispatch_windows" and isinstance(args.get("tasks"), list):
+            filtered_tasks = [
+                t for t in args["tasks"]
+                if isinstance(t, dict) and str(t.get("profile_id") or "").strip() in allowed_pids
+            ]
+            if filtered_tasks:
+                args["tasks"] = filtered_tasks
+                fn["arguments"] = json.dumps(args, ensure_ascii=False)
+                kept.append(tc)
+                continue
+        elif t_name == "batch_launch_profiles" and isinstance(args.get("profile_ids"), list):
+            filtered_ids = [str(x) for x in args["profile_ids"] if str(x).strip() in allowed_pids]
+            if filtered_ids:
+                args["profile_ids"] = filtered_ids
+                fn["arguments"] = json.dumps(args, ensure_ascii=False)
+                kept.append(tc)
+                continue
+        elif all(pid in allowed_pids for pid in pids):
+            kept.append(tc)
+            continue
+
+        skipped_msgs.append(
+            {
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": json.dumps(
+                    {"approved": False, "skipped": True, "message": "用户在审批卡中取消勾选了该窗口，已跳过执行"},
+                    ensure_ascii=False,
+                ),
+            }
+        )
+    return kept, skipped_msgs
 
 
 # ---------------------------------------------------------------------------
@@ -1274,16 +1388,26 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "SELECT social_platform, startup_urls, account_username, account_password, totp_secret FROM profiles WHERE id=?",
                 (pid,),
             ).fetchone()
-            pc_rows = conn.execute(
-                "SELECT platform FROM platform_credentials WHERE profile_id=?", (pid,)
-            ).fetchall()
+            try:
+                pc_rows = conn.execute(
+                    "SELECT platform FROM platform_credentials WHERE profile_id=?", (pid,)
+                ).fetchall()
+            except Exception:  # noqa: BLE001
+                pc_rows = []
         if not row:
             raise AgentError(f"环境不存在：{pid}")
         username = row["account_username"] or ""
         password = (decrypt(row["account_password"]) or "") if row["account_password"] else ""
         totp_sec = (decrypt(row["totp_secret"]) or "") if row["totp_secret"] else ""
+        with _EPHEMERAL_AUTOFILL_LOCK:
+            eph = _EPHEMERAL_AUTOFILL.pop(pid, None)
+        if eph:
+            if eph.get("username"):
+                username = eph["username"]
+            if eph.get("password"):
+                password = eph["password"]
         if not (username or password or totp_sec):
-            raise AgentError("该窗口尚未在「社媒与账号」中保存用户名、密码或 2FA 密钥")
+            raise AgentError("该窗口尚未保存用户名、密码或 2FA 密钥（可在审批卡内直接补填账密后重试）")
         allowed_platforms = list(social_accounts.parse_platforms(row["social_platform"]))
         for pcr in pc_rows:
             if pcr["platform"] and pcr["platform"] not in allowed_platforms:

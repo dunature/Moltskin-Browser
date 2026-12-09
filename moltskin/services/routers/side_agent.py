@@ -227,10 +227,20 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
     confirm_id = str(payload.get("confirm_id") or "")
     approved = bool(payload.get("approved", False))
     mode = str(payload.get("mode") or "")
+    trust_session = bool(payload.get("trust_session", False))
+    reject_note = str(payload.get("reject_note") or "").strip()[:320]
     raw_sel = payload.get("selected_profile_ids")
     selected_ids = [str(x) for x in raw_sel if x] if isinstance(raw_sel, list) else None
     raw_drafts = payload.get("draft_overrides")
     draft_overrides = {str(k): str(v) for k, v in raw_drafts.items()} if isinstance(raw_drafts, dict) else None
+    raw_autofill = payload.get("autofill_overrides")
+    autofill_overrides: dict[str, dict[str, Any]] | None = None
+    if isinstance(raw_autofill, dict):
+        autofill_overrides = {
+            str(pid): dict(ov)
+            for pid, ov in raw_autofill.items()
+            if pid and isinstance(ov, dict)
+        }
     if not session_id or not confirm_id:
         raise HTTPException(422, detail={"code": "INVALID_CONFIRM", "message": "缺少会话或确认标识"})
     return StreamingResponse(
@@ -241,6 +251,9 @@ def confirm_side_agent_stream(payload: dict[str, Any]):
             mode_override=mode,
             selected_profile_ids=selected_ids,
             draft_overrides=draft_overrides,
+            trust_session=trust_session,
+            autofill_overrides=autofill_overrides,
+            reject_note=reject_note,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

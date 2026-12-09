@@ -2540,37 +2540,110 @@ function buildInteractiveConfirmCard(ev, botContainer) {
     return card;
   }
 
-  // Card Type B & C: Single / Multi-Window Studio Approval Gate Card + Inline Editable Drafts
+  // Card Type B & C: Single / Multi-Window Studio Approval Gate Card + Local Credential Drawer + Session Trust
   const profList = (ev.profiles && ev.profiles.length) ? ev.profiles : (ev.profile ? [ev.profile] : []);
   const isPublish = kind === "publish";
+  const actionsArr = Array.isArray(ev.actions) ? ev.actions : [];
+  const hasAutofill = actionsArr.some((a) => a.tool === "autofill_login");
+  const isMultiWin = profList.length > 1;
   card.classList.add("gate-card");
+  if (hasAutofill) card.classList.add("cred-gate");
+
   const headTitle = isPublish
     ? "确认执行最终发布操作"
-    : (profList.length > 1 ? `确认并发操控 ${profList.length} 个浏览器窗口` : "确认操作目标浏览器窗口");
+    : hasAutofill
+      ? "确认填入托管账号凭据"
+      : (isMultiWin ? `确认并发操控 ${profList.length} 个浏览器窗口` : "确认操控目标浏览器窗口");
   const headSub = isPublish
-    ? "审批模式已挂起真实提交动作，请核对下方目标窗口与变更明细"
-    : (profList.length > 1 ? "核对目标窗口与待执行动作无误后并发放行" : "核对目标窗口与待执行动作无误后继续");
+    ? "发布拦截已挂起提交动作，请核对下方目标窗口与变更明细"
+    : hasAutofill
+      ? "账密全程由本地加密库直填浏览器，绝不经过云端模型上下文"
+      : (isMultiWin ? "可勾选本次放行的窗口，并核对待执行动作" : "核对目标窗口与待执行动作无误后继续");
+  const headPill = isPublish
+    ? `<span class="agent-pill publish-pill"><svg class="i"><use href="#i-send"/></svg>发布拦截</span>`
+    : hasAutofill
+      ? `<span class="agent-pill gate"><svg class="i"><use href="#i-key"/></svg>凭据保护</span>`
+      : `<span class="agent-pill gate"><svg class="i"><use href="#i-lock"/></svg>待审批</span>`;
 
-  const actionsArr = Array.isArray(ev.actions) ? ev.actions : [];
   const gateRowsHtml = profList.map((prof) => {
-    const matched = actionsArr.filter((a) => a.profile?.id === prof.id);
+    const pid = String(prof.id || "");
+    const matched = actionsArr.filter((a) => a.profile?.id === pid);
+    const autofillAct = matched.find((a) => a.tool === "autofill_login")
+      || (!isMultiWin ? actionsArr.find((a) => a.tool === "autofill_login") : null);
+    const isRunning = prof.status === "running";
+    const stateDot = `<span class="agent-win-dot${isRunning ? " on" : ""}" title="${isRunning ? "窗口运行中" : "待后台启动"}"></span>`;
+    const proxyRaw = String(prof.proxy || "").replace("（跟随本机 IP）", "");
+    const hasSavedCred = Boolean(prof.account_username || prof.has_password || prof.has_totp);
+    const autoOpenCred = Boolean(autofillAct && !hasSavedCred);
+    const defaultSubmit = Boolean(autofillAct && autofillAct.submit);
+
+    let credMetaHtml = "";
+    if (autofillAct) {
+      if (hasSavedCred) {
+        const parts = [];
+        if (prof.account_username) parts.push(`账号 ${esc(prof.account_username)}`);
+        if (prof.has_password) parts.push("密码已托管");
+        if (prof.has_totp) parts.push("含 2FA");
+        credMetaHtml = `<span class="agent-cred-tag ok">${parts.join(" · ")}</span>`;
+      } else {
+        credMetaHtml = `<span class="agent-cred-tag missing">未保存账密 · 请在下方补填</span>`;
+      }
+    } else if (prof.account_username) {
+      credMetaHtml = `<span class="agent-gate-handle">${esc(prof.account_username)}</span>`;
+    }
+
     const chipTxt = matched.length
       ? matched.map((a) => a.chip || a.title).slice(0, 2).join(" · ")
-      : (actionsArr[0]?.chip || (prof.status === "running" ? "运行中 · 待执行" : "待后台启动"));
-    const tipTxt = matched.map((a) => `${a.title}${a.detail ? " · " + a.detail : ""}`).join("；") || chipTxt;
-    return `<div class="agent-gate-row">
-      ${agentAvatar(prof, true)}
-      <span class="agent-prof-seq">#${esc(prof.seq ?? "?")}</span>
-      <strong>${esc(prof.name || prof.id)}</strong>
-      ${prof.account_username ? `<span class="agent-gate-handle">${esc(prof.account_username)}</span>` : ""}
-      <span class="agent-gate-act" title="${esc(tipTxt)}">${esc(chipTxt)}</span>
+      : (actionsArr[0]?.chip || (isRunning ? "运行中" : "待启动"));
+
+    const credDrawerHtml = autofillAct ? `
+      <div class="agent-cred-drawer" data-cred-box="${esc(pid)}" ${autoOpenCred ? "" : "hidden"}>
+        <div class="agent-cred-fields">
+          <input type="text" class="agent-cred-input" data-cred-user="${esc(pid)}" value="${esc(prof.account_username || "")}" placeholder="账号 / 手机号 / 邮箱" autocomplete="off" spellcheck="false">
+          <input type="password" class="agent-cred-input" data-cred-pass="${esc(pid)}" placeholder="${prof.has_password ? "已托管（留空不变）" : "登录密码（本地加密）"}" autocomplete="new-password">
+        </div>
+        <div class="agent-cred-opts">
+          <label class="agent-inline-chk"><input type="checkbox" data-cred-save="${esc(pid)}" checked><span>同步保存到该窗口托管凭据</span></label>
+          <label class="agent-inline-chk"><input type="checkbox" data-cred-submit="${esc(pid)}" ${defaultSubmit ? "checked" : ""}><span>填入后自动点击登录</span></label>
+        </div>
+      </div>` : "";
+
+    return `<div class="agent-gate-item" data-gate-pid="${esc(pid)}">
+      <div class="agent-gate-row">
+        ${isMultiWin ? `<input type="checkbox" class="agent-gate-win-chk" data-win-chk value="${esc(pid)}" checked aria-label="勾选窗口 #${esc(prof.seq ?? "?")}">` : ""}
+        ${agentAvatar(prof, true)}
+        <div class="agent-gate-win-main">
+          <div class="agent-gate-win-top">
+            <span class="agent-prof-seq">#${esc(prof.seq ?? "?")}</span>
+            <strong>${esc(prof.name || pid)}</strong>
+            ${stateDot}
+            ${!autofillAct ? `<span class="agent-gate-act">${esc(chipTxt)}</span>` : ""}
+          </div>
+          <div class="agent-gate-win-sub">
+            ${proxyRaw ? `<span class="agent-gate-proxy">${esc(proxyRaw)}</span>` : ""}
+            ${credMetaHtml}
+          </div>
+        </div>
+        <div class="agent-gate-win-btns">
+          ${autofillAct ? `<button type="button" class="agent-mini-btn${autoOpenCred ? " active" : ""}" data-toggle-cred="${esc(pid)}" title="在本地直接补填或修改账号密码">${hasSavedCred ? "改账密" : "补填"}</button>` : ""}
+          <button type="button" class="agent-mini-btn icon-only" data-preview-win="${esc(pid)}" data-win-running="${isRunning ? "1" : "0"}" title="${isRunning ? "打开内嵌画面查看当前页面" : "窗口尚未启动"}"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+      </div>
+      ${credDrawerHtml}
     </div>`;
   }).join("");
 
-  const unboundActs = actionsArr.filter((a) => !a.profile?.id && !profList.length);
-  const unboundHtml = unboundActs.map((a) =>
-    `<li><div><strong>${esc(a.title)}</strong>${a.detail ? ` <span class="muted">· ${esc(a.detail)}</span>` : ""}</div></li>`
-  ).join("");
+  const planItemsHtml = actionsArr.slice(0, 6).map((a, idx) => {
+    const cleanTitle = String(a.title || a.chip || a.tool || "").replace(/\s*·\s*#\d+\s+.+$/, "");
+    const extra = a.url || a.selector || a.detail || "";
+    const showExtra = extra && extra !== "Page.createIsolatedWorld" && !cleanTitle.includes(extra);
+    return `<li class="agent-plan-step">
+      <span class="agent-plan-idx">${idx + 1}</span>
+      <span class="agent-plan-title">${esc(cleanTitle || a.chip || a.tool)}</span>
+      ${showExtra ? `<code class="agent-plan-detail" title="${esc(extra)}">${esc(extra)}</code>` : ""}
+    </li>`;
+  }).join("");
+  const moreStepsCount = Math.max(0, actionsArr.length - 6);
 
   const drafts = ev.editable_drafts || [];
   const draftsHtml = drafts.map((d) => {
@@ -2582,17 +2655,27 @@ function buildInteractiveConfirmCard(ev, botContainer) {
     </div>`;
   }).join("");
 
+  const baseApproveText = isPublish ? "批准发布" : "批准执行";
+  const initApproveLabel = isMultiWin ? `${baseApproveText} (${profList.length})` : baseApproveText;
+
   card.innerHTML = `
-    ${agentCardHead(headTitle, headSub, `<span class="agent-pill gate"><svg class="i"><use href="#i-lock"/></svg>${isPublish ? "审批拦截" : "待审批"}</span>`)}
+    ${agentCardHead(headTitle, headSub, headPill)}
     <div class="agent-card-body">
       ${gateRowsHtml ? `<div class="agent-gate-list">${gateRowsHtml}</div>` : ""}
-      ${unboundHtml ? `<ol class="agent-confirm-actions-list">${unboundHtml}</ol>` : ""}
+      ${planItemsHtml ? `<div class="agent-gate-plan"><div class="agent-sub-label">待执行动作（共 ${actionsArr.length} 步）</div><ol class="agent-plan-list">${planItemsHtml}</ol>${moreStepsCount ? `<div class="agent-plan-more">其余 ${moreStepsCount} 步将按序自动执行</div>` : ""}</div>` : ""}
       ${draftsHtml ? `<div style="display:flex;flex-direction:column;gap:8px"><div class="agent-sub-label">草稿内容（可直接微调）</div>${draftsHtml}</div>` : ""}
+      <div class="agent-reject-drawer" data-reject-box hidden>
+        <input type="text" class="agent-cred-input" data-reject-input placeholder="告诉 AI 怎么调整（如：改用微信扫码登录 / 换第 2 个窗口）…" autocomplete="off">
+        <button type="button" class="btn small" data-send-reject>取消并指示</button>
+      </div>
     </div>
     <div class="agent-card-foot agent-confirm-btns">
-      <span class="agent-foot-note"><svg class="i"><use href="#i-shield"/></svg>${isPublish ? "未获批准前不会触发提交" : "未获批准前不会执行操作"}</span>
+      ${isPublish
+        ? `<span class="agent-foot-note"><svg class="i"><use href="#i-shield"/></svg>未获批准前不会触发提交</span>`
+        : `<label class="agent-trust-chk" title="勾选后，本对话后续操控该窗口不再重复弹窗（最终发布提交仍受保护）"><input type="checkbox" data-trust-session><span>本对话免审此窗</span></label>`}
+      <button type="button" class="btn small ghost agent-note-btn" data-toggle-reject title="取消当前动作并附带修改指示">改指令</button>
       <button type="button" class="btn small" data-cfm="no">${isPublish ? "暂不发布" : "取消"}</button>
-      <button type="button" class="btn small primary" data-cfm="yes">${isPublish ? `批准发布${profList.length > 1 ? ` (${profList.length})` : ""}` : `批准执行${profList.length > 1 ? ` (${profList.length})` : ""}`}</button>
+      <button type="button" class="btn small primary" data-cfm="yes" title="快捷键 ⌘Enter / Ctrl+Enter"><span data-approve-lbl>${initApproveLabel}</span><kbd class="agent-btn-kbd">⌘↵</kbd></button>
     </div>`;
 
   card.querySelectorAll("textarea[data-draft-key]").forEach((ta) => {
@@ -2602,21 +2685,159 @@ function buildInteractiveConfirmCard(ev, botContainer) {
     });
   });
 
-  const resolveCard = async (approved) => {
+  // Multi-window selective checkboxes
+  const winChks = [...card.querySelectorAll("[data-win-chk]")];
+  if (winChks.length) {
+    const syncWinCount = () => {
+      const n = winChks.filter((c) => c.checked).length;
+      const lbl = card.querySelector("[data-approve-lbl]");
+      const yesBtn = card.querySelector('[data-cfm="yes"]');
+      if (lbl) lbl.textContent = n ? `${baseApproveText} (${n})` : baseApproveText;
+      if (yesBtn) yesBtn.disabled = n === 0;
+      winChks.forEach((c) => {
+        const item = c.closest(".agent-gate-item");
+        if (item) item.classList.toggle("is-unchecked", !c.checked);
+      });
+    };
+    winChks.forEach((c) => { c.onchange = syncWinCount; });
+  }
+
+  // Toggle inline local credential drawer
+  card.querySelectorAll("[data-toggle-cred]").forEach((btn) => {
+    btn.onclick = () => {
+      const pid = btn.dataset.toggleCred;
+      const box = card.querySelector(`[data-cred-box="${CSS.escape(pid)}"]`);
+      if (!box) return;
+      const willShow = box.hasAttribute("hidden");
+      if (willShow) {
+        box.removeAttribute("hidden");
+        btn.classList.add("active");
+        const firstInput = box.querySelector("input");
+        if (firstInput) firstInput.focus();
+      } else {
+        box.setAttribute("hidden", "");
+        btn.classList.remove("active");
+      }
+    };
+  });
+
+  // One-click live viewport preview
+  card.querySelectorAll("[data-preview-win]").forEach((btn) => {
+    btn.onclick = () => {
+      const pid = btn.dataset.previewWin;
+      if (btn.dataset.winRunning !== "1" && !agentState.windowFrames.has(pid)) {
+        return toast("该窗口尚未启动，点击「批准执行」后将自动启动", false);
+      }
+      if (typeof openLiveViewport === "function") {
+        openLiveViewport(pid);
+      }
+    };
+  });
+
+  // Toggle inline reject-with-instruction box
+  const rejectBox = card.querySelector("[data-reject-box]");
+  const rejectInput = card.querySelector("[data-reject-input]");
+  const toggleRejectBtn = card.querySelector("[data-toggle-reject]");
+  if (toggleRejectBtn && rejectBox) {
+    toggleRejectBtn.onclick = () => {
+      const willShow = rejectBox.hasAttribute("hidden");
+      if (willShow) {
+        rejectBox.removeAttribute("hidden");
+        toggleRejectBtn.classList.add("active");
+        if (rejectInput) rejectInput.focus();
+      } else {
+        rejectBox.setAttribute("hidden", "");
+        toggleRejectBtn.classList.remove("active");
+      }
+    };
+  }
+
+  let isResolved = false;
+  const onKeyShortcut = (e) => {
+    if (isResolved || !card.isConnected) {
+      document.removeEventListener("keydown", onKeyShortcut);
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      resolveCard(true);
+    }
+  };
+  document.addEventListener("keydown", onKeyShortcut);
+
+  if (rejectInput) {
+    rejectInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        resolveCard(false, rejectInput.value.trim());
+      }
+    });
+  }
+  const sendRejectBtn = card.querySelector("[data-send-reject]");
+  if (sendRejectBtn) {
+    sendRejectBtn.onclick = () => resolveCard(false, rejectInput ? rejectInput.value.trim() : "");
+  }
+
+  const resolveCard = async (approved, customRejectNote = "") => {
+    if (isResolved) return;
+    const selectedPids = winChks.length
+      ? winChks.filter((c) => c.checked).map((c) => c.value)
+      : undefined;
+    if (approved && selectedPids && !selectedPids.length) {
+      return toast("请至少勾选 1 个目标窗口", true);
+    }
+
+    const autofillOverrides = {};
+    card.querySelectorAll("[data-cred-box]").forEach((box) => {
+      const pid = box.dataset.credBox;
+      const uEl = box.querySelector(`[data-cred-user="${CSS.escape(pid)}"]`);
+      const pEl = box.querySelector(`[data-cred-pass="${CSS.escape(pid)}"]`);
+      const sEl = box.querySelector(`[data-cred-save="${CSS.escape(pid)}"]`);
+      const subEl = box.querySelector(`[data-cred-submit="${CSS.escape(pid)}"]`);
+      const uVal = uEl ? uEl.value.trim() : "";
+      const pVal = pEl ? pEl.value : "";
+      autofillOverrides[pid] = {
+        ...(uVal ? { username: uVal } : {}),
+        ...(pVal ? { password: pVal } : {}),
+        save: sEl ? Boolean(sEl.checked) : true,
+        submit: subEl ? Boolean(subEl.checked) : false,
+      };
+      if (pEl) pEl.value = "";
+    });
+
+    isResolved = true;
+    document.removeEventListener("keydown", onKeyShortcut);
     agentState.awaitingConfirmPids.clear();
     syncAgentMonitorChrome();
+
+    const trustChk = card.querySelector("[data-trust-session]");
+    const trustSession = Boolean(approved && trustChk && trustChk.checked);
+
     const overrides = {};
     card.querySelectorAll("textarea[data-draft-key]").forEach((ta) => {
       overrides[ta.dataset.draftKey] = ta.value;
       ta.readOnly = true;
     });
-    card.querySelector(".agent-confirm-btns").innerHTML =
-      approved ? agentResolvedHtml(true, isPublish ? "已批准发布" : "已批准执行") : agentResolvedHtml(false, isPublish ? "已保留草稿，未发布" : "已取消");
+    card.querySelectorAll("input, button.agent-mini-btn").forEach((el) => {
+      el.disabled = true;
+    });
+    if (rejectBox) rejectBox.setAttribute("hidden", "");
+
+    const noteText = (customRejectNote || (rejectInput ? rejectInput.value.trim() : "")).slice(0, 320);
+    const resolvedLabel = approved
+      ? `${isPublish ? "已批准发布" : "已批准执行"}${selectedPids ? ` (${selectedPids.length} 窗)` : ""}${trustSession ? " · 本对话已免审" : ""}`
+      : (noteText ? `已取消并指示：${noteText}` : (isPublish ? "已保留草稿，未发布" : "已取消"));
+    card.querySelector(".agent-confirm-btns").innerHTML = agentResolvedHtml(approved, resolvedLabel);
+
     await consumeAgentSSE("/agent/confirm", {
       session_id: agentState.sessionId,
       confirm_id: ev.confirm_id,
       approved,
+      selected_profile_ids: selectedPids,
       draft_overrides: Object.keys(overrides).length ? overrides : undefined,
+      autofill_overrides: Object.keys(autofillOverrides).length ? autofillOverrides : undefined,
+      trust_session: trustSession,
+      reject_note: !approved && noteText ? noteText : undefined,
       mode: agentState.mode,
     }, botContainer);
   };

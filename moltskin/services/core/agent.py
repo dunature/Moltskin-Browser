@@ -88,10 +88,12 @@ from .agent_tools import (  # noqa: F401
     DEFAULT_SCRAPE_WINDOW_NAME,
     SETTING_SCRAPE_WINDOW,
     _PUBLISH_HINT_RE,
+    _apply_autofill_overrides,
     _apply_draft_overrides,
     _capture_preview_jpeg,
     _extract_editable_drafts,
     _extract_target_profile_ids,
+    _filter_calls_by_selected_profiles,
     _find_scrape_window,
     _is_high_impact_or_publish,
     _needs_confirmation,
@@ -1005,6 +1007,7 @@ class AgentSession:
     messages: list[dict[str, Any]] = field(default_factory=list)
     ui_events: list[dict[str, Any]] = field(default_factory=list)
     approved_profiles_in_turn: set[str] = field(default_factory=set)
+    approved_profiles_in_session: set[str] = field(default_factory=set)
     pending: PendingConfirmation | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
     turn_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -1277,6 +1280,9 @@ class AgentOrchestrator:
         mode_override: str = "",
         selected_profile_ids: list[str] | None = None,
         draft_overrides: dict[str, str] | None = None,
+        trust_session: bool = False,
+        autofill_overrides: dict[str, dict[str, Any]] | None = None,
+        reject_note: str = "",
         completion_fn: Callable[..., Iterator[dict[str, Any]]] | None = None,
     ) -> Iterator[str]:
         fn_impl = completion_fn or stream_deepseek_completion
@@ -1404,18 +1410,24 @@ class AgentOrchestrator:
                 return
 
             if not approved:
+                clean_note = (reject_note or "").strip()[:320]
+                cancel_msg = (
+                    f"用户取消了此次操作并补充说明：{clean_note}"
+                    if clean_note
+                    else "用户取消了此次操作，请询问用户是否需要更换账号或修改内容"
+                )
                 for tc in pending.remaining_calls:
+                    payload_obj: dict[str, Any] = {"approved": False, "message": cancel_msg}
+                    if clean_note:
+                        payload_obj["user_feedback"] = clean_note
                     sess.messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": tc["id"],
-                            "content": json.dumps(
-                                {"approved": False, "message": "用户取消了此次操作，请询问用户是否需要更换账号或修改内容"},
-                                ensure_ascii=False,
-                            ),
+                            "content": json.dumps(payload_obj, ensure_ascii=False),
                         }
                     )
-                yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False})
+                yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": False, "reject_note": clean_note})
                 yield from self._drive_loop(
                     sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
                 )
@@ -1423,35 +1435,55 @@ class AgentOrchestrator:
 
             if draft_overrides:
                 _apply_draft_overrides(pending.remaining_calls, draft_overrides)
+            if autofill_overrides:
+                _apply_autofill_overrides(pending.remaining_calls, autofill_overrides)
 
-            for p_obj in pending.profiles:
-                if p_obj and p_obj.get("id"):
-                    sess.approved_profiles_in_turn.add(p_obj["id"])
-                    sess.touched_profile_ids.add(p_obj["id"])
+            calls_to_run = list(pending.remaining_calls)
+            active_pids: set[str] = {
+                str(p_obj["id"]) for p_obj in pending.profiles if p_obj and p_obj.get("id")
+            }
+            if selected_profile_ids is not None and len(pending.profiles) > 1:
+                chosen_set = {str(x).strip() for x in selected_profile_ids if str(x).strip()}
+                if chosen_set:
+                    calls_to_run, skipped_msgs = _filter_calls_by_selected_profiles(calls_to_run, chosen_set)
+                    sess.messages.extend(skipped_msgs)
+                    active_pids = chosen_set
+
+            for pid in active_pids:
+                sess.approved_profiles_in_turn.add(pid)
+                sess.touched_profile_ids.add(pid)
+                if trust_session:
+                    sess.approved_profiles_in_session.add(pid)
 
             if pending.confirm_kind == "publish":
                 approved_cids = {
                     str(tc.get("id") or f"call_{i}")
-                    for i, tc in enumerate(pending.remaining_calls)
+                    for i, tc in enumerate(calls_to_run)
                 }
             else:
-                lead_cid = str(pending.remaining_calls[0].get("id") or "call_0") if pending.remaining_calls else ""
+                lead_cid = str(calls_to_run[0].get("id") or "call_0") if calls_to_run else ""
                 approved_cids = {lead_cid} if lead_cid else set()
 
-            yield _sse({"type": "confirm_resolved", "confirm_id": confirm_id, "approved": True})
+            yield _sse({
+                "type": "confirm_resolved",
+                "confirm_id": confirm_id,
+                "approved": True,
+                "trust_session": bool(trust_session),
+            })
 
-            paused = yield from self._execute_tool_batch(
-                sess,
-                pending.remaining_calls,
-                mode=eff_mode,
-                model=eff_model,
-                approved_call_ids=approved_cids,
-                cancel_ev=turn_cancel,
-            )
-            if paused:
-                self._persist_session(sess)
-                yield _sse({"type": "done", "awaiting_confirm": True})
-                return
+            if calls_to_run:
+                paused = yield from self._execute_tool_batch(
+                    sess,
+                    calls_to_run,
+                    mode=eff_mode,
+                    model=eff_model,
+                    approved_call_ids=approved_cids,
+                    cancel_ev=turn_cancel,
+                )
+                if paused:
+                    self._persist_session(sess)
+                    yield _sse({"type": "done", "awaiting_confirm": True})
+                    return
 
             yield from self._drive_loop(
                 sess, mode=eff_mode, model=eff_model, api_key=api_key, completion_fn=fn_impl, cancel_ev=turn_cancel
@@ -1683,10 +1715,11 @@ class AgentOrchestrator:
                     )
                     return True
 
+                trusted_pids = sess.approved_profiles_in_turn | sess.approved_profiles_in_session
                 gate_kind = (
                     None
                     if call_id in approved_set
-                    else _needs_confirmation(mode, t_name, parsed_args, sess.approved_profiles_in_turn)
+                    else _needs_confirmation(mode, t_name, parsed_args, trusted_pids)
                 )
                 if gate_kind is not None:
                     remaining = [s["tc"] for s in parsed_specs[pos:]]
@@ -1741,15 +1774,21 @@ class AgentOrchestrator:
                                 if pb:
                                     collected_profs.append(pb)
                         title, detail, r_prof = describe_tool_call(r_name, r_args)
-                        actions_preview.append(
-                            {
-                                "tool": r_name,
-                                "title": title,
-                                "detail": detail,
-                                "chip": _summarize_gate_chip(r_name, r_args),
-                                "profile": _strip_dir(r_prof),
-                            }
-                        )
+                        act_entry: dict[str, Any] = {
+                            "call_id": rem_spec["call_id"],
+                            "tool": r_name,
+                            "title": title,
+                            "detail": detail,
+                            "chip": _summarize_gate_chip(r_name, r_args),
+                            "profile": _strip_dir(r_prof),
+                        }
+                        if r_name == "autofill_login":
+                            act_entry["submit"] = bool(r_args.get("submit", False))
+                        elif r_name == "navigate_page" and r_args.get("url"):
+                            act_entry["url"] = str(r_args.get("url"))[:140]
+                        elif r_name == "click_element" and r_args.get("selector"):
+                            act_entry["selector"] = str(r_args.get("selector"))[:96]
+                        actions_preview.append(act_entry)
 
                     editable_drafts = _extract_editable_drafts(remaining)
                     primary_prof = collected_profs[0] if collected_profs else None
@@ -1798,7 +1837,7 @@ class AgentOrchestrator:
                         nxt_gate = (
                             None
                             if nxt["call_id"] in approved_set
-                            else _needs_confirmation(mode, nxt["tool"], nxt["args"], sess.approved_profiles_in_turn)
+                            else _needs_confirmation(mode, nxt["tool"], nxt["args"], trusted_pids)
                         )
                         if nxt_gate is not None:
                             break

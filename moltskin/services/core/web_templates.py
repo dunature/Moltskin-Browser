@@ -16,6 +16,23 @@ from moltskin import __version__
 from . import config
 
 _INCLUDE_RE = re.compile(r"<!--\s*@include\s+([A-Za-z0-9_./-]+)\s*-->")
+_STATIC_ASSET_RE = re.compile(r'((?:href|src)="/(?:styles|js)/[A-Za-z0-9_./-]+\.(?:css|js))(")')
+
+
+def _compute_asset_stamp(root: Path) -> str:
+    """Return a short mtime-based version stamp so updated CSS/JS bypass Blink MemoryCache."""
+    max_ns = 0
+    for sub in ("styles", "js"):
+        d = root / sub
+        if not d.is_dir():
+            continue
+        for p in d.iterdir():
+            if p.is_file():
+                try:
+                    max_ns = max(max_ns, p.stat().st_mtime_ns)
+                except OSError:
+                    pass
+    return f"{__version__}-{max_ns // 1_000_000:x}" if max_ns else __version__
 
 
 def render_index_html(web_dir: Path | None = None) -> str:
@@ -36,4 +53,6 @@ def render_index_html(web_dir: Path | None = None) -> str:
 
         return _INCLUDE_RE.sub(_replace, text)
 
-    return _expand(raw).replace("__MOLTSKIN_VERSION__", f"v{__version__}")
+    stamp = _compute_asset_stamp(root)
+    expanded = _expand(raw).replace("__MOLTSKIN_VERSION__", f"v{__version__}")
+    return _STATIC_ASSET_RE.sub(rf"\1?v={stamp}\2", expanded)

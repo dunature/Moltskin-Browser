@@ -1412,6 +1412,194 @@ def test_multi_provider_vault_isolation_openai_and_anthropic_streaming(data_dir)
         llm_srv.shutdown()
 
 
+def test_confirm_gate_session_trust_autofill_override_selective_and_reject_note(data_dir, monkeypatch):
+    from moltskin.services.core import db, social_accounts
+    from moltskin.services.core.secret_store import decrypt
+
+    with TestClient(main.app, headers={"Authorization": f"Bearer {get_token()}"}) as client:
+        p1 = (
+            client.post(
+                "/api/v1/profiles",
+                json={
+                    "name": "DeepSeek · 对话稳定窗",
+                    "social_platform": "deepseek",
+                },
+            )
+            .raise_for_status()
+            .json()["data"]["id"]
+        )
+        p2 = (
+            client.post(
+                "/api/v1/profiles",
+                json={"name": "Grok · 洞察窗", "startup_urls": ["https://grok.com/"]},
+            )
+            .raise_for_status()
+            .json()["data"]["id"]
+        )
+
+        autofill_calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(side_agent, "_running_profile_dir", lambda pid: data_dir / "profiles" / pid)
+        monkeypatch.setattr(side_agent.live_view.live_manager, "ensure_passive_ready", lambda *a, **kw: None)
+        monkeypatch.setattr(side_agent, "_capture_preview_jpeg", lambda pid: None)
+
+        def fake_autofill(pdir, *, username, password, totp_secret, submit, **kw):
+            autofill_calls.append(
+                {"username": username, "password": password, "submit": submit}
+            )
+            return {"filled_fields": ["username", "password"], "submitted": submit}
+
+        monkeypatch.setattr(social_accounts, "autofill_credentials", fake_autofill)
+
+        # 1) Turn 1: autofill_login pauses for approval; user supplies local credentials + submit=True + trust_session=True
+        turn1_step = {"n": 0}
+
+        def fake_llm_turn1(messages, *, model, api_key, cancel_event):
+            turn1_step["n"] += 1
+            if turn1_step["n"] == 1:
+                yield {
+                    "type": "_assistant_done",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_af_1",
+                                "type": "function",
+                                "function": {
+                                    "name": "autofill_login",
+                                    "arguments": json.dumps({"profile_id": p1, "submit": False}),
+                                },
+                            }
+                        ],
+                    },
+                }
+            else:
+                yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "已填入并提交登录"}}
+
+        evs1 = [
+            json.loads(c[5:].strip())
+            for c in side_agent.orchestrator.stream_user_turn(
+                user_message="打开第一个窗口填账密", mode="confirm_account", completion_fn=fake_llm_turn1
+            )
+            if c.startswith("data:")
+        ]
+        sess_id = next(e["session_id"] for e in evs1 if e["type"] == "session")
+        cfm1 = next(e for e in evs1 if e["type"] == "confirm_required")
+        assert cfm1["actions"][0]["tool"] == "autofill_login"
+        assert cfm1["actions"][0]["submit"] is False
+
+        secret_pw = "UltraSecret#LocalOnly99"
+        res_evs1 = [
+            json.loads(c[5:].strip())
+            for c in side_agent.orchestrator.stream_confirmation(
+                session_id=sess_id,
+                confirm_id=cfm1["confirm_id"],
+                approved=True,
+                trust_session=True,
+                autofill_overrides={
+                    p1: {"username": "15069646518", "password": secret_pw, "save": True, "submit": True}
+                },
+                completion_fn=fake_llm_turn1,
+            )
+            if c.startswith("data:")
+        ]
+        assert any(e["type"] == "step_done" and e["ok"] for e in res_evs1), res_evs1
+        assert autofill_calls == [{"username": "15069646518", "password": secret_pw, "submit": True}]
+
+        # Verify encrypted persistence in SQLite and zero leak into LLM conversation messages
+        with db.session() as conn:
+            row = conn.execute("SELECT account_username, account_password FROM profiles WHERE id=?", (p1,)).fetchone()
+        assert row["account_username"] == "15069646518"
+        assert decrypt(row["account_password"]) == secret_pw
+        sess_obj = side_agent.orchestrator.get_or_create_session(sess_id)
+        assert secret_pw not in json.dumps(sess_obj.messages, ensure_ascii=False)
+
+        # 2) Turn 2 in same session: p1 is session-trusted so account action runs WITHOUT confirm_required!
+        turn2_step = {"n": 0}
+        monkeypatch.setattr(side_agent.cdp, "navigate", lambda pdir, url, **kw: {"url": url, "title": "DeepSeek"})
+
+        def fake_llm_turn2(messages, *, model, api_key, cancel_event):
+            turn2_step["n"] += 1
+            if turn2_step["n"] == 1:
+                yield {
+                    "type": "_assistant_done",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_nav_trusted",
+                                "type": "function",
+                                "function": {
+                                    "name": "navigate_page",
+                                    "arguments": json.dumps({"profile_id": p1, "url": "https://chat.deepseek.com/"}),
+                                },
+                            }
+                        ],
+                    },
+                }
+            else:
+                yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "已跳转"}}
+
+        evs2 = [
+            json.loads(c[5:].strip())
+            for c in side_agent.orchestrator.stream_user_turn(
+                user_message="刷新首页", session_id=sess_id, mode="confirm_account", completion_fn=fake_llm_turn2
+            )
+            if c.startswith("data:")
+        ]
+        assert not any(e["type"] == "confirm_required" for e in evs2), "Session-trusted window must not re-prompt!"
+        assert any(e["type"] == "step_done" and e["call_id"] == "call_nav_trusted" and e["ok"] for e in evs2)
+
+        # 3) Turn 3: Reject with custom reject_note passes user_feedback directly to LLM
+        turn3_step = {"n": 0}
+        seen_feedback: list[str] = []
+
+        def fake_llm_turn3(messages, *, model, api_key, cancel_event):
+            turn3_step["n"] += 1
+            if turn3_step["n"] == 1:
+                yield {
+                    "type": "_assistant_done",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_p2_nav",
+                                "type": "function",
+                                "function": {
+                                    "name": "navigate_page",
+                                    "arguments": json.dumps({"profile_id": p2, "url": "https://grok.com/"}),
+                                },
+                            }
+                        ],
+                    },
+                }
+            else:
+                seen_feedback.append(json.dumps(messages[-1], ensure_ascii=False))
+                yield {"type": "_assistant_done", "message": {"role": "assistant", "content": "好的，改用扫码"}}
+
+        evs3 = [
+            json.loads(c[5:].strip())
+            for c in side_agent.orchestrator.stream_user_turn(
+                user_message="打开第二个窗口", session_id=sess_id, mode="confirm_account", completion_fn=fake_llm_turn3
+            )
+            if c.startswith("data:")
+        ]
+        cfm3 = next(e for e in evs3 if e["type"] == "confirm_required")
+        list(
+            side_agent.orchestrator.stream_confirmation(
+                session_id=sess_id,
+                confirm_id=cfm3["confirm_id"],
+                approved=False,
+                reject_note="改用微信扫码登录",
+                completion_fn=fake_llm_turn3,
+            )
+        )
+        assert seen_feedback and "改用微信扫码登录" in seen_feedback[0]
+
+
+
 
 
 
