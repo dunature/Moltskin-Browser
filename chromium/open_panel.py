@@ -99,6 +99,35 @@ def _service_env(port: int, data: Path) -> dict[str, str]:
                 MOLTSKIN_DATA_DIR=str(data), MOLTSKIN_MANAGER_URL=f"http://127.0.0.1:{port}")
 
 
+def _ensure_panel_preferences(profile: Path) -> None:
+    """Disable Chromium's built-in password manager & autofill on the local control panel profile."""
+    try:
+        default_dir = profile / "Default"
+        default_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        prefs_path = default_dir / "Preferences"
+        prefs: dict = {}
+        if prefs_path.is_file():
+            try:
+                loaded = json.loads(prefs_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    prefs = loaded
+            except (OSError, ValueError):
+                prefs = {}
+        prefs["credentials_enable_service"] = False
+        prof_section = prefs.setdefault("profile", {})
+        if isinstance(prof_section, dict):
+            prof_section["password_manager_enabled"] = False
+            prof_section["password_manager_leak_detection"] = False
+        autofill_section = prefs.setdefault("autofill", {})
+        if isinstance(autofill_section, dict):
+            autofill_section["profile_enabled"] = False
+        tmp_path = default_dir / "Preferences.tmp"
+        tmp_path.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf-8")
+        tmp_path.replace(prefs_path)
+    except OSError:
+        pass
+
+
 def ensure_service(port: int, data: Path, log) -> None:
     child = None
     if sys.platform == "win32":
@@ -201,6 +230,7 @@ def open_manager(port: int, data: Path) -> None:
                 elif app_switch in _process_command(int(pid)).split():
                     profile = previous
             profile.mkdir(mode=0o700, exist_ok=True)
+            _ensure_panel_preferences(profile)
             pid = manager_pid(profile, port, saved_port)
             if pid and sys.platform == "win32":
                 from platforms.windows import bring_process_to_front

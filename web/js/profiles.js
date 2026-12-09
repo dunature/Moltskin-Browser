@@ -1275,8 +1275,26 @@ function renderEditorSettings() {
   if ($("fHardwareReporting").value === "limited") hardwareSummary.unshift("硬件读数受限");
   $("fHardwareSummary").textContent = hardwareSummary.join(" · ") || "由 Chromium 分配";
 }
+function generateRandomProfileName(platforms = []) {
+  const existing = new Set((state.profiles || []).map(p => String(p.name || "").trim().toLowerCase()));
+  const firstPlat = Array.isArray(platforms) && platforms.length ? String(platforms[0] || "").trim() : "";
+  const platMeta = firstPlat && typeof SOCIAL_PLATFORMS !== "undefined"
+    ? (SOCIAL_PLATFORMS.find(item => item.key === firstPlat) || null)
+    : null;
+  const prefix = (platMeta?.label || firstPlat || "窗口").replace(/\s+/g, "").slice(0, 12);
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (let attempt = 0; attempt < 20; attempt++) {
+    let suffix = "";
+    for (let i = 0; i < 4; i++) {
+      suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    const candidate = `${prefix}-${suffix}`;
+    if (!existing.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${prefix}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+}
 function updateEditorName() {
-  $("fBasicSummary").textContent = $("fName").value.trim() || "待填写名称";
+  $("fBasicSummary").textContent = $("fName").value.trim() || (state.editingId ? "待填写名称" : "留空将自动随机命名");
   $("fName").removeAttribute("aria-invalid");
   $("fNameError").textContent = "";
   $("fNameError").hidden = true;
@@ -1843,8 +1861,12 @@ function fillSelects() {
 $("confirmProfile").onclick = async () => {
   const form = profileForm;
   if (!form || form.saving || form.generatingPreset) return;
-  const name = $("fName").value.trim();
-  if (!name) return reportNameError("请填写窗口名称");
+  let name = $("fName").value.trim();
+  if (!name) {
+    if (state.editingId) return reportNameError("请填写窗口名称");
+    name = generateRandomProfileName(getSelectedSocialPlatformList());
+    $("fName").value = name;
+  }
   if (Array.from(name).length > 120) return reportNameError("窗口名称最多 120 个字符");
   const selectedModules = readModuleCheckboxes("fModule");
   if (!state.editingId && !selectedModules.length) {

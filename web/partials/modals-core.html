@@ -19,7 +19,7 @@
         <details class="editor-section" id="profileBasics" name="profile-sections" open>
           <summary><strong>基本信息</strong><span class="editor-summary" id="fBasicSummary"></span><svg class="i"><use href="#i-chev"/></svg></summary>
           <div class="editor-fields">
-            <div class="field full"><label for="fName">窗口名称 <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="fName" required aria-describedby="fNameError" placeholder="例如：店铺-菲律宾-01" data-initial-focus><span id="fNameError" class="hint field-error" hidden></span></div>
+            <div class="field full"><label for="fName">窗口名称</label><input class="input" id="fName" aria-describedby="fNameError" placeholder="例如：店铺-菲律宾-01" data-initial-focus><span id="fNameError" class="hint field-error" hidden></span></div>
             <div class="field full"><label id="fModuleLabel">所属模块（支持多选） <span class="required-mark" aria-hidden="true">*</span></label>
               <div class="module-check-grid" id="fModule" role="group" aria-labelledby="fModuleLabel" aria-describedby="fModuleHint"></div>
               <span class="hint" id="fModuleHint">决定这个窗口出现在哪些模块里，可多选，新建时至少选 1 个</span>
@@ -239,7 +239,7 @@
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
                 <input class="input" id="fCustomUser" aria-label="代理账号" dir="ltr" spellcheck="false" placeholder="代理账号（可选）">
-                <input class="input" id="fCustomPass" aria-label="代理密码" type="password" dir="ltr" spellcheck="false" placeholder="代理密码（可选）">
+                <input class="input" id="fCustomPass" aria-label="代理密码" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="代理密码（可选）">
                 <input class="input" id="fCustomProxyName" aria-label="代理备注名称" placeholder="备注名称（如 美国）">
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -848,7 +848,7 @@
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div class="field"><label for="qpUser">代理账号</label><input class="input" id="qpUser" dir="ltr" spellcheck="false" placeholder="可选"></div>
-            <div class="field"><label for="qpPass">代理密码</label><input class="input" id="qpPass" type="password" dir="ltr" spellcheck="false" placeholder="可选"></div>
+            <div class="field"><label for="qpPass">代理密码</label><input class="input" id="qpPass" type="password" dir="ltr" spellcheck="false" autocomplete="new-password" placeholder="可选"></div>
           </div>
           <div class="field"><label for="qpName">备注名称（地区标签）</label><input class="input" id="qpName" placeholder="如 美国 · 48.45.79.140"></div>
         </div>
