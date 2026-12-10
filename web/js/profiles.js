@@ -404,11 +404,12 @@ function renderList() {
   $("listTotal").textContent = state.loading ? "正在加载…" : `共 ${list.length} 条`;
   $("pager").innerHTML = pagerHtml(state.pageNo, totalPages, "data-page");
 
-  const selectedHere = pageItems.filter((p) => state.selected.has(p.id)).length;
-  $("mobileSelectLabel").hidden = tableMode || !pageItems.length;
+  const selectedAllCount = list.filter((p) => state.selected.has(p.id)).length;
+  $("mobileSelectLabel").hidden = tableMode || !list.length;
   for (const selectAll of [$("selectAll"), $("mobileSelectAll")]) {
-    selectAll.checked = selectedHere > 0 && selectedHere === pageItems.length;
-    selectAll.indeterminate = selectedHere > 0 && selectedHere < pageItems.length;
+    selectAll.disabled = !list.length;
+    selectAll.checked = list.length > 0 && selectedAllCount === list.length;
+    selectAll.indeterminate = selectedAllCount > 0 && selectedAllCount < list.length;
   }
   $("batchBar").hidden = state.selected.size === 0;
   $("selCount").textContent = state.selected.size;
@@ -682,16 +683,14 @@ function onSelectChange(e) {
 }
 $("rows").addEventListener("change", onSelectChange);
 $("cards").addEventListener("change", onSelectChange);
-function selectPage(e) {
+function selectAllFiltered(e) {
   const list = filtered();
-  const start = (state.pageNo - 1) * state.pageSize;
-  const pageItems = list.slice(start, start + state.pageSize);
-  pageItems.forEach((p) => e.target.checked ? state.selected.add(p.id) : state.selected.delete(p.id));
+  list.forEach((p) => e.target.checked ? state.selected.add(p.id) : state.selected.delete(p.id));
   renderList();
 }
-$("mobileSelectAll").addEventListener("change", selectPage);
+$("mobileSelectAll").addEventListener("change", selectAllFiltered);
 $("profileTable").addEventListener("change", (e) => {
-  if (e.target.id === "selectAll") selectPage(e);
+  if (e.target.id === "selectAll") selectAllFiltered(e);
 });
 
 /* 行内操作 */
