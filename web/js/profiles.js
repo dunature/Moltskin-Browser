@@ -1330,11 +1330,15 @@ function openTrashModal() {
   loadTrash();
 }
 if ($("trashBtn")) $("trashBtn").onclick = () => go("trash");
+if ($("tableImportBtn")) $("tableImportBtn").onclick = () => window.openTableImportModal?.();
 if ($("moreToolsBtn")) {
   $("moreToolsBtn").onclick = (e) => {
     openPop(e.currentTarget, `
+      <button data-more-tool="table-import">${icon("import")}表格批量导入（Excel / CSV）</button>
+      <button data-more-tool="table-export">${icon("export")}导出表格（Excel / CSV）</button>
+      <div class="sep"></div>
       <button data-more-tool="import">${icon("import")}导入配置（JSON）</button>
-      <button data-more-tool="export">${icon("export")}导出全部配置</button>
+      <button data-more-tool="export">${icon("export")}导出全部配置（JSON）</button>
       <div class="sep"></div>
       <button data-more-tool="trash">${icon("trash")}回收站</button>
     `, { align: "right" });
@@ -1342,7 +1346,9 @@ if ($("moreToolsBtn")) {
       btn.onclick = () => {
         closePop();
         const act = btn.dataset.moreTool;
-        if (act === "import") $("importFile").click();
+        if (act === "table-import") window.openTableImportModal?.();
+        else if (act === "table-export") window.openTableExportModal?.();
+        else if (act === "import") $("importFile").click();
         else if (act === "export") exportProfiles();
         else if (act === "trash") go("trash");
       };
@@ -2260,6 +2266,8 @@ $("createMenuBtn").onclick = (e) => {
     <button data-create="chromium">${icon("finger")}精细调节窗口指纹</button>
     <button data-create="batch">${icon("copy")}批量创建</button>
     <div class="sep"></div>
+    <button data-create="table-import">${icon("import")}表格批量导入（Excel / CSV）</button>
+    <button data-create="table-export">${icon("export")}导出表格（Excel / CSV）</button>
     <button data-create="import">${icon("import")}从 JSON 导入</button>
     <button data-create="export">${icon("export")}导出全部配置</button>
   `, { align: "right" });
@@ -2284,6 +2292,8 @@ pop.addEventListener("click", async (e) => {
   }
   if (what === "chromium") openChromiumSettingsDraft();
   if (what === "batch") openBatchModal();
+  if (what === "table-import") window.openTableImportModal?.();
+  if (what === "table-export") window.openTableExportModal?.();
   if (what === "import") $("importFile").click();
   if (what === "export") exportProfiles();
 });

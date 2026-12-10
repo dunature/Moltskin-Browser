@@ -1,0 +1,598 @@
+/* ---------------- 表格批量导入（Excel / CSV / 粘贴）与表格导出 ---------------- */
+(() => {
+  const tiState = {
+    step: 1,
+    file: null,
+    mapping: null,
+    preview: null,
+    excluded: new Set(),
+    result: null,
+    busy: false,
+  };
+
+  function _authHeaders() {
+    const tok = window.__MOLTSKIN_API_TOKEN__ || (typeof TOKEN === "string" ? TOKEN : "");
+    return tok ? { Authorization: "Bearer " + tok } : {};
+  }
+
+  async function _authedDownload(url, fallbackName) {
+    const res = await fetch(url, { headers: _authHeaders() });
+    if (!res.ok) {
+      let msg = `请求失败 (${res.status})`;
+      try {
+        const j = await res.json();
+        msg = j?.error?.message || j?.detail?.message || j?.detail || msg;
+      } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    let filename = fallbackName;
+    const disp = res.headers.get("content-disposition") || "";
+    const mUtf8 = disp.match(/filename\*=UTF-8''([^;]+)/i);
+    const mPlain = disp.match(/filename="([^"]+)"/i);
+    if (mUtf8) {
+      try { filename = decodeURIComponent(mUtf8[1]); } catch { /* ignore */ }
+    } else if (mPlain) {
+      filename = mPlain[1];
+    }
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+  }
+
+  async function _postTableForm(path, formData) {
+    const res = await fetch("/api/v1" + path, {
+      method: "POST",
+      headers: _authHeaders(),
+      body: formData,
+    });
+    const text = await res.text();
+    let payload = null;
+    try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
+    if (!res.ok) {
+      const msg = payload?.error?.message || payload?.detail?.message || payload?.detail || `操作失败 (${res.status})`;
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return payload?.data ?? payload;
+  }
+
+  function _populateGroupSelect() {
+    const sel = $("tiDefaultGroup");
+    if (!sel) return;
+    const prev = sel.value;
+    const groups = Array.isArray(state?.groups) ? state.groups : [];
+    sel.innerHTML = `<option value="">不指定（按表格列自动建组）</option>` +
+      groups.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+    if (prev && groups.some((g) => g.id === prev)) sel.value = prev;
+  }
+
+  function _setStep(step) {
+    tiState.step = step;
+    if ($("tiStep1")) $("tiStep1").hidden = step !== 1;
+    if ($("tiStep2")) $("tiStep2").hidden = step !== 2;
+    if ($("tiStep3")) $("tiStep3").hidden = step !== 3;
+
+    if ($("tiCancelBtn")) $("tiCancelBtn").hidden = step === 3;
+    if ($("tiBackStep1Btn")) $("tiBackStep1Btn").hidden = step !== 2;
+    if ($("tiNextPreviewBtn")) $("tiNextPreviewBtn").hidden = step !== 1;
+    if ($("tiCommitBtn")) $("tiCommitBtn").hidden = step !== 2;
+    if ($("tiFinishBtn")) $("tiFinishBtn").hidden = step !== 3;
+
+    document.querySelectorAll("#tiSteps [data-ti-step]").forEach((el) => {
+      const n = Number(el.dataset.tiStep);
+      el.classList.toggle("active", n === step);
+      el.classList.toggle("done", n < step);
+    });
+  }
+
+  function _showError(id, msg) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  function _updateDropzoneUI() {
+    const file = tiState.file;
+    if ($("tiDropTitle")) {
+      $("tiDropTitle").textContent = file
+        ? `已选文件：${file.name}`
+        : "点击选择或将 .xlsx / .csv 文件拖到此处";
+    }
+    if ($("tiDropSub")) {
+      if (file) {
+        const kb = Math.max(1, Math.round(file.size / 1024));
+        $("tiDropSub").textContent = `文件大小：${kb >= 1024 ? (kb / 1024).toFixed(2) + " MB" : kb + " KB"}`;
+      } else {
+        $("tiDropSub").textContent = "自动识别 UTF-8 / GBK 编码与中英文表头，最大 5 MB";
+      }
+    }
+    if ($("tiClearFileBtn")) $("tiClearFileBtn").hidden = !file;
+  }
+
+  function _buildFormData(includeMapping) {
+    const fd = new FormData();
+    if (tiState.file) {
+      fd.append("file", tiState.file, tiState.file.name);
+      fd.append("filename", tiState.file.name);
+    }
+    const pasted = ($("tiPasteArea")?.value || "").trim();
+    if (!tiState.file && pasted) {
+      fd.append("pasted_text", pasted);
+    }
+    if (includeMapping && tiState.mapping) {
+      fd.append("mapping", JSON.stringify(tiState.mapping));
+    }
+    fd.append("reuse_proxy", $("tiReuseProxy")?.checked ? "true" : "false");
+    fd.append("sync_vault", $("tiSyncVault")?.checked ? "true" : "false");
+    fd.append("randomize_fingerprint", $("tiRandFp")?.checked ? "true" : "false");
+    const mod = $("tiDefaultModule")?.value || "";
+    if (mod) fd.append("default_modules", JSON.stringify([mod]));
+    const gid = $("tiDefaultGroup")?.value || "";
+    if (gid) fd.append("default_group_id", gid);
+    return fd;
+  }
+
+  function _selectedImportCount() {
+    const rows = tiState.preview?.rows || [];
+    return rows.filter((r) => r.status !== "error" && !tiState.excluded.has(r.row_num)).length;
+  }
+
+  function _updateCommitButton() {
+    const btn = $("tiCommitBtn");
+    if (!btn) return;
+    const count = _selectedImportCount();
+    btn.disabled = tiState.busy || count === 0;
+    btn.textContent = tiState.busy ? "正在批量导入…" : `开始批量导入（${count} 条）`;
+  }
+
+  function _renderStep2() {
+    const data = tiState.preview;
+    if (!data) return;
+    const s = data.summary || {};
+
+    if ($("tiSummaryBar")) {
+      const pills = [
+        `<span class="ti-pill">共 ${s.total_rows || 0} 行</span>`,
+        `<span class="ti-pill ok">可导入 ${s.valid_rows || 0} 行</span>`,
+      ];
+      if (s.warning_rows) pills.push(`<span class="ti-pill warn">提示 ${s.warning_rows} 行</span>`);
+      if (s.error_rows) pills.push(`<span class="ti-pill err">异常 ${s.error_rows} 行（自动跳过）</span>`);
+      if (s.proxies_to_create) pills.push(`<span class="ti-pill">新建代理 ${s.proxies_to_create}</span>`);
+      if (s.proxies_to_reuse) pills.push(`<span class="ti-pill">复用代理 ${s.proxies_to_reuse}</span>`);
+      if (s.groups_to_create) pills.push(`<span class="ti-pill">自动建组 ${s.groups_to_create}</span>`);
+      $("tiSummaryBar").innerHTML = pills.join("");
+    }
+
+    const limitWarn = $("tiLimitWarn");
+    if (limitWarn) {
+      if (s.exceeds_limit) {
+        limitWarn.textContent = `当前剩余环境额度为 ${s.remaining_capacity}（上限 ${s.profile_limit}），超出部分将跳过；你可以先在「设置」调高上限或取消勾选部分行。`;
+        limitWarn.hidden = false;
+      } else {
+        limitWarn.hidden = true;
+      }
+    }
+
+    // Column mapper
+    const cols = data.columns || [];
+    const fields = data.fields || [];
+    const mapping = data.mapping || {};
+    const mappedCount = Object.values(mapping).filter((v) => v !== null && v !== undefined).length;
+    if ($("tiMapperTitle")) {
+      $("tiMapperTitle").textContent = `列映射设置（已自动匹配 ${mappedCount} / ${cols.length} 列）`;
+    }
+    if ($("tiMapperGrid")) {
+      const colOpts = `<option value="">— 不导入 —</option>` + cols.map((c) => {
+        const sample = c.sample ? ` (${c.sample})` : "";
+        return `<option value="${c.index}">${esc(c.header + sample)}</option>`;
+      }).join("");
+      $("tiMapperGrid").innerHTML = fields.map((f) => {
+        const cur = mapping[f.key];
+        return `<label class="ti-map-item">
+          <span>${esc(f.label)}</span>
+          <select class="select" data-ti-map="${esc(f.key)}">${colOpts}</select>
+        </label>`;
+      }).join("");
+      $("tiMapperGrid").querySelectorAll("[data-ti-map]").forEach((sel) => {
+        const val = mapping[sel.dataset.tiMap];
+        sel.value = val === null || val === undefined ? "" : String(val);
+        sel.onchange = () => {
+          tiState.mapping = { ...(tiState.mapping || mapping) };
+          tiState.mapping[sel.dataset.tiMap] = sel.value === "" ? null : Number(sel.value);
+          tiState.excluded.clear();
+          _runPreview(true);
+        };
+      });
+    }
+
+    // Preview table rows
+    const rows = data.rows || [];
+    const validRows = rows.filter((r) => r.status !== "error");
+    const selectAll = $("tiSelectAllRows");
+    if (selectAll) {
+      const checkedValid = validRows.filter((r) => !tiState.excluded.has(r.row_num)).length;
+      selectAll.disabled = !validRows.length;
+      selectAll.checked = validRows.length > 0 && checkedValid === validRows.length;
+      selectAll.indeterminate = checkedValid > 0 && checkedValid < validRows.length;
+    }
+
+    if ($("tiPreviewRows")) {
+      $("tiPreviewRows").innerHTML = rows.map((r) => {
+        const isErr = r.status === "error";
+        const checked = !isErr && !tiState.excluded.has(r.row_num);
+        const stBadge = isErr
+          ? `<span class="ti-badge err">错误</span>`
+          : r.status === "warning"
+            ? `<span class="ti-badge warn">提示</span>`
+            : `<span class="ti-badge ok">就绪</span>`;
+
+        const metaParts = [];
+        if (r.group_name) metaParts.push(`分组: ${r.group_name}`);
+        if (r.modules?.length) metaParts.push(`模块: ${moduleLabelsText(r.modules)}`);
+        if (r.tags?.length) metaParts.push(`标签: ${r.tags.slice(0, 3).join(", ")}`);
+
+        const credBadges = [];
+        if (r.social_platform) credBadges.push(`<span class="ti-badge neutral">${esc(r.social_platform)}</span>`);
+        if (r.has_password) credBadges.push(`<span class="ti-badge neutral">密码 ••••</span>`);
+        if (r.has_totp) credBadges.push(`<span class="ti-badge neutral">2FA</span>`);
+        if (r.cookie_count) credBadges.push(`<span class="ti-badge neutral">Cookie ${r.cookie_count}</span>`);
+
+        let proxyHtml = `<span class="muted">直连</span>`;
+        if (r.proxy_summary) {
+          const pxTag = r.proxy_action === "reuse"
+            ? `<span class="ti-badge neutral">复用</span>`
+            : `<span class="ti-badge ok">新建</span>`;
+          proxyHtml = `<div><code style="font-size:11.5px">${esc(r.proxy_summary)}</code></div><div style="margin-top:2px">${pxTag}</div>`;
+        }
+
+        const noteLines = [
+          ...(r.errors || []).map((e) => `<div style="color:#dc2626">${esc(e)}</div>`),
+          ...(r.warnings || []).map((w) => `<div style="color:#b45309">${esc(w)}</div>`),
+        ];
+        if (!noteLines.length && r.remark) {
+          noteLines.push(`<div class="muted">${esc(r.remark.slice(0, 50))}</div>`);
+        }
+
+        return `<tr class="${isErr ? "ti-row-err" : ""}">
+          <td style="text-align:center">
+            <input type="checkbox" data-ti-row="${r.row_num}" ${checked ? "checked" : ""} ${isErr ? "disabled" : ""} aria-label="选择第 ${r.row_num} 行">
+          </td>
+          <td class="muted">${r.row_num}</td>
+          <td>${stBadge}</td>
+          <td>
+            <strong>${esc(r.name)}</strong>
+            ${metaParts.length ? `<div class="ti-cell-sub">${esc(metaParts.join(" · "))}</div>` : ""}
+          </td>
+          <td>
+            <div>${r.account_username ? esc(r.account_username) : '<span class="muted">—</span>'}</div>
+            ${credBadges.length ? `<div class="ti-cell-tags">${credBadges.join("")}</div>` : ""}
+          </td>
+          <td>${proxyHtml}</td>
+          <td>${noteLines.length ? noteLines.join("") : '<span class="muted">—</span>'}</td>
+        </tr>`;
+      }).join("");
+    }
+    _updateCommitButton();
+  }
+
+  async function _runPreview(keepMapping = false) {
+    if (tiState.busy) return;
+    _showError("tiStep1Error", "");
+    _showError("tiStep2Error", "");
+    const pasted = ($("tiPasteArea")?.value || "").trim();
+    if (!tiState.file && !pasted) {
+      _showError("tiStep1Error", "请先选择 .xlsx / .csv 文件，或在下方粘贴表格内容。");
+      return;
+    }
+    tiState.busy = true;
+    if ($("tiNextPreviewBtn")) {
+      $("tiNextPreviewBtn").disabled = true;
+      $("tiNextPreviewBtn").textContent = "正在解析…";
+    }
+    try {
+      const fd = _buildFormData(keepMapping);
+      const data = await _postTableForm("/import/table/preview", fd);
+      tiState.preview = data;
+      tiState.mapping = { ...(data.mapping || {}) };
+      if (!keepMapping) tiState.excluded.clear();
+      _setStep(2);
+      _renderStep2();
+    } catch (err) {
+      _showError(tiState.step === 2 ? "tiStep2Error" : "tiStep1Error", err.message);
+    } finally {
+      tiState.busy = false;
+      if ($("tiNextPreviewBtn")) {
+        $("tiNextPreviewBtn").disabled = false;
+        $("tiNextPreviewBtn").textContent = "下一步：解析并预览";
+      }
+      _updateCommitButton();
+    }
+  }
+
+  async function _runCommit() {
+    if (tiState.busy) return;
+    _showError("tiStep2Error", "");
+    if (_selectedImportCount() === 0) {
+      _showError("tiStep2Error", "没有勾选可导入的有效行。");
+      return;
+    }
+    tiState.busy = true;
+    _updateCommitButton();
+    try {
+      const fd = _buildFormData(true);
+      fd.append("excluded_rows", JSON.stringify([...tiState.excluded]));
+      const res = await _postTableForm("/import/table/commit", fd);
+      tiState.result = res;
+      _renderStep3(res);
+      _setStep(3);
+      toast(`已批量导入 ${res.created || 0} 个浏览器窗口`);
+      await Promise.all([
+        typeof refresh === "function" ? refresh({ silent: true }) : Promise.resolve(),
+        typeof refreshProxies === "function" ? refreshProxies() : Promise.resolve(),
+      ]);
+    } catch (err) {
+      _showError("tiStep2Error", err.message);
+    } finally {
+      tiState.busy = false;
+      _updateCommitButton();
+    }
+  }
+
+  function _renderStep3(res) {
+    const cards = [
+      { label: "成功创建窗口", val: res.created || 0, cls: "ok" },
+      { label: "新建代理 IP", val: res.proxies_created || 0, cls: "" },
+      { label: "复用已有代理", val: res.proxies_reused || 0, cls: "" },
+      { label: "自动新建分组", val: res.groups_created || 0, cls: "" },
+      { label: "同步密码保险箱", val: res.vault_synced || 0, cls: "" },
+      { label: "写入 Cookie 窗口", val: res.cookies_imported || 0, cls: "" },
+      { label: "失败 / 异常行", val: res.failed_count || 0, cls: (res.failed_count || 0) > 0 ? "err" : "" },
+    ];
+    if ($("tiResultGrid")) {
+      $("tiResultGrid").innerHTML = cards.map((c) => `
+        <div class="ti-stat-card ${c.cls}">
+          <div class="ti-stat-label">${esc(c.label)}</div>
+          <div class="ti-stat-val">${c.val}</div>
+        </div>
+      `).join("");
+    }
+    const newPx = Array.isArray(res.created_proxy_ids) ? res.created_proxy_ids : [];
+    const chkBtn = $("tiCheckNewProxiesBtn");
+    if (chkBtn) {
+      chkBtn.hidden = !newPx.length;
+      chkBtn.disabled = false;
+      chkBtn.textContent = `批量检测新导入代理 IP (${newPx.length})`;
+    }
+    if ($("tiProxyCheckStatus")) $("tiProxyCheckStatus").textContent = "";
+
+    const failed = Array.isArray(res.failed) ? res.failed : [];
+    if ($("tiDownloadFailedBtn")) $("tiDownloadFailedBtn").hidden = !failed.length;
+    if ($("tiFailedWrap")) $("tiFailedWrap").hidden = !failed.length;
+    if ($("tiFailedRows")) {
+      $("tiFailedRows").innerHTML = failed.map((f) => `
+        <tr>
+          <td class="muted">${esc(String(f.row_num || ""))}</td>
+          <td>${esc(f.name || "")}</td>
+          <td style="color:#dc2626">${esc(f.reason || "")}</td>
+        </tr>
+      `).join("");
+    }
+  }
+
+  async function _checkNewlyImportedProxies() {
+    const ids = tiState.result?.created_proxy_ids || [];
+    if (!ids.length) return;
+    const btn = $("tiCheckNewProxiesBtn");
+    const statusEl = $("tiProxyCheckStatus");
+    if (btn) btn.disabled = true;
+    let done = 0;
+    let ok = 0;
+    let fail = 0;
+    const queue = [...ids];
+    const worker = async () => {
+      while (queue.length) {
+        const id = queue.shift();
+        try {
+          const data = await api(`/proxies/${encodeURIComponent(id)}/check`, { method: "POST" });
+          if (data?.status === "ok" || data?.status === "slow") ok += 1;
+          else fail += 1;
+        } catch {
+          fail += 1;
+        } finally {
+          done += 1;
+          if (statusEl) statusEl.textContent = `正在检测代理连通性与出口地区… ${done} / ${ids.length}`;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, ids.length) }, () => worker()));
+    if (statusEl) statusEl.textContent = `代理检测完成：可用 ${ok} 个，异常 ${fail} 个。`;
+    if (btn) btn.disabled = false;
+    await Promise.all([
+      typeof refreshProxies === "function" ? refreshProxies() : Promise.resolve(),
+      typeof refresh === "function" ? refresh({ silent: true }) : Promise.resolve(),
+    ]);
+  }
+
+  function _downloadFailedCsv() {
+    const failed = tiState.result?.failed || [];
+    if (!failed.length) return;
+    const escCsv = (val) => {
+      let s = String(val ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const lines = [
+      ["行号", "窗口名称", "失败原因"].map(escCsv).join(","),
+      ...failed.map((f) => [f.row_num, f.name, f.reason].map(escCsv).join(",")),
+    ];
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "moltskin-import-failed.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
+
+  window.openTableImportModal = function openTableImportModal() {
+    tiState.file = null;
+    tiState.mapping = null;
+    tiState.preview = null;
+    tiState.excluded.clear();
+    tiState.result = null;
+    tiState.busy = false;
+    if ($("tiFileInput")) $("tiFileInput").value = "";
+    if ($("tiPasteArea")) $("tiPasteArea").value = "";
+    if ($("tiReuseProxy")) $("tiReuseProxy").checked = true;
+    if ($("tiSyncVault")) $("tiSyncVault").checked = true;
+    if ($("tiRandFp")) $("tiRandFp").checked = true;
+    if ($("tiDefaultModule")) {
+      const defMod = typeof defaultNewWindowModule === "function" ? defaultNewWindowModule() : "";
+      $("tiDefaultModule").value = defMod || "";
+    }
+    _populateGroupSelect();
+    _updateDropzoneUI();
+    _showError("tiStep1Error", "");
+    _showError("tiStep2Error", "");
+    _setStep(1);
+    openModal("tableImportMask");
+  };
+
+  window.openTableExportModal = function openTableExportModal() {
+    const selCount = state?.selected?.size || 0;
+    const selOpt = $("teScopeSelectedOpt");
+    const scopeEl = $("teScope");
+    if (selOpt) {
+      selOpt.textContent = `当前已选窗口（${selCount} 个）`;
+      selOpt.disabled = selCount === 0;
+    }
+    if (scopeEl) scopeEl.value = selCount > 0 ? "selected" : "all";
+    if ($("teFormat")) $("teFormat").value = "xlsx";
+    if ($("teIncludeSecrets")) $("teIncludeSecrets").checked = false;
+    openModal("tableExportMask");
+  };
+
+  // Wire Step 1 controls
+  const dropZone = $("tiDropZone");
+  const fileInput = $("tiFileInput");
+  if (dropZone && fileInput) {
+    dropZone.onclick = (e) => {
+      if (e.target.closest("#tiClearFileBtn")) return;
+      fileInput.click();
+    };
+    dropZone.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    };
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      const f = e.dataTransfer?.files?.[0];
+      if (f) {
+        tiState.file = f;
+        _updateDropzoneUI();
+        _showError("tiStep1Error", "");
+      }
+    });
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files?.[0] || null;
+      tiState.file = f;
+      _updateDropzoneUI();
+      _showError("tiStep1Error", "");
+    });
+  }
+
+  if ($("tiClearFileBtn")) {
+    $("tiClearFileBtn").onclick = (e) => {
+      e.stopPropagation();
+      tiState.file = null;
+      if (fileInput) fileInput.value = "";
+      _updateDropzoneUI();
+    };
+  }
+
+  if ($("tiTplXlsxBtn")) {
+    $("tiTplXlsxBtn").onclick = async () => {
+      try {
+        await _authedDownload("/api/v1/import/table/template?format=xlsx", "moltskin-batch-import-template.xlsx");
+        toast("已下载 Excel 导入模板");
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+  if ($("tiTplCsvBtn")) {
+    $("tiTplCsvBtn").onclick = async () => {
+      try {
+        await _authedDownload("/api/v1/import/table/template?format=csv", "moltskin-batch-import-template.csv");
+        toast("已下载 CSV 导入模板");
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  if ($("tiNextPreviewBtn")) $("tiNextPreviewBtn").onclick = () => _runPreview(false);
+  if ($("tiBackStep1Btn")) $("tiBackStep1Btn").onclick = () => _setStep(1);
+  if ($("tiCommitBtn")) $("tiCommitBtn").onclick = _runCommit;
+  if ($("tiFinishBtn")) $("tiFinishBtn").onclick = () => closeModal("tableImportMask");
+  if ($("tiCheckNewProxiesBtn")) $("tiCheckNewProxiesBtn").onclick = _checkNewlyImportedProxies;
+  if ($("tiDownloadFailedBtn")) $("tiDownloadFailedBtn").onclick = _downloadFailedCsv;
+
+  if ($("tiSelectAllRows")) {
+    $("tiSelectAllRows").onchange = (e) => {
+      const rows = (tiState.preview?.rows || []).filter((r) => r.status !== "error");
+      if (e.target.checked) rows.forEach((r) => tiState.excluded.delete(r.row_num));
+      else rows.forEach((r) => tiState.excluded.add(r.row_num));
+      _renderStep2();
+    };
+  }
+  if ($("tiPreviewRows")) {
+    $("tiPreviewRows").addEventListener("change", (e) => {
+      const cb = e.target.closest("[data-ti-row]");
+      if (!cb) return;
+      const num = Number(cb.dataset.tiRow);
+      if (cb.checked) tiState.excluded.delete(num);
+      else tiState.excluded.add(num);
+      _renderStep2();
+    });
+  }
+
+  // Wire Export Modal
+  if ($("teExportGoBtn")) {
+    $("teExportGoBtn").onclick = async () => {
+      const btn = $("teExportGoBtn");
+      const fmt = $("teFormat")?.value || "xlsx";
+      const scope = $("teScope")?.value || "all";
+      const includeSecrets = Boolean($("teIncludeSecrets")?.checked);
+      const params = new URLSearchParams({ format: fmt, include_secrets: includeSecrets ? "true" : "false" });
+      if (scope === "selected" && state?.selected?.size) {
+        params.set("ids", [...state.selected].join(","));
+      }
+      btn.disabled = true;
+      try {
+        await _authedDownload(
+          `/api/v1/export/table?${params.toString()}`,
+          fmt === "csv" ? "moltskin-profiles.csv" : "moltskin-profiles.xlsx",
+        );
+        closeModal("tableExportMask");
+        toast(fmt === "csv" ? "已导出 CSV 表格" : "已导出 Excel 表格");
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+})();

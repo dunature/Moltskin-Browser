@@ -103,6 +103,8 @@ const ACTION_LABEL = {
   "profile.restore": "从回收站恢复",
   "profile.purge": "永久删除环境",
   "trash.purge_batch": "批量清理回收站",
+  "profile.table_import": "表格批量导入窗口",
+  "profile.table_export": "导出窗口表格",
   "profile.duplicate": "复制环境",
   "profile.reset_fingerprint": "重置指纹",
   "profile.randomize_chromium": "生成自洽画像",

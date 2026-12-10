@@ -1,0 +1,1700 @@
+"""Zero-dependency Excel (.xlsx), CSV, and spreadsheet-paste batch import/export for profiles & proxies."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import uuid
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape as xml_escape
+
+from chromium.native import build_catalog, WEBRTC_IP_CAPABILITY
+from . import (
+    chromium_presets,
+    config,
+    cookies as cookie_store,
+    db,
+    geoip,
+    proxy_parser,
+    proxy_settings,
+    social_accounts,
+    vault as secret_vault,
+)
+from .secret_store import decrypt, encrypt
+
+MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MiB
+MAX_XLSX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024  # 25 MiB zip-bomb guard
+MAX_XLSX_ENTRIES = 200
+MAX_ROWS = 500
+MAX_COLS = 64
+
+_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_CELL_REF_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUM_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_IP_PORT_LIKE_RE = re.compile(
+    r"^(?:(?:https?|socks5h?)://|\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}|[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}:\d{1,5})",
+    re.I,
+)
+_EMAIL_LIKE_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_URL_LIKE_RE = re.compile(r"^https?://", re.I)
+
+# Canonical import fields shown in the UI column mapper
+FIELD_SPECS: tuple[dict[str, Any], ...] = (
+    {"key": "name", "label": "窗口名称", "group": "basic", "secret": False},
+    {"key": "social_platform", "label": "平台", "group": "basic", "secret": False},
+    {"key": "account_username", "label": "账号 / 邮箱", "group": "account", "secret": False},
+    {"key": "account_password", "label": "账号密码", "group": "account", "secret": True},
+    {"key": "totp_secret", "label": "2FA / TOTP 密钥", "group": "account", "secret": True},
+    {"key": "sms_phone", "label": "绑定手机号", "group": "account", "secret": False},
+    {"key": "proxy", "label": "代理 IP（整串）", "group": "proxy", "secret": True},
+    {"key": "proxy_protocol", "label": "代理协议", "group": "proxy", "secret": False},
+    {"key": "proxy_host", "label": "代理主机", "group": "proxy", "secret": False},
+    {"key": "proxy_port", "label": "代理端口", "group": "proxy", "secret": False},
+    {"key": "proxy_username", "label": "代理账号", "group": "proxy", "secret": False},
+    {"key": "proxy_password", "label": "代理密码", "group": "proxy", "secret": True},
+    {"key": "group_name", "label": "所属分组", "group": "basic", "secret": False},
+    {"key": "modules", "label": "所属模块", "group": "basic", "secret": False},
+    {"key": "startup_urls", "label": "起始页网址", "group": "basic", "secret": False},
+    {"key": "tags", "label": "标签", "group": "basic", "secret": False},
+    {"key": "remark", "label": "备注", "group": "basic", "secret": False},
+    {"key": "cookies", "label": "Cookie", "group": "account", "secret": True},
+)
+
+FIELD_KEYS = frozenset(spec["key"] for spec in FIELD_SPECS)
+
+_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
+    "name": (
+        "窗口名称", "窗口名", "环境名称", "环境名", "名称", "店铺名称", "店铺名",
+        "name", "profile", "profilename", "window", "windowname", "accountname", "title",
+    ),
+    "social_platform": (
+        "平台", "社媒平台", "所属平台", "站点", "渠道",
+        "platform", "socialplatform", "site", "channel",
+    ),
+    "account_username": (
+        "账号", "账户", "账号邮箱", "账号/邮箱", "用户名", "邮箱", "登录账号", "登录名",
+        "account", "username", "user", "email", "mail", "login", "accountusername",
+    ),
+    "account_password": (
+        "密码", "账号密码", "登录密码", "账户密码",
+        "password", "pass", "pwd", "accountpassword",
+    ),
+    "totp_secret": (
+        "2fa", "totp", "2fa密钥", "2fa/totp", "2fa/totp密钥", "totp密钥", "二步验证",
+        "谷歌验证", "谷歌验证码", "动态码密钥", "验证码密钥", "密钥", "secret", "otp", "totpsecret",
+    ),
+    "sms_phone": (
+        "手机号", "绑定手机号", "电话", "手机", "sms", "phone", "smsphone", "mobile",
+    ),
+    "proxy": (
+        "代理", "代理ip", "代理地址", "代理信息", "代理串", "代理ip整串", "ip", "代理服务器",
+        "proxy", "proxyurl", "proxystring", "proxyinfo",
+    ),
+    "proxy_protocol": (
+        "代理协议", "代理类型", "协议", "protocol", "proxyprotocol", "proxytype",
+    ),
+    "proxy_host": (
+        "代理主机", "主机", "代理ip地址", "ip地址", "服务器", "proxyhost", "host", "server", "iphost",
+    ),
+    "proxy_port": (
+        "代理端口", "端口", "proxyport", "port",
+    ),
+    "proxy_username": (
+        "代理账号", "代理用户名", "代理账户", "proxyuser", "proxyusername",
+    ),
+    "proxy_password": (
+        "代理密码", "proxypass", "proxypassword",
+    ),
+    "group_name": (
+        "分组", "所属分组", "组名", "团队分组", "文件夹", "group", "groupname", "folder",
+    ),
+    "modules": (
+        "所属模块", "模块", "业务模块", "工作台", "module", "modules", "workspace",
+    ),
+    "startup_urls": (
+        "起始页", "起始页网址", "启动页", "启动网址", "网址", "目标网址", "url", "urls",
+        "startupurl", "startupurls", "website", "openurl",
+    ),
+    "tags": (
+        "标签", "tag", "tags", "label", "labels",
+    ),
+    "remark": (
+        "备注", "说明", "描述", "remark", "remarks", "note", "notes", "memo", "comment",
+    ),
+    "cookies": (
+        "cookie", "cookies", "cookiejson", "cookiestr",
+    ),
+}
+
+_MODULE_ALIASES: dict[str, str] = {
+    "social": "social",
+    "社媒": "social",
+    "社媒运营": "social",
+    "社交媒体": "social",
+    "ai": "ai_web",
+    "ai_web": "ai_web",
+    "aiweb": "ai_web",
+    "ai网页": "ai_web",
+    "ai 网页": "ai_web",
+    "ecommerce": "ecommerce",
+    "ecom": "ecommerce",
+    "电商": "ecommerce",
+    "跨境电商": "ecommerce",
+    "跨境": "ecommerce",
+    "scraper": "scraper",
+    "采集": "scraper",
+    "数据采集": "scraper",
+    "sales": "sales",
+    "销售": "sales",
+    "询盘": "sales",
+    "销售与询盘": "sales",
+}
+
+_MODULE_LABELS_ZH: dict[str, str] = {
+    "social": "社媒运营",
+    "ai_web": "AI 网页",
+    "ecommerce": "跨境电商",
+    "scraper": "数据采集",
+    "sales": "销售与询盘",
+}
+
+
+class TableImportError(ValueError):
+    """Raised when an uploaded spreadsheet or CSV cannot be parsed safely."""
+
+
+# ---------------------------------------------------------------------------
+# Low-level zero-dependency XLSX / CSV / TSV reader & writer
+# ---------------------------------------------------------------------------
+
+
+def _normalize_header_token(raw: str) -> str:
+    text = str(raw or "").strip().lower()
+    text = re.sub(r"[\s_\-()（）\[\]【】:：*·/]+", "", text)
+    return text
+
+
+def _col_letters_to_index(letters: str) -> int:
+    idx = 0
+    for ch in letters.upper():
+        idx = idx * 26 + (ord(ch) - ord("A") + 1)
+    return idx - 1
+
+
+def _index_to_col_letters(idx: int) -> str:
+    n = idx + 1
+    out: list[str] = []
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        out.append(chr(ord("A") + rem))
+    return "".join(reversed(out))
+
+
+def _safe_xml_from_bytes(raw: bytes) -> ET.Element:
+    head = raw[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise TableImportError("表格包含不安全的 XML 实体声明，已拒绝解析")
+    try:
+        return ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise TableImportError(f"Excel XML 结构损坏：{exc}") from exc
+
+
+def _clean_numeric_str(raw: str) -> str:
+    s = raw.strip()
+    if re.fullmatch(r"-?\d+\.0+", s):
+        return s.split(".", 1)[0]
+    return s
+
+
+def read_xlsx_bytes(data: bytes) -> list[list[str]]:
+    """Parse the first worksheet of an .xlsx workbook using Python stdlib only."""
+    if len(data) > MAX_FILE_BYTES:
+        raise TableImportError(f"文件体积超过上限（最大 {MAX_FILE_BYTES // (1024 * 1024)} MB）")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise TableImportError("不是有效的 .xlsx 文件（如果是旧版 .xls，请先在 Excel/WPS 另存为 .xlsx 或 .csv）") from exc
+
+    with zf:
+        infos = zf.infolist()
+        if len(infos) > MAX_XLSX_ENTRIES:
+            raise TableImportError("Excel 压缩包条目过多，已拒绝解析")
+        total_uncompressed = sum(max(0, info.file_size) for info in infos)
+        if total_uncompressed > MAX_XLSX_UNCOMPRESSED_BYTES:
+            raise TableImportError("Excel 解压体积超过安全上限（25 MB），已拒绝解析")
+        names = set(zf.namelist())
+
+        # 1. Shared strings table (optional)
+        shared_strings: list[str] = []
+        if "xl/sharedStrings.xml" in names:
+            ss_root = _safe_xml_from_bytes(zf.read("xl/sharedStrings.xml"))
+            for si in ss_root.iter():
+                if si.tag.endswith("}si") or si.tag == "si":
+                    parts: list[str] = []
+                    for t in si.iter():
+                        if t.tag.endswith("}t") or t.tag == "t":
+                            if t.text:
+                                parts.append(t.text)
+                    shared_strings.append("".join(parts))
+
+        # 2. Resolve first sheet path via workbook.xml + rels
+        sheet_path = ""
+        if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
+            wb_root = _safe_xml_from_bytes(zf.read("xl/workbook.xml"))
+            rels_root = _safe_xml_from_bytes(zf.read("xl/_rels/workbook.xml.rels"))
+            rel_map: dict[str, str] = {}
+            for rel in rels_root.iter():
+                if rel.tag.endswith("}Relationship") or rel.tag == "Relationship":
+                    rid = rel.attrib.get("Id", "")
+                    target = rel.attrib.get("Target", "")
+                    if rid and target:
+                        rel_map[rid] = target
+            for elem in wb_root.iter():
+                if elem.tag.endswith("}sheet") or elem.tag == "sheet":
+                    rid = ""
+                    for k, v in elem.attrib.items():
+                        if k.endswith("}id") or k == "r:id" or k == "id":
+                            rid = v
+                            break
+                    target = rel_map.get(rid, "")
+                    if target:
+                        clean = target.lstrip("/")
+                        if not clean.startswith("xl/"):
+                            clean = f"xl/{clean}"
+                        if clean in names:
+                            sheet_path = clean
+                            break
+
+        if not sheet_path:
+            candidates = sorted(n for n in names if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+            if not candidates:
+                raise TableImportError("Excel 文件中未找到任何工作表")
+            sheet_path = candidates[0]
+
+        sheet_root = _safe_xml_from_bytes(zf.read(sheet_path))
+        rows: list[list[str]] = []
+        for row_el in sheet_root.iter():
+            if not (row_el.tag.endswith("}row") or row_el.tag == "row"):
+                continue
+            row_cells: dict[int, str] = {}
+            next_col = 0
+            for cell in row_el:
+                if not (cell.tag.endswith("}c") or cell.tag == "c"):
+                    continue
+                ref = cell.attrib.get("r", "")
+                match = _CELL_REF_RE.match(ref)
+                if match:
+                    col_idx = _col_letters_to_index(match.group(1))
+                else:
+                    col_idx = next_col
+                next_col = col_idx + 1
+                if col_idx >= MAX_COLS:
+                    continue
+
+                ctype = cell.attrib.get("t", "")
+                value = ""
+                if ctype == "s":
+                    v_el = next((ch for ch in cell if ch.tag.endswith("}v") or ch.tag == "v"), None)
+                    if v_el is not None and v_el.text:
+                        try:
+                            sidx = int(v_el.text.strip())
+                            if 0 <= sidx < len(shared_strings):
+                                value = shared_strings[sidx]
+                        except ValueError:
+                            value = ""
+                elif ctype == "inlineStr":
+                    parts = [t.text for t in cell.iter() if (t.tag.endswith("}t") or t.tag == "t") and t.text]
+                    value = "".join(parts)
+                elif ctype == "b":
+                    v_el = next((ch for ch in cell if ch.tag.endswith("}v") or ch.tag == "v"), None)
+                    value = "TRUE" if (v_el is not None and (v_el.text or "").strip() == "1") else "FALSE"
+                else:
+                    v_el = next((ch for ch in cell if ch.tag.endswith("}v") or ch.tag == "v"), None)
+                    if v_el is not None and v_el.text is not None:
+                        value = _clean_numeric_str(v_el.text) if ctype in ("", "n") else v_el.text
+                row_cells[col_idx] = value
+
+            if row_cells:
+                max_c = max(row_cells.keys())
+                line = [row_cells.get(i, "").strip() for i in range(max_c + 1)]
+                if any(line):
+                    rows.append(line)
+            if len(rows) > MAX_ROWS + 5:
+                break
+
+    return rows
+
+
+def decode_text_bytes(data: bytes) -> str:
+    if len(data) > MAX_FILE_BYTES:
+        raise TableImportError(f"文件体积超过上限（最大 {MAX_FILE_BYTES // (1024 * 1024)} MB）")
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "gbk", "utf-16"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
+def parse_delimited_text(text: str) -> list[list[str]]:
+    clean = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+    if not clean.strip():
+        return []
+    first_nonempty = next((ln for ln in clean.split("\n") if ln.strip()), "")
+    if "\t" in first_nonempty:
+        delimiter = "\t"
+    else:
+        comma_n = first_nonempty.count(",")
+        semi_n = first_nonempty.count(";")
+        if semi_n > comma_n and semi_n >= 1:
+            delimiter = ";"
+        else:
+            delimiter = ","
+    reader = csv.reader(io.StringIO(clean), delimiter=delimiter)
+    rows: list[list[str]] = []
+    for raw_row in reader:
+        trimmed = [str(cell or "").strip() for cell in raw_row[:MAX_COLS]]
+        if any(trimmed):
+            rows.append(trimmed)
+        if len(rows) > MAX_ROWS + 5:
+            break
+    return rows
+
+
+def _neutralize_formula(value: str) -> str:
+    if not value:
+        return ""
+    if value[0] in _FORMULA_PREFIXES and not _PLAIN_NUM_RE.fullmatch(value):
+        return "'" + value
+    return value
+
+
+def _display_width(text: str) -> int:
+    w = 0
+    for ch in text:
+        w += 2 if ord(ch) > 127 else 1
+    return w
+
+
+def _sanitize_xml_text(value: Any, *, neutralize: bool = False) -> str:
+    s = "" if value is None else str(value)
+    s = _XML_CTRL_RE.sub("", s)
+    if neutralize:
+        s = _neutralize_formula(s)
+    return s
+
+
+def build_xlsx_bytes(
+    sheets: list[tuple[str, list[list[Any]]]],
+    *,
+    neutralize_formulas: bool = False,
+) -> bytes:
+    """Build a valid multi-sheet .xlsx workbook with styled frozen header row using stdlib only."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        sheet_overrides = "".join(
+            f'<Override PartName="/xl/worksheets/sheet{i}.xml" '
+            f'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            for i in range(1, len(sheets) + 1)
+        )
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/styles.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            f"{sheet_overrides}"
+            "</Types>",
+        )
+        zf.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+            'Target="xl/workbook.xml"/>'
+            "</Relationships>",
+        )
+        wb_sheets = "".join(
+            f'<sheet name="{xml_escape(name[:31])}" sheetId="{i}" r:id="rId{i}"/>'
+            for i, (name, _) in enumerate(sheets, start=1)
+        )
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            f"<sheets>{wb_sheets}</sheets>"
+            "</workbook>",
+        )
+        wb_rels = "".join(
+            f'<Relationship Id="rId{i}" '
+            f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{i}.xml"/>'
+            for i in range(1, len(sheets) + 1)
+        )
+        wb_rels += (
+            f'<Relationship Id="rId{len(sheets) + 1}" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+            'Target="styles.xml"/>'
+        )
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f"{wb_rels}"
+            "</Relationships>",
+        )
+        # Minimal styles: 0 = regular cell, 1 = bold tinted header cell
+        zf.writestr(
+            "xl/styles.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<fonts count="2">'
+            '<font><sz val="11"/><name val="Calibri"/></font>'
+            '<font><b/><sz val="11"/><color rgb="FF1E293B"/><name val="Calibri"/></font>'
+            "</fonts>"
+            '<fills count="3">'
+            '<fill><patternFill patternType="none"/></fill>'
+            '<fill><patternFill patternType="gray125"/></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FF"/><bgColor indexed="64"/></patternFill></fill>'
+            "</fills>"
+            '<borders count="2">'
+            "<border><left/><right/><top/><bottom/><diagonal/></border>"
+            '<border><left/><right/><top/><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>'
+            "</borders>"
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            '<cellXfs count="2">'
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1">'
+            '<alignment vertical="center"/></xf>'
+            "</cellXfs>"
+            "</styleSheet>",
+        )
+
+        for sheet_idx, (_, grid) in enumerate(sheets, start=1):
+            col_widths: dict[int, int] = {}
+            row_xml_parts: list[str] = []
+            for r_idx, row in enumerate(grid, start=1):
+                style_attr = ' s="1"' if r_idx == 1 else ""
+                cells_xml: list[str] = []
+                for c_idx, raw_val in enumerate(row):
+                    text = _sanitize_xml_text(raw_val, neutralize=neutralize_formulas and r_idx > 1)
+                    col_widths[c_idx] = min(46, max(col_widths.get(c_idx, 10), _display_width(text) + 4))
+                    ref = f"{_index_to_col_letters(c_idx)}{r_idx}"
+                    preserve = ' xml:space="preserve"' if (text.startswith(" ") or text.endswith(" ") or "\n" in text) else ""
+                    cells_xml.append(
+                        f'<c r="{ref}" t="inlineStr"{style_attr}><is><t{preserve}>{xml_escape(text)}</t></is></c>'
+                    )
+                ht_attr = ' ht="22" customHeight="1"' if r_idx == 1 else ""
+                row_xml_parts.append(f'<row r="{r_idx}"{ht_attr}>{"".join(cells_xml)}</row>')
+
+            cols_xml = ""
+            if col_widths:
+                col_defs = "".join(
+                    f'<col min="{c + 1}" max="{c + 1}" width="{w}" customWidth="1"/>'
+                    for c, w in sorted(col_widths.items())
+                )
+                cols_xml = f"<cols>{col_defs}</cols>"
+
+            tab_selected = ' tabSelected="1"' if sheet_idx == 1 else ""
+            ws_xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<sheetViews><sheetView{tab_selected} workbookViewId="0">'
+                '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+                "</sheetView></sheetViews>"
+                f"{cols_xml}"
+                f'<sheetData>{"".join(row_xml_parts)}</sheetData>'
+                "</worksheet>"
+            )
+            zf.writestr(f"xl/worksheets/sheet{sheet_idx}.xml", ws_xml)
+
+    return buf.getvalue()
+
+
+def build_csv_bytes(rows: list[list[Any]], *, neutralize_formulas: bool = False) -> bytes:
+    """Build UTF-8 with BOM CSV bytes so Windows Excel opens Chinese cleanly."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    for r_idx, row in enumerate(rows):
+        formatted = [
+            _sanitize_xml_text(v, neutralize=neutralize_formulas and r_idx > 0)
+            for v in row
+        ]
+        writer.writerow(formatted)
+    return ("\ufeff" + out.getvalue()).encode("utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Template generation
+# ---------------------------------------------------------------------------
+
+TEMPLATE_HEADERS: list[str] = [
+    "窗口名称",
+    "平台",
+    "账号/邮箱",
+    "账号密码",
+    "2FA/TOTP密钥",
+    "代理IP",
+    "所属分组",
+    "所属模块",
+    "起始页网址",
+    "标签",
+    "备注",
+    "Cookie",
+]
+
+TEMPLATE_SAMPLE_ROWS: list[list[str]] = [
+    [
+        "US-TikTok-01",
+        "tiktok",
+        "creator01@example.com",
+        "ChangeMe#2026",
+        "JBSWY3DPEHPK3PXP",
+        "socks5://user01:pass01@isp.example.com:10001",
+        "美区社媒A组",
+        "社媒运营",
+        "https://www.tiktok.com/",
+        "美区,主力号",
+        "示例行1：单列代理支持 socks5/http/host:port:user:pass",
+        "",
+    ],
+    [
+        "JP-Amazon-Store-02",
+        "amazon",
+        "jp-store02@example.com",
+        "StorePass!99",
+        "",
+        "isp-jp.example.com:10002:jpuser:jppass",
+        "日本跨境店",
+        "跨境电商",
+        "https://sellercentral.amazon.co.jp/",
+        "日本站,店铺",
+        "示例行2：也支持代理拆成5列（协议/主机/端口/账号/密码）",
+        "",
+    ],
+]
+
+TEMPLATE_GUIDE_ROWS: list[list[str]] = [
+    ["字段", "是否必填", "格式说明与示例"],
+    ["窗口名称", "选填", "留空时自动按「平台 · 账号」或序号生成；若与现有窗口重名会自动加 (2) 后缀"],
+    ["平台", "选填", "如 tiktok / x / instagram / youtube / amazon / gmail / claude / chatgpt 等；自定义平台名会自动记入标签"],
+    ["账号/邮箱", "选填", "账号或登录邮箱，会写入窗口凭证并可选同步到「密码保险箱」"],
+    ["账号密码", "选填", "本地 Fernet 加密存储（不写入日志）"],
+    ["2FA/TOTP密钥", "选填", "支持标准 Base32 密钥（如 JBSWY3DPEHPK3PXP）或 otpauth://totp/... 链接"],
+    ["代理IP", "选填", "推荐单列整串：socks5://user:pass@host:port、http://host:port、host:port:user:pass 或 curl 命令；也兼容拆分为「代理协议/代理主机/代理端口/代理账号/代理密码」5列"],
+    ["所属分组", "选填", "填写分组名称；若分组不存在，导入时会自动创建"],
+    ["所属模块", "选填", "可留空，或填 社媒运营 / 跨境电商 / AI网页 / 数据采集 / 销售（支持逗号分隔多选）"],
+    ["起始页网址", "选填", "多个网址用逗号或空格分隔，如 https://x.com/home"],
+    ["标签", "选填", "多个标签用逗号或分号分隔，如 美区,主力号"],
+    ["备注", "选填", "任意文本备注"],
+    ["Cookie", "选填", "支持 JSON 数组或 Netscape 格式文本；留空跳过"],
+]
+
+
+def generate_template(fmt: str = "xlsx") -> tuple[bytes, str, str]:
+    kind = (fmt or "xlsx").strip().lower()
+    if kind == "csv":
+        data = build_csv_bytes([TEMPLATE_HEADERS, *TEMPLATE_SAMPLE_ROWS])
+        return data, "text/csv; charset=utf-8", "moltskin-batch-import-template.csv"
+    data = build_xlsx_bytes(
+        [
+            ("批量导入模板", [TEMPLATE_HEADERS, *TEMPLATE_SAMPLE_ROWS]),
+            ("填写说明", TEMPLATE_GUIDE_ROWS),
+        ]
+    )
+    return (
+        data,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "moltskin-batch-import-template.xlsx",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Parsing, auto-mapping, proxy & row validation
+# ---------------------------------------------------------------------------
+
+
+def parse_input_table(
+    *,
+    filename: str = "",
+    file_bytes: bytes | None = None,
+    pasted_text: str = "",
+) -> tuple[list[str], list[list[str]], bool]:
+    """Return (headers, data_rows, had_header_row)."""
+    raw_rows: list[list[str]]
+    if file_bytes is not None and len(file_bytes) > 0:
+        ext = Path(filename or "").suffix.lower()
+        is_zip_magic = file_bytes[:4] == b"PK\x03\x04"
+        if ext == ".xlsx" or is_zip_magic:
+            raw_rows = read_xlsx_bytes(file_bytes)
+        elif ext == ".xls":
+            raise TableImportError("暂不支持旧版二进制 .xls，请在 Excel / WPS 中另存为 .xlsx 或 .csv 后上传")
+        else:
+            raw_rows = parse_delimited_text(decode_text_bytes(file_bytes))
+    elif (pasted_text or "").strip():
+        raw_rows = parse_delimited_text(pasted_text)
+    else:
+        raise TableImportError("请上传 .xlsx / .csv 文件，或直接从 Excel / WPS 粘贴表格内容")
+
+    if not raw_rows:
+        raise TableImportError("表格中没有可导入的数据行")
+
+    max_cols = min(MAX_COLS, max(len(r) for r in raw_rows))
+    padded = [r[:max_cols] + [""] * max(0, max_cols - len(r)) for r in raw_rows]
+
+    first_row = padded[0]
+    alias_lookup = _build_alias_lookup()
+    header_hits = sum(1 for cell in first_row if _normalize_header_token(cell) in alias_lookup)
+    looks_like_data = any(
+        _EMAIL_LIKE_RE.match(cell) or _IP_PORT_LIKE_RE.match(cell) or _URL_LIKE_RE.match(cell)
+        for cell in first_row
+        if cell
+    )
+    if header_hits == 0 and (looks_like_data or len(padded) == 1):
+        headers = [f"列 {i + 1}" for i in range(max_cols)]
+        data_rows = padded
+        had_header = False
+    else:
+        headers = [cell or f"列 {i + 1}" for i, cell in enumerate(first_row)]
+        data_rows = padded[1:]
+        had_header = True
+
+    data_rows = [r for r in data_rows if any(c.strip() for c in r)]
+    if not data_rows:
+        raise TableImportError("表头下方没有可导入的数据行")
+    if len(data_rows) > MAX_ROWS:
+        raise TableImportError(f"单次最多导入 {MAX_ROWS} 行，当前表格共 {len(data_rows)} 行，请分批导入")
+
+    return headers, data_rows, had_header
+
+
+def _build_alias_lookup() -> dict[str, str]:
+    lookup: dict[str, str] = {}
+    for field_key, aliases in _HEADER_ALIASES.items():
+        for alias in aliases:
+            lookup[_normalize_header_token(alias)] = field_key
+    return lookup
+
+
+def guess_column_mapping(headers: list[str], data_rows: list[list[str]], had_header: bool) -> dict[str, int | None]:
+    """Auto-map canonical fields to 0-based column indices."""
+    mapping: dict[str, int | None] = {spec["key"]: None for spec in FIELD_SPECS}
+    used_cols: set[int] = set()
+    lookup = _build_alias_lookup()
+
+    if had_header:
+        # Pass 1: exact normalized alias match
+        for idx, h in enumerate(headers):
+            tok = _normalize_header_token(h)
+            if tok in lookup:
+                fkey = lookup[tok]
+                if mapping[fkey] is None:
+                    mapping[fkey] = idx
+                    used_cols.add(idx)
+
+        # Pass 2: fuzzy substring match for unmapped headers
+        for idx, h in enumerate(headers):
+            if idx in used_cols:
+                continue
+            tok = _normalize_header_token(h)
+            if not tok:
+                continue
+            for fkey, aliases in _HEADER_ALIASES.items():
+                if mapping[fkey] is not None:
+                    continue
+                if any(len(_normalize_header_token(a)) >= 2 and _normalize_header_token(a) in tok for a in aliases):
+                    mapping[fkey] = idx
+                    used_cols.add(idx)
+                    break
+    else:
+        # Headerless paste: infer columns from cell content shapes
+        sample = data_rows[:10]
+        for idx in range(len(headers)):
+            vals = [r[idx] for r in sample if idx < len(r) and r[idx]]
+            if not vals:
+                continue
+            if mapping["proxy"] is None and any(_IP_PORT_LIKE_RE.match(v) for v in vals):
+                mapping["proxy"] = idx
+                used_cols.add(idx)
+            elif mapping["startup_urls"] is None and all(_URL_LIKE_RE.match(v) for v in vals):
+                mapping["startup_urls"] = idx
+                used_cols.add(idx)
+            elif mapping["account_username"] is None and any(_EMAIL_LIKE_RE.match(v) for v in vals):
+                mapping["account_username"] = idx
+                used_cols.add(idx)
+        remaining = [i for i in range(len(headers)) if i not in used_cols]
+        if mapping["name"] is None and remaining:
+            mapping["name"] = remaining.pop(0)
+        if mapping["account_username"] is None and remaining:
+            mapping["account_username"] = remaining.pop(0)
+        if mapping["account_password"] is None and remaining:
+            mapping["account_password"] = remaining.pop(0)
+        if mapping["proxy"] is None and remaining:
+            mapping["proxy"] = remaining.pop(0)
+
+    return mapping
+
+
+def sanitize_mapping(
+    raw_mapping: dict[str, Any] | None,
+    col_count: int,
+    fallback: dict[str, int | None],
+) -> dict[str, int | None]:
+    if not isinstance(raw_mapping, dict):
+        return fallback
+    cleaned: dict[str, int | None] = {spec["key"]: None for spec in FIELD_SPECS}
+    for key in FIELD_KEYS:
+        if key not in raw_mapping:
+            continue
+        val = raw_mapping[key]
+        if val is None or val == "" or val == -1:
+            cleaned[key] = None
+            continue
+        try:
+            idx = int(val)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= idx < col_count:
+            cleaned[key] = idx
+    return cleaned
+
+
+def _cell(row: list[str], mapping: dict[str, int | None], key: str) -> str:
+    idx = mapping.get(key)
+    if idx is None or idx < 0 or idx >= len(row):
+        return ""
+    return row[idx].strip()
+
+
+def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tuple[dict[str, Any] | None, str | None]:
+    """Parse either single-column proxy string or 5-column split proxy fields."""
+    single = _cell(row, mapping, "proxy")
+    p_proto = _cell(row, mapping, "proxy_protocol")
+    p_host = _cell(row, mapping, "proxy_host")
+    p_port = _cell(row, mapping, "proxy_port")
+    p_user = _cell(row, mapping, "proxy_username")
+    p_pass = _cell(row, mapping, "proxy_password")
+
+    if not any((single, p_host, p_port, p_user, p_pass)):
+        return None, None
+
+    proto = "http"
+    host = ""
+    port: int | None = None
+    username = ""
+    password = ""
+
+    if single:
+        # Handle explicit `direct` / `无` / `直连` gracefully
+        if single.lower() in ("direct", "none", "null", "无", "直连", "不使用代理", "-"):
+            return None, None
+        try:
+            parsed = proxy_parser.parse_proxy_text(single)
+        except ValueError:
+            return None, "代理格式无法识别（支持 socks5://user:pass@host:port 或 host:port:user:pass）"
+        proto = str(parsed.get("protocol") or "http").lower()
+        host = str(parsed.get("host") or "").strip()
+        try:
+            port = int(parsed.get("port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        username = str(parsed.get("username") or "").strip()
+        password = str(parsed.get("password") or "").strip()
+    else:
+        # Split columns (also tolerates proxy_host containing host:port or full URL)
+        if p_host and not p_port and ("://" in p_host or ":" in p_host):
+            try:
+                parsed = proxy_parser.parse_proxy_text(p_host)
+            except ValueError:
+                parsed = None
+            if parsed:
+                proto = (p_proto or str(parsed.get("protocol") or "http")).lower()
+                host = str(parsed.get("host") or "").strip()
+                port = int(parsed.get("port") or 0)
+                username = p_user or str(parsed.get("username") or "").strip()
+                password = p_pass or str(parsed.get("password") or "").strip()
+            else:
+                host = p_host
+        else:
+            proto = (p_proto or "http").strip().lower()
+            host = p_host.strip()
+            if p_port:
+                if re.fullmatch(r"\d{1,5}", p_port):
+                    port = int(p_port)
+                else:
+                    return None, f"代理端口无效：{p_port}"
+            username = p_user
+            password = p_pass
+
+    if proto == "socks5h":
+        proto = "socks5"
+    if proto not in ("http", "https", "socks5"):
+        return None, f"不支持的代理协议：{proto}（仅支持 http / https / socks5）"
+    if not host or any(c.isspace() for c in host) or _CTRL_CHAR_RE.search(host):
+        return None, "代理主机为空或包含非法字符"
+    try:
+        host = proxy_settings.normalize_host(host)
+    except ValueError as exc:
+        return None, f"代理主机无效（{host}）：{exc}"
+    if port is None or not (1 <= port <= 65535):
+        return None, f"代理端口必须是 1-65535 的整数（当前：{port or '空'}）"
+    for val in (username, password):
+        if val and _CTRL_CHAR_RE.search(val):
+            return None, "代理账号或密码包含非法控制字符"
+    if password and not username:
+        return None, "填写代理密码时必须同时填写代理账号"
+    if username and ":" in username and proto != "socks5":
+        return None, "HTTP/HTTPS 代理用户名不能包含冒号"
+
+    return {
+        "protocol": proto,
+        "host": host,
+        "port": port,
+        "username": username or None,
+        "password": password or None,
+        "name": f"{host}:{port}",
+    }, None
+
+
+def _proxy_dedup_key(px: dict[str, Any]) -> tuple[str, str, int, str]:
+    return (
+        str(px["protocol"]).lower(),
+        str(px["host"]).strip().lower(),
+        int(px["port"]),
+        str(px.get("username") or "").strip(),
+    )
+
+
+def _parse_modules_cell(raw: str, default_modules: list[str] | None) -> tuple[str, list[str]]:
+    tokens = [t.strip() for t in re.split(r"[,，;；|/]+", raw or "") if t.strip()]
+    resolved: list[str] = []
+    unknown: list[str] = []
+    for tok in tokens:
+        mapped = _MODULE_ALIASES.get(tok.lower()) or _MODULE_ALIASES.get(tok)
+        if mapped:
+            if mapped not in resolved:
+                resolved.append(mapped)
+        else:
+            unknown.append(tok)
+    if not resolved and default_modules:
+        for m in default_modules:
+            if m in db.PROFILE_MODULES and m not in resolved:
+                resolved.append(m)
+    formatted = db.format_profile_modules(resolved) if resolved else ""
+    return formatted, unknown
+
+
+def _parse_platform_cell(raw: str) -> tuple[str, list[str]]:
+    """Return (canonical_social_platform, extra_tags_for_unknown_platforms)."""
+    if not raw.strip():
+        return "", []
+    tokens = [t.strip() for t in re.split(r"[,，;；/]+", raw) if t.strip()]
+    known: list[str] = []
+    extra_tags: list[str] = []
+    for tok in tokens:
+        try:
+            canon = social_accounts.parse_platforms(tok)
+            for item in canon:
+                if item not in known:
+                    known.append(item)
+        except ValueError:
+            if tok not in extra_tags:
+                extra_tags.append(tok)
+    return ",".join(known), extra_tags
+
+
+def _parse_startup_urls_cell(raw: str) -> tuple[list[str], str | None]:
+    if not raw.strip():
+        return [], None
+    parts = [p.strip() for p in re.split(r"[\s,，;；]+", raw) if p.strip()]
+    normalized: list[str] = []
+    for p in parts:
+        if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", p):
+            p = "https://" + p
+        normalized.append(p)
+    try:
+        validated = config.validate_startup_urls(normalized)
+        return validated, None
+    except ValueError as exc:
+        return [], f"起始页网址无效：{exc}"
+
+
+def _parse_tags_cell(raw: str) -> list[str]:
+    if not raw.strip():
+        return []
+    out: list[str] = []
+    for t in re.split(r"[,，;；]+", raw):
+        clean = t.strip()
+        if clean and clean not in out:
+            out.append(clean[:40])
+    return out[:20]
+
+
+@dataclass
+class ParsedImportRow:
+    row_num: int
+    name: str = ""
+    social_platform: str = ""
+    account_username: str = ""
+    account_password: str = ""
+    totp_secret: str = ""
+    sms_phone: str = ""
+    proxy: dict[str, Any] | None = None
+    proxy_action: str = "none"  # none | reuse | create
+    group_name: str = ""
+    group_id: str | None = None
+    modules: str = ""
+    startup_urls: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    remark: str = ""
+    cookies: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def status(self) -> str:
+        if self.errors:
+            return "error"
+        if self.warnings:
+            return "warning"
+        return "ok"
+
+
+def _analyze_rows(
+    data_rows: list[list[str]],
+    mapping: dict[str, int | None],
+    *,
+    had_header: bool,
+    reuse_proxy: bool = True,
+    default_modules: list[str] | None = None,
+    default_group_id: str | None = None,
+) -> tuple[list[ParsedImportRow], dict[str, Any]]:
+    with db.session() as conn:
+        existing_names = {
+            str(r["name"]).strip().lower()
+            for r in conn.execute("SELECT name FROM profiles").fetchall()
+        }
+        group_rows = conn.execute("SELECT id, name FROM groups").fetchall()
+        groups_by_exact = {str(r["name"]).strip(): r["id"] for r in group_rows}
+        groups_by_lower = {str(r["name"]).strip().lower(): (r["id"], str(r["name"]).strip()) for r in group_rows}
+        default_group_name = ""
+        if default_group_id:
+            match_g = next((r for r in group_rows if r["id"] == default_group_id), None)
+            if match_g is not None:
+                default_group_name = str(match_g["name"]).strip()
+            else:
+                default_group_id = None
+
+        existing_proxies: dict[tuple[str, str, int, str], str] = {}
+        for pr in conn.execute("SELECT id, protocol, host, port, username FROM proxies").fetchall():
+            key = (
+                str(pr["protocol"]).lower(),
+                str(pr["host"]).strip().lower(),
+                int(pr["port"]),
+                str(pr["username"] or "").strip(),
+            )
+            existing_proxies[key] = pr["id"]
+
+        profile_limit = int(db.get_setting("profile_limit", 200) or 0)
+        current_count = int(conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0])
+
+    seen_names_in_batch: set[str] = set()
+    seen_proxies_in_batch: set[tuple[str, str, int, str]] = set()
+    seen_new_groups: set[str] = set()
+    parsed_rows: list[ParsedImportRow] = []
+
+    row_offset = 2 if had_header else 1
+    for idx, row in enumerate(data_rows):
+        row_num = idx + row_offset
+        item = ParsedImportRow(row_num=row_num)
+
+        raw_name = _cell(row, mapping, "name")
+        raw_platform = _cell(row, mapping, "social_platform")
+        raw_user = _cell(row, mapping, "account_username")
+        raw_pass = _cell(row, mapping, "account_password")
+        raw_totp = _cell(row, mapping, "totp_secret")
+        raw_phone = _cell(row, mapping, "sms_phone")
+        raw_group = _cell(row, mapping, "group_name")
+        raw_modules = _cell(row, mapping, "modules")
+        raw_urls = _cell(row, mapping, "startup_urls")
+        raw_tags = _cell(row, mapping, "tags")
+        raw_remark = _cell(row, mapping, "remark")
+        raw_cookies = _cell(row, mapping, "cookies")
+
+        plat_canon, extra_plat_tags = _parse_platform_cell(raw_platform)
+        item.social_platform = plat_canon
+        item.account_username = raw_user[:160]
+        item.account_password = raw_pass[:512]
+        item.remark = raw_remark
+
+        # Name auto-generation when omitted
+        if raw_name:
+            item.name = raw_name[:120]
+        elif raw_platform and raw_user:
+            item.name = f"{raw_platform.strip()} · {raw_user.strip()}"[:120]
+        elif raw_user:
+            item.name = raw_user.strip()[:120]
+        else:
+            item.name = f"导入窗口-{row_num}"
+
+        low_name = item.name.lower()
+        if low_name in existing_names or low_name in seen_names_in_batch:
+            item.warnings.append("窗口重名，导入时将自动追加编号后缀")
+        seen_names_in_batch.add(low_name)
+
+        # TOTP validation
+        if raw_totp:
+            try:
+                social_accounts.parse_totp_input(raw_totp)
+                item.totp_secret = raw_totp
+            except (ValueError, social_accounts.TOTPError) as exc:
+                item.errors.append(f"2FA/TOTP 无效：{exc}")
+
+        # Phone validation
+        if raw_phone:
+            clean_phone = re.sub(r"[\s\-()]+", "", raw_phone)
+            if not re.fullmatch(r"\+?[0-9]{6,20}", clean_phone):
+                item.errors.append(f"手机号格式无效：{raw_phone}")
+            else:
+                item.sms_phone = clean_phone
+
+        # Proxy parsing & dedup check
+        px, px_err = _parse_proxy_for_row(row, mapping)
+        if px_err:
+            item.errors.append(px_err)
+        elif px is not None:
+            item.proxy = px
+            pkey = _proxy_dedup_key(px)
+            if reuse_proxy and (pkey in existing_proxies or pkey in seen_proxies_in_batch):
+                item.proxy_action = "reuse"
+            else:
+                item.proxy_action = "create"
+                seen_proxies_in_batch.add(pkey)
+
+        # Group lookup / auto-create
+        if raw_group:
+            if raw_group in groups_by_exact:
+                item.group_id = groups_by_exact[raw_group]
+                item.group_name = raw_group
+            elif raw_group.lower() in groups_by_lower:
+                gid, gname = groups_by_lower[raw_group.lower()]
+                item.group_id = gid
+                item.group_name = gname
+            else:
+                item.group_name = raw_group[:80]
+                if raw_group.lower() not in seen_new_groups:
+                    seen_new_groups.add(raw_group.lower())
+                item.warnings.append(f"将自动创建分组「{item.group_name}」")
+        elif default_group_id:
+            item.group_id = default_group_id
+            item.group_name = default_group_name
+
+        # Modules
+        mod_str, unknown_mods = _parse_modules_cell(raw_modules, default_modules)
+        item.modules = mod_str
+        if unknown_mods:
+            item.warnings.append(f"忽略未知模块：{', '.join(unknown_mods)}")
+
+        # Startup URLs
+        urls, url_err = _parse_startup_urls_cell(raw_urls)
+        if url_err:
+            item.errors.append(url_err)
+        else:
+            item.startup_urls = urls
+
+        # Tags (plus unknown platform tokens)
+        tags = _parse_tags_cell(raw_tags)
+        for et in extra_plat_tags:
+            if et not in tags:
+                tags.append(et)
+        item.tags = tags
+
+        # Cookies
+        if raw_cookies:
+            try:
+                parsed_cookies, _ = cookie_store.parse_payload(raw_cookies)
+                if not parsed_cookies:
+                    item.warnings.append("Cookie 列内容为空，将跳过写入")
+                else:
+                    item.cookies = parsed_cookies
+            except cookie_store.CookieImportError as exc:
+                item.errors.append(f"Cookie 格式无效：{exc}")
+
+        parsed_rows.append(item)
+
+    valid_count = sum(1 for r in parsed_rows if not r.errors)
+    remaining_capacity = max(0, profile_limit - current_count) if profile_limit > 0 else None
+    meta = {
+        "total_rows": len(parsed_rows),
+        "valid_rows": valid_count,
+        "warning_rows": sum(1 for r in parsed_rows if r.status == "warning"),
+        "error_rows": sum(1 for r in parsed_rows if r.status == "error"),
+        "proxies_to_create": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "create"),
+        "proxies_to_reuse": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "reuse"),
+        "groups_to_create": len(seen_new_groups),
+        "profile_limit": profile_limit,
+        "current_profiles": current_count,
+        "remaining_capacity": remaining_capacity,
+        "exceeds_limit": remaining_capacity is not None and valid_count > remaining_capacity,
+    }
+    return parsed_rows, meta
+
+
+def _mask_proxy_summary(px: dict[str, Any] | None) -> str:
+    if not px:
+        return ""
+    auth = f"{px['username']}@" if px.get("username") else ""
+    return f"{px['protocol']}://{auth}{px['host']}:{px['port']}"
+
+
+def preview_table(
+    *,
+    filename: str = "",
+    file_bytes: bytes | None = None,
+    pasted_text: str = "",
+    raw_mapping: dict[str, Any] | None = None,
+    reuse_proxy: bool = True,
+    default_modules: list[str] | None = None,
+    default_group_id: str | None = None,
+) -> dict[str, Any]:
+    headers, data_rows, had_header = parse_input_table(
+        filename=filename,
+        file_bytes=file_bytes,
+        pasted_text=pasted_text,
+    )
+    auto_mapping = guess_column_mapping(headers, data_rows, had_header)
+    mapping = sanitize_mapping(raw_mapping, len(headers), auto_mapping) if raw_mapping is not None else auto_mapping
+
+    parsed_rows, summary = _analyze_rows(
+        data_rows,
+        mapping,
+        had_header=had_header,
+        reuse_proxy=reuse_proxy,
+        default_modules=default_modules,
+        default_group_id=default_group_id,
+    )
+
+    # Mask secret-mapped column samples so raw passwords/keys don't leak back in column chips
+    secret_col_indices = {
+        idx
+        for spec in FIELD_SPECS
+        if spec["secret"] and (idx := mapping.get(spec["key"])) is not None
+    }
+    columns = []
+    for idx, h in enumerate(headers):
+        sample = next((r[idx] for r in data_rows if idx < len(r) and r[idx]), "")
+        if idx in secret_col_indices and sample:
+            sample = "••••••"
+        elif len(sample) > 42:
+            sample = sample[:42] + "…"
+        columns.append({"index": idx, "header": h, "sample": sample})
+
+    preview_rows = []
+    for item in parsed_rows:
+        preview_rows.append(
+            {
+                "row_num": item.row_num,
+                "status": item.status,
+                "warnings": item.warnings,
+                "errors": item.errors,
+                "name": item.name,
+                "social_platform": item.social_platform,
+                "account_username": item.account_username,
+                "has_password": bool(item.account_password),
+                "has_totp": bool(item.totp_secret),
+                "sms_phone": item.sms_phone,
+                "proxy_summary": _mask_proxy_summary(item.proxy),
+                "proxy_action": item.proxy_action,
+                "group_name": item.group_name,
+                "modules": [m for m in item.modules.split(",") if m],
+                "startup_urls": item.startup_urls,
+                "tags": item.tags,
+                "remark": item.remark,
+                "cookie_count": len(item.cookies),
+            }
+        )
+
+    return {
+        "had_header": had_header,
+        "columns": columns,
+        "fields": list(FIELD_SPECS),
+        "mapping": mapping,
+        "summary": summary,
+        "rows": preview_rows,
+    }
+
+
+def _can_auto_webrtc_proxy() -> bool:
+    try:
+        cat_builds, cat_def, _ = build_catalog()
+        sel_build = cat_builds.get(cat_def or "")
+        if sel_build is not None and WEBRTC_IP_CAPABILITY not in sel_build.capabilities:
+            return False
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
+def commit_table(
+    *,
+    filename: str = "",
+    file_bytes: bytes | None = None,
+    pasted_text: str = "",
+    raw_mapping: dict[str, Any] | None = None,
+    excluded_rows: list[int] | None = None,
+    reuse_proxy: bool = True,
+    default_modules: list[str] | None = None,
+    default_group_id: str | None = None,
+    sync_vault: bool = True,
+    randomize_fingerprint: bool = True,
+    os_family: str = "auto",
+) -> dict[str, Any]:
+    headers, data_rows, had_header = parse_input_table(
+        filename=filename,
+        file_bytes=file_bytes,
+        pasted_text=pasted_text,
+    )
+    auto_mapping = guess_column_mapping(headers, data_rows, had_header)
+    mapping = sanitize_mapping(raw_mapping, len(headers), auto_mapping) if raw_mapping is not None else auto_mapping
+
+    parsed_rows, _ = _analyze_rows(
+        data_rows,
+        mapping,
+        had_header=had_header,
+        reuse_proxy=reuse_proxy,
+        default_modules=default_modules,
+        default_group_id=default_group_id,
+    )
+
+    excluded = {int(n) for n in (excluded_rows or [])}
+    created_profiles: list[dict[str, Any]] = []
+    created_proxy_ids: list[str] = []
+    reused_proxy_count = 0
+    created_groups: list[str] = []
+    cookie_imported_profiles = 0
+    vault_synced = 0
+    failed: list[dict[str, Any]] = []
+    skipped_excluded = 0
+
+    can_auto_webrtc = _can_auto_webrtc_proxy()
+    profile_limit = int(db.get_setting("profile_limit", 200) or 0)
+
+    with db.session() as conn:
+        existing_groups_lower = {
+            str(r["name"]).strip().lower(): r["id"]
+            for r in conn.execute("SELECT id, name FROM groups").fetchall()
+        }
+        existing_proxies: dict[tuple[str, str, int, str], str] = {}
+        for pr in conn.execute("SELECT id, protocol, host, port, username FROM proxies").fetchall():
+            key = (
+                str(pr["protocol"]).lower(),
+                str(pr["host"]).strip().lower(),
+                int(pr["port"]),
+                str(pr["username"] or "").strip(),
+            )
+            existing_proxies[key] = pr["id"]
+
+        for item in parsed_rows:
+            if item.row_num in excluded:
+                skipped_excluded += 1
+                continue
+            if item.errors:
+                failed.append(
+                    {
+                        "row_num": item.row_num,
+                        "name": item.name,
+                        "reason": "；".join(item.errors),
+                    }
+                )
+                continue
+
+            current_total = int(conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0])
+            if profile_limit > 0 and current_total >= profile_limit:
+                failed.append(
+                    {
+                        "row_num": item.row_num,
+                        "name": item.name,
+                        "reason": f"已达环境数量上限（{profile_limit}），可在设置中调高上限后继续导入",
+                    }
+                )
+                continue
+
+            ts = db.now()
+
+            # 1. Resolve or create group
+            group_id = item.group_id
+            if not group_id and item.group_name:
+                gkey = item.group_name.strip().lower()
+                if gkey in existing_groups_lower:
+                    group_id = existing_groups_lower[gkey]
+                else:
+                    group_id = f"gp_{uuid.uuid4().hex[:12]}"
+                    conn.execute(
+                        "INSERT INTO groups(id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                        (group_id, item.group_name.strip(), ts, ts),
+                    )
+                    existing_groups_lower[gkey] = group_id
+                    created_groups.append(item.group_name.strip())
+
+            # 2. Resolve or create proxy
+            proxy_id: str | None = None
+            if item.proxy is not None:
+                pkey = _proxy_dedup_key(item.proxy)
+                if reuse_proxy and pkey in existing_proxies:
+                    proxy_id = existing_proxies[pkey]
+                    reused_proxy_count += 1
+                else:
+                    proxy_id = f"px_{uuid.uuid4().hex[:12]}"
+                    enc_px_pass = encrypt(item.proxy["password"]) if item.proxy.get("password") else None
+                    conn.execute(
+                        "INSERT INTO proxies(id, name, protocol, host, port, username, password, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            proxy_id,
+                            item.proxy["name"],
+                            item.proxy["protocol"],
+                            item.proxy["host"],
+                            int(item.proxy["port"]),
+                            item.proxy.get("username"),
+                            enc_px_pass,
+                            ts,
+                            ts,
+                        ),
+                    )
+                    existing_proxies[pkey] = proxy_id
+                    created_proxy_ids.append(proxy_id)
+
+            # 3. Generate unique fingerprint preset if requested
+            preset: dict[str, Any] = {}
+            if randomize_fingerprint:
+                px_country = ""
+                px_tz = ""
+                if proxy_id:
+                    p_geo = conn.execute("SELECT country, timezone FROM proxies WHERE id=?", (proxy_id,)).fetchone()
+                    if p_geo is not None:
+                        px_country = p_geo["country"] or ""
+                        px_tz = p_geo["timezone"] or ""
+                try:
+                    preset = chromium_presets.generate_chromium_preset(
+                        os_family or "auto",
+                        proxy_country=px_country,
+                        proxy_timezone=px_tz,
+                    )
+                except Exception:  # noqa: BLE001
+                    preset = {}
+
+            # 4. Create profile row & directory
+            profile_id = f"pf_{uuid.uuid4().hex[:12]}"
+            final_name = db.available_profile_name(conn, item.name)
+            user_data_dir = config.PROFILES_DIR / profile_id
+            enc_acc_pwd = encrypt(item.account_password) or "" if item.account_password else ""
+            enc_totp = encrypt(item.totp_secret.strip()) or "" if item.totp_secret else ""
+            effective_webrtc = "proxy" if (proxy_id and can_auto_webrtc) else (preset.get("webrtc_policy") or "standard")
+            eff_lang = ""
+            eff_tz = ""
+            if proxy_id:
+                p_geo = conn.execute("SELECT timezone, country FROM proxies WHERE id=?", (proxy_id,)).fetchone()
+                if p_geo is not None:
+                    eff_tz = p_geo["timezone"] or ""
+                    eff_lang = geoip.locale_for_country(p_geo["country"]) or ""
+
+            try:
+                user_data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                conn.execute(
+                    "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
+                    "fingerprint, user_data_dir, headless, status, created_at, updated_at, "
+                    "engine, local_fonts, media_capture, geolocation, webrtc_policy, "
+                    "startup_page, startup_urls, block_images, "
+                    "social_platform, account_username, account_password, totp_secret, sms_phone, "
+                    "chromium_hardware_concurrency, chromium_device_memory, "
+                    "browser_language, browser_timezone, locale_auto, browser_window_size, chromium_screen, "
+                    "chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 'native', '{}', ?, 0, 'ready', ?, ?, 'chromium', "
+                    "'standard', 'standard', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        profile_id,
+                        final_name,
+                        group_id,
+                        proxy_id,
+                        json.dumps(item.tags, ensure_ascii=False),
+                        item.remark,
+                        str(user_data_dir),
+                        ts,
+                        ts,
+                        preset.get("geolocation") or "standard",
+                        effective_webrtc,
+                        "custom" if item.startup_urls else "default",
+                        json.dumps(item.startup_urls, ensure_ascii=False),
+                        item.social_platform,
+                        item.account_username,
+                        enc_acc_pwd,
+                        enc_totp,
+                        item.sms_phone,
+                        int(preset.get("chromium_hardware_concurrency") or 0),
+                        int(preset.get("chromium_device_memory") or 0),
+                        eff_lang,
+                        eff_tz,
+                        preset.get("browser_window_size") or "",
+                        preset.get("chromium_screen") or "",
+                        preset.get("chromium_platform") or "",
+                        preset.get("chromium_webgl") or "",
+                        int(preset.get("chromium_canvas_noise", 1)),
+                        int(preset.get("chromium_audio_noise", 1)),
+                        preset.get("chromium_user_agent") or "",
+                    ),
+                )
+                if item.modules:
+                    conn.execute(
+                        "INSERT INTO profile_modules(profile_id, module) VALUES (?, ?) "
+                        "ON CONFLICT(profile_id) DO UPDATE SET module=excluded.module",
+                        (profile_id, item.modules),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                failed.append({"row_num": item.row_num, "name": item.name, "reason": f"写入失败：{exc}"})
+                continue
+
+            # 5. Optional Vault sync for this newly created profile
+            if sync_vault and (item.account_username or enc_acc_pwd or enc_totp):
+                secret_vault._ensure_table(conn)
+                vault_id = f"vt_{uuid.uuid4().hex[:12]}"
+                site_url = item.startup_urls[0] if item.startup_urls else ""
+                conn.execute(
+                    """
+                    INSERT INTO vault_items
+                        (id, title, platform, site_url, username, password_enc, totp_secret_enc,
+                         profile_id, notes, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        vault_id,
+                        final_name,
+                        item.social_platform,
+                        site_url,
+                        item.account_username,
+                        enc_acc_pwd,
+                        enc_totp,
+                        profile_id,
+                        item.remark,
+                        ts,
+                        ts,
+                    ),
+                )
+                vault_synced += 1
+
+            # 6. Optional Cookie write
+            cookie_written = 0
+            if item.cookies:
+                try:
+                    c_res = cookie_store.write_cookies(user_data_dir, item.cookies, mode="replace", engine="chromium")
+                    cookie_written = int(c_res.get("applied") or 0)
+                    if cookie_written > 0:
+                        cookie_imported_profiles += 1
+                except Exception as exc:  # noqa: BLE001
+                    failed.append(
+                        {
+                            "row_num": item.row_num,
+                            "name": final_name,
+                            "reason": f"窗口已创建，但 Cookie 写入失败：{exc}",
+                        }
+                    )
+
+            created_profiles.append(
+                {
+                    "id": profile_id,
+                    "name": final_name,
+                    "proxy_id": proxy_id,
+                    "group_id": group_id,
+                    "cookies_applied": cookie_written,
+                }
+            )
+
+    db.log(
+        "profile.table_import",
+        None,
+        {
+            "created": len(created_profiles),
+            "failed": len(failed),
+            "skipped": skipped_excluded,
+            "proxies_created": len(created_proxy_ids),
+            "proxies_reused": reused_proxy_count,
+            "groups_created": len(created_groups),
+            "vault_synced": vault_synced,
+            "cookies_imported": cookie_imported_profiles,
+        },
+    )
+
+    return {
+        "created": len(created_profiles),
+        "failed_count": len(failed),
+        "skipped": skipped_excluded,
+        "proxies_created": len(created_proxy_ids),
+        "proxies_reused": reused_proxy_count,
+        "groups_created": len(created_groups),
+        "vault_synced": vault_synced,
+        "cookies_imported": cookie_imported_profiles,
+        "created_profiles": created_profiles,
+        "created_proxy_ids": created_proxy_ids,
+        "failed": failed,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Export active profiles & bound proxies to Excel (.xlsx) or CSV
+# ---------------------------------------------------------------------------
+
+
+def export_profiles_table(
+    *,
+    fmt: str = "xlsx",
+    profile_ids: list[str] | None = None,
+    include_secrets: bool = False,
+) -> tuple[bytes, str, str]:
+    """Export active browser profiles with bound proxies & accounts as .xlsx or .csv."""
+    with db.session() as conn:
+        if profile_ids:
+            placeholders = ",".join("?" for _ in profile_ids)
+            rows = conn.execute(
+                f"""
+                SELECT p.*, g.name AS group_name, pm.module AS module_str,
+                       px.protocol AS px_protocol, px.host AS px_host, px.port AS px_port,
+                       px.username AS px_username, px.password AS px_password,
+                       px.exit_ip AS px_exit_ip, px.country AS px_country
+                FROM profiles p
+                LEFT JOIN groups g ON g.id = p.group_id
+                LEFT JOIN profile_modules pm ON pm.profile_id = p.id
+                LEFT JOIN proxies px ON px.id = p.proxy_id
+                WHERE p.id IN ({placeholders})
+                ORDER BY p.created_at DESC, p.id
+                """,
+                profile_ids,
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT p.*, g.name AS group_name, pm.module AS module_str,
+                       px.protocol AS px_protocol, px.host AS px_host, px.port AS px_port,
+                       px.username AS px_username, px.password AS px_password,
+                       px.exit_ip AS px_exit_ip, px.country AS px_country
+                FROM profiles p
+                LEFT JOIN groups g ON g.id = p.group_id
+                LEFT JOIN profile_modules pm ON pm.profile_id = p.id
+                LEFT JOIN proxies px ON px.id = p.proxy_id
+                ORDER BY p.created_at DESC, p.id
+                """
+            ).fetchall()
+
+    headers = [
+        "窗口名称",
+        "平台",
+        "账号/邮箱",
+        "账号密码" if include_secrets else "密码状态",
+        "2FA/TOTP密钥" if include_secrets else "2FA状态",
+        "绑定手机号",
+        "代理IP",
+        "出口地区",
+        "所属分组",
+        "所属模块",
+        "起始页网址",
+        "标签",
+        "备注",
+    ]
+    grid: list[list[str]] = [headers]
+    for r in rows:
+        # Format proxy string
+        px_str = ""
+        if r["px_host"] and r["px_port"]:
+            proto = r["px_protocol"] or "http"
+            px_user = r["px_username"] or ""
+            px_pwd = ""
+            if include_secrets and r["px_password"]:
+                try:
+                    px_pwd = decrypt(r["px_password"]) or ""
+                except Exception:  # noqa: BLE001
+                    px_pwd = ""
+            if px_user and px_pwd:
+                px_str = f"{proto}://{px_user}:{px_pwd}@{r['px_host']}:{r['px_port']}"
+            elif px_user:
+                px_str = f"{proto}://{px_user}@{r['px_host']}:{r['px_port']}"
+            else:
+                px_str = f"{proto}://{r['px_host']}:{r['px_port']}"
+
+        acc_pwd = ""
+        if r["account_password"]:
+            if include_secrets:
+                try:
+                    acc_pwd = decrypt(r["account_password"]) or ""
+                except Exception:  # noqa: BLE001
+                    acc_pwd = ""
+            else:
+                acc_pwd = "已加密保存"
+
+        totp_val = ""
+        if r["totp_secret"]:
+            if include_secrets:
+                try:
+                    totp_val = decrypt(r["totp_secret"]) or ""
+                except Exception:  # noqa: BLE001
+                    totp_val = ""
+            else:
+                totp_val = "已配置"
+
+        try:
+            urls_list = json.loads(r["startup_urls"] or "[]")
+            urls_str = ", ".join(str(u) for u in urls_list if u)
+        except (TypeError, ValueError):
+            urls_str = ""
+        try:
+            tags_list = json.loads(r["tags"] or "[]")
+            tags_str = ", ".join(str(t) for t in tags_list if t)
+        except (TypeError, ValueError):
+            tags_str = ""
+
+        mods_raw = [m for m in str(r["module_str"] or "").split(",") if m]
+        mods_str = ", ".join(_MODULE_LABELS_ZH.get(m, m) for m in mods_raw)
+
+        grid.append(
+            [
+                str(r["name"] or ""),
+                str(r["social_platform"] or ""),
+                str(r["account_username"] or ""),
+                acc_pwd,
+                totp_val,
+                str(r["sms_phone"] or ""),
+                px_str,
+                str(r["px_country"] or ""),
+                str(r["group_name"] or ""),
+                mods_str,
+                urls_str,
+                tags_str,
+                str(r["remark"] or ""),
+            ]
+        )
+
+    db.log(
+        "profile.table_export",
+        None,
+        {"format": fmt, "count": len(rows), "include_secrets": bool(include_secrets)},
+    )
+    kind = (fmt or "xlsx").strip().lower()
+    if kind == "csv":
+        return build_csv_bytes(grid, neutralize_formulas=True), "text/csv; charset=utf-8", "moltskin-profiles.csv"
+    return (
+        build_xlsx_bytes([("浏览器窗口列表", grid)], neutralize_formulas=True),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "moltskin-profiles.xlsx",
+    )
