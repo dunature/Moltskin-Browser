@@ -9,7 +9,7 @@
 <p>
   <a href="https://pypi.org/project/moltskin/"><img src="https://img.shields.io/pypi/v/moltskin?style=flat-square&color=16a34a&label=PyPI" alt="PyPI moltskin"></a>
   <a href="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml"><img src="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4"><img src="https://img.shields.io/badge/版本-v1.0.4-2563eb?style=flat-square" alt="v1.0.4"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.5"><img src="https://img.shields.io/badge/版本-v1.0.5-2563eb?style=flat-square" alt="v1.0.5"></a>
   <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/开源协议-MIT-16a34a?style=flat-square" alt="MIT"></a>
@@ -21,7 +21,7 @@
 
 <p>
   <a href="#ai-agent-与开发者接入mcp-与-cdp">MCP / CDP（<code>pip install</code>）</a> ·
-  <a href="#下载中心v104">桌面端下载</a> ·
+  <a href="#下载中心v105">桌面端下载</a> ·
   <a href="#离线测试与可复核原生验收">1 分钟自验脚本</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="../BENCHMARKS.md">实测跑分</a> ·
@@ -65,19 +65,19 @@
 
 > 如果需要可视化多账号管理、代理池与内置 AI 中控，请直接下载下方桌面安装包。
 
-## 下载中心（`v1.0.4`）
+## 下载中心（`v1.0.5`）
 
-**macOS（Apple Silicon）**、**Windows（x64）** 与 **Linux（Ubuntu/Debian x86_64）** 三端桌面安装包均已统一发布在同一 [`v1.0.4`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) Release 页面，默认内置 Chromium `159.0.8154.59` 内核，开箱即用。
+桌面安装包默认内置 Chromium `159.0.8154.59` 内核，开箱即用；**macOS Apple Silicon (`arm64`)** 已升级至 [`v1.0.5`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.5)，Windows 与 Linux 构建完成前保留 [`v1.0.4`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) 直链。
 
-### 桌面客户端（`v1.0.4` · 内置 Chromium `159.0.8154.59`）
+### 桌面客户端（`v1.0.5` · 内置 Chromium `159.0.8154.59`）
 
 | 平台 | 安装形态 | 直链下载 | 说明与校验 |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | Apple Silicon `.dmg` | [`Moltskin-1.0.4-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-macOS-arm64.dmg) | Developer ID 签名 + Apple 公证 · [`.sha256`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-macOS-arm64.dmg.sha256) |
-| **Windows (`x64`)** | 安装向导 `.exe` | [`Moltskin-1.0.4-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Setup-x64.exe) | Windows 10/11 Inno Setup 6 安装包 · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS.txt) |
-| **Windows (`x64`)** | 免安装便携 `.zip` | [`Moltskin-1.0.4-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Windows-x64.zip) | 解压至无空格英文目录运行 `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS.txt) |
-| **Linux (`x86_64`)** | Ubuntu / Debian `.deb` | [`Moltskin-1.0.4-Linux-x64.deb`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Linux-x64.deb) (`175 MB`) | 内置 Python 3.12 + Chromium `159` + AppArmor 沙盒规则 · [`SHA256SUMS-linux.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS-linux.txt) |
-| **Linux (`x86_64`)** | 免安装便携 `.tar.gz` | [`Moltskin-1.0.4-Linux-x64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Linux-x64.tar.gz) (`249 MB`) | 解压后运行 `./moltskin` · [`SHA256SUMS-linux.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS-linux.txt) |
+| **macOS (`arm64`)** | Apple Silicon `.dmg`（`v1.0.5`） | [`Moltskin-1.0.5-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.5/Moltskin-1.0.5-macOS-arm64.dmg) | Developer ID 签名 + Apple 公证 · [`.sha256`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.5/Moltskin-1.0.5-macOS-arm64.dmg.sha256) |
+| **Windows (`x64`)** | 安装向导 `.exe`（`v1.0.4`） | [`Moltskin-1.0.4-Setup-x64.exe`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Setup-x64.exe) | Windows 10/11 Inno Setup 6 安装包（`v1.0.5` 待 Windows 端出包） · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **Windows (`x64`)** | 免安装便携 `.zip`（`v1.0.4`） | [`Moltskin-1.0.4-Windows-x64.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Windows-x64.zip) | 解压至无空格英文目录运行 `Moltskin.exe` · [`SHA256SUMS.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **Linux (`x86_64`)** | Ubuntu / Debian `.deb`（`v1.0.4`） | [`Moltskin-1.0.4-Linux-x64.deb`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Linux-x64.deb) (`175 MB`) | 内置 Python 3.12 + Chromium `159` + AppArmor 沙盒规则（`v1.0.5` 待 Linux 端出包） · [`SHA256SUMS-linux.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS-linux.txt) |
+| **Linux (`x86_64`)** | 免安装便携 `.tar.gz`（`v1.0.4`） | [`Moltskin-1.0.4-Linux-x64.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-Linux-x64.tar.gz) (`249 MB`) | 解压后运行 `./moltskin` · [`SHA256SUMS-linux.txt`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/SHA256SUMS-linux.txt) |
 
 ### 独立 Chromium 内核（[`chromium-kernels`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/chromium-kernels)）
 
@@ -93,7 +93,7 @@
 
 | 平台 | 当前发布状态 | 内核与分发形态 | 当前验证范围 |
 | :--- | :--- | :--- | :--- |
-| **macOS (`arm64`)** | **Beta（`v1.0.4`）** | 主力 10 组补丁 Chromium `159`（`158`/`156` 归档）· Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `32/32` C++ 能力探针 + `scripts/verify_moltskin.py` 自验脚本已随 [v1.0.4](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) 发布 |
+| **macOS (`arm64`)** | **Beta（`v1.0.5`）** | 主力 10 组补丁 Chromium `159`（`158`/`156` 归档）· Developer ID 签名与 Apple 公证 `.dmg` | 本机真机编译 + `32/32` C++ 能力探针 + `scripts/verify_moltskin.py` 自验脚本已随 [v1.0.5](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.5) 发布 |
 | **Windows (`x64`)** | **Beta（`v1.0.4`）** | 主力 10 组补丁 Chromium `159`（`158`/`156` 归档）· Inno Setup `.exe` 与便携 `.zip`（未签名，已备好 Azure Trusted Signing 钩子） | Windows `159` 真机安装包已随 [`v1.0.4`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) 发布（附 `SHA256SUMS.txt`） |
 | **Linux (`x86_64`)** | **Beta（`v1.0.4`）** | 主力 10 组补丁 Chromium `159.0.8154.59` · Ubuntu/Debian `.deb` 与免安装 `.tar.gz`（亦支持通过 `chromium/build_linux.py` 源码编译） | Ubuntu 24.04 x86_64 真机编译 + `31/31` C++ 能力探针 + 真实桌面与 Xvfb 验收已随 [`v1.0.4`](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) 发布（附 `SHA256SUMS-linux.txt`） |
 
@@ -329,8 +329,8 @@ with MoltskinClient() as client:
 
 ## 快速开始
 
-### 方式一：macOS Apple Silicon `.dmg`（`v1.0.4`，Developer ID 签名与 Apple 公证）
-1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4) 下载 [`Moltskin-1.0.4-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.4/Moltskin-1.0.4-macOS-arm64.dmg)（同页附带 `.sha256`、`build-manifest.json` 与原生验收证据包）。
+### 方式一：macOS Apple Silicon `.dmg`（`v1.0.5`，Developer ID 签名与 Apple 公证）
+1. 从 [GitHub Releases](https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.5) 下载 [`Moltskin-1.0.5-macOS-arm64.dmg`](https://github.com/yushui2022/Moltskin-Browser/releases/download/v1.0.5/Moltskin-1.0.5-macOS-arm64.dmg)（同页附带 `.sha256`、`build-manifest.json` 与原生验收证据包）。
 2. 打开镜像，将 **`Moltskin`** 拖入 **`Applications`**。
 3. 在「应用程序」中启动 **`Moltskin`**（可在「设置 → 外观与语言」切换 20 种界面语言）。
 
@@ -384,6 +384,27 @@ python3 scripts/verify_moltskin.py --offline
 # 通过你自己的住宅/家宽代理实测外网检测站：
 python3 scripts/verify_moltskin.py --proxy socks5://user:pass@host:port
 ```
+
+### 外部 AI Agent 操控对比实测（`moltskin-browser` vs `ego-lite`，可一键复现）
+
+单机同环境实测观测值（`2026-12-10` · macOS arm64 · 由 Codex CLI 基于同一双源本地夹具独立跑完 10 题对抗测试，**仅比拼纯网页操控质量与速度**，不含指纹伪装、代理隔离与 `site` 捷径 API）。完整评测协议与本地测试夹具见 [docs/AGENT_CONTROL_BENCHMARK_VS_EGOLITE.md](../AGENT_CONTROL_BENCHMARK_VS_EGOLITE.md) · [scripts/agent_bench_fixture.py](../../scripts/agent_bench_fixture.py)。
+
+> **公平说明**：Moltskin 默认开启防风控拟人节奏（`0.25–0.72 s` 间隔 + 贝塞尔轨迹 + 逐字输入），而 `ego-lite`（`ego-browser 0.6.4.33`，Chromium `158.0.8127.89`）默认极速执行，因此下方并列给出 Moltskin **默认拟人** 与 **`--fast` 极速** 两组数据。
+
+| 测试场景 | Moltskin `v1.0.5`（默认拟人） | Moltskin `v1.0.5`（`--fast` 极速） | `ego-lite`（`0.6.4.33`） | 实测说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| **多控件表单（`httpbin.org/forms/post`）** | `11.23 s` CLI（`605` 快照字符） | **`1.93 s`** CLI（`605` 字符） | `2.23 s` CLI（`1,395` 字符） | 原生带 `<label>` 可访问命名，快照字符省 2.3 倍 |
+| **长页快照与滚动（Hacker News）** | **`7,385` 字符**（`4.42 s`） | **`7,385` 字符**（**`3.52 s`**） | `36,685` / `44,429` 字符（`3.67 s`） | 快照体积小 5–6 倍；2,000 行大表快照仅 `13.6 ms` |
+| **富文本替换 + 拖拽 + Canvas 坐标点击** | `5.40 s`（一次 `HIT`） | **`0.55 s`**（一次 `HIT`） | `1.29 s`（需补滚动稳定校验） | `contenteditable` 全替换 + 指针拖拽 + `<canvas>` 命中 |
+| **三标签并发快速切换与状态保持** | `6.35 s` | **`1.32 s`** | `2.09 s` | 跨标签零串台、零输入丢失 |
+| **跨域 OOPIF `<iframe>`（`@N` 填入 / 点击）** | `1.61 s` / `0.83 s` | `24 ms` / **`25 ms`** | **`12 ms`** / `87 ms` | 零子帧 JS 注入（`DOM.getFrameOwner` + 原生无障碍树） |
+| **未声明意外 `alert()` / `confirm()` 恢复** | `523 ms`（`UNEXPECTED_DIALOG`） | `67 ms`（`UNEXPECTED_DIALOG`） | **`60 ms`**（保留弹窗待处理） | 自动安全解除阻塞，随后 `15–37 ms` 立即可读页 |
+| **慢加载导航超时 -> 直接读回原页** | `23.5 ms` | `23.5 ms` | **`13.3 ms`** | 超时主动发 `Page.stopLoading`，不阻塞后续快照 |
+| **26,000 px 超长整页 PNG 截图** | `445 ms`（**中段与底部全完整**） | `445 ms`（**中段与底部全完整**） | `322 ms`（中段与底部截断） | `4096×4096` 无滚动瓦片拼接 |
+| **公开书店端到端盲测（`books.toscrape.com`）** | `28.37 s` 墙钟（`5.81 s` CLI） | **`17.57 s`** 墙钟（`3.89 s` CLI） | `20.11 s` 墙钟（**`3.51 s`** CLI） | 双方书名、价格、库存与 UPC 准确率均 100% |
+| **暖态单次快照微延迟** | `10.05 ms` | `10.05 ms` | **`1.91 ms`** | 短连接本地 CDP vs 常驻 Node 守护进程 |
+
+**当前仍落后于 `ego-lite` 的已知点**：（1）高频单步微延迟（`~10 ms` vs `~2 ms`，批量脚本中被摊薄）；（2）多层跨域套跨域 iframe（当前已支持常见直接嵌入 OOPIF）；（3）原生浏览器窗口内的浮动 AI 光标标签与用户鼠标点击即时抢占接管。
 
 ### 开发者 CI 与全量原生验收
 

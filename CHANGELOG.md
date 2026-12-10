@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.5 — 2026-12-10
+
+### External AI Agent Control Overhaul, E2EE Team Sync, Batch Excel Import & Recycle Bin
+
+- **External AI Agent Control Parity & Hardening (`moltskin-browser` CLI + `cdp.py` / `cdp_async.py` / `frame_controls.py` / `full_screenshot.py`)**:
+  - Fixed hidden background tab input drops by activating target tabs via `Target.activateTarget` (without stealing macOS window focus), added post-fill verification & automatic recovery, and fixed `Enter`/`Space` CDP key dispatch (`keyDown`) for reliable form submission.
+  - Added **cross-origin OOPIF `<iframe>` `@N` controls** (`frame_controls.py`) using Chromium's native `DOM.getFrameOwner` + `Accessibility.getFullAXTree` + dual-boundary hit testing — **zero JS injected into cross-origin frames** and zero sensitive field value exposure (`24 ms` fill / `25 ms` click in `--fast` mode).
+  - Upgraded `_SNAPSHOT_JS` with WAI-ARIA / `<label>` naming, 2-level open Shadow DOM & same-origin `<iframe>` piercing (`>>>`), viewport fold hints, `scope="viewport"`, and a `WeakMap` sibling cache that cuts 2,000-row table snapshots by **87%** (`104.3 ms -> 13.6 ms`).
+  - Added cross-turn persistent `@N` refs & active tab tracking with file locking and SHA-256 URL invalidation, atomic blocking JS dialog handling (`click(..., dialog="accept"|"dismiss")` plus `UNEXPECTED_DIALOG` auto-recovery in `67 ms` vs `30.8 s` timeout), `Page.stopLoading` slow-navigation recovery (`9.03 s -> 23.5 ms`), streaming `download_scope` + `wait_for_download`, `target="_blank"` popup receipts, and `4096×4096` tiled full-page PNG/JPEG stitching (`full_screenshot.py`, verified intact at `26,000 px`).
+  - Added a reproducible 10-task head-to-head agent benchmark ([docs/AGENT_CONTROL_BENCHMARK_VS_EGOLITE.md](docs/AGENT_CONTROL_BENCHMARK_VS_EGOLITE.md) + [scripts/agent_bench_fixture.py](scripts/agent_bench_fixture.py)).
+- **Stage 1 Team Collaboration (`sync_storage.py` + `team_sync.py` + `team-sync.js`)**:
+  - Added client-side end-to-end encrypted (E2EE) BYOS sync in **Settings → Team Collaboration** supporting S3-compatible storage (Cloudflare R2, Aliyun OSS, Tencent COS, MinIO), WebDAV (Synology NAS, Nextcloud, Nutstore), and Shared Folders (SMB / iCloud / OneDrive) with zero official cloud dependency.
+  - Implemented 3-way hash sync with conflict resolution UI, token-guarded active-use lease locks (with launch-abort and graceful-quit unlock), HTTP connection pooling with retries, XXE/symlink guards, and portable `.mskin` single-window encrypted bundles.
+- **Batch Excel / CSV Table Import & Export (`table_import.py` + `table-import.js` + `profiles.js`)**:
+  - Added a zero-dependency `.xlsx` / `.csv` / clipboard spreadsheet batch import wizard for profiles + proxies, spreadsheet export, and cross-page header Select-All in the Browser Windows table.
+- **Dedicated Recycle Bin Module & Standalone Distribution (`profiles.js` + `packages/js` + PyPI)**:
+  - Added a dedicated **Recycle Bin** sidebar module under Scheduling & System with batch restore, permanent purge, and one-click empty.
+  - Added standalone PyPI `pip install moltskin` (`launch_browser` 3-line CDP API + `uvx --from moltskin moltskin-mcp`) and zero-dependency Node.js/TypeScript package (`packages/js`).
+
 ## 1.0.4 — 2026-12-10
 
 ### Native Profile Identification, AI Control Polish & UX
