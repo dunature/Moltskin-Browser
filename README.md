@@ -20,7 +20,7 @@
 </p>
 
 <p>
-  <a href="#pip-install-for-developers--ai-agents"><code>pip install moltskin</code></a> ·
+  <a href="#mcp--cdp-for-ai-agents--developers-pip-install-moltskin">MCP / CDP (<code>pip install</code>)</a> ·
   <a href="#downloads-v104">Desktop Downloads</a> ·
   <a href="#verification--reproducible-acceptance">Self-Verify (1 min)</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -35,7 +35,7 @@
 
 ---
 
-**Moltskin** is an open-source **anti-detect fingerprint browser** built on patched Chromium. Every profile runs in an isolated browser environment with its own hardware/Canvas/WebGL/WebRTC fingerprint, dedicated cookies, and per-profile proxy — ready for multi-account workflows and direct local control from **Claude Code**, **Codex (GPT)**, **Antigravity**, **Cursor**, **MCP**, or the built-in AI Control Center.
+**Moltskin** is an open-source **anti-detect fingerprint browser** built on 10 orthogonal C++ patches for Chromium `159`. Every profile runs in a physically isolated environment with its own hardware/Canvas/WebGL/WebRTC fingerprint, dedicated cookies, and per-profile proxy — usable both as a **visual desktop multi-account browser** and as a **profile-isolated stealth Chromium for Claude Code, Codex, Cursor, Playwright, and `browser-use` over MCP & CDP**.
 
 <p align="center">
   <img src="docs/screenshots/product-showcase.png" width="100%" alt="Moltskin desktop control panel and multi-profile browser workspace">
@@ -43,27 +43,27 @@
 
 > **Project Stage, Intended Use & Built-In Safeguards (`Beta`)**: Moltskin is designed for **authorized multi-region brand/store management, agency client workspace isolation, localization QA, privacy isolation, and sandboxed AI agent workflows**. It ships with **default human-approval gates** before publish/submit actions, **zero built-in CAPTCHA solving or bypasses**, **optional** local credential storage (you can keep using 1Password / hardware keys), and **zero cloud telemetry**. Users are responsible for complying with local laws and target platform Terms of Service. Moltskin has not yet undergone an independent third-party security audit; see [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
 
-## `pip install` for Developers & AI Agents
+## MCP & CDP for AI Agents & Developers (`pip install moltskin`)
 
-Install the Python package from [PyPI](https://pypi.org/project/moltskin/) and launch a C++-patched, profile-isolated stealth Chromium `159.0.8154.59` in 3 lines — **no desktop app or background daemon required** (auto-downloads & SHA-256 verifies the prebuilt Chromium kernel on first run):
+Use Moltskin directly as a **profile-isolated stealth Chromium backend** for coding agents and browser automation — install from [PyPI](https://pypi.org/project/moltskin/) (first run auto-downloads & SHA-256 verifies the prebuilt Chromium `159` kernel; no desktop UI required for CDP):
 
-```bash
-pip install moltskin
-moltskin install        # Optional: pre-fetch & SHA-256 verify patched Chromium 159
-```
+- **Claude Code / Codex / Cursor via MCP** *(isolated cookies, per-profile proxy & zero-`Runtime.enable` page control)*:
+  ```bash
+  claude mcp add moltskin -- uvx --from moltskin moltskin-mcp
+  # Or point Codex (~/.codex/config.toml) / Cursor (mcp.json) at `uvx --from moltskin moltskin-mcp`
+  ```
+- **Playwright / `browser-use` / Stagehand via CDP** *(3 lines, zero daemon required)*:
+  ```bash
+  pip install moltskin
+  ```
+  ```python
+  from moltskin import launch_browser
 
-```python
-from moltskin import launch_browser
+  with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
+      print(browser.cdp_url)   # Plug straight into Playwright, browser-use, Stagehand, or CDP
+  ```
 
-with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
-    print(browser.cdp_url)   # Connect directly via Playwright, browser-use, Stagehand, or CDP
-```
-
-**Give Claude Code / Codex / Cursor a stealth MCP browser in one command:**
-
-```bash
-uvx --from moltskin moltskin-mcp   # or after pip install: `moltskin mcp` / `moltskin-mcp`
-```
+> Looking for the visual multi-account desktop workspace, proxy pool, and built-in AI Control Center? Download the desktop app right below.
 
 ## Downloads (`v1.0.4`)
 
@@ -236,13 +236,13 @@ Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude 
   ```
 - **Live Agent Badges in Console**: Calls automatically identify the active agent (`Antigravity`, `Claude`, `Codex`, `Cursor`) and display its live icon badge beside each managed window in the Moltskin dashboard.
 
-### 2. MCP Server (`mcp_server.py`)
+### 2. MCP Server (`moltskin-mcp`)
 
-You can also connect **Google Antigravity**, **Claude Code**, **OpenAI Codex (GPT)**, **Cursor**, or **Claude Desktop** over MCP via [`mcp_server.py`](moltskin/services/core/mcp_server.py):
+Connect **Google Antigravity**, **Claude Code**, **OpenAI Codex (GPT)**, **Cursor**, or **Claude Desktop** directly via the published PyPI package (`uvx --from moltskin moltskin-mcp`) or local [`mcp_server.py`](moltskin/services/core/mcp_server.py):
 
 ```bash
 # Claude Code (auto-discovers running Moltskin port & api.token)
-claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/moltskin/services/core/mcp_server.py
+claude mcp add moltskin -- uvx --from moltskin moltskin-mcp
 ```
 
 <details>
@@ -251,8 +251,8 @@ claude mcp add moltskin -- /path/to/Moltskin/.venv/bin/python /path/to/Moltskin/
 #### OpenAI Codex (`~/.codex/config.toml`)
 ```toml
 [mcp_servers.moltskin]
-command = "/path/to/Moltskin/.venv/bin/python"
-args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
+command = "uvx"
+args = ["--from", "moltskin", "moltskin-mcp"]
 ```
 
 #### Cursor / Claude Desktop (`mcp.json`)
@@ -260,8 +260,8 @@ args = ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
 {
   "mcpServers": {
     "moltskin": {
-      "command": "/path/to/Moltskin/.venv/bin/python",
-      "args": ["/path/to/Moltskin/moltskin/services/core/mcp_server.py"]
+      "command": "uvx",
+      "args": ["--from", "moltskin", "moltskin-mcp"]
     }
   }
 }
