@@ -734,8 +734,8 @@
       <div id="tiStep1">
         <div class="ti-tpl-bar">
           <div>
-            <strong>支持 Excel (.xlsx)、CSV 或直接从 Excel / WPS 复制粘贴</strong>
-            <div class="hint">单次最多 500 行；代理支持单列整串或拆分为协议/主机/端口/账号/密码 5 列</div>
+            <strong>支持 Excel (.xlsx)、CSV、JSON 及比特浏览器 / AdsPower 一键迁移</strong>
+            <div class="hint">单次最多 500 行；自动识别比特浏览器 / AdsPower 导出表头、代理、2FA、系统指纹与 Cookie（JSON / Netscape / Base64）</div>
           </div>
           <div class="ti-tpl-actions">
             <button class="btn small" type="button" id="tiTplXlsxBtn">下载 Excel 模板 (.xlsx)</button>
@@ -743,17 +743,17 @@
           </div>
         </div>
 
-        <div class="ti-dropzone" id="tiDropZone" tabindex="0" role="button" aria-label="点击或拖拽上传 Excel 或 CSV 表格">
-          <input type="file" id="tiFileInput" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <div class="ti-dropzone" id="tiDropZone" tabindex="0" role="button" aria-label="点击或拖拽上传 Excel、CSV 或 JSON 文件">
+          <input type="file" id="tiFileInput" accept=".xlsx,.csv,.tsv,.txt,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
           <svg class="i ti-drop-ico" aria-hidden="true"><use href="#i-import"/></svg>
-          <div class="ti-drop-title" id="tiDropTitle">点击选择或将 .xlsx / .csv 文件拖到此处</div>
-          <div class="hint" id="tiDropSub">自动识别 UTF-8 / GBK 编码与中英文表头，最大 5 MB</div>
+          <div class="ti-drop-title" id="tiDropTitle">点击选择或将 .xlsx / .csv / .json 文件拖到此处</div>
+          <div class="hint" id="tiDropSub">兼容比特浏览器 / AdsPower 导出的 Excel、CSV 或 JSON，自动识别编码与中英文表头，最大 5 MB</div>
           <button class="btn small ghost" type="button" id="tiClearFileBtn" hidden>清除已选文件</button>
         </div>
 
         <div class="ti-paste-box">
-          <label for="tiPasteArea" class="ti-label">或直接粘贴 Excel / WPS 单元格内容（可选）</label>
-          <textarea class="input" id="tiPasteArea" rows="4" spellcheck="false" placeholder="在 Excel / WPS 中框选账号和代理列按 Ctrl+C 复制，直接粘贴到这里即可解析（支持带表头或无表头）"></textarea>
+          <label for="tiPasteArea" class="ti-label">或直接粘贴 Excel / WPS 单元格内容、BitBrowser / AdsPower JSON（可选）</label>
+          <textarea class="input" id="tiPasteArea" rows="4" spellcheck="false" placeholder="在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 数组"></textarea>
         </div>
 
         <div class="ti-options-grid">

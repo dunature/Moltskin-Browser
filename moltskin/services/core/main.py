@@ -32,6 +32,7 @@ from moltskin import __version__
 from platforms import current as host_platform
 
 from . import (
+    bitbrowser_compat,
     cdp,
     chromium_presets,
     config,
@@ -703,10 +704,13 @@ async def lifespan(app: FastAPI):
     Thread(target=reap_loop, args=(stop_event,), daemon=True).start()
     scheduler.start(stop_event)
     memory_governor.start()
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        bitbrowser_compat.bridge.sync_from_db()
     try:
         yield
     finally:
         stop_event.set()
+        bitbrowser_compat.bridge.stop()
         memory_governor.stop()
         if not os.environ.get("PYTEST_CURRENT_TEST"):
             try:

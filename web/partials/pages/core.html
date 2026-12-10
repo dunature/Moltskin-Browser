@@ -364,15 +364,36 @@
       <header class="page-head">
         <div class="page-title">
           <h1>扩展中心</h1>
-          <p>上传 Chromium 扩展包（.crx / MV2·MV3 .zip），按窗口独立分配挂载并隔离本地存储数据</p>
+          <p>支持 Chrome 应用商店链接 / 扩展 ID 一键下载，或上传本地 .crx / .zip 扩展包，按窗口独立挂载并隔离存储</p>
         </div>
         <div class="head-actions">
           <button class="btn icon" id="refreshExtensions" title="刷新"><svg class="i"><use href="#i-refresh"/></svg></button>
-          <button class="btn primary" id="uploadExtBtn"><svg class="i"><use href="#i-plus"/></svg>上传扩展</button>
+          <button class="btn primary" id="uploadExtBtn"><svg class="i"><use href="#i-plus"/></svg>上传本地包</button>
         </div>
       </header>
       <div class="scroll" style="padding-bottom:28px">
         <section class="quota in-scroll" id="extQuota" aria-label="扩展仓库概览"></section>
+        <div class="ext-store-bar" id="extStoreBar">
+          <div class="ext-store-head">
+            <div class="ext-store-title">
+              <strong>从 Chrome 应用商店一键安装</strong>
+              <span>粘贴 Chrome Web Store 链接或 32 位扩展 ID，自动拉取官方 CRX 并离线解压到本地扩展库</span>
+            </div>
+          </div>
+          <div class="ext-store-row">
+            <input class="input mono" id="extStoreInput" dir="ltr" spellcheck="false" autocomplete="off"
+                   placeholder="粘贴 https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn 或 32 位扩展 ID">
+            <button class="btn primary" type="button" id="extStoreInstallBtn" style="flex:none">下载并安装</button>
+          </div>
+          <div class="ext-store-presets">
+            <span class="muted">常用扩展快捷填入：</span>
+            <button type="button" class="ext-store-chip" data-ext-store-id="nkbihfbeogaeaoehlefnkodbefgpgknn" title="MetaMask Web3 钱包">MetaMask</button>
+            <button type="button" class="ext-store-chip" data-ext-store-id="mcohilncbfahbmgdjkbpemcciiolgcge" title="OKX Wallet">OKX Wallet</button>
+            <button type="button" class="ext-store-chip" data-ext-store-id="hlkenndednhfkekhgcdicdfddnkalmdm" title="Cookie-Editor">Cookie-Editor</button>
+            <button type="button" class="ext-store-chip" data-ext-store-id="nngceckbapebfimnlniiiahkandclblb" title="Bitwarden 密码管理">Bitwarden</button>
+            <button type="button" class="ext-store-chip" data-ext-store-id="ddkjiahejlhfcafbddmgiahcphecmpfh" title="uBlock Origin Lite (MV3)">uBlock Lite</button>
+          </div>
+        </div>
         <div class="ext-dropzone" id="extDropzone" role="button" tabindex="0" aria-label="拖拽或点击上传扩展包">
           <div class="ext-drop-lead">
             <span class="ext-drop-ico" aria-hidden="true"><svg class="i"><use href="#i-puzzle"/></svg></span>

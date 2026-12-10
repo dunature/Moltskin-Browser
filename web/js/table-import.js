@@ -102,14 +102,14 @@
     if ($("tiDropTitle")) {
       $("tiDropTitle").textContent = file
         ? `已选文件：${file.name}`
-        : "点击选择或将 .xlsx / .csv 文件拖到此处";
+        : "点击选择或将 .xlsx / .csv / .json 文件拖到此处";
     }
     if ($("tiDropSub")) {
       if (file) {
         const kb = Math.max(1, Math.round(file.size / 1024));
         $("tiDropSub").textContent = `文件大小：${kb >= 1024 ? (kb / 1024).toFixed(2) + " MB" : kb + " KB"}`;
       } else {
-        $("tiDropSub").textContent = "自动识别 UTF-8 / GBK 编码与中英文表头，最大 5 MB";
+        $("tiDropSub").textContent = "兼容比特浏览器 / AdsPower 导出的 Excel、CSV 或 JSON，自动识别编码与中英文表头，最大 5 MB";
       }
     }
     if ($("tiClearFileBtn")) $("tiClearFileBtn").hidden = !file;
@@ -157,14 +157,20 @@
     const s = data.summary || {};
 
     if ($("tiSummaryBar")) {
-      const pills = [
+      const pills = [];
+      const src = data.detected_source;
+      if (src && src.id && src.id !== "generic") {
+        pills.push(`<span class="ti-pill ok">自动识别：${esc(src.label || src.id)}</span>`);
+      }
+      pills.push(
         `<span class="ti-pill">共 ${s.total_rows || 0} 行</span>`,
         `<span class="ti-pill ok">可导入 ${s.valid_rows || 0} 行</span>`,
-      ];
+      );
       if (s.warning_rows) pills.push(`<span class="ti-pill warn">提示 ${s.warning_rows} 行</span>`);
       if (s.error_rows) pills.push(`<span class="ti-pill err">异常 ${s.error_rows} 行（自动跳过）</span>`);
       if (s.proxies_to_create) pills.push(`<span class="ti-pill">新建代理 ${s.proxies_to_create}</span>`);
       if (s.proxies_to_reuse) pills.push(`<span class="ti-pill">复用代理 ${s.proxies_to_reuse}</span>`);
+      if (s.cookies_rows) pills.push(`<span class="ti-pill ok">含 Cookie ${s.cookies_rows} 行</span>`);
       if (s.groups_to_create) pills.push(`<span class="ti-pill">自动建组 ${s.groups_to_create}</span>`);
       $("tiSummaryBar").innerHTML = pills.join("");
     }
@@ -287,7 +293,7 @@
     _showError("tiStep2Error", "");
     const pasted = ($("tiPasteArea")?.value || "").trim();
     if (!tiState.file && !pasted) {
-      _showError("tiStep1Error", "请先选择 .xlsx / .csv 文件，或在下方粘贴表格内容。");
+      _showError("tiStep1Error", "请先选择 .xlsx / .csv / .json 文件，或在下方粘贴表格 / JSON 内容。");
       return;
     }
     tiState.busy = true;

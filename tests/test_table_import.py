@@ -305,3 +305,147 @@ def test_table_import_ui_markup_rendered(api):
     for src in re.findall(r'<script\s+src="(/js/[^"]+\.js)"', html):
         resp = api.get(src)
         assert resp.status_code == 200, f"Referenced script {src} returned {resp.status_code}"
+
+
+def test_bitbrowser_and_adspower_json_and_base64_cookie_migration(api):
+    import base64
+
+    # 1. BitBrowser JSON export envelope with browserFingerPrint, noproxy, and Chrome 130+ cookies (sameSite: null, partitionKey: {})
+    bit_cookies = [
+        {
+            "name": "auth_token",
+            "value": "tok_bit_01",
+            "domain": ".x.com",
+            "path": "/",
+            "secure": True,
+            "httpOnly": True,
+            "sameSite": None,
+            "partitionKey": None,
+            "expirationDate": 1999999999,
+        }
+    ]
+    bit_payload = {
+        "success": True,
+        "data": {
+            "list": [
+                {
+                    "name": "Bit-US-01",
+                    "groupName": "比特迁移组",
+                    "proxyMethod": 2,
+                    "proxyType": "socks5",
+                    "host": "45.67.89.10",
+                    "port": 10808,
+                    "proxyUserName": "bitu",
+                    "proxyPassword": "BitSecretProxyPassword!",
+                    "userName": "bit_acct@example.com",
+                    "password": "BitSecretAccountPassword!",
+                    "faSecretKey": "JBSWY3DPEHPK3PXP",
+                    "remark": "主力美区号",
+                    "url": "https://x.com/home",
+                    "cookie": bit_cookies,
+                    "browserFingerPrint": {
+                        "ostype": "Win32",
+                        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+                    },
+                },
+                {
+                    "name": "Bit-Direct-02",
+                    "groupName": "比特迁移组",
+                    "proxyMethod": 2,
+                    "proxyType": "noproxy",
+                    "host": "",
+                    "port": 0,
+                    "remark": "直连窗口",
+                    "browserFingerPrint": {"ostype": "MacIntel"},
+                },
+            ]
+        },
+    }
+    bit_bytes = json.dumps(bit_payload, ensure_ascii=False).encode("utf-8")
+
+    prev = api.post(
+        "/api/v1/import/table/preview",
+        files={"file": ("bitbrowser-export.json", bit_bytes, "application/json")},
+    ).raise_for_status()
+    assert "BitSecretProxyPassword!" not in prev.text
+    assert "BitSecretAccountPassword!" not in prev.text
+    prev_data = prev.json()["data"]
+    assert prev_data["detected_source"]["id"] == "bitbrowser"
+    assert prev_data["summary"]["total_rows"] == 2
+    assert prev_data["summary"]["valid_rows"] == 2
+    assert prev_data["summary"]["error_rows"] == 0
+    assert prev_data["summary"]["cookies_rows"] == 1
+    assert prev_data["summary"]["proxies_to_create"] == 1
+    assert prev_data["rows"][0]["cookie_count"] == 1
+    assert prev_data["rows"][0]["os_family"] == "windows"
+    assert prev_data["rows"][1]["proxy_summary"] == ""
+    assert prev_data["rows"][1]["os_family"] == "macos"
+
+    commit_res = api.post(
+        "/api/v1/import/table/commit",
+        files={"file": ("bitbrowser-export.json", bit_bytes, "application/json")},
+    ).raise_for_status().json()["data"]
+    assert commit_res["created"] == 2
+    assert commit_res["cookies_imported"] == 1
+    assert commit_res["proxies_created"] == 1
+
+    # Verify cookies & UA & OS persisted cleanly on disk
+    p1_id = commit_res["created_profiles"][0]["id"]
+    with db.session() as conn:
+        p1 = conn.execute("SELECT * FROM profiles WHERE id=?", (p1_id,)).fetchone()
+    assert "Chrome/135.0.0.0" in p1["chromium_user_agent"]
+    assert p1["chromium_platform"].startswith("windows:")
+    loaded_cookies = cookie_store.read_cookies(Path(p1["user_data_dir"]), engine="chromium")
+    assert any(c["name"] == "auth_token" and c["value"] == "tok_bit_01" for c in loaded_cookies)
+
+    # 2. AdsPower JSON paste with base64-encoded cookie + nested user_proxy_config
+    ads_cookie_b64 = base64.b64encode(
+        json.dumps([{"name": "sessionid", "value": "ads_val_99", "domain": ".tiktok.com", "path": "/"}]).encode("utf-8")
+    ).decode("ascii")
+    ads_payload = {
+        "code": 0,
+        "data": {
+            "list": [
+                {
+                    "acc_id": "k99881",
+                    "name": "Ads-TK-01",
+                    "group_name": "AdsPower迁移组",
+                    "domain_name": "tiktok.com",
+                    "username": "ads_user",
+                    "password": "AdsPassword#1",
+                    "fakey": "JBSWY3DPEHPK3PXP",
+                    "cookie": ads_cookie_b64,
+                    "user_proxy_config": {
+                        "proxy_soft": "other",
+                        "proxy_type": "http",
+                        "proxy_host": "88.77.66.55",
+                        "proxy_port": "8000",
+                        "proxy_user": "adsu",
+                        "proxy_password": "AdsProxyPass!",
+                    },
+                }
+            ]
+        },
+    }
+    ads_prev = api.post(
+        "/api/v1/import/table/preview",
+        json={"pasted_text": json.dumps(ads_payload, ensure_ascii=False)},
+    ).raise_for_status().json()["data"]
+    assert ads_prev["detected_source"]["id"] == "adspower"
+    assert ads_prev["summary"]["valid_rows"] == 1
+    assert ads_prev["summary"]["cookies_rows"] == 1
+    assert ads_prev["rows"][0]["cookie_count"] == 1
+    assert ads_prev["rows"][0]["proxy_summary"] == "http://adsu@88.77.66.55:8000"
+    assert ads_prev["rows"][0]["startup_urls"] == ["https://tiktok.com"]
+
+    ads_commit = api.post(
+        "/api/v1/import/table/commit",
+        json={"pasted_text": json.dumps(ads_payload, ensure_ascii=False)},
+    ).raise_for_status().json()["data"]
+    assert ads_commit["created"] == 1
+    assert ads_commit["cookies_imported"] == 1
+    p_ads_id = ads_commit["created_profiles"][0]["id"]
+    with db.session() as conn:
+        p_ads = conn.execute("SELECT user_data_dir FROM profiles WHERE id=?", (p_ads_id,)).fetchone()
+    ads_loaded = cookie_store.read_cookies(Path(p_ads["user_data_dir"]), engine="chromium")
+    assert any(c["name"] == "sessionid" and c["value"] == "ads_val_99" for c in ads_loaded)

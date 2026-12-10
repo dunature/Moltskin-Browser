@@ -289,7 +289,12 @@ def required_scope_for_request(method: str, path: str) -> str:
     if path.startswith("/api/v1/kernels"):
         return "update"
 
-    # 8. Browser control, social-ops, schedules, scraper, ai-web, ecommerce, proxies, groups
+    # 8. Browser control, BitBrowser compat ops, social-ops, schedules, scraper, ai-web, ecommerce, proxies, groups
+    if path.startswith("/api/v1/compat/bitbrowser/"):
+        if path == "/api/v1/compat/bitbrowser/config":
+            return "admin"
+        return "browser-control"
+
     if path.startswith((
         "/api/v1/profiles",
         "/api/v1/social-ops",

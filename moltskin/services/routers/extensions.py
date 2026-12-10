@@ -79,6 +79,128 @@ def upload_extension(payload: dict[str, Any]):
     return {"data": _serialize_extension(row)}
 
 
+@router.post("/api/v1/extensions/from-store", status_code=201)
+def install_extension_from_store(payload: dict[str, Any]):
+    """通过 Chrome 应用商店链接或 32 位扩展 ID 一键下载并解压安装扩展。"""
+    source = str(payload.get("source") or payload.get("url") or payload.get("store_id") or "").strip()
+    raw_profile_ids = [str(x).strip() for x in (payload.get("profile_ids") or []) if str(x).strip()]
+    replace = bool(payload.get("replace", False))
+
+    try:
+        store_id = extensions.parse_store_extension_id(source)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_STORE_ID", "message": str(exc)}) from exc
+
+    # Check if this Chrome Web Store extension is already installed (dedup by chrome_id)
+    existing_row = None
+    with db.session() as conn:
+        all_rows = conn.execute("SELECT * FROM extensions ORDER BY created_at DESC").fetchall()
+    for candidate in all_rows:
+        if extensions.chrome_id(candidate["id"]) == store_id:
+            existing_row = candidate
+            break
+
+    if existing_row is not None and not replace:
+        ext_id = existing_row["id"]
+        bound_ids: list[str] = []
+        if raw_profile_ids:
+            with db.session() as conn:
+                valid_pids = [
+                    r["id"]
+                    for r in conn.execute(
+                        f"SELECT id FROM profiles WHERE id IN ({','.join('?' for _ in raw_profile_ids)})",
+                        raw_profile_ids,
+                    ).fetchall()
+                ]
+                for pid in valid_pids:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO profile_extensions(profile_id, ext_id) VALUES (?, ?)",
+                        (pid, ext_id),
+                    )
+                bound_ids = [
+                    r["profile_id"]
+                    for r in conn.execute("SELECT profile_id FROM profile_extensions WHERE ext_id=?", (ext_id,)).fetchall()
+                ]
+        with db.session() as conn:
+            row = conn.execute(
+                "SELECT e.*, (SELECT COUNT(*) FROM profile_extensions pe WHERE pe.ext_id = e.id) AS profiles "
+                "FROM extensions e WHERE e.id=?",
+                (ext_id,),
+            ).fetchone()
+            if not bound_ids:
+                bound_ids = [
+                    r["profile_id"]
+                    for r in conn.execute("SELECT profile_id FROM profile_extensions WHERE ext_id=?", (ext_id,)).fetchall()
+                ]
+        return {
+            "data": {
+                **_serialize_extension(row),
+                "profile_ids": bound_ids,
+                "store_id": store_id,
+                "already_installed": True,
+            }
+        }
+
+    try:
+        archive = extensions.download_store_crx(store_id)
+    except ValueError as exc:
+        raise HTTPException(502, detail={"code": "STORE_DOWNLOAD_FAILED", "message": str(exc)}) from exc
+
+    ext_id = existing_row["id"] if existing_row is not None else new_id("ext")
+    filename = f"{store_id}.crx"
+    try:
+        info = extensions.install(ext_id, archive, filename)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "BAD_EXTENSION", "message": str(exc)}) from exc
+
+    ts = db.now()
+    bound_ids: list[str] = []
+    with db.session() as conn:
+        if existing_row is not None:
+            conn.execute(
+                "UPDATE extensions SET name=?, version=?, description=?, filename=?, size=?, enabled=1 WHERE id=?",
+                (info["name"], info["version"], info["description"], filename, extensions.size_of(ext_id), ext_id),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO extensions(id, name, version, description, filename, size, enabled, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+                (ext_id, info["name"], info["version"], info["description"], filename, extensions.size_of(ext_id), ts),
+            )
+        if raw_profile_ids:
+            valid_pids = [
+                r["id"]
+                for r in conn.execute(
+                    f"SELECT id FROM profiles WHERE id IN ({','.join('?' for _ in raw_profile_ids)})",
+                    raw_profile_ids,
+                ).fetchall()
+            ]
+            for pid in valid_pids:
+                conn.execute(
+                    "INSERT OR IGNORE INTO profile_extensions(profile_id, ext_id) VALUES (?, ?)",
+                    (pid, ext_id),
+                )
+        row = conn.execute(
+            "SELECT e.*, (SELECT COUNT(*) FROM profile_extensions pe WHERE pe.ext_id = e.id) AS profiles "
+            "FROM extensions e WHERE e.id=?",
+            (ext_id,),
+        ).fetchone()
+        bound_ids = [
+            r["profile_id"]
+            for r in conn.execute("SELECT profile_id FROM profile_extensions WHERE ext_id=?", (ext_id,)).fetchall()
+        ]
+
+    db.log("extension.install_store", ext_id, {"name": info["name"], "store_id": store_id})
+    return {
+        "data": {
+            **_serialize_extension(row),
+            "profile_ids": bound_ids,
+            "store_id": store_id,
+            "already_installed": False,
+        }
+    }
+
+
 @router.patch("/api/v1/extensions/{ext_id}")
 def update_extension(ext_id: str, payload: dict[str, Any]):
     if "enabled" in payload:

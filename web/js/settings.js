@@ -227,6 +227,7 @@ async function loadSettings() {
     loadUpdateStatus();
     loadKernels();
     loadAgentSkills();
+    loadBitbrowserCompatStatus();
   } catch (err) {
     toast(err.message, true);
   }
@@ -739,6 +740,7 @@ function renderExtensions() {
             ${e.version ? `<span class="ext-badge">v${esc(e.version)}</span>` : ""}
             ${e.manifest_version ? `<span class="ext-badge">MV${esc(e.manifest_version)}</span>` : ""}
             <span class="ext-badge">${size}</span>
+            ${e.chrome_id ? `<span class="ext-badge" title="Chrome 扩展 ID: ${esc(e.chrome_id)}">${esc(e.chrome_id.slice(0, 8))}…</span>` : ""}
           </div>
         </div>
         <label class="switch" title="${e.enabled === false ? "已全局停用" : "已启用"}">
@@ -790,9 +792,180 @@ async function uploadExtensionFile(file) {
     toast(err.message, true);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `<svg class="i"><use href="#i-plus"/></svg>上传扩展`;
+    btn.innerHTML = `<svg class="i"><use href="#i-plus"/></svg>上传本地包`;
     $("extFile").value = "";
   }
+}
+
+async function installExtensionFromStore() {
+  const input = $("extStoreInput");
+  const btn = $("extStoreInstallBtn");
+  const source = (input?.value || "").trim();
+  if (!source) {
+    toast("请先粘贴 Chrome 应用商店链接或 32 位扩展 ID", true);
+    input?.focus();
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "下载解压中…";
+  }
+  try {
+    const res = await api("/extensions/from-store", {
+      method: "POST",
+      body: JSON.stringify({ source }),
+    });
+    if (res?.already_installed) {
+      toast(`扩展「${res.name}」已在本地扩展库中`);
+    } else {
+      toast(`已从 Chrome 商店安装：${res?.name || source}`);
+    }
+    if (input) input.value = "";
+    await loadExtensions();
+  } catch (err) {
+    toast(err.message || "从商店安装失败", true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "下载并安装";
+    }
+  }
+}
+
+if ($("extStoreInstallBtn")) {
+  $("extStoreInstallBtn").onclick = installExtensionFromStore;
+}
+if ($("extStoreInput")) {
+  $("extStoreInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      installExtensionFromStore();
+    }
+  });
+}
+if ($("extStoreBar")) {
+  $("extStoreBar").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-ext-store-id]");
+    if (!chip) return;
+    const id = chip.getAttribute("data-ext-store-id") || "";
+    const inp = $("extStoreInput");
+    if (inp && id) {
+      inp.value = id;
+      inp.focus();
+      inp.select();
+    }
+  });
+}
+
+/* ---------------- BitBrowser Local API 兼容模式 ---------------- */
+function _renderBitbrowserCompat(data) {
+  if (!data) return;
+  const enabled = Boolean(data.enabled);
+  const running = Boolean(data.running);
+  const port = Number(data.port || 54345);
+  const origin = window.location.origin || "http://127.0.0.1:8765";
+
+  if ($("bbCompatEnabled")) $("bbCompatEnabled").value = enabled ? "true" : "false";
+  if ($("bbCompatEnabledSwitch")) $("bbCompatEnabledSwitch").setAttribute("aria-checked", enabled ? "true" : "false");
+  if ($("bbCompatPort")) $("bbCompatPort").value = String(port);
+  if ($("bbCompatAuthUrl")) $("bbCompatAuthUrl").value = `${origin}/api/v1/compat/bitbrowser`;
+  if ($("bbCompatBridgeUrl")) $("bbCompatBridgeUrl").value = `http://127.0.0.1:${port}`;
+
+  const pill = $("bbCompatStatusPill");
+  if (pill) {
+    if (running) {
+      pill.textContent = `监听中 · 127.0.0.1:${port}`;
+      pill.classList.add("ok");
+    } else if (enabled && data.last_error) {
+      pill.textContent = "端口占用 / 启动失败";
+      pill.classList.remove("ok");
+    } else {
+      pill.textContent = "已关闭 · 仅鉴权路由可用";
+      pill.classList.remove("ok");
+    }
+  }
+  if ($("bbCompatMsg") && data.last_error) {
+    $("bbCompatMsg").textContent = data.last_error;
+  }
+}
+
+async function loadBitbrowserCompatStatus() {
+  if (!$("bitbrowserCompatCard")) return;
+  try {
+    const data = await api("/compat/bitbrowser/status");
+    _renderBitbrowserCompat(data);
+  } catch { /* non-fatal */ }
+}
+
+if ($("bbCompatSaveBtn")) {
+  $("bbCompatSaveBtn").onclick = async () => {
+    const btn = $("bbCompatSaveBtn");
+    const enabled = $("bbCompatEnabled")?.value === "true";
+    const port = Number($("bbCompatPort")?.value || 54345);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      return toast("兼容端口必须是 1024-65535 之间的整数", true);
+    }
+    btn.disabled = true;
+    btn.textContent = "保存中…";
+    try {
+      const data = await api("/compat/bitbrowser/config", {
+        method: "PUT",
+        body: JSON.stringify({ enabled, port }),
+      });
+      _renderBitbrowserCompat(data);
+      toast(data?.running
+        ? `已开启 BitBrowser 兼容端口：http://127.0.0.1:${data.port}`
+        : "已关闭本地 54345 兼容端口（鉴权兼容路由仍可用）");
+    } catch (err) {
+      toast(err.message || "保存 BitBrowser 兼容配置失败", true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "保存兼容配置";
+    }
+  };
+}
+
+if ($("bbCompatCopyAuthBtn")) {
+  $("bbCompatCopyAuthBtn").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("bbCompatAuthUrl")?.value || "");
+      toast("已复制鉴权兼容接口地址");
+    } catch { toast("复制失败", true); }
+  };
+}
+if ($("bbCompatCopyBridgeBtn")) {
+  $("bbCompatCopyBridgeBtn").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("bbCompatBridgeUrl")?.value || "");
+      toast("已复制 BitBrowser 兼容端口地址");
+    } catch { toast("复制失败", true); }
+  };
+}
+if ($("bbCompatCopyPyBtn")) {
+  $("bbCompatCopyPyBtn").onclick = async () => {
+    const base = $("bbCompatEnabled")?.value === "true"
+      ? ($("bbCompatBridgeUrl")?.value || "http://127.0.0.1:54345")
+      : ($("bbCompatAuthUrl")?.value || "http://127.0.0.1:8765/api/v1/compat/bitbrowser");
+    const needsAuth = base.includes("/api/v1/compat/bitbrowser");
+    const snippet = [
+      "import requests",
+      "from playwright.sync_api import sync_playwright",
+      "",
+      `BASE = "${base}"`,
+      needsAuth ? 'HEADERS = {"Authorization": "Bearer <YOUR_MOLTSKIN_TOKEN>"}' : "HEADERS = {}",
+      'res = requests.post(f"{BASE}/browser/open", json={"id": "<PROFILE_ID_OR_NAME>"}, headers=HEADERS).json()',
+      'assert res["success"], res',
+      'ws = res["data"]["ws"]',
+      "with sync_playwright() as p:",
+      "    browser = p.chromium.connect_over_cdp(ws)",
+      "    page = browser.contexts[0].pages[0]",
+      '    page.goto("https://example.com")',
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(snippet);
+      toast("已复制 Playwright 接入示例代码");
+    } catch { toast("复制失败", true); }
+  };
 }
 
 $("uploadExtBtn").onclick = () => $("extFile").click();

@@ -14,18 +14,42 @@ import json
 import re
 import shutil
 import struct
+from urllib.parse import urljoin, urlparse
 import zipfile
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+import httpx
 
 from . import config
 
 MAX_SIZE = 40 * 1024 * 1024
 MAX_EXTRACTED_SIZE = 200 * 1024 * 1024
 MAX_MEMBERS = 20_000
+
+_STORE_ID_RE = re.compile(r"^[a-p]{32}$")
+_STORE_URL_ID_RE = re.compile(
+    r"(?:/detail/(?:[^/?#]+/)?|[?&]id=|/webstore/detail/(?:[^/?#]+/)?)([a-p]{32})(?:[/?#&]|$)",
+    re.I,
+)
+_ALLOWED_STORE_PAGE_HOSTS = frozenset({
+    "chromewebstore.google.com",
+    "chrome.google.com",
+    "clients2.google.com",
+})
+_ALLOWED_CRX_EXACT_HOSTS = frozenset({
+    "clients2.google.com",
+    "dl.google.com",
+})
+_ALLOWED_CRX_HOST_SUFFIXES = (
+    ".googleusercontent.com",
+    ".gvt1.com",
+    ".clients.google.com",
+)
+_DEFAULT_CRX_PROD_VERSION = "159.0.8154.59"
+_MAX_CRX_REDIRECTS = 5
 
 _P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 _MSG_RE = re.compile(r"^__MSG_([A-Za-z0-9_@]+)__$")
@@ -404,6 +428,122 @@ def size_of(ext_id: str) -> int:
     if not base.exists():
         return 0
     return sum(f.stat().st_size for f in base.rglob("*") if f.is_file())
+
+
+def parse_store_extension_id(source: str) -> str:
+    """Extract and validate a 32-char Chrome Web Store extension ID from a URL or bare ID."""
+    raw = str(source or "").strip()
+    if not raw:
+        raise ValueError("请输入 Chrome 应用商店链接或 32 位扩展 ID")
+    lower = raw.lower()
+    if _STORE_ID_RE.fullmatch(lower):
+        return lower
+    parsed = urlparse(raw)
+    if parsed.scheme in ("http", "https"):
+        host = (parsed.hostname or "").lower()
+        if host not in _ALLOWED_STORE_PAGE_HOSTS:
+            raise ValueError("仅支持 chromewebstore.google.com 或 chrome.google.com 的商店链接，或直接粘贴 32 位扩展 ID")
+        match = _STORE_URL_ID_RE.search(raw)
+        if match:
+            return match.group(1).lower()
+    raise ValueError("无法识别 Chrome 扩展 ID（应为 32 位 a-p 字母，或标准 Chrome 应用商店详情页链接）")
+
+
+def _is_allowed_crx_url(url: str) -> bool:
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return False
+    if host in _ALLOWED_CRX_EXACT_HOSTS:
+        return True
+    return any(host.endswith(suffix) for suffix in _ALLOWED_CRX_HOST_SUFFIXES)
+
+
+def _resolve_crx_prod_version(explicit: str | None = None) -> str:
+    if explicit and re.fullmatch(r"\d+(?:\.\d+){1,3}", explicit.strip()):
+        return explicit.strip()
+    try:
+        from chromium import native as chromium_native
+
+        _, default_ver, _ = chromium_native.build_catalog()
+        if default_ver and re.fullmatch(r"\d+(?:\.\d+){1,3}", str(default_ver).strip()):
+            return str(default_ver).strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return _DEFAULT_CRX_PROD_VERSION
+
+
+def download_store_crx(
+    store_id: str,
+    *,
+    prod_version: str | None = None,
+    timeout: float = 35.0,
+    client: httpx.Client | None = None,
+) -> bytes:
+    """Safely download a CRX2/CRX3 package from Google's official update2 endpoint (zero SSRF)."""
+    clean_id = parse_store_extension_id(store_id)
+    pv = _resolve_crx_prod_version(prod_version)
+    url = (
+        "https://clients2.google.com/service/update2/crx"
+        f"?response=redirect&prodversion={pv}&acceptformat=crx2,crx3"
+        f"&x=id%3D{clean_id}%26uc"
+    )
+
+    own_client = client is None
+    http = client or httpx.Client(
+        timeout=httpx.Timeout(timeout, connect=12.0),
+        follow_redirects=False,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                f"AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{pv} Safari/537.36"
+            ),
+            "Accept": "application/x-chrome-extension,*/*",
+        },
+    )
+    try:
+        current_url = url
+        for _ in range(_MAX_CRX_REDIRECTS + 1):
+            if not _is_allowed_crx_url(current_url):
+                raise ValueError("扩展下载地址不在允许的 Google CDN 白名单内，已拦截")
+            try:
+                with http.stream("GET", current_url) as resp:
+                    if resp.status_code in (301, 302, 303, 307, 308):
+                        loc = resp.headers.get("location", "").strip()
+                        if not loc:
+                            raise ValueError("扩展下载重定向缺少目标地址")
+                        current_url = urljoin(current_url, loc)
+                        continue
+                    if resp.status_code == 204:
+                        raise ValueError("Chrome 应用商店未提供该扩展的 CRX 安装包（可能已下架、仅限企业或扩展 ID 不存在）")
+                    if resp.status_code >= 400:
+                        raise ValueError(f"从 Chrome 应用商店下载失败（HTTP {resp.status_code}），请确认扩展 ID 与网络连通性")
+
+                    content_len = resp.headers.get("content-length")
+                    if content_len and content_len.isdigit() and int(content_len) > MAX_SIZE:
+                        raise ValueError("扩展文件超过 40MB 上限")
+
+                    chunks = bytearray()
+                    for chunk in resp.iter_bytes(65536):
+                        chunks.extend(chunk)
+                        if len(chunks) > MAX_SIZE:
+                            raise ValueError("扩展文件超过 40MB 上限")
+                    data = bytes(chunks)
+                    if not data:
+                        raise ValueError("下载到的扩展安装包为空，请稍后重试")
+                    if not (data.startswith(b"Cr24") or data.startswith(b"PK\x03\x04")):
+                        raise ValueError("返回内容不是有效的 CRX/ZIP 扩展包（可能被网络代理拦截或扩展不可公开下载）")
+                    return data
+            except httpx.TimeoutException as exc:
+                raise ValueError("连接 Chrome 应用商店超时，请检查本机网络或代理设置后重试") from exc
+            except httpx.HTTPError as exc:
+                raise ValueError(f"连接 Chrome 应用商店失败：{exc}") from exc
+        raise ValueError("扩展下载重定向次数过多")
+    finally:
+        if own_client:
+            http.close()
 
 
 def cleanup_orphans(valid_ids: set[str]) -> None:

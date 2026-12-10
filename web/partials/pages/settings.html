@@ -698,6 +698,57 @@
               </div>
             </div>
           </div>
+
+          <div class="panel" style="grid-column: 1 / -1" id="bitbrowserCompatCard">
+            <div class="panel-head st-panel-head" style="flex-wrap:wrap;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span>BitBrowser Local API 兼容模式</span>
+                <span class="st-panel-sub">兼容比特浏览器 Python / Playwright / Selenium / 影刀 RPA 现有脚本</span>
+              </div>
+              <span class="agent-pill" id="bbCompatStatusPill" style="font-weight:500;white-space:nowrap">仅鉴权路由可用</span>
+            </div>
+            <div class="panel-body">
+              <div class="ts-wrap">
+                <div class="st-row" style="padding-top:0">
+                  <div class="st-row-info">
+                    <span class="st-row-label">启用经典 54345 免改脚本兼容端口（默认关闭）</span>
+                    <span class="st-row-desc">仅绑定本机 127.0.0.1 且拦截跨站网页 Origin / Sec-Fetch-Site；开启后，写死 <code>http://127.0.0.1:54345/browser/open</code> 的比特浏览器脚本无需改动即可直接拉起 Moltskin 窗口</span>
+                  </div>
+                  <select class="st-sr-select" id="bbCompatEnabled" tabindex="-1"><option value="false">关闭</option><option value="true">开启</option></select>
+                  <button type="button" class="st-switch" id="bbCompatEnabledSwitch" role="switch" aria-checked="false" data-bind-select="bbCompatEnabled" aria-label="启用经典 54345 兼容端口"></button>
+                </div>
+
+                <div class="ai-cfg-box">
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="bbCompatPort">本地兼容端口（127.0.0.1）</label>
+                    <input class="input mono" id="bbCompatPort" type="number" min="1024" max="65535" value="54345" dir="ltr">
+                  </div>
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="bbCompatAuthUrl">鉴权兼容接口（推荐 · 始终可用）</label>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <input class="input mono" id="bbCompatAuthUrl" readonly dir="ltr" value="http://127.0.0.1:8765/api/v1/compat/bitbrowser" style="font-size:12px;flex:1;min-width:0">
+                      <button class="btn small" type="button" id="bbCompatCopyAuthBtn">复制</button>
+                    </div>
+                  </div>
+                  <div class="ai-cfg-field full">
+                    <label class="ai-cfg-label" for="bbCompatBridgeUrl">经典 BitBrowser 兼容地址（需开启上方开关）</label>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <input class="input mono" id="bbCompatBridgeUrl" readonly dir="ltr" value="http://127.0.0.1:54345" style="font-size:12px;flex:1;min-width:0">
+                      <button class="btn small" type="button" id="bbCompatCopyBridgeBtn">复制</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ai-cfg-foot">
+                  <span class="hint" id="bbCompatMsg" role="status" style="flex:1 1 240px">支持 /browser/open、/browser/close、/browser/list、/browser/detail、/browser/update、/browser/delete、/browser/pids、/windowbounds 与 /health</span>
+                  <div class="ai-cfg-foot-btns">
+                    <button class="btn small" type="button" id="bbCompatCopyPyBtn">复制 Playwright 接入示例</button>
+                    <button class="btn small primary" type="button" id="bbCompatSaveBtn">保存兼容配置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

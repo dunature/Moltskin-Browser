@@ -66,71 +66,91 @@ FIELD_SPECS: tuple[dict[str, Any], ...] = (
     {"key": "tags", "label": "标签", "group": "basic", "secret": False},
     {"key": "remark", "label": "备注", "group": "basic", "secret": False},
     {"key": "cookies", "label": "Cookie", "group": "account", "secret": True},
+    {"key": "os_family", "label": "操作系统（指纹）", "group": "basic", "secret": False},
+    {"key": "user_agent", "label": "自定义 User-Agent", "group": "basic", "secret": False},
 )
 
 FIELD_KEYS = frozenset(spec["key"] for spec in FIELD_SPECS)
 
 _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "name": (
-        "窗口名称", "窗口名", "环境名称", "环境名", "名称", "店铺名称", "店铺名",
+        "窗口名称", "窗口名", "窗口编号", "环境名称", "环境名", "环境编号", "浏览器名称", "浏览器名",
+        "名称", "店铺名称", "店铺名",
         "name", "profile", "profilename", "window", "windowname", "accountname", "title",
+        "envname", "browsername", "accname", "shopname",
     ),
     "social_platform": (
-        "平台", "社媒平台", "所属平台", "站点", "渠道",
-        "platform", "socialplatform", "site", "channel",
+        "平台", "账号平台", "打开平台", "社媒平台", "所属平台", "站点", "渠道",
+        "platform", "platformname", "accountplatform", "socialplatform", "site", "channel",
     ),
     "account_username": (
-        "账号", "账户", "账号邮箱", "账号/邮箱", "用户名", "邮箱", "登录账号", "登录名",
+        "账号", "账户", "账号邮箱", "账号/邮箱", "平台账号", "用户名", "邮箱", "登录账号", "登录名", "登录用户名",
         "account", "username", "user", "email", "mail", "login", "accountusername",
+        "platformusername", "accountuser", "accusername",
     ),
     "account_password": (
-        "密码", "账号密码", "登录密码", "账户密码",
-        "password", "pass", "pwd", "accountpassword",
+        "密码", "账号密码", "登录密码", "账户密码", "平台密码",
+        "password", "pass", "pwd", "accountpassword", "platformpassword",
     ),
     "totp_secret": (
-        "2fa", "totp", "2fa密钥", "2fa/totp", "2fa/totp密钥", "totp密钥", "二步验证",
-        "谷歌验证", "谷歌验证码", "动态码密钥", "验证码密钥", "密钥", "secret", "otp", "totpsecret",
+        "2fa", "totp", "2fa密钥", "2fa/totp", "2fa/totp密钥", "totp密钥", "二步验证", "二步验证密钥",
+        "谷歌验证", "谷歌验证码", "谷歌验证密钥", "动态码密钥", "验证码密钥", "密钥",
+        "secret", "otp", "totpsecret", "fasecretkey", "fakey", "twofa", "2fasecret", "googleauth",
     ),
     "sms_phone": (
         "手机号", "绑定手机号", "电话", "手机", "sms", "phone", "smsphone", "mobile",
     ),
     "proxy": (
-        "代理", "代理ip", "代理地址", "代理信息", "代理串", "代理ip整串", "ip", "代理服务器",
-        "proxy", "proxyurl", "proxystring", "proxyinfo",
+        "代理", "代理ip", "代理地址", "代理信息", "代理串", "代理ip整串", "代理配置", "代理ip端口", "ip", "代理服务器",
+        "proxy", "proxyurl", "proxystring", "proxyinfo", "proxyconfig", "proxyaddress",
     ),
     "proxy_protocol": (
-        "代理协议", "代理类型", "协议", "protocol", "proxyprotocol", "proxytype",
+        "代理协议", "代理类型", "代理方式", "代理软件", "协议类型", "协议",
+        "protocol", "proxyprotocol", "proxytype", "proxysoft",
     ),
     "proxy_host": (
-        "代理主机", "主机", "代理ip地址", "ip地址", "服务器", "proxyhost", "host", "server", "iphost",
+        "代理主机", "主机", "代理ip地址", "代理ip域名", "代理服务器地址", "ip地址", "服务器",
+        "proxyhost", "host", "server", "iphost", "proxyip", "ipaddress",
     ),
     "proxy_port": (
         "代理端口", "端口", "proxyport", "port",
     ),
     "proxy_username": (
-        "代理账号", "代理用户名", "代理账户", "proxyuser", "proxyusername",
+        "代理账号", "代理用户名", "代理账户", "proxyuser", "proxyusername", "proxyaccount",
     ),
     "proxy_password": (
         "代理密码", "proxypass", "proxypassword",
     ),
     "group_name": (
-        "分组", "所属分组", "组名", "团队分组", "文件夹", "group", "groupname", "folder",
+        "分组", "所属分组", "分组名称", "分组名", "窗口分组", "环境分组", "组名", "团队分组", "文件夹",
+        "group", "groupname", "folder",
     ),
     "modules": (
         "所属模块", "模块", "业务模块", "工作台", "module", "modules", "workspace",
     ),
     "startup_urls": (
-        "起始页", "起始页网址", "启动页", "启动网址", "网址", "目标网址", "url", "urls",
-        "startupurl", "startupurls", "website", "openurl",
+        "起始页", "起始页网址", "启动页", "启动网址", "打开网址", "指定网址", "指定打开网址",
+        "工作台网址", "平台网址", "网址", "目标网址", "url", "urls",
+        "startupurl", "startupurls", "website", "openurl", "openurls",
+        "workbenchurl", "domainname", "extopenurls", "extraurl", "platformurl",
     ),
     "tags": (
         "标签", "tag", "tags", "label", "labels",
     ),
     "remark": (
-        "备注", "说明", "描述", "remark", "remarks", "note", "notes", "memo", "comment",
+        "备注", "备注信息", "窗口备注", "环境备注", "说明", "描述",
+        "remark", "remarks", "profileremark", "note", "notes", "memo", "comment",
     ),
     "cookies": (
-        "cookie", "cookies", "cookiejson", "cookiestr",
+        "cookie", "cookies", "cookie信息", "cookie数据", "cookie内容",
+        "cookiejson", "cookiestr", "cookiebase64",
+    ),
+    "os_family": (
+        "操作系统", "系统", "系统类型", "内核系统", "平台系统",
+        "os", "ostype", "osfamily", "system", "operatingsystem",
+    ),
+    "user_agent": (
+        "useragent", "ua", "浏览器ua", "自定义ua", "chromiumuseragent",
     ),
 }
 
@@ -629,14 +649,238 @@ def generate_template(fmt: str = "xlsx") -> tuple[bytes, str, str]:
 # ---------------------------------------------------------------------------
 
 
-def parse_input_table(
+_DIRECT_PROXY_TOKENS = frozenset({
+    "direct", "none", "null", "noproxy", "no_proxy", "no-proxy",
+    "local", "无", "直连", "不使用代理", "本地直连", "-",
+})
+
+_VENDOR_PROXY_SOFT_TOKENS = frozenset({
+    "other", "custom", "luminati", "brightdata", "oxylabs", "922s5",
+    "ipidea", "ipfoxy", "rola", "kookeey", "smartproxy", "decodo", "ssh",
+})
+
+_SOURCE_LABELS: dict[str, str] = {
+    "bitbrowser": "比特浏览器 (BitBrowser)",
+    "adspower": "AdsPower",
+    "moltskin": "Moltskin 导出",
+    "generic": "通用表格",
+}
+
+
+def _flatten_json_profile_record(rec: dict[str, Any]) -> tuple[dict[str, str], str]:
+    """Flatten a BitBrowser / AdsPower / Moltskin JSON profile dict into flat string columns."""
+    flat: dict[str, str] = {}
+    hint = ""
+
+    def _put(key: str, val: Any, *, overwrite: bool = False) -> None:
+        if val is None:
+            return
+        if not overwrite and key in flat and flat[key]:
+            return
+        if isinstance(val, bool):
+            return
+        if isinstance(val, (int, float)):
+            text = _clean_numeric_str(str(val))
+        elif isinstance(val, str):
+            text = val.strip()
+        elif isinstance(val, list):
+            if not val:
+                return
+            if all(isinstance(x, dict) for x in val):
+                text = json.dumps(val, ensure_ascii=False)
+            else:
+                text = ", ".join(str(x).strip() for x in val if x is not None and str(x).strip())
+        elif isinstance(val, dict):
+            return
+        else:
+            text = str(val).strip()
+        if text:
+            flat[key] = text
+
+    # Detect platform signatures inside raw JSON dict
+    keys_lower = {str(k).lower() for k in rec.keys()}
+    if "browserfingerprint" in keys_lower or "fasecretkey" in keys_lower or "proxymethod" in keys_lower:
+        hint = "bitbrowser"
+    elif "user_proxy_config" in keys_lower or "fingerprint_config" in keys_lower or "fakey" in keys_lower:
+        hint = "adspower"
+    elif "chromium_user_agent" in keys_lower or "startup_urls" in keys_lower:
+        hint = "moltskin"
+
+    # Extract nested sub-objects first so explicit top-level values still take precedence if set
+    bfp = rec.get("browserFingerPrint") or rec.get("browserFingerprint")
+    if isinstance(bfp, dict):
+        hint = hint or "bitbrowser"
+        _put("os", bfp.get("ostype") or bfp.get("os"))
+        _put("userAgent", bfp.get("userAgent"))
+        if isinstance(bfp.get("openTabs"), list):
+            _put("open_urls", bfp.get("openTabs"))
+
+    upc = rec.get("user_proxy_config")
+    if isinstance(upc, dict):
+        hint = hint or "adspower"
+        p_type = upc.get("proxy_type") or upc.get("proxy_soft")
+        _put("proxy_protocol", p_type)
+        _put("proxy_host", upc.get("proxy_host"))
+        _put("proxy_port", upc.get("proxy_port"))
+        _put("proxy_username", upc.get("proxy_user"))
+        _put("proxy_password", upc.get("proxy_password"))
+
+    fpc = rec.get("fingerprint_config")
+    if isinstance(fpc, dict):
+        hint = hint or "adspower"
+        _put("userAgent", fpc.get("ua") or fpc.get("user_agent"))
+        _put("os", fpc.get("os"))
+
+    nested_proxy = rec.get("proxy")
+    if isinstance(nested_proxy, dict):
+        _put("proxy_protocol", nested_proxy.get("protocol") or nested_proxy.get("proxy_type"))
+        _put("proxy_host", nested_proxy.get("host") or nested_proxy.get("proxy_host"))
+        _put("proxy_port", nested_proxy.get("port") or nested_proxy.get("proxy_port"))
+        _put("proxy_username", nested_proxy.get("username") or nested_proxy.get("proxy_user"))
+        _put("proxy_password", nested_proxy.get("password") or nested_proxy.get("proxy_password"))
+
+    # Copy scalar/list top-level fields
+    skip_nested_keys = {"browserfingerprint", "user_proxy_config", "fingerprint_config"}
+    for raw_k, raw_v in rec.items():
+        k = str(raw_k).strip()
+        kl = k.lower()
+        if not k or kl in skip_nested_keys:
+            continue
+        if kl == "proxy" and isinstance(raw_v, dict):
+            continue
+        if kl in ("cookie", "cookies"):
+            if isinstance(raw_v, (list, dict)):
+                _put("cookies", json.dumps(raw_v, ensure_ascii=False), overwrite=True)
+            else:
+                _put("cookies", raw_v, overwrite=True)
+            continue
+        if kl in ("extraurl", "open_urls", "openurls", "startup_urls", "startupurls", "url", "domain_name"):
+            if isinstance(raw_v, list):
+                _put("open_urls", raw_v, overwrite=True)
+            elif raw_v:
+                prev = flat.get("open_urls", "")
+                val_s = str(raw_v).strip()
+                flat["open_urls"] = f"{prev}, {val_s}" if (prev and val_s not in prev) else val_s
+            continue
+        if kl == "proxytype" and raw_v:
+            _put("proxy_protocol", raw_v, overwrite=True)
+            continue
+        if kl == "proxy_soft" and raw_v:
+            _put("proxy_protocol", raw_v, overwrite=False)
+            continue
+        _put(k, raw_v, overwrite=True)
+
+    return flat, hint
+
+
+def parse_json_table(text: str) -> tuple[list[str], list[list[str]], str]:
+    """Parse BitBrowser / AdsPower / Moltskin / generic JSON profile exports into (headers, rows, source_hint)."""
+    try:
+        payload = json.loads(text.lstrip("\ufeff"))
+    except (ValueError, RecursionError) as exc:
+        raise TableImportError(f"JSON 文件格式无效：{exc}") from exc
+
+    source_hint = ""
+    records: list[Any] | None = None
+    if isinstance(payload, list):
+        records = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("profiles"), list):
+            records = payload["profiles"]
+            source_hint = "moltskin"
+        elif isinstance(payload.get("list"), list):
+            records = payload["list"]
+        elif isinstance(payload.get("data"), list):
+            records = payload["data"]
+        elif isinstance(payload.get("data"), dict):
+            data_obj = payload["data"]
+            if isinstance(data_obj.get("list"), list):
+                records = data_obj["list"]
+                if "success" in payload:
+                    source_hint = "bitbrowser"
+                elif "code" in payload:
+                    source_hint = "adspower"
+            elif isinstance(data_obj.get("profiles"), list):
+                records = data_obj["profiles"]
+                source_hint = "moltskin"
+        elif any(k in payload for k in ("name", "proxyType", "user_proxy_config", "browserFingerPrint", "cookie")):
+            records = [payload]
+
+    if not isinstance(records, list):
+        raise TableImportError("JSON 内容中未找到窗口列表（支持数组 [...]、BitBrowser/AdsPower 导出 JSON 或 Moltskin JSON）")
+
+    dict_records = [r for r in records if isinstance(r, dict)]
+    if not dict_records:
+        raise TableImportError("JSON 窗口列表为空，没有可导入的记录")
+    if len(dict_records) > MAX_ROWS:
+        raise TableImportError(f"单次最多导入 {MAX_ROWS} 行，当前 JSON 共 {len(dict_records)} 条，请分批导入")
+
+    flat_rows: list[dict[str, str]] = []
+    headers: list[str] = []
+    seen_headers: set[str] = set()
+    for rec in dict_records:
+        flat, rec_hint = _flatten_json_profile_record(rec)
+        if rec_hint and not source_hint:
+            source_hint = rec_hint
+        flat_rows.append(flat)
+        for col in flat.keys():
+            if col not in seen_headers and len(headers) < MAX_COLS:
+                seen_headers.add(col)
+                headers.append(col)
+
+    if not headers:
+        raise TableImportError("JSON 记录中未提取到可导入的字段")
+
+    rows = [[flat.get(h, "") for h in headers] for flat in flat_rows]
+    return headers, rows, source_hint
+
+
+def detect_import_source(headers: list[str], source_hint: str = "") -> dict[str, str]:
+    """Identify whether the imported table matches BitBrowser, AdsPower, Moltskin, or generic schema."""
+    if source_hint in _SOURCE_LABELS:
+        return {"id": source_hint, "label": _SOURCE_LABELS[source_hint]}
+    norm_set = {_normalize_header_token(h) for h in headers if h}
+
+    bit_markers = {
+        "fasecretkey", "proxymethod", "proxyusername", "proxypassword",
+        "browserfingerprint", "ostype", "workbenchurl", "extopenurls",
+        "窗口编号", "代理方式", "备注信息",
+    }
+    ads_markers = {
+        "proxysoft", "fakey", "domainname", "accid", "serialnumber",
+        "userproxyconfig", "fingerprintconfig", "openurls",
+        "代理软件", "账号平台", "打开网址",
+    }
+    moltskin_markers = {"所属模块", "起始页网址", "chromiumuseragent", "2fatotp密钥"}
+
+    bit_score = len(norm_set & bit_markers)
+    ads_score = len(norm_set & ads_markers)
+    ms_score = len(norm_set & moltskin_markers)
+
+    # Extra combo signals for BitBrowser / AdsPower CSV/XLSX exports
+    if "proxytype" in norm_set and ("host" in norm_set or "proxyhost" in norm_set):
+        bit_score += 1
+    if "proxytype" in norm_set and "proxyuser" in norm_set:
+        ads_score += 1
+
+    if bit_score >= 2 and bit_score >= ads_score:
+        return {"id": "bitbrowser", "label": _SOURCE_LABELS["bitbrowser"]}
+    if ads_score >= 2 and ads_score > bit_score:
+        return {"id": "adspower", "label": _SOURCE_LABELS["adspower"]}
+    if ms_score >= 2:
+        return {"id": "moltskin", "label": _SOURCE_LABELS["moltskin"]}
+    return {"id": "generic", "label": _SOURCE_LABELS["generic"]}
+
+
+def _parse_input_table_with_source(
     *,
     filename: str = "",
     file_bytes: bytes | None = None,
     pasted_text: str = "",
-) -> tuple[list[str], list[list[str]], bool]:
-    """Return (headers, data_rows, had_header_row)."""
+) -> tuple[list[str], list[list[str]], bool, str]:
+    """Return (headers, data_rows, had_header_row, source_hint)."""
     raw_rows: list[list[str]]
+    source_hint = ""
     if file_bytes is not None and len(file_bytes) > 0:
         ext = Path(filename or "").suffix.lower()
         is_zip_magic = file_bytes[:4] == b"PK\x03\x04"
@@ -645,11 +889,20 @@ def parse_input_table(
         elif ext == ".xls":
             raise TableImportError("暂不支持旧版二进制 .xls，请在 Excel / WPS 中另存为 .xlsx 或 .csv 后上传")
         else:
-            raw_rows = parse_delimited_text(decode_text_bytes(file_bytes))
+            decoded = decode_text_bytes(file_bytes)
+            stripped = decoded.lstrip("\ufeff").lstrip()
+            if ext == ".json" or stripped.startswith(("[", "{")):
+                headers, data_rows, source_hint = parse_json_table(decoded)
+                return headers, data_rows, True, source_hint
+            raw_rows = parse_delimited_text(decoded)
     elif (pasted_text or "").strip():
+        stripped = pasted_text.lstrip("\ufeff").lstrip()
+        if stripped.startswith(("[", "{")):
+            headers, data_rows, source_hint = parse_json_table(pasted_text)
+            return headers, data_rows, True, source_hint
         raw_rows = parse_delimited_text(pasted_text)
     else:
-        raise TableImportError("请上传 .xlsx / .csv 文件，或直接从 Excel / WPS 粘贴表格内容")
+        raise TableImportError("请上传 .xlsx / .csv / .json 文件，或直接从 Excel / WPS / 比特浏览器粘贴内容")
 
     if not raw_rows:
         raise TableImportError("表格中没有可导入的数据行")
@@ -680,6 +933,21 @@ def parse_input_table(
     if len(data_rows) > MAX_ROWS:
         raise TableImportError(f"单次最多导入 {MAX_ROWS} 行，当前表格共 {len(data_rows)} 行，请分批导入")
 
+    return headers, data_rows, had_header, source_hint
+
+
+def parse_input_table(
+    *,
+    filename: str = "",
+    file_bytes: bytes | None = None,
+    pasted_text: str = "",
+) -> tuple[list[str], list[list[str]], bool]:
+    """Return (headers, data_rows, had_header_row)."""
+    headers, data_rows, had_header, _ = _parse_input_table_with_source(
+        filename=filename,
+        file_bytes=file_bytes,
+        pasted_text=pasted_text,
+    )
     return headers, data_rows, had_header
 
 
@@ -689,6 +957,25 @@ def _build_alias_lookup() -> dict[str, str]:
         for alias in aliases:
             lookup[_normalize_header_token(alias)] = field_key
     return lookup
+
+
+_IGNORE_FUZZY_HEADERS = frozenset({
+    "id", "seq", "accid", "userid", "groupid", "proxyid", "proxymethod",
+    "proxystatus", "proxycountry", "proxyregion", "proxycheck", "proxyremark",
+    "serialnumber", "createdtime", "updatedtime", "createdat", "updatedat",
+    "osversion", "coreversion", "language", "languages", "ipcheckservice",
+    "dynamicipurl", "isipcheck", "workbench", "browserid",
+})
+
+
+def _fuzzy_alias_matches(alias_tok: str, header_tok: str) -> bool:
+    if not alias_tok or alias_tok not in header_tok:
+        return False
+    # Require >= 4 chars for pure-ASCII tokens so short words like "os"/"ua"/"ip"/"url"
+    # don't match inside unrelated English columns (e.g. "language", "proxyMethod", "host").
+    if alias_tok.isascii():
+        return len(alias_tok) >= 4
+    return len(alias_tok) >= 2
 
 
 def guess_column_mapping(headers: list[str], data_rows: list[list[str]], had_header: bool) -> dict[str, int | None]:
@@ -712,12 +999,14 @@ def guess_column_mapping(headers: list[str], data_rows: list[list[str]], had_hea
             if idx in used_cols:
                 continue
             tok = _normalize_header_token(h)
-            if not tok:
+            if not tok or tok in _IGNORE_FUZZY_HEADERS:
                 continue
             for fkey, aliases in _HEADER_ALIASES.items():
                 if mapping[fkey] is not None:
                     continue
-                if any(len(_normalize_header_token(a)) >= 2 and _normalize_header_token(a) in tok for a in aliases):
+                if fkey == "proxy" and mapping["proxy_host"] is not None:
+                    continue
+                if any(_fuzzy_alias_matches(_normalize_header_token(a), tok) for a in aliases):
                     mapping[fkey] = idx
                     used_cols.add(idx)
                     break
@@ -800,8 +1089,8 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
     password = ""
 
     if single:
-        # Handle explicit `direct` / `无` / `直连` gracefully
-        if single.lower() in ("direct", "none", "null", "无", "直连", "不使用代理", "-"):
+        # Handle explicit `direct` / `noproxy` / `无` / `直连` gracefully
+        if single.lower() in _DIRECT_PROXY_TOKENS:
             return None, None
         try:
             parsed = proxy_parser.parse_proxy_text(single)
@@ -816,6 +1105,14 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
         username = str(parsed.get("username") or "").strip()
         password = str(parsed.get("password") or "").strip()
     else:
+        norm_p_proto = (p_proto or "").strip().lower()
+        norm_p_host = (p_host or "").strip().lower()
+        if norm_p_proto in _DIRECT_PROXY_TOKENS or norm_p_host in _DIRECT_PROXY_TOKENS:
+            return None, None
+        if not norm_p_host and (p_port in ("", "0")):
+            return None, None
+        if norm_p_proto in _VENDOR_PROXY_SOFT_TOKENS and not norm_p_host:
+            return None, None
         # Split columns (also tolerates proxy_host containing host:port or full URL)
         if p_host and not p_port and ("://" in p_host or ":" in p_host):
             try:
@@ -823,7 +1120,8 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
             except ValueError:
                 parsed = None
             if parsed:
-                proto = (p_proto or str(parsed.get("protocol") or "http")).lower()
+                raw_proto = (p_proto or str(parsed.get("protocol") or "http")).strip().lower()
+                proto = str(parsed.get("protocol") or "http").lower() if raw_proto in _VENDOR_PROXY_SOFT_TOKENS else raw_proto
                 host = str(parsed.get("host") or "").strip()
                 port = int(parsed.get("port") or 0)
                 username = p_user or str(parsed.get("username") or "").strip()
@@ -831,7 +1129,9 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
             else:
                 host = p_host
         else:
-            proto = (p_proto or "http").strip().lower()
+            proto = norm_p_proto or "http"
+            if proto in _VENDOR_PROXY_SOFT_TOKENS:
+                proto = "socks5" if ("s5" in proto or "socks" in proto) else "http"
             host = p_host.strip()
             if p_port:
                 if re.fullmatch(r"\d{1,5}", p_port):
@@ -945,6 +1245,23 @@ def _parse_tags_cell(raw: str) -> list[str]:
     return out[:20]
 
 
+def _normalize_os_family(raw: str) -> str:
+    tok = (raw or "").strip().lower()
+    if not tok:
+        return ""
+    if any(k in tok for k in ("mac", "darwin", "osx", "os x")):
+        return "macos"
+    if any(k in tok for k in ("win", "windows nt")):
+        return "windows"
+    if "android" in tok:
+        return "android"
+    if any(k in tok for k in ("ios", "iphone", "ipad")):
+        return "ios"
+    if any(k in tok for k in ("linux", "ubuntu", "x11")):
+        return "linux"
+    return ""
+
+
 @dataclass
 class ParsedImportRow:
     row_num: int
@@ -963,6 +1280,8 @@ class ParsedImportRow:
     tags: list[str] = field(default_factory=list)
     remark: str = ""
     cookies: list[dict[str, Any]] = field(default_factory=list)
+    os_family: str = ""
+    user_agent: str = ""
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
@@ -1035,12 +1354,20 @@ def _analyze_rows(
         raw_tags = _cell(row, mapping, "tags")
         raw_remark = _cell(row, mapping, "remark")
         raw_cookies = _cell(row, mapping, "cookies")
+        raw_os_family = _cell(row, mapping, "os_family")
+        raw_user_agent = _cell(row, mapping, "user_agent")
 
         plat_canon, extra_plat_tags = _parse_platform_cell(raw_platform)
         item.social_platform = plat_canon
         item.account_username = raw_user[:160]
         item.account_password = raw_pass[:512]
         item.remark = raw_remark
+        item.os_family = _normalize_os_family(raw_os_family)
+        if raw_user_agent:
+            try:
+                item.user_agent = config.validate_chromium_user_agent(raw_user_agent)
+            except ValueError:
+                item.warnings.append("自定义 User-Agent 含非法字符，已忽略并改用自动指纹 UA")
 
         # Name auto-generation when omitted
         if raw_name:
@@ -1147,6 +1474,7 @@ def _analyze_rows(
         "proxies_to_create": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "create"),
         "proxies_to_reuse": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "reuse"),
         "groups_to_create": len(seen_new_groups),
+        "cookies_rows": sum(1 for r in parsed_rows if not r.errors and r.cookies),
         "profile_limit": profile_limit,
         "current_profiles": current_count,
         "remaining_capacity": remaining_capacity,
@@ -1172,11 +1500,12 @@ def preview_table(
     default_modules: list[str] | None = None,
     default_group_id: str | None = None,
 ) -> dict[str, Any]:
-    headers, data_rows, had_header = parse_input_table(
+    headers, data_rows, had_header, source_hint = _parse_input_table_with_source(
         filename=filename,
         file_bytes=file_bytes,
         pasted_text=pasted_text,
     )
+    detected_source = detect_import_source(headers, source_hint)
     auto_mapping = guess_column_mapping(headers, data_rows, had_header)
     mapping = sanitize_mapping(raw_mapping, len(headers), auto_mapping) if raw_mapping is not None else auto_mapping
 
@@ -1226,11 +1555,13 @@ def preview_table(
                 "tags": item.tags,
                 "remark": item.remark,
                 "cookie_count": len(item.cookies),
+                "os_family": item.os_family,
             }
         )
 
     return {
         "had_header": had_header,
+        "detected_source": detected_source,
         "columns": columns,
         "fields": list(FIELD_SPECS),
         "mapping": mapping,
@@ -1264,11 +1595,12 @@ def commit_table(
     randomize_fingerprint: bool = True,
     os_family: str = "auto",
 ) -> dict[str, Any]:
-    headers, data_rows, had_header = parse_input_table(
+    headers, data_rows, had_header, source_hint = _parse_input_table_with_source(
         filename=filename,
         file_bytes=file_bytes,
         pasted_text=pasted_text,
     )
+    detected_source = detect_import_source(headers, source_hint)
     auto_mapping = guess_column_mapping(headers, data_rows, had_header)
     mapping = sanitize_mapping(raw_mapping, len(headers), auto_mapping) if raw_mapping is not None else auto_mapping
 
@@ -1390,8 +1722,9 @@ def commit_table(
                         px_country = p_geo["country"] or ""
                         px_tz = p_geo["timezone"] or ""
                 try:
+                    row_os = item.os_family or os_family or "auto"
                     preset = chromium_presets.generate_chromium_preset(
-                        os_family or "auto",
+                        row_os,
                         proxy_country=px_country,
                         proxy_timezone=px_tz,
                     )
@@ -1455,7 +1788,7 @@ def commit_table(
                         preset.get("chromium_webgl") or "",
                         int(preset.get("chromium_canvas_noise", 1)),
                         int(preset.get("chromium_audio_noise", 1)),
-                        preset.get("chromium_user_agent") or "",
+                        item.user_agent or preset.get("chromium_user_agent") or "",
                     ),
                 )
                 if item.modules:
@@ -1527,6 +1860,7 @@ def commit_table(
         "profile.table_import",
         None,
         {
+            "source": detected_source["id"],
             "created": len(created_profiles),
             "failed": len(failed),
             "skipped": skipped_excluded,
@@ -1539,6 +1873,7 @@ def commit_table(
     )
 
     return {
+        "detected_source": detected_source,
         "created": len(created_profiles),
         "failed_count": len(failed),
         "skipped": skipped_excluded,

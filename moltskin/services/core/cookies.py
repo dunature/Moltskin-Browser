@@ -8,6 +8,8 @@ Cookie 写入 ``Default/Network/Cookies``（v24 明文迁移兼容格式）并�
 from __future__ import annotations
 
 from collections.abc import Iterable
+import base64
+import binascii
 from datetime import datetime, timezone
 from ipaddress import IPv6Address
 import json
@@ -138,13 +140,16 @@ def _normalize(raw: dict[str, Any]) -> dict[str, Any]:
         if session
         else _expiry(fields.get("expires", fields.get("expirationdate", fields.get("expiry", -1))))
     )
-    same_site = str(fields.get("samesite", "unspecified")).lower()
+    raw_same_site = fields.get("samesite")
+    same_site = "unspecified" if raw_same_site is None else str(raw_same_site).strip().lower()
     same_site = {
         "-1": "unspecified",
         "0": "no_restriction",
         "1": "lax",
         "2": "strict",
         "none": "no_restriction",
+        "null": "unspecified",
+        "unset": "unspecified",
         "": "unspecified",
     }.get(same_site, same_site)
     if same_site not in CHROMIUM_SAME_SITE_TO_INT:
@@ -226,8 +231,27 @@ def parse_netscape(text: str) -> list[dict[str, Any]]:
     return cookies
 
 
+def _try_decode_base64_cookies(text: str) -> str | None:
+    """Decode base64-encoded JSON or Netscape cookie exports (common in BitBrowser/AdsPower)."""
+    compact = "".join(text.split())
+    if len(compact) < 16 or len(compact) % 4 not in (0, 2, 3):
+        return None
+    if any(c in compact for c in ("\t", ";", " ")):
+        return None
+    padded = compact + "=" * ((4 - len(compact) % 4) % 4)
+    try:
+        raw = base64.b64decode(padded, validate=True)
+        decoded = raw.decode("utf-8").lstrip("\ufeff")
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return None
+    stripped = decoded.lstrip()
+    if stripped.startswith(("[", "{", "# Netscape", "# HTTP", "#HttpOnly_")) or "\t" in decoded:
+        return decoded
+    return None
+
+
 def parse_payload(payload: Any) -> tuple[list[dict[str, Any]], str]:
-    """Accept native JSON, storage_state, Netscape and Hubstudio per-profile exports."""
+    """Accept native JSON, storage_state, Netscape, base64, BitBrowser/AdsPower and Hubstudio exports."""
     source = "json"
     for _ in range(6):
         if isinstance(payload, list):
@@ -246,6 +270,8 @@ def parse_payload(payload: Any) -> tuple[list[dict[str, Any]], str]:
             if "cookies" in payload:
                 source = "storage_state"
                 payload = payload["cookies"]
+            elif "cookie" in payload:
+                payload = payload["cookie"]
             elif "data" in payload:
                 payload = payload["data"]
             else:
@@ -258,6 +284,10 @@ def parse_payload(payload: Any) -> tuple[list[dict[str, Any]], str]:
                 except (ValueError, RecursionError):
                     raise CookieImportError("Cookie JSON 格式无效") from None
             else:
+                decoded_b64 = _try_decode_base64_cookies(text)
+                if decoded_b64 is not None:
+                    payload = decoded_b64
+                    continue
                 return [_normalize(row) for row in parse_netscape(text)], "netscape"
         else:
             break
