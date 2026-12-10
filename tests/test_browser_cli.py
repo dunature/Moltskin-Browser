@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import base64
+from contextlib import nullcontext
+from concurrent.futures import ThreadPoolExecutor
 import io
+import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +16,7 @@ import pytest
 from moltskin.browser_cli import (
     BrowserCLIError,
     MoltskinBrowserSession,
+    _RefCacheStore,
     detect_agent_skills,
     execute_steps,
     format_api_help,
@@ -41,7 +46,9 @@ class _FakeClient:
         self.calls: list[tuple[str, Any]] = []
         self.fail_click_times = 0
 
-    def list_profiles(self) -> list[dict[str, Any]]:
+    def list_profiles(self, *, identity_only: bool = False) -> list[dict[str, Any]]:
+        if identity_only:
+            return [{"id": p["id"], "name": p["name"]} for p in self.profiles.values()]
         return list(self.profiles.values())
 
     def create_profile(self, **kwargs: Any) -> dict[str, Any]:
@@ -164,6 +171,51 @@ def test_open_or_reuse_tab_idempotency() -> None:
     assert len(client.pages["p1"]) == 2
 
 
+def test_click_does_not_repeat_an_unacknowledged_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _FakeClient()
+    error = MoltskinError("CDP_TIMEOUT", "等待浏览器调试响应超时", status=504)
+
+    def unacknowledged_click(_pid: str, *, selector: str, **_kwargs: Any) -> None:
+        client.calls.append(("dispatched", selector))
+        raise error
+
+    monkeypatch.setattr(client, "click", unacknowledged_click)
+    session = MoltskinBrowserSession(client, profile_id="p1")  # type: ignore[arg-type]
+    with pytest.raises(MoltskinError) as raised:
+        session.click("#submit")
+    assert raised.value is error
+    assert client.calls == [("dispatched", "#submit")]
+
+
+@pytest.mark.parametrize(
+    ("submit", "error", "expected_calls"),
+    [
+        (True, MoltskinError("CDP_TIMEOUT", "no acknowledgement", status=504), 1),
+        (False, MoltskinError("CDP_TIMEOUT", "no acknowledgement", status=504), 2),
+        (True, MoltskinError("ELEMENT_NOT_FOUND", "missing field", status=404), 2),
+    ],
+)
+def test_fill_retries_depend_on_submission_and_error(monkeypatch, submit, error, expected_calls):
+    client = _FakeClient()
+    requests = []
+
+    def fill(_pid, *, selector, value, **kwargs):
+        requests.append((selector, value, kwargs["submit"]))
+        if len(requests) == 1:
+            raise error
+        return {"filled": True}
+
+    monkeypatch.setattr(client, "fill", fill)
+    session = MoltskinBrowserSession(client, profile_id="p1")  # type: ignore[arg-type]
+    if expected_calls == 1:
+        with pytest.raises(MoltskinError) as raised:
+            session.fill("#name", "test", submit=submit)
+        assert raised.value is error
+    else:
+        assert session.fill("#name", "test", submit=submit)["filled"]
+    assert requests == [("#name", "test", submit)] * expected_calls
+
+
 def test_snapshot_refs_and_locators_with_retry(tmp_path: Path) -> None:
     client = _FakeClient()
     client.fail_click_times = 1
@@ -197,6 +249,21 @@ log("SAVED", saved)
         sess.click("@99")
     assert exc_info.value.code == "INVALID_REF"
     assert exc_info.value.transient is False
+
+
+@pytest.mark.parametrize("method,args", [
+    ("click", ("loc=text:unknown",)),
+    ("fill", ("loc=role:textbox:unknown", "text")),
+    ("hover", ("loc=text:unknown",)),
+])
+def test_missing_snapshot_locator_does_not_retry_unchanged_refs(monkeypatch, method, args):
+    client = _FakeClient()
+    session = MoltskinBrowserSession(client, profile_id="p1")
+    session.snapshot_text()
+    monkeypatch.setattr("moltskin.browser_cli.time.sleep", lambda _: pytest.fail("unnecessary retry"))
+    with pytest.raises(BrowserCLIError) as error:
+        getattr(session, method)(*args)
+    assert error.value.code == "ELEMENT_NOT_FOUND"
 
 
 def test_api_help_and_install_skills(tmp_path: Path) -> None:
@@ -358,7 +425,7 @@ def test_persistent_refs_across_sessions_and_new_primitives(tmp_path: Path) -> N
     client.raw_cdp = lambda pid, method, **kw: (client.calls.append(("cdp", method)), {"method": method, "result": {}})[1]  # type: ignore[attr-defined]
     client.move_mouse = lambda pid, x, y, **kw: (client.calls.append(("move_mouse", (x, y))), {"moved": True})[1]  # type: ignore[attr-defined]
     client.drag = lambda pid, **kw: (client.calls.append(("drag", (kw.get("source_selector"), kw.get("target_selector")))), {"dragged": True})[1]  # type: ignore[attr-defined]
-    client.set_download_dir = lambda pid, dl_dir, **kw: (client.calls.append(("dl_dir", dl_dir)), {"download_dir": dl_dir})[1]  # type: ignore[attr-defined]
+    client.download_scope = lambda pid, dl_dir, **kwargs: nullcontext(True)  # type: ignore[attr-defined]
 
     ref_file = tmp_path / "refs.json"
     # Turn 1: snapshot persists @1..@3 + active tab
@@ -408,3 +475,103 @@ go_back()
 
 
 
+
+def test_last_selected_tab_and_document_refs_survive_separate_commands(tmp_path):
+    client = _FakeClient()
+    cache = tmp_path / "refs.json"
+
+    def resume():
+        return MoltskinBrowserSession(client, profile_id="p1", refs_store_path=cache)
+
+    session = resume()
+    session.snapshot_text()
+    second = session.new_tab("https://example.org/b")["target_id"]
+    next_round = resume()
+    assert next_round.active_target_id == second
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        next_round.resolve_target("@1")
+    next_round.use_tab("tab-1")
+    assert resume().resolve_target("@1") == "a#more"
+
+    # A navigation that outlives the CLI timeout can still replace the document.
+    def slow(*args, **kwargs):
+        raise TimeoutError("navigation pending")
+
+    client.navigate = slow
+    with pytest.raises(TimeoutError):
+        next_round.open_or_reuse_tab("https://example.com/?next=1")
+    following = resume()
+    assert following.active_target_id == "tab-1"
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        following.resolve_target("@1")
+    following.close_tab()
+    assert resume().active_target_id == ""
+
+
+def test_cache_preserves_legacy_ttl_and_rejects_changed_document(tmp_path):
+    client = _FakeClient()
+    cache = tmp_path / "refs.json"
+    old = {"last_target_id": "tab-1", "targets": {"tab-1": {"refs": {"@1": {"selector": "#old"}}, "ts": time.time()}}}
+    cache.write_text(json.dumps({"p1": old}))
+
+    def resume():
+        return MoltskinBrowserSession(client, profile_id="p1", refs_store_path=cache)
+
+    assert resume().resolve_target("@1") == "#old"
+    old["targets"]["tab-1"]["ts"] -= 2000
+    cache.write_text(json.dumps({"p1": old}))
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        resume().resolve_target("@1")
+    snapshot = client.snapshot
+    url = "https://example.com/?private=test-fragment"
+    client.snapshot = lambda *a, **kw: {**snapshot(*a, **kw), "url": url}
+    client.pages["p1"][0]["url"] = url
+    resume().snapshot_text()
+    assert "private=test-fragment" not in cache.read_text()
+    client.pages["p1"][0]["url"] = "https://example.com/after-login"
+    restored = resume()
+    assert restored.active_target_id == "tab-1"
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        restored.resolve_target("@1")
+
+
+def test_ref_cache_write_failure_keeps_current_memory_but_not_other_tabs(tmp_path):
+    store_path = tmp_path / "cache" / "refs.json"
+    store_path.parent.touch()  # parent cannot be a directory
+    session = MoltskinBrowserSession(_FakeClient(), profile_id="p1", refs_store_path=store_path)
+    session.snapshot_text()
+    session.use_tab("tab-1")
+    assert session.resolve_target("@1") == "a#more"
+    session.use_tab("tab-2")
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        session.resolve_target("@1")
+
+
+def test_concurrent_ref_updates_keep_unrelated_targets_and_profiles(tmp_path):
+    path = tmp_path / "refs.json"
+    path.write_text(json.dumps({"p0": "damaged", "p1": {"targets": {"other": 19, "older": {"ts": "invalid"}}}}))
+    def save(index):
+        _RefCacheStore(path).select_target(f"p{index % 2}", str(index), refs={"@1": {"selector": f"#{index}"}})
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(save, range(32)))
+    result = json.loads(path.read_text())
+    for index in range(32):
+        assert result[f"p{index % 2}"]["targets"][str(index)]["refs"]["@1"]["selector"] == f"#{index}"
+
+def test_implicit_navigation_keeps_receipt_target_and_discards_old_refs(tmp_path):
+    client = _FakeClient()
+    store = tmp_path / "refs.json"
+    client.navigate_history = lambda pid, action, **kw: {"target_id": "tab-1", "navigated": True}
+    session = MoltskinBrowserSession(client, profile_id="p1", refs_store_path=store)
+    assert session.active_target_id == ""
+    session.go_back()
+    assert session.active_target_id == "tab-1"
+    session.snapshot_text()
+    second = session.new_tab("https://example.org/b")["target_id"]
+    client.activate_page = lambda pid, tid: {"target_id": tid}
+    session.activate_tab("tab-1")
+    assert session.resolve_target("@1") == "a#more"
+    session.activate_tab(second)
+    with pytest.raises(BrowserCLIError, match="Unknown ref"):
+        session.resolve_target("@1")
+    assert MoltskinBrowserSession(client, profile_id="p1", refs_store_path=store).active_target_id == second

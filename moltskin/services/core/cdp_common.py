@@ -2,12 +2,52 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
+import time
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _cursor_listeners: list[Any] = []
+
+
+_navigation_lock = Lock()
+_active_navigations: dict[tuple[Path, str], object] = {}
+
+
+@contextmanager
+def _navigation_attempt(profile_dir: str | Path, target_id: str):
+    """Only the latest navigation on a tab may cancel its pending load."""
+    key = (Path(profile_dir).resolve(), target_id)
+    token = object()
+    with _navigation_lock:
+        _active_navigations[key] = token
+
+    def is_current() -> bool:
+        with _navigation_lock:
+            return _active_navigations.get(key) is token
+
+    try:
+        yield is_current
+    finally:
+        with _navigation_lock:
+            if _active_navigations.get(key) is token:
+                del _active_navigations[key]
+
+
+def _mask_ws_payload(payload: bytes, key: bytes) -> bytearray:
+    """Apply the repeating four-byte WebSocket mask in bounded, key-aligned blocks."""
+    masked = bytearray(len(payload))
+    block_size = 64 * 1024
+    for offset in range(0, len(payload), block_size):
+        block = payload[offset:offset + block_size]
+        size = len(block)
+        mask = (key * ((size + 3) // 4))[:size]
+        value = int.from_bytes(block, "little") ^ int.from_bytes(mask, "little")
+        masked[offset:offset + size] = value.to_bytes(size, "little")
+    return masked
 
 
 def register_cursor_listener(fn: Any) -> None:
@@ -43,15 +83,96 @@ class CDPError(RuntimeError):
 
 
 
+class _InputDialogs:
+    """Dialog policy for one input action and its attached page only."""
+
+    def __init__(self, session_id: str, mode: str | None = None, prompt_text: str = ""):
+        self.session_id = session_id
+        self.mode = (mode or "").strip().lower()
+        self.prompt_text = prompt_text
+        self.handled: list[dict[str, str]] = []
+        self.recovery_deadline: float | None = None
+        self._reply_id: int | None = None
+        self._dismissed = False
+        self._input_finished = False
+
+    def reply_for(self, event: dict[str, Any]) -> dict[str, Any] | None:
+        if event.get("method") != "Page.javascriptDialogOpening" or event.get("sessionId") != self.session_id:
+            return None
+        dialog = event.get("params") or {}
+        accept = self.mode == "accept"
+        self.handled.append({
+            "type": str(dialog.get("type") or ""),
+            "message": str(dialog.get("message") or ""),
+            "default_prompt": str(dialog.get("defaultPrompt") or ""),
+            "handled": "accept" if accept else "dismiss",
+        })
+        return {"accept": accept, "promptText": self.prompt_text if accept else ""}
+
+    def track_reply(self, reply_id: int) -> float | None:
+        if self.mode in ("accept", "dismiss"):
+            return None
+        if self.recovery_deadline is None:
+            # A page can open another modal synchronously when the first one closes.
+            self.recovery_deadline = time.monotonic() + 0.5
+        self._reply_id = reply_id
+        self._dismissed = False
+        return self.recovery_deadline
+
+    def consume_recovery(self, message: dict[str, Any], input_id: int) -> bool:
+        if self._reply_id is None:
+            return False
+        if message.get("id") == self._reply_id:
+            self._dismissed = "error" not in message
+            if not self._dismissed:
+                raise self.unexpected_error()
+        if message.get("id") == input_id:
+            self._input_finished = True
+        if self._input_finished and self._dismissed:
+            raise self.unexpected_error()
+        return True
+
+    def unexpected_error(self) -> CDPError:
+        dialog = self.handled[0]
+        status = "已关闭" if self._dismissed else "关闭未获浏览器确认"
+        return CDPError(
+            "UNEXPECTED_DIALOG",
+            f"遇到未声明的 {dialog['type']} 弹窗（{status}）。请先检查页面状态：{dialog['message'][:300]}",
+            409,
+        )
+
+
+
 _SNAPSHOT_JS = """
 (() => {
-  const isVisible = (el, win) => {
+  const visibleRect = (el, win) => {
     const style = (win || window).getComputedStyle(el);
     if (!style || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
-      return false;
+      return null;
     }
     const r = el.getBoundingClientRect();
-    return r.width > 1 && r.height > 1;
+    return r.width > 1 && r.height > 1 ? r : null;
+  };
+  // An entire table can share one sibling list across hundreds of selector paths.
+  // Keep the index local to this synchronous snapshot; the DOM can change between calls.
+  const siblingGroups = new WeakMap();
+  const nthOfType = (el, parent) => {
+    if (!parent || parent.childElementCount <= 1) return 0;
+    let groups = siblingGroups.get(parent);
+    if (!groups) {
+      groups = new Map();
+      for (const child of parent.children) {
+        let positions = groups.get(child.tagName);
+        if (!positions) {
+          positions = new Map();
+          groups.set(child.tagName, positions);
+        }
+        positions.set(child, positions.size + 1);
+      }
+      siblingGroups.set(parent, groups);
+    }
+    const positions = groups.get(el.tagName);
+    return positions.size > 1 ? positions.get(el) : 0;
   };
   const cssPathInRoot = (el, rootNode) => {
     const scope = rootNode || document;
@@ -86,17 +207,8 @@ _SNAPSHOT_JS = """
         } catch (_) {}
       }
       const parent = cur.parentElement;
-      if (parent) {
-        const siblings = Array.from(parent.children).filter((c) => c.tagName === cur.tagName);
-        if (siblings.length > 1) {
-          tag += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
-        }
-      } else if (!isDoc && cur.parentNode === scope) {
-        const siblings = Array.from(scope.children || []).filter((c) => c.tagName === cur.tagName);
-        if (siblings.length > 1) {
-          tag += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
-        }
-      }
+      const index = nthOfType(cur, parent || (!isDoc && cur.parentNode === scope ? scope : null));
+      if (index) tag += `:nth-of-type(${index})`;
       parts.unshift(tag);
       cur = parent;
     }
@@ -171,20 +283,21 @@ _SNAPSHOT_JS = """
   ].join(',');
   const elements = [];
   const extraTexts = [];
+  const opaqueFrames = [];
   const seenRoots = new Set();
   const collectRoot = (rootNode, win, prefix, offsetX, offsetY, depth, inShadow, inIframe) => {
     if (!rootNode || depth > 4 || elements.length >= __MAX_ELEMENTS__ || seenRoots.has(rootNode)) return;
     seenRoots.add(rootNode);
     let nodes = [];
     try {
-      nodes = Array.from(rootNode.querySelectorAll(interactiveSelector));
+      nodes = rootNode.querySelectorAll(interactiveSelector);
     } catch (_) {
       return;
     }
     for (const el of nodes) {
       if (elements.length >= __MAX_ELEMENTS__) break;
-      if (!isVisible(el, win)) continue;
-      const r = el.getBoundingClientRect();
+      const r = visibleRect(el, win);
+      if (!r) continue;
       const tag = el.tagName.toLowerCase();
       const type = (el.getAttribute('type') || '').toLowerCase();
       const label = getAccessibleLabel(el, rootNode).replace(/\\s+/g, ' ').trim().slice(0, 120);
@@ -232,7 +345,7 @@ _SNAPSHOT_JS = """
     // Recurse into open Shadow DOM hosts and visible same-origin iframes
     let allEls = [];
     try {
-      allEls = Array.from(rootNode.querySelectorAll('*'));
+      allEls = rootNode.querySelectorAll('*');
     } catch (_) {
       return;
     }
@@ -244,12 +357,15 @@ _SNAPSHOT_JS = """
         collectRoot(host.shadowRoot, win, nextPrefix, offsetX, offsetY, depth + 1, true, inIframe);
       }
       if (host.tagName === 'IFRAME' || host.tagName === 'FRAME') {
-        if (!isVisible(host, win)) continue;
+        const fr = visibleRect(host, win);
+        if (!fr) continue;
         try {
           const childDoc = host.contentDocument;
           const childWin = host.contentWindow;
-          if (!childDoc || !childWin) continue;
-          const fr = host.getBoundingClientRect();
+          if (!childDoc || !childWin) {
+            if (rootNode === document) opaqueFrames.push(cssPathInRoot(host, rootNode));
+            continue;
+          }
           const st = (win || window).getComputedStyle(host);
           const bl = parseFloat(st.borderLeftWidth || '0') || 0;
           const bt = parseFloat(st.borderTopWidth || '0') || 0;
@@ -332,6 +448,7 @@ _SNAPSHOT_JS = """
     text_offset: start,
     next_text_offset: end < bodyText.length ? end : null,
     ...(labels.length ? {field_matches: matches} : {}),
+    ...(opaqueFrames.length ? {opaque_frames: opaqueFrames} : {}),
     elements,
   };
 })()

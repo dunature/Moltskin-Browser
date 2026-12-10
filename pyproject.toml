@@ -46,6 +46,7 @@ dependencies = [
     "cryptography>=42,<47",
     "maxminddb>=2.6,<3",
     "platformdirs>=4.0,<5",
+    "pillow>=10.4",
     "mcp>=2.0,<3",
 ]
 

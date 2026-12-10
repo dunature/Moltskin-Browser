@@ -223,6 +223,10 @@ def test_scoped_tokens_per_profile_acl_expiry_and_revocation(data_dir):
     assert listed.status_code == 200
     listed_ids = [p["id"] for p in listed.json()["data"]["items"]]
     assert listed_ids == ["pf_allowed"]
+    compact = client.get("/api/v1/profiles", headers=acl_headers, params={"identity_only": True})
+    identities = compact.raise_for_status().json()["data"]
+    assert identities["total"] == 1
+    assert identities["items"] == [{"id": "pf_allowed", "name": listed.json()["data"]["items"][0]["name"]}]
 
     # Direct access: allowed profile passes, other profile blocked with PROFILE_ACL_DENIED
     assert client.get("/api/v1/profiles/pf_allowed", headers=acl_headers).status_code == 200

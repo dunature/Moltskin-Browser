@@ -69,8 +69,9 @@ EOF
 ### Rich Interactive Primitives (Forms, Uploads, Dialogs, Popups, Downloads, Shadow/iframe)
 
 - **Shadow DOM & same-origin `<iframe>` piercing**: `snapshot_text()` automatically inspects open Shadow DOM (`[shadow]`) and visible same-origin iframes (`[iframe]`), generating `>>>` selectors that `click()` / `fill()` / `hover()` interact with natively.
+- A visible cross-origin iframe embedded directly in the top document can also expose named control refs. Use the origin shown beside the ref to identify the form. Take a fresh snapshot if the embedded document reloads.
 - **Dropdowns & File Uploads**: `select_option("@4", "Japan")` (matches option value or label); `upload("@5", "/path/to/photo.png")` (or list of paths).
-- **Blocking Dialogs (`alert`/`confirm`/`prompt`)**: `click("@6", dialog="accept", prompt_text="ok")` handles dialogs atomically without hanging (returns `dialogs` info); or `handle_dialog(accept=True)` for an already-open dialog.
+- **Blocking Dialogs (`alert`/`confirm`/`prompt`)**: `click("@6", dialog="accept", prompt_text="ok")` handles dialogs atomically without hanging (returns `dialogs` info); or `handle_dialog(accept=True)` for an already-open dialog. During click, fill, or key input an unexpected dialog is dismissed and reported as `UNEXPECTED_DIALOG`. Read the page before repeating any input.
 - **Popup Tracking (`target="_blank"`)**: `res = click("@7")` returns `res["popups"]` if clicking opened a new tab, so you can immediately `use_tab(res["popups"][0]["target_id"])`.
 - **Downloads**: `dl = wait_for_download("@8", timeout=30)` (or pass a lambda) returns `{"path", "name", "size"}`.
 - **Coordinates, Drag, History, Network, Safe CDP**: `click(x=400, y=300)`, `move_mouse(x, y)`, `drag("@1", "@2")`, `go_back()`, `go_forward()`, `reload()`, `capture_network_json(url, ["api/feed"])`, `cdp("Page.printToPDF", {...})`.
@@ -104,5 +105,5 @@ EOF
 4. **Stealth-first defaults** — `snapshot_text()` and `js()` run in an **isolated world** (`isolated=True`) by default, and sequential interactions (`click`/`fill`/`press`/`scroll`) automatically include humanized motion + randomized inter-action pacing (`0.25–0.72s`) so batching saves LLM tokens without producing robotic 0ms bursts. Only pass `--fast` for local dev/QA.
 5. **Human handoff for 2FA / login / CAPTCHA** — call `wait_for_human("请完成 2FA 验证", url_contains="/dashboard", timeout=180)` to send a desktop notification and auto-resume as soon as the user finishes in the visible Moltskin window.
 6. **Zero conflict with built-in Moltskin Agent** — `moltskin-browser` only talks to profile/page endpoints (`/api/v1/profiles/...`) on the profile you specify. Never stop or modify profiles you did not select unless the user asks.
-7. **Visual inspection** — call `screenshot("/tmp/page.png")` when layout/visual state matters (returns a saved PNG path instead of dumping base64 into context).
+7. **Visual inspection** — call `screenshot("/tmp/page.png")` when layout/visual state matters (returns a saved PNG path instead of dumping base64 into context). Use `full_page=True` to capture the full document. Oversized images return `SCREENSHOT_TOO_LARGE`.
 8. **Full API on demand** — run `moltskin-browser help` (or call `help()` inside a script) for all helper signatures.

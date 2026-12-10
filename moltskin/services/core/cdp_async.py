@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import suppress
 import hashlib
 import json
 import os
@@ -23,9 +24,11 @@ import time
 from typing import Any
 
 from . import cdp as sync_cdp
-from . import humanize
+from . import frame_controls, humanize
+from .full_screenshot import FullPageCapture
 from .cdp_common import (
     CDPError,
+    _InputDialogs,
     _KEY_DEFS,
     _SNAPSHOT_JS,
     _WS_GUID,
@@ -33,6 +36,8 @@ from .cdp_common import (
     _emit_cursor,
     _find_element_iife,
     _locate_selector_js,
+    _mask_ws_payload,
+    _navigation_attempt,
     _read_input_state_js,
     _select_option_js,
     _set_value_fallback_js,
@@ -76,6 +81,7 @@ class _AsyncLoopbackWebSocket:
         self._reader = reader
         self._writer = writer
         self._timeout = max(0.5, float(timeout))
+        self.read_deadline: float | None = None
 
     @classmethod
     async def connect(cls, port: int, path: str, timeout: float = 30.0) -> "_AsyncLoopbackWebSocket":
@@ -143,8 +149,11 @@ class _AsyncLoopbackWebSocket:
     async def _read_exact(self, n: int) -> bytes:
         if n <= 0:
             return b""
+        timeout = self._timeout
+        if self.read_deadline is not None:
+            timeout = min(timeout, self.read_deadline - time.monotonic())
         try:
-            return await asyncio.wait_for(self._reader.readexactly(n), timeout=self._timeout)
+            return await asyncio.wait_for(self._reader.readexactly(n), timeout=timeout)
         except asyncio.TimeoutError as exc:
             raise CDPError("CDP_TIMEOUT", "等待浏览器调试响应超时", 504) from exc
         except (asyncio.IncompleteReadError, OSError) as exc:
@@ -163,7 +172,7 @@ class _AsyncLoopbackWebSocket:
             header.append(0x80 | 127)
             header.extend(struct.pack("!Q", length))
         header.extend(mask_key)
-        masked = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
+        masked = _mask_ws_payload(payload, mask_key)
         try:
             self._writer.write(bytes(header) + masked)
             await asyncio.wait_for(self._writer.drain(), timeout=self._timeout)
@@ -191,7 +200,7 @@ class _AsyncLoopbackWebSocket:
             mask_key = await self._read_exact(4) if masked else b""
             data = await self._read_exact(length) if length else b""
             if masked:
-                data = bytes(b ^ mask_key[i & 3] for i, b in enumerate(data))
+                data = _mask_ws_payload(data, mask_key)
 
             if opcode == 0x8:  # Close
                 raise CDPError("CDP_CLOSED", "浏览器调试连接已关闭", 409)
@@ -221,8 +230,7 @@ class AsyncCDPBrowserSession:
         self.timeout = max(0.5, float(timeout))
         self._ws: _AsyncLoopbackWebSocket | None = None
         self._next_id = 0
-        self._auto_dialog: tuple[bool, str] | None = None
-        self._handled_dialogs: list[dict[str, Any]] = []
+        self._dialogs: _InputDialogs | None = None
 
     async def __aenter__(self) -> "AsyncCDPBrowserSession":
         port, ws_path = await read_devtools_endpoint(self.profile_dir, timeout=min(self.timeout, 5.0))
@@ -267,25 +275,29 @@ class AsyncCDPBrowserSession:
         assert self._ws is not None
         call_id = await self.send_async(method, params, session_id=session_id)
         while True:
-            incoming = await self._ws.recv_json()
-            if incoming.get("method") == "Page.javascriptDialogOpening" and self._auto_dialog is not None:
-                d_params = incoming.get("params") or {}
-                d_sid = incoming.get("sessionId") or session_id
-                accept, prompt_text = self._auto_dialog
-                self._handled_dialogs.append(
-                    {
-                        "type": str(d_params.get("type") or ""),
-                        "message": str(d_params.get("message") or ""),
-                        "default_prompt": str(d_params.get("defaultPrompt") or ""),
-                        "handled": "accept" if accept else "dismiss",
-                    }
-                )
-                await self.send_async(
-                    "Page.handleJavaScriptDialog",
-                    {"accept": accept, "promptText": prompt_text},
-                    session_id=d_sid,
-                )
-                continue
+            try:
+                incoming = await self._ws.recv_json()
+            except (OSError, CDPError) as exc:
+                if self._dialogs is not None and self._dialogs.recovery_deadline is not None:
+                    raise self._dialogs.unexpected_error() from exc
+                raise
+            if self._dialogs is not None:
+                reply = self._dialogs.reply_for(incoming)
+                if reply is not None:
+                    try:
+                        reply_id = await self.send_async(
+                            "Page.handleJavaScriptDialog", reply, session_id=self._dialogs.session_id,
+                        )
+                    except (OSError, CDPError) as exc:
+                        if self._dialogs.mode not in ("accept", "dismiss"):
+                            raise self._dialogs.unexpected_error() from exc
+                        raise
+                    deadline = self._dialogs.track_reply(reply_id)
+                    if deadline is not None:
+                        self._ws.read_deadline = min(self._ws.read_deadline or deadline, deadline)
+                    continue
+                if self._dialogs.consume_recovery(incoming, call_id):
+                    continue
             if incoming.get("id") != call_id:
                 continue
             if "error" in incoming:
@@ -296,6 +308,14 @@ class AsyncCDPBrowserSession:
                     422,
                 )
             return incoming.get("result") or {}
+
+    async def watch_input_dialogs(
+        self, session_id: str, mode: str | None = None, prompt_text: str = "",
+    ) -> _InputDialogs:
+        # This domain subscription is released with the action's target session.
+        self._dialogs = _InputDialogs(session_id, mode, prompt_text)
+        await self.call("Page.enable", session_id=session_id)
+        return self._dialogs
 
     async def page_targets(self) -> list[dict[str, Any]]:
         infos = (await self.call("Target.getTargets")).get("targetInfos") or []
@@ -463,60 +483,49 @@ async def navigate(
     clean_url = url.strip()
     async with AsyncCDPBrowserSession(profile_dir, timeout=timeout) as session:
         sid, target = await session.attach_page(target_id, activate=True)
-        prev_loader = (
-            (await session.call("Page.getFrameTree", session_id=sid))
-            .get("frameTree", {})
-            .get("frame", {})
-            .get("loaderId")
-        )
-        nav = await session.call("Page.navigate", {"url": clean_url}, session_id=sid)
+        deadline = time.monotonic() + timeout
+        assert session._ws is not None
+        session._ws.read_deadline = deadline
+        # A pending navigation can block frame reads until its response headers arrive.
+        with _navigation_attempt(profile_dir, target["target_id"]) as is_current:
+            try:
+                nav = await session.call("Page.navigate", {"url": clean_url}, session_id=sid)
+            except CDPError as exc:
+                if exc.code == "CDP_TIMEOUT" and is_current():
+                    # Cancel before detaching. A later attachment could stop an unrelated load.
+                    with suppress(CDPError, OSError):
+                        await session.send_async("Page.stopLoading", session_id=sid)
+                raise
         if nav.get("errorText"):
             raise CDPError("NAVIGATION_FAILED", f"页面加载失败：{nav['errorText']}", 502)
         expected_loader = nav.get("loaderId")
-        if wait_until != "none":
-            deadline = time.monotonic() + timeout
-            desired = ("interactive", "complete") if wait_until == "domcontentloaded" else ("complete",)
-            while time.monotonic() < deadline:
-                try:
-                    if expected_loader and expected_loader != prev_loader:
-                        cur_loader = (
-                            (await session.call("Page.getFrameTree", session_id=sid))
-                            .get("frameTree", {})
-                            .get("frame", {})
-                            .get("loaderId")
-                        )
-                        if cur_loader != expected_loader:
-                            await asyncio.sleep(0.05)
-                            continue
-                    info = await session.eval_isolated(
-                        sid,
-                        "({url: location.href, title: document.title || '', state: document.readyState})",
-                    )
-                    if isinstance(info, dict) and info.get("state") in desired and (
-                        info.get("url") != "about:blank" or clean_url == "about:blank"
-                    ):
-                        return {
-                            "target_id": target["target_id"],
-                            "url": info["url"],
-                            "title": info["title"],
-                            "ready_state": info["state"],
-                        }
-                except CDPError:
-                    pass
-                await asyncio.sleep(0.06)
-        info = (
-            await session.eval_isolated(
-                sid,
-                "({url: location.href, title: document.title || '', state: document.readyState})",
-            )
-            or {}
-        )
-        return {
-            "target_id": target["target_id"],
-            "url": info.get("url", clean_url),
-            "title": info.get("title", ""),
-            "ready_state": info.get("state", ""),
-        }
+        desired = ("interactive", "complete") if wait_until == "domcontentloaded" else ("complete",)
+        while time.monotonic() < deadline:
+            try:
+                if expected_loader and wait_until != "none":
+                    tree = await session.call("Page.getFrameTree", session_id=sid)
+                    if tree["frameTree"]["frame"].get("loaderId") != expected_loader:
+                        await asyncio.sleep(0.05)
+                        continue
+                info = await session.eval_isolated(
+                    sid,
+                    "({url: location.href, title: document.title || '', state: document.readyState})",
+                ) or {}
+                if wait_until == "none" or (
+                    info.get("state") in desired and (info.get("url") != "about:blank" or clean_url == "about:blank")
+                ):
+                    return {
+                        "target_id": target["target_id"],
+                        "url": info.get("url", clean_url),
+                        "title": info.get("title", ""),
+                        "ready_state": info.get("state", ""),
+                    }
+            except CDPError as exc:
+                if exc.code != "CDP_COMMAND_ERROR" or wait_until == "none":
+                    raise
+            await asyncio.sleep(0.06)
+        # The new document has committed and can be read while its subresources load.
+        raise CDPError("CDP_TIMEOUT", "等待浏览器调试响应超时", 504)
 
 
 async def snapshot(
@@ -545,7 +554,16 @@ async def snapshot(
         data = await session.eval_isolated(sid, script)
         if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not data.get("url"):
             raise CDPError("SNAPSHOT_UNAVAILABLE", "页面未返回正文快照和 URL")
+        hosts = data.pop("opaque_frames", [])
+        if hosts and len(data["elements"]) < cap:
+            await frame_controls.run_async(session, frame_controls.append_widgets(sid, target["target_id"], hosts, data["elements"], cap))
         return {"target_id": target["target_id"], **data}
+
+
+async def _locate_control(session, sid: str, target_id: str, selector: str, *, jitter: bool):
+    if selector.startswith(frame_controls.PREFIX):
+        return await frame_controls.run_async(session, frame_controls.locate(sid, target_id, selector))
+    return await session.eval_isolated(sid, _locate_selector_js(selector, jitter=jitter))
 
 
 async def _move_cursor(
@@ -649,31 +667,33 @@ async def _dispatch_click(
     cur_x, cur_y = x, y
     for idx in range(1, clicks + 1):
         _emit_cursor(session.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
-        await session.call(
-            "Input.dispatchMouseEvent",
-            {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
-            session_id=sid,
-        )
-        if idx == 1 and (timings["slip_dx"] or timings["slip_dy"]):
-            await asyncio.sleep(timings["hold_sec"] * 0.45)
-            cur_x = round(cur_x + timings["slip_dx"], 1)
-            cur_y = round(cur_y + timings["slip_dy"], 1)
+        try:
             await session.call(
                 "Input.dispatchMouseEvent",
-                {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
+                {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
                 session_id=sid,
             )
-            _emit_cursor(session.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
-            moves += 1
-            await asyncio.sleep(timings["hold_sec"] * 0.55)
-        else:
-            await asyncio.sleep(timings["hold_sec"])
-        await session.call(
-            "Input.dispatchMouseEvent",
-            {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
-            session_id=sid,
-        )
-        _emit_cursor(session.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=False)
+            if idx == 1 and (timings["slip_dx"] or timings["slip_dy"]):
+                await asyncio.sleep(timings["hold_sec"] * 0.45)
+                cur_x = round(cur_x + timings["slip_dx"], 1)
+                cur_y = round(cur_y + timings["slip_dy"], 1)
+                await session.call(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
+                    session_id=sid,
+                )
+                _emit_cursor(session.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
+                moves += 1
+                await asyncio.sleep(timings["hold_sec"] * 0.55)
+            else:
+                await asyncio.sleep(timings["hold_sec"])
+            await session.call(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
+                session_id=sid,
+            )
+        finally:
+            _emit_cursor(session.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=False)
         if idx < clicks:
             await asyncio.sleep(timings["inter_click_sec"])
     humanize.update_cursor(str(session.profile_dir), target_id, cur_x, cur_y)
@@ -699,7 +719,7 @@ async def click(
         tw, vw, vh = 36.0, 1280.0, 800.0
         opens_new_tab = False
         if selector:
-            pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = await _locate_control(session, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
             if pos.get("hidden"):
@@ -714,31 +734,21 @@ async def click(
         else:
             raise CDPError("MISSING_TARGET", "click 需要提供 selector 或 (x, y) 坐标", 422)
         before_ids = {p["target_id"] for p in await session.page_targets()}
-        dialog_mode = (dialog or "").strip().lower()
-        if dialog_mode in ("accept", "dismiss"):
-            session._auto_dialog = (dialog_mode == "accept", str(prompt_text or ""))
-            await session.call("Page.enable", session_id=sid)
-        try:
-            moves = await _dispatch_click(
-                session,
-                sid,
-                target["target_id"],
-                cx,
-                cy,
-                button=button,
-                click_count=max(1, int(click_count)),
-                humanized=humanize_input,
-                speed=speed,
-                target_width=tw,
-                viewport_w=vw,
-                viewport_h=vh,
-            )
-        finally:
-            if dialog_mode in ("accept", "dismiss"):
-                try:
-                    await session.call("Page.disable", session_id=sid)
-                except Exception:
-                    pass
+        dialogs = await session.watch_input_dialogs(sid, dialog, str(prompt_text or ""))
+        moves = await _dispatch_click(
+            session,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            button=button,
+            click_count=max(1, int(click_count)),
+            humanized=humanize_input,
+            speed=speed,
+            target_width=tw,
+            viewport_w=vw,
+            viewport_h=vh,
+        )
         after_pages = await session.page_targets()
         popups = [p for p in after_pages if p["target_id"] not in before_ids]
         if opens_new_tab and not popups:
@@ -755,8 +765,8 @@ async def click(
         }
         if popups:
             result["popups"] = popups
-        if session._handled_dialogs:
-            result["dialogs"] = list(session._handled_dialogs)
+        if dialogs.handled:
+            result["dialogs"] = dialogs.handled
         return result
 
 
@@ -907,13 +917,17 @@ async def fill(
         raise CDPError("MISSING_SELECTOR", "fill 需要提供 selector", 422)
     async with AsyncCDPBrowserSession(profile_dir) as session:
         sid, target = await session.attach_page(target_id, activate=True)
-        pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+        pos = await _locate_control(session, sid, target["target_id"], selector, jitter=humanize_input)
         if pos is None:
             raise CDPError("ELEMENT_NOT_FOUND", f"未找到输入框：{selector}", 404)
         if pos.get("hidden"):
             raise CDPError("ELEMENT_HIDDEN", f"输入框不可见：{selector}", 422)
 
-        find_expr = _find_element_iife(selector)
+        await session.watch_input_dialogs(sid)
+        frame_widget = "frame_session" in pos
+        if frame_widget and (pos["role"] not in ("textbox", "searchbox") or pos["readonly"]):
+            raise CDPError("NOT_EDITABLE", "嵌入页面控件不是可填写的文本框", 422)
+        find_expr = "" if frame_widget else _find_element_iife(selector)
         keystrokes = 0
         verified = True
         recovered = False
@@ -946,13 +960,16 @@ async def fill(
                 viewport_h=float(pos.get("viewport_h") or 800.0),
             )
             # Ensure focus actually landed (handles Shadow DOM / iframe / custom focus wrappers).
-            await session.eval_isolated(
-                sid,
-                f"(() => {{ const el = {find_expr}; if (el && el.focus) {{ try {{ el.focus({{ preventScroll: true }}); }} catch (_) {{ el.focus(); }} }} }})()",
-            )
+            if frame_widget:
+                await frame_controls.run_async(session, frame_controls.check_focus(pos))
+            else:
+                await session.eval_isolated(
+                    sid,
+                    f"(() => {{ const el = {find_expr}; if (el && el.focus) {{ try {{ el.focus({{ preventScroll: true }}); }} catch (_) {{ el.focus(); }} }} }})()",
+                )
             if clear and pos.get("has_value", True):
                 await _trusted_clear_focused(session, sid, humanized=humanize_input)
-                still_non_empty = await session.eval_isolated(
+                still_non_empty = not frame_widget and await session.eval_isolated(
                     sid,
                     f"(() => {{ const el = {find_expr}; return Boolean(el && 'value' in el && el.value.length > 0); }})()",
                 )
@@ -984,7 +1001,7 @@ async def fill(
                     await session.call("Input.insertText", {"text": text_str}, session_id=sid)
                     keystrokes = 1
                 # Verify keystrokes actually populated the field; recover transparently if dropped.
-                post_state = await session.eval_isolated(sid, _read_input_state_js(selector))
+                post_state = None if frame_widget else await session.eval_isolated(sid, _read_input_state_js(selector))
                 if isinstance(post_state, dict) and post_state.get("is_text_like") and int(post_state.get("length") or 0) == 0:
                     await session.eval_isolated(
                         sid,
@@ -998,15 +1015,18 @@ async def fill(
                     else:
                         verified = True
                     recovered = True
-            await session.eval_isolated(
-                sid,
-                f"""
-                (() => {{
-                  const el = {find_expr};
-                  if (el) el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                }})()
-                """,
-            )
+            if frame_widget:
+                verified = clear and await frame_controls.run_async(session, frame_controls.verify_write(pos, text_str))
+            else:
+                await session.eval_isolated(
+                    sid,
+                    f"""
+                    (() => {{
+                      const el = {find_expr};
+                      if (el) el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                    }})()
+                    """,
+                )
         if submit:
             if humanize_input:
                 await asyncio.sleep(0.055 / max(0.25, min(float(speed or 1.0), 4.0)))
@@ -1077,7 +1097,7 @@ async def hover(
         sid, target = await session.attach_page(target_id, activate=True)
         tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
-            pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = await _locate_control(session, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
             if pos.get("hidden"):
@@ -1224,7 +1244,7 @@ async def scroll(
         vw, vh = float(vp["w"]), float(vp["h"])
 
         if selector:
-            pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = await _locate_control(session, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到滚动容器：{selector}", 404)
             if pos.get("hidden"):
@@ -1446,6 +1466,7 @@ async def press_key(
 ) -> dict[str, Any]:
     async with AsyncCDPBrowserSession(profile_dir) as session:
         sid, target = await session.attach_page(target_id, activate=True)
+        await session.watch_input_dialogs(sid)
         await _dispatch_key(session, sid, key, humanized=humanize_input, speed=speed)
         return {"target_id": target["target_id"], "pressed": key, "humanized": humanize_input}
 
@@ -1516,7 +1537,7 @@ async def download_click(
         )
         tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
-            pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = await _locate_control(session, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到下载触发元素：{selector}", 404)
             if pos.get("hidden"):
@@ -1751,20 +1772,31 @@ async def screenshot(
             await asyncio.sleep(0.03)
         except Exception:
             pass
-        params: dict[str, Any] = {"format": fmt}
         if full_page:
             metrics = await session.call("Page.getLayoutMetrics", session_id=sid)
-            size = metrics.get("cssContentSize") or metrics.get("contentSize") or {}
-            width = max(1, min(int(size.get("width") or 1280), 8192))
-            height = max(1, min(int(size.get("height") or 800), 16384))
-            params["clip"] = {"x": 0, "y": 0, "width": width, "height": height, "scale": 1}
-            params["captureBeyondViewport"] = True
-        captured = await session.call("Page.captureScreenshot", params, session_id=sid)
+            plan = FullPageCapture(metrics, fmt)
+            if plan.tiled:
+                tree = await session.call("Page.getFrameTree", session_id=sid)
+                loader = tree["frameTree"]["frame"]["loaderId"]
+            for params in plan.requests():
+                captured = await session.call("Page.captureScreenshot", params, session_id=sid)
+                if plan.tiled:
+                    await asyncio.to_thread(plan.add, params["clip"], captured["data"])
+            if plan.tiled:
+                tree = await session.call("Page.getFrameTree", session_id=sid)
+                if tree["frameTree"]["frame"]["loaderId"] != loader:
+                    raise CDPError("SCREENSHOT_NAVIGATED", "分块截图期间标签页已导航，请重新截图", 409)
+                data = await asyncio.to_thread(plan.encode)
+            else:
+                data = captured["data"]
+        else:
+            captured = await session.call("Page.captureScreenshot", {"format": fmt}, session_id=sid)
+            data = captured["data"]
         return {
             "target_id": target["target_id"],
             "format": fmt,
             "mime_type": f"image/{fmt}",
-            "data_base64": captured["data"],
+            "data_base64": data,
         }
 
 

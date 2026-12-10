@@ -10,6 +10,7 @@ and user actions dispatch trusted browser-level Input events (event.isTrusted ==
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
 import hashlib
 import json
 import os
@@ -19,9 +20,11 @@ import struct
 import time
 from typing import Any
 
-from . import humanize
+from . import frame_controls, humanize
 
+from .full_screenshot import FullPageCapture
 from .cdp_common import (  # noqa: F401
+    _InputDialogs,
     _KEY_DEFS,
     _SNAPSHOT_JS,
     _WS_GUID,
@@ -30,6 +33,8 @@ from .cdp_common import (  # noqa: F401
     _emit_cursor,
     _find_element_iife,
     _locate_selector_js,
+    _mask_ws_payload,
+    _navigation_attempt,
     _read_input_state_js,
     _select_option_js,
     _set_value_fallback_js,
@@ -68,6 +73,7 @@ class _LoopbackWebSocket:
         self._sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
         self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self._sock.settimeout(timeout)
+        self.read_deadline: float | None = None
         self._buf = bytearray()
         self._handshake(port, path)
 
@@ -111,7 +117,17 @@ class _LoopbackWebSocket:
 
     def _read_exact(self, n: int) -> bytes:
         while len(self._buf) < n:
-            chunk = self._sock.recv(max(65536, n - len(self._buf)))
+            if self.read_deadline is not None:
+                remaining = self.read_deadline - time.monotonic()
+                if remaining <= 0:
+                    raise CDPError("CDP_TIMEOUT", "等待浏览器调试响应超时", 504)
+                self._sock.settimeout(remaining)
+            try:
+                chunk = self._sock.recv(max(65536, n - len(self._buf)))
+            except TimeoutError as exc:
+                if self.read_deadline is None:
+                    raise
+                raise CDPError("CDP_TIMEOUT", "等待浏览器调试响应超时", 504) from exc
             if not chunk:
                 raise CDPError("CDP_CLOSED", "浏览器调试连接已关闭", 409)
             self._buf.extend(chunk)
@@ -132,7 +148,7 @@ class _LoopbackWebSocket:
             header.append(0x80 | 127)
             header.extend(struct.pack("!Q", length))
         header.extend(mask_key)
-        masked = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
+        masked = _mask_ws_payload(payload, mask_key)
         self._sock.sendall(bytes(header) + masked)
 
     def send_json(self, payload: dict[str, Any]) -> None:
@@ -154,7 +170,7 @@ class _LoopbackWebSocket:
             mask_key = self._read_exact(4) if masked else b""
             data = self._read_exact(length) if length else b""
             if masked:
-                data = bytes(b ^ mask_key[i & 3] for i, b in enumerate(data))
+                data = _mask_ws_payload(data, mask_key)
 
             if opcode == 0x8:  # Close
                 raise CDPError("CDP_CLOSED", "浏览器调试连接已关闭", 409)
@@ -187,8 +203,7 @@ class CDPBrowserSession:
         except OSError as exc:
             raise CDPError("CDP_CONNECT_FAILED", f"无法连接本地浏览器调试端口：{exc}", 409) from exc
         self._next_id = 0
-        self._auto_dialog: tuple[bool, str] | None = None
-        self._handled_dialogs: list[dict[str, Any]] = []
+        self._dialogs: _InputDialogs | None = None
 
     def __enter__(self) -> "CDPBrowserSession":
         return self
@@ -228,25 +243,29 @@ class CDPBrowserSession:
     ) -> dict[str, Any]:
         call_id = self.send_async(method, params, session_id=session_id)
         while True:
-            incoming = self._ws.recv_json()
-            if incoming.get("method") == "Page.javascriptDialogOpening" and self._auto_dialog is not None:
-                d_params = incoming.get("params") or {}
-                d_sid = incoming.get("sessionId") or session_id
-                accept, prompt_text = self._auto_dialog
-                self._handled_dialogs.append(
-                    {
-                        "type": str(d_params.get("type") or ""),
-                        "message": str(d_params.get("message") or ""),
-                        "default_prompt": str(d_params.get("defaultPrompt") or ""),
-                        "handled": "accept" if accept else "dismiss",
-                    }
-                )
-                self.send_async(
-                    "Page.handleJavaScriptDialog",
-                    {"accept": accept, "promptText": prompt_text},
-                    session_id=d_sid,
-                )
-                continue
+            try:
+                incoming = self._ws.recv_json()
+            except (OSError, CDPError) as exc:
+                if self._dialogs is not None and self._dialogs.recovery_deadline is not None:
+                    raise self._dialogs.unexpected_error() from exc
+                raise
+            if self._dialogs is not None:
+                reply = self._dialogs.reply_for(incoming)
+                if reply is not None:
+                    try:
+                        reply_id = self.send_async(
+                            "Page.handleJavaScriptDialog", reply, session_id=self._dialogs.session_id,
+                        )
+                    except (OSError, CDPError) as exc:
+                        if self._dialogs.mode not in ("accept", "dismiss"):
+                            raise self._dialogs.unexpected_error() from exc
+                        raise
+                    deadline = self._dialogs.track_reply(reply_id)
+                    if deadline is not None:
+                        self._ws.read_deadline = min(self._ws.read_deadline or deadline, deadline)
+                    continue
+                if self._dialogs.consume_recovery(incoming, call_id):
+                    continue
             if incoming.get("id") != call_id:
                 continue
             if "error" in incoming:
@@ -257,6 +276,14 @@ class CDPBrowserSession:
                     422,
                 )
             return incoming.get("result") or {}
+
+    def watch_input_dialogs(
+        self, session_id: str, mode: str | None = None, prompt_text: str = "",
+    ) -> _InputDialogs:
+        # This domain subscription is released with the action's target session.
+        self._dialogs = _InputDialogs(session_id, mode, prompt_text)
+        self.call("Page.enable", session_id=session_id)
+        return self._dialogs
 
     def page_targets(self) -> list[dict[str, Any]]:
         infos = self.call("Target.getTargets").get("targetInfos") or []
@@ -443,57 +470,48 @@ def navigate(
     clean_url = url.strip()
     with CDPBrowserSession(profile_dir, timeout=timeout) as cdp:
         sid, target = cdp.attach_page(target_id, activate=True)
-        prev_loader = (
-            cdp.call("Page.getFrameTree", session_id=sid)
-            .get("frameTree", {})
-            .get("frame", {})
-            .get("loaderId")
-        )
-        nav = cdp.call("Page.navigate", {"url": clean_url}, session_id=sid)
+        deadline = time.monotonic() + timeout
+        cdp._ws.read_deadline = deadline
+        # A pending navigation can block frame reads until its response headers arrive.
+        with _navigation_attempt(profile_dir, target["target_id"]) as is_current:
+            try:
+                nav = cdp.call("Page.navigate", {"url": clean_url}, session_id=sid)
+            except CDPError as exc:
+                if exc.code == "CDP_TIMEOUT" and is_current():
+                    # Cancel before detaching. A later attachment could stop an unrelated load.
+                    with suppress(CDPError, OSError):
+                        cdp.send_async("Page.stopLoading", session_id=sid)
+                raise
         if nav.get("errorText"):
             raise CDPError("NAVIGATION_FAILED", f"页面加载失败：{nav['errorText']}", 502)
         expected_loader = nav.get("loaderId")
-        if wait_until != "none":
-            deadline = time.monotonic() + timeout
-            desired = ("interactive", "complete") if wait_until == "domcontentloaded" else ("complete",)
-            while time.monotonic() < deadline:
-                try:
-                    if expected_loader and expected_loader != prev_loader:
-                        cur_loader = (
-                            cdp.call("Page.getFrameTree", session_id=sid)
-                            .get("frameTree", {})
-                            .get("frame", {})
-                            .get("loaderId")
-                        )
-                        if cur_loader != expected_loader:
-                            time.sleep(0.05)
-                            continue
-                    info = cdp.eval_isolated(
-                        sid,
-                        "({url: location.href, title: document.title || '', state: document.readyState})",
-                    )
-                    if isinstance(info, dict) and info.get("state") in desired and (
-                        info.get("url") != "about:blank" or clean_url == "about:blank"
-                    ):
-                        return {
-                            "target_id": target["target_id"],
-                            "url": info["url"],
-                            "title": info["title"],
-                            "ready_state": info["state"],
-                        }
-                except CDPError:
-                    pass
-                time.sleep(0.06)
-        info = cdp.eval_isolated(
-            sid,
-            "({url: location.href, title: document.title || '', state: document.readyState})",
-        ) or {}
-        return {
-            "target_id": target["target_id"],
-            "url": info.get("url", clean_url),
-            "title": info.get("title", ""),
-            "ready_state": info.get("state", ""),
-        }
+        desired = ("interactive", "complete") if wait_until == "domcontentloaded" else ("complete",)
+        while time.monotonic() < deadline:
+            try:
+                if expected_loader and wait_until != "none":
+                    tree = cdp.call("Page.getFrameTree", session_id=sid)
+                    if tree["frameTree"]["frame"].get("loaderId") != expected_loader:
+                        time.sleep(0.05)
+                        continue
+                info = cdp.eval_isolated(
+                    sid,
+                    "({url: location.href, title: document.title || '', state: document.readyState})",
+                ) or {}
+                if wait_until == "none" or (
+                    info.get("state") in desired and (info.get("url") != "about:blank" or clean_url == "about:blank")
+                ):
+                    return {
+                        "target_id": target["target_id"],
+                        "url": info.get("url", clean_url),
+                        "title": info.get("title", ""),
+                        "ready_state": info.get("state", ""),
+                    }
+            except CDPError as exc:
+                if exc.code != "CDP_COMMAND_ERROR" or wait_until == "none":
+                    raise
+            time.sleep(0.06)
+        # The new document has committed and can be read while its subresources load.
+        raise CDPError("CDP_TIMEOUT", "等待浏览器调试响应超时", 504)
 
 
 def snapshot(
@@ -519,7 +537,16 @@ def snapshot(
         data = cdp.eval_isolated(sid, script)
         if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not data.get("url"):
             raise CDPError("SNAPSHOT_UNAVAILABLE", "页面未返回正文快照和 URL")
+        hosts = data.pop("opaque_frames", [])
+        if hosts and len(data["elements"]) < cap:
+            frame_controls.run(cdp, frame_controls.append_widgets(sid, target["target_id"], hosts, data["elements"], cap))
         return {"target_id": target["target_id"], **data}
+
+
+def _locate_control(cdp, sid: str, target_id: str, selector: str, *, jitter: bool):
+    if selector.startswith(frame_controls.PREFIX):
+        return frame_controls.run(cdp, frame_controls.locate(sid, target_id, selector))
+    return cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=jitter))
 
 
 def _move_cursor(
@@ -626,31 +653,33 @@ def _dispatch_click(
     cur_x, cur_y = x, y
     for idx in range(1, clicks + 1):
         _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
-        cdp.call(
-            "Input.dispatchMouseEvent",
-            {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
-            session_id=sid,
-        )
-        if idx == 1 and (timings["slip_dx"] or timings["slip_dy"]):
-            time.sleep(timings["hold_sec"] * 0.45)
-            cur_x = round(cur_x + timings["slip_dx"], 1)
-            cur_y = round(cur_y + timings["slip_dy"], 1)
+        try:
             cdp.call(
                 "Input.dispatchMouseEvent",
-                {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
+                {"type": "mousePressed", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask, "clickCount": idx},
                 session_id=sid,
             )
-            _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
-            moves += 1
-            time.sleep(timings["hold_sec"] * 0.55)
-        else:
-            time.sleep(timings["hold_sec"])
-        cdp.call(
-            "Input.dispatchMouseEvent",
-            {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
-            session_id=sid,
-        )
-        _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=False)
+            if idx == 1 and (timings["slip_dx"] or timings["slip_dy"]):
+                time.sleep(timings["hold_sec"] * 0.45)
+                cur_x = round(cur_x + timings["slip_dx"], 1)
+                cur_y = round(cur_y + timings["slip_dy"], 1)
+                cdp.call(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseMoved", "x": cur_x, "y": cur_y, "button": btn, "buttons": mask},
+                    session_id=sid,
+                )
+                _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=True)
+                moves += 1
+                time.sleep(timings["hold_sec"] * 0.55)
+            else:
+                time.sleep(timings["hold_sec"])
+            cdp.call(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseReleased", "x": cur_x, "y": cur_y, "button": btn, "buttons": 0, "clickCount": idx},
+                session_id=sid,
+            )
+        finally:
+            _emit_cursor(cdp.profile_dir, cur_x, cur_y, viewport_w, viewport_h, pressed=False)
         if idx < clicks:
             time.sleep(timings["inter_click_sec"])
     humanize.update_cursor(str(cdp.profile_dir), target_id, cur_x, cur_y)
@@ -676,7 +705,7 @@ def click(
         tw, vw, vh = 36.0, 1280.0, 800.0
         opens_new_tab = False
         if selector:
-            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = _locate_control(cdp, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
             if pos.get("hidden"):
@@ -691,31 +720,21 @@ def click(
         else:
             raise CDPError("MISSING_TARGET", "click 需要提供 selector 或 (x, y) 坐标", 422)
         before_ids = {p["target_id"] for p in cdp.page_targets()}
-        dialog_mode = (dialog or "").strip().lower()
-        if dialog_mode in ("accept", "dismiss"):
-            cdp._auto_dialog = (dialog_mode == "accept", str(prompt_text or ""))
-            cdp.call("Page.enable", session_id=sid)
-        try:
-            moves = _dispatch_click(
-                cdp,
-                sid,
-                target["target_id"],
-                cx,
-                cy,
-                button=button,
-                click_count=max(1, int(click_count)),
-                humanized=humanize_input,
-                speed=speed,
-                target_width=tw,
-                viewport_w=vw,
-                viewport_h=vh,
-            )
-        finally:
-            if dialog_mode in ("accept", "dismiss"):
-                try:
-                    cdp.call("Page.disable", session_id=sid)
-                except Exception:
-                    pass
+        dialogs = cdp.watch_input_dialogs(sid, dialog, str(prompt_text or ""))
+        moves = _dispatch_click(
+            cdp,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            button=button,
+            click_count=max(1, int(click_count)),
+            humanized=humanize_input,
+            speed=speed,
+            target_width=tw,
+            viewport_w=vw,
+            viewport_h=vh,
+        )
         after_pages = cdp.page_targets()
         popups = [p for p in after_pages if p["target_id"] not in before_ids]
         if opens_new_tab and not popups:
@@ -732,8 +751,8 @@ def click(
         }
         if popups:
             result["popups"] = popups
-        if cdp._handled_dialogs:
-            result["dialogs"] = list(cdp._handled_dialogs)
+        if dialogs.handled:
+            result["dialogs"] = dialogs.handled
         return result
 
 
@@ -890,13 +909,17 @@ def fill(
         raise CDPError("MISSING_SELECTOR", "fill 需要提供 selector", 422)
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id, activate=True)
-        pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+        pos = _locate_control(cdp, sid, target["target_id"], selector, jitter=humanize_input)
         if pos is None:
             raise CDPError("ELEMENT_NOT_FOUND", f"未找到输入框：{selector}", 404)
         if pos.get("hidden"):
             raise CDPError("ELEMENT_HIDDEN", f"输入框不可见：{selector}", 422)
 
-        find_expr = _find_element_iife(selector)
+        cdp.watch_input_dialogs(sid)
+        frame_widget = "frame_session" in pos
+        if frame_widget and (pos["role"] not in ("textbox", "searchbox") or pos["readonly"]):
+            raise CDPError("NOT_EDITABLE", "嵌入页面控件不是可填写的文本框", 422)
+        find_expr = "" if frame_widget else _find_element_iife(selector)
         keystrokes = 0
         verified = True
         recovered = False
@@ -928,14 +951,17 @@ def fill(
                 viewport_w=float(pos.get("viewport_w") or 1280.0),
                 viewport_h=float(pos.get("viewport_h") or 800.0),
             )
-            cdp.eval_isolated(
-                sid,
-                f"(() => {{ const el = {find_expr}; if (el && el.focus) {{ try {{ el.focus({{ preventScroll: true }}); }} catch (_) {{ el.focus(); }} }} }})()",
-            )
+            if frame_widget:
+                frame_controls.run(cdp, frame_controls.check_focus(pos))
+            else:
+                cdp.eval_isolated(
+                    sid,
+                    f"(() => {{ const el = {find_expr}; if (el && el.focus) {{ try {{ el.focus({{ preventScroll: true }}); }} catch (_) {{ el.focus(); }} }} }})()",
+                )
             if clear and pos.get("has_value", True):
                 _trusted_clear_focused(cdp, sid, humanized=humanize_input)
                 # Fallback only if custom JS input mask prevented selectAll+Backspace
-                still_non_empty = cdp.eval_isolated(
+                still_non_empty = not frame_widget and cdp.eval_isolated(
                     sid,
                     f"(() => {{ const el = {find_expr}; return Boolean(el && 'value' in el && el.value.length > 0); }})()",
                 )
@@ -966,7 +992,7 @@ def fill(
                         time.sleep(0.045 / max(0.25, min(float(speed or 1.0), 4.0)))
                     cdp.call("Input.insertText", {"text": text_str}, session_id=sid)
                     keystrokes = 1
-                post_state = cdp.eval_isolated(sid, _read_input_state_js(selector))
+                post_state = None if frame_widget else cdp.eval_isolated(sid, _read_input_state_js(selector))
                 if isinstance(post_state, dict) and post_state.get("is_text_like") and int(post_state.get("length") or 0) == 0:
                     cdp.eval_isolated(
                         sid,
@@ -980,15 +1006,18 @@ def fill(
                     else:
                         verified = True
                     recovered = True
-            cdp.eval_isolated(
-                sid,
-                f"""
-                (() => {{
-                  const el = {find_expr};
-                  if (el) el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                }})()
-                """,
-            )
+            if frame_widget:
+                verified = clear and frame_controls.run(cdp, frame_controls.verify_write(pos, text_str))
+            else:
+                cdp.eval_isolated(
+                    sid,
+                    f"""
+                    (() => {{
+                      const el = {find_expr};
+                      if (el) el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                    }})()
+                    """,
+                )
         if submit:
             if humanize_input:
                 time.sleep(0.055 / max(0.25, min(float(speed or 1.0), 4.0)))
@@ -1056,7 +1085,7 @@ def hover(
         sid, target = cdp.attach_page(target_id, activate=True)
         tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
-            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = _locate_control(cdp, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到匹配元素：{selector}", 404)
             if pos.get("hidden"):
@@ -1198,7 +1227,7 @@ def scroll(
         vw, vh = float(vp["w"]), float(vp["h"])
 
         if selector:
-            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = _locate_control(cdp, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到滚动容器：{selector}", 404)
             if pos.get("hidden"):
@@ -1411,6 +1440,7 @@ def press_key(
 ) -> dict[str, Any]:
     with CDPBrowserSession(profile_dir) as cdp:
         sid, target = cdp.attach_page(target_id, activate=True)
+        cdp.watch_input_dialogs(sid)
         _dispatch_key(cdp, sid, key, humanized=humanize_input, speed=speed)
         return {"target_id": target["target_id"], "pressed": key, "humanized": humanize_input}
 
@@ -1476,7 +1506,7 @@ def download_click(
         )
         tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
-            pos = cdp.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            pos = _locate_control(cdp, sid, target["target_id"], selector, jitter=humanize_input)
             if pos is None:
                 raise CDPError("ELEMENT_NOT_FOUND", f"未找到下载触发元素：{selector}", 404)
             if pos.get("hidden"):
@@ -1718,21 +1748,31 @@ def screenshot(
             time.sleep(0.03)
         except Exception:
             pass
-        params: dict[str, Any] = {"format": fmt}
         if full_page:
             metrics = cdp.call("Page.getLayoutMetrics", session_id=sid)
-            size = metrics.get("cssContentSize") or metrics.get("contentSize") or {}
-            width = max(1, min(int(size.get("width") or 1280), 8192))
-            height = max(1, min(int(size.get("height") or 800), 16384))
-            params["clip"] = {"x": 0, "y": 0, "width": width, "height": height, "scale": 1}
-            params["captureBeyondViewport"] = True
-        captured = cdp.call("Page.captureScreenshot", params, session_id=sid)
-        b64 = captured["data"]
+            plan = FullPageCapture(metrics, fmt)
+            if plan.tiled:
+                tree = cdp.call("Page.getFrameTree", session_id=sid)
+                loader = tree["frameTree"]["frame"]["loaderId"]
+            for params in plan.requests():
+                captured = cdp.call("Page.captureScreenshot", params, session_id=sid)
+                if plan.tiled:
+                    plan.add(params["clip"], captured["data"])
+            if plan.tiled:
+                tree = cdp.call("Page.getFrameTree", session_id=sid)
+                if tree["frameTree"]["frame"]["loaderId"] != loader:
+                    raise CDPError("SCREENSHOT_NAVIGATED", "分块截图期间标签页已导航，请重新截图", 409)
+                data = plan.encode()
+            else:
+                data = captured["data"]
+        else:
+            captured = cdp.call("Page.captureScreenshot", {"format": fmt}, session_id=sid)
+            data = captured["data"]
         return {
             "target_id": target["target_id"],
             "format": fmt,
             "mime_type": f"image/{fmt}",
-            "data_base64": b64,
+            "data_base64": data,
         }
 
 

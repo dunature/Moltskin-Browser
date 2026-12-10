@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import json
+from pathlib import Path
+from weakref import WeakValueDictionary
 import time
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from ..core import cdp, cdp_async, live_view, social_ops
 
@@ -242,21 +246,87 @@ async def handle_profile_page_dialog(profile_id: str, payload: dict[str, Any] | 
         _raise_cdp_error(exc)
 
 
+# Chromium has one download directory per browser context. Different profiles may
+# also choose the same directory; a filesystem watcher must not claim their files.
+_download_locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
+
+
+def _download_directory_key(download_dir: str) -> tuple[int, int]:
+    directory = Path(download_dir).expanduser()
+    directory.mkdir(parents=True, exist_ok=True)
+    info = directory.stat()
+    # A filesystem with no inode numbers conservatively shares a slot per device.
+    return info.st_dev, info.st_ino
+
+
+@asynccontextmanager
+async def _download_slot(profile_id: str, download_dir: str | None):
+    keys = [("profile", profile_id)]
+    if download_dir is not None:
+        device, inode = await asyncio.to_thread(_download_directory_key, download_dir)
+        keys.append(("dir", f"{device}:{inode}"))
+    acquired = []
+    try:
+        for key in keys:
+            lock = _download_locks.setdefault(key, asyncio.Lock())
+            try:
+                await asyncio.wait_for(lock.acquire(), timeout=1.0)
+            except TimeoutError as exc:
+                raise HTTPException(409, detail={
+                    "code": "DOWNLOAD_BUSY", "message": "Another download is active for this browser or directory",
+                }) from exc
+            acquired.append(lock)
+        yield
+    finally:
+        for lock in reversed(acquired):
+            lock.release()
+
+
+class _DownloadScopeResponse(Response):
+    """Keep the CDP download override alive until the caller exits its HTTP stream."""
+
+    def __init__(self, profile_id: str, profile_dir: Path, download_dir: str):
+        super().__init__(media_type="application/x-moltskin-download-scope")
+        del self.headers["content-length"]
+        self.profile_id = profile_id
+        self.profile_dir = profile_dir
+        self.download_dir = Path(download_dir).expanduser().resolve()
+
+    async def __call__(self, scope, receive, send):
+        async with _download_slot(self.profile_id, str(self.download_dir)):
+            try:
+                async with cdp_async.AsyncCDPBrowserSession(self.profile_dir) as session:
+                    await session.call("Browser.setDownloadBehavior", {
+                        "behavior": "allow", "downloadPath": str(self.download_dir),
+                    })
+                    await send({"type": "http.response.start", "status": 200, "headers": self.raw_headers})
+                    await send({"type": "http.response.body", "body": b"ready-v1\n", "more_body": True})
+                    while (await receive())["type"] != "http.disconnect":
+                        pass
+            except cdp.CDPError as exc:
+                _raise_cdp_error(exc)
+
+
 @router.post("/api/v1/profiles/{profile_id}/pages/download-dir")
 async def set_profile_download_dir(profile_id: str, payload: dict[str, Any]):
     directory = _running_chromium_dir(profile_id)
     dl_dir = str(payload.get("download_dir") or "").strip()
     if not dl_dir:
         raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    behavior = str(payload.get("behavior") or "allow")
+    if payload.get("scope") == "callback-v1":
+        if behavior.strip() != "allow":
+            raise HTTPException(422, detail={
+                "code": "INVALID_BEHAVIOR", "message": "Callback download scopes require allow",
+            })
+        return _DownloadScopeResponse(profile_id, directory, dl_dir)
     try:
-        return {
-            "data": await cdp_async.dispatch(
-                "set_download_dir",
-                directory,
-                dl_dir,
-                behavior=str(payload.get("behavior") or "allow"),
-            )
-        }
+        async with _download_slot(profile_id, dl_dir if behavior.strip() in ("allow", "allowAndName") else None):
+            return {
+                "data": await cdp_async.dispatch(
+                    "set_download_dir", directory, dl_dir, behavior=behavior,
+                )
+            }
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
 
@@ -271,20 +341,21 @@ async def download_from_profile_page(profile_id: str, payload: dict[str, Any]):
     x = payload.get("x")
     y = payload.get("y")
     try:
-        return {
-            "data": await cdp_async.dispatch(
-                "download_click",
-                directory,
-                str(selector) if selector is not None else None,
-                download_dir=dl_dir,
-                x=float(x) if x is not None else None,
-                y=float(y) if y is not None else None,
-                target_id=str(payload.get("target_id") or ""),
-                humanize_input=bool(payload.get("humanize", True)),
-                speed=float(payload.get("speed") or 1.0),
-                timeout=float(payload.get("timeout") or 30.0),
-            )
-        }
+        async with _download_slot(profile_id, dl_dir):
+            return {
+                "data": await cdp_async.dispatch(
+                    "download_click",
+                    directory,
+                    str(selector) if selector is not None else None,
+                    download_dir=dl_dir,
+                    x=float(x) if x is not None else None,
+                    y=float(y) if y is not None else None,
+                    target_id=str(payload.get("target_id") or ""),
+                    humanize_input=bool(payload.get("humanize", True)),
+                    speed=float(payload.get("speed") or 1.0),
+                    timeout=float(payload.get("timeout") or 30.0),
+                )
+            }
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
 

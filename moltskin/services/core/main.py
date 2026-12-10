@@ -1169,7 +1169,7 @@ def font(name: str):
 def list_profiles(request: Request, q: str = "", status: str = "", group_id: str = "",
                   tag: str = "", opened: str = "", field: str = "all",
                   op: str = "contains", sort: str = "last_opened", order: str = "desc",
-                  page: int = 1, page_size: int = 50):
+                  page: int = 1, page_size: int = 50, identity_only: bool = False):
     """环境列表：支持关键词 + 字段/运算符、分组、标签、打开状态、排序与分页。"""
     launcher.reap_stale()
     where, params = [], []
@@ -1247,23 +1247,23 @@ def list_profiles(request: Request, q: str = "", status: str = "", group_id: str
     if sort == "status":
         sort_sql = "(p.status = 'running')"
 
+    filtered_profiles = (
+        " FROM profiles p "
+        "LEFT JOIN groups g ON g.id = p.group_id "
+        "LEFT JOIN profile_modules pm ON pm.profile_id = p.id "
+        "LEFT JOIN proxies px ON px.id = p.proxy_id" + clause
+    )
+    listing = "SELECT p.id, p.name" + filtered_profiles if identity_only else profile_query() + clause
     with db.session() as conn:
-        total = conn.execute(
-            "SELECT COUNT(*) AS n FROM profiles p "
-            "LEFT JOIN groups g ON g.id = p.group_id "
-            "LEFT JOIN profile_modules pm ON pm.profile_id = p.id "
-            "LEFT JOIN proxies px ON px.id = p.proxy_id" + clause,
-            params,
-        ).fetchone()["n"]
+        total = conn.execute("SELECT COUNT(*) AS n" + filtered_profiles, params).fetchone()["n"]
         rows = conn.execute(
-            profile_query() + clause +
-            f" ORDER BY {sort_sql} {order_sql}, p.name ASC LIMIT ? OFFSET ?",
+            listing + f" ORDER BY {sort_sql} {order_sql}, p.name ASC LIMIT ? OFFSET ?",
             (*params, page_size, offset),
         ).fetchall()
 
     return {
         "data": {
-            "items": [serialize_profile(row) for row in rows],
+            "items": [dict(row) for row in rows] if identity_only else [serialize_profile(row) for row in rows],
             "page": page,
             "page_size": page_size,
             "total": total,
@@ -2130,16 +2130,20 @@ def selftest_file(name: str):
 
 
 def _running_chromium_dir(profile_id: str) -> Path:
-    launcher.reap_stale()
-    row = get_profile_row(profile_id)
     with db.session() as conn:
         session = launcher._active_session(conn, profile_id)
+        if session is None and not conn.execute("SELECT 1 FROM profiles WHERE id=?", (profile_id,)).fetchone():
+            raise HTTPException(404, detail={"code": "PROFILE_NOT_FOUND", "message": "环境不存在"})
+    # Check ownership for this request. The periodic reaper handles other windows.
+    if session is not None and not launcher._session_alive(session):
+        launcher._recover_exit(session, "PROCESS_GONE", "进程已退出")
+        session = None
     if session is None or session["state"] != "running":
         raise HTTPException(
             409, detail={"code": "NOT_RUNNING", "message": "该环境尚未启动，请先启动环境"}
         )
     try:
-        return config.stored_profile_directory(row["id"], row["user_data_dir"])
+        return config.stored_profile_directory(profile_id, session["user_data_dir"])
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(
             409, detail={"code": "INVALID_PROFILE_DIRECTORY", "message": "环境目录异常"}

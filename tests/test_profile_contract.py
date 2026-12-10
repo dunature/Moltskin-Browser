@@ -63,6 +63,18 @@ def assert_settings(profile: dict, expected: dict) -> None:
     assert profile["os"] == "native"
 
 
+def test_profile_identity_list_preserves_filters_order_and_page(api):
+    for name in ("Batch C", "Batch A", "Batch B", "Other"):
+        api.post("/api/v1/profiles", json={"name": name}).raise_for_status()
+
+    params = {"q": "Batch ", "field": "name", "sort": "name", "order": "asc",
+              "page": 2, "page_size": 2}
+    full = api.get("/api/v1/profiles", params=params).raise_for_status().json()["data"]
+    compact = api.get("/api/v1/profiles", params={**params, "identity_only": True}).raise_for_status().json()["data"]
+    assert compact == {**full, "items": [{"id": full["items"][0]["id"], "name": "Batch C"}]}
+    assert compact["total"] == 3
+
+
 def test_profile_model_and_export_field_sets_match(api):
     profile_fields = set(main.ProfileCreate.model_fields)
     update_fields = set(main.ProfileUpdate.model_fields)

@@ -243,6 +243,29 @@ def test_page_endpoints_reject_stopped_or_unsupported_engine_profiles(data_dir):
         assert res_stopped.json()["error"]["code"] == "NOT_RUNNING"
 
 
+@pytest.mark.skipif(os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1", reason="needs the installed Chromium build")
+def test_snapshot_reindexes_mixed_siblings_after_reorder(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch_persistent_context(
+            str(tmp_path), executable_path=str(default_binary()), args=["--remote-debugging-port=0"],
+        )
+        try:
+            page = browser.pages[0]
+            page.set_content("<main><button>First</button><span>spacer</span><button>Second</button></main>")
+            for first, second in [("First", "Second"), ("Second", "First")]:
+                elements = cdp.snapshot(tmp_path)["elements"]
+                assert [el["label"] for el in elements] == [first, second]
+                for index, el in enumerate(elements, start=1):
+                    assert el["selector"].endswith(f"button:nth-of-type({index})")
+                    assert page.locator(el["selector"]).inner_text() == el["label"]
+                if first == "First":
+                    page.evaluate("const main = document.querySelector('main'); main.prepend(main.lastElementChild)")
+        finally:
+            browser.close()
+
+
 @pytest.mark.skipif(
     os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
     reason="needs the installed Chromium build",

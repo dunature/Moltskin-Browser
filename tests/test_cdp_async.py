@@ -13,9 +13,18 @@ import time
 import pytest
 
 from moltskin.services.core import cdp, cdp_async
+from moltskin.services.core.cdp_common import _mask_ws_payload
 from moltskin.services.routers import page_control
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+@pytest.mark.parametrize("size", [0, 1, 3, 4, 5, 125, 126, 65535, 65536, 65537, 150003])
+def test_websocket_mask_preserves_every_byte_across_blocks(size):
+    key = bytes.fromhex("37fa213d")
+    payload = (bytes(range(256)) * ((size + 255) // 256))[:size]
+    expected = bytes(value ^ key[i % 4] for i, value in enumerate(payload))
+    assert _mask_ws_payload(payload, key) == expected
 
 
 async def _send_server_frame(writer: asyncio.StreamWriter, payload: bytes, opcode: int = 0x1) -> None:
@@ -49,7 +58,9 @@ async def _recv_client_frame(reader: asyncio.StreamReader) -> tuple[int, bytes]:
     return opcode, data
 
 
-async def _start_mock_cdp_server(delay_sec: float = 0.0):
+async def _start_mock_cdp_server(
+    delay_sec: float = 0.0, methods: list[str] | None = None, pending_url: str | None = None,
+):
     async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             raw_req = await reader.readuntil(b"\r\n\r\n")
@@ -80,6 +91,8 @@ async def _start_mock_cdp_server(delay_sec: float = 0.0):
                 if delay_sec > 0:
                     await asyncio.sleep(delay_sec)
                 method = msg.get("method")
+                if methods is not None:
+                    methods.append(method)
                 call_id = msg.get("id")
                 result: dict = {}
                 if method == "Target.getTargets":
@@ -95,6 +108,8 @@ async def _start_mock_cdp_server(delay_sec: float = 0.0):
                 elif method == "Page.createIsolatedWorld":
                     result = {"executionContextId": 42}
                 elif method == "Page.navigate":
+                    if pending_url and msg["params"]["url"] == pending_url:
+                        continue
                     result = {"frameId": "frame_1", "loaderId": "loader_2"}
                 elif method == "Runtime.evaluate":
                     expr = (msg.get("params") or {}).get("expression") or ""
@@ -177,6 +192,60 @@ def test_async_cdp_loopback_end_to_end_and_stealth_policy(tmp_path):
             await server.wait_closed()
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("navigate", [cdp.navigate, cdp_async.navigate])
+def test_navigation_sends_command_before_reading_potentially_blocked_document(tmp_path, navigate):
+    async def _run():
+        methods = []
+        server, port = await _start_mock_cdp_server(methods=methods)
+        (tmp_path / "DevToolsActivePort").write_text(f"{port}\n/devtools/browser/mock\n", encoding="utf-8")
+        try:
+            if inspect.iscoroutinefunction(navigate):
+                result = await navigate(tmp_path, "https://example.com", target_id="tab_1")
+            else:
+                result = await asyncio.to_thread(navigate, tmp_path, "https://example.com", target_id="tab_1")
+            assert result["ready_state"] == "complete"
+            assert methods.index("Page.navigate") < methods.index("Page.getFrameTree")
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    asyncio.run(_run())
+
+
+@pytest.mark.parametrize("navigate", [cdp.navigate, cdp_async.navigate])
+@pytest.mark.parametrize("superseded", [False, True])
+def test_timed_out_navigation_only_stops_its_own_pending_load(tmp_path, navigate, superseded):
+    async def run():
+        pending_url = "http://fixture.test/slow"
+        methods = []
+        server, port = await _start_mock_cdp_server(methods=methods, pending_url=pending_url)
+        (tmp_path / "DevToolsActivePort").write_text(f"{port}\n/devtools/browser/mock\n", encoding="utf-8")
+        try:
+            if inspect.iscoroutinefunction(navigate):
+                first = asyncio.create_task(navigate(tmp_path, pending_url, target_id="tab_1", timeout=0.25))
+            else:
+                first = asyncio.create_task(asyncio.to_thread(navigate, tmp_path, pending_url, target_id="tab_1", timeout=0.25))
+            async with asyncio.timeout(1):
+                while "Page.navigate" not in methods:
+                    await asyncio.sleep(0.001)
+            if superseded:
+                result = await cdp_async.navigate(tmp_path, "https://example.com", target_id="tab_1")
+                assert result["ready_state"] == "complete"
+            with pytest.raises(cdp.CDPError) as error:
+                await first
+            assert (error.value.code, error.value.status) == ("CDP_TIMEOUT", 504)
+            if not superseded:
+                async with asyncio.timeout(1):
+                    while "Page.stopLoading" not in methods:
+                        await asyncio.sleep(0.001)
+            assert methods.count("Page.stopLoading") == int(not superseded)
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    asyncio.run(run())
 
 
 def test_async_cdp_60_concurrent_windows_no_threadpool_bottleneck(tmp_path):

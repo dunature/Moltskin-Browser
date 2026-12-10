@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hmac
 import os
 from pathlib import Path
@@ -46,25 +46,23 @@ def _candidate_data_dirs() -> list[Path]:
     return dirs
 
 
-def _probe_live_service(base_url: str, token: str) -> bool:
+def _probe_live_service(probe_client: httpx.Client, base_url: str, token: str) -> bool:
     challenge = secrets.token_hex(16)
-    try:
-        with httpx.Client(trust_env=False, timeout=0.8) as probe_client:
-            res = probe_client.get(
-                f"{base_url}/api/v1/health",
-                params={"panel_challenge": challenge},
-            )
-        if res.status_code != 200:
-            return False
-        proof = res.json().get("panel_proof")
-        expected = hmac.digest(
-            token.encode("utf-8"),
-            b"moltskin-panel-v1\0" + challenge.encode("utf-8"),
-            "sha256",
-        ).hex()
-        return isinstance(proof, str) and hmac.compare_digest(proof, expected)
-    except Exception:  # noqa: BLE001
+    # Candidates can point to different installations on the same host.
+    probe_client.cookies.clear()
+    res = probe_client.get(
+        f"{base_url}/api/v1/health",
+        params={"panel_challenge": challenge},
+    )
+    if res.status_code != 200:
         return False
+    proof = res.json().get("panel_proof")
+    expected = hmac.digest(
+        token.encode("utf-8"),
+        b"moltskin-panel-v1\0" + challenge.encode("utf-8"),
+        "sha256",
+    ).hex()
+    return isinstance(proof, str) and hmac.compare_digest(proof, expected)
 
 
 def _resolve_default_connection(
@@ -108,9 +106,16 @@ def _resolve_default_connection(
     if len(candidates) == 1:
         return candidates[0]
 
-    for url, tok in candidates:
-        if _probe_live_service(url, tok):
-            return url, tok
+    with ExitStack() as stack:
+        probe_client = None
+        for url, tok in candidates:
+            try:
+                if probe_client is None:
+                    probe_client = stack.enter_context(httpx.Client(trust_env=False, timeout=0.8))
+                if _probe_live_service(probe_client, url, tok):
+                    return url, tok
+            except Exception:  # noqa: BLE001
+                continue
     return candidates[0]
 
 
@@ -161,8 +166,8 @@ class MoltskinClient:
     def __exit__(self, *args: Any) -> None:
         self.close()
 
-    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = self._client.request(method, path, **kwargs)
+    @staticmethod
+    def _check_api_response(response: httpx.Response) -> None:
         if response.status_code >= 400:
             try:
                 error = response.json().get("error") or {}
@@ -173,6 +178,10 @@ class MoltskinClient:
                 error.get("message", response.text),
                 response.status_code,
             )
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self._client.request(method, path, **kwargs)
+        self._check_api_response(response)
         body = response.json()
         return body.get("data", body)
 
@@ -189,6 +198,8 @@ class MoltskinClient:
         op: str = "contains",
         sort: str = "last_opened",
         order: str = "desc",
+        *,
+        identity_only: bool = False,
     ) -> list[dict[str, Any]]:
         data = self._request(
             "GET",
@@ -203,6 +214,7 @@ class MoltskinClient:
                 "op": op,
                 "sort": sort,
                 "order": order,
+                "identity_only": identity_only,
             },
         )
         return data["items"]
@@ -968,6 +980,42 @@ class MoltskinClient:
             f"/profiles/{profile_id}/pages/download-dir",
             json={"download_dir": download_dir, "behavior": behavior},
         )
+
+    @contextmanager
+    def download_scope(self, profile_id: str, download_dir: str) -> Iterator[bool]:
+        """Hold the browser download override for the lifetime of a callback."""
+        with self._client.stream(
+            "POST", f"/profiles/{profile_id}/pages/download-dir",
+            json={"download_dir": download_dir, "scope": "callback-v1"},
+        ) as response:
+            if response.status_code >= 400:
+                response.read()
+                self._check_api_response(response)
+            media_type = response.headers.get("content-type", "").split(";")[0]
+            if media_type == "application/json":
+                # Older services acknowledge the directory but cannot hold the CDP connection.
+                response.read()
+                try:
+                    body = response.json()
+                except ValueError:
+                    body = None
+                receipt = body.get("data") if isinstance(body, dict) else None
+                destination = str(Path(download_dir).expanduser().resolve())
+                if (
+                    isinstance(receipt, dict) and receipt.get("behavior") == "allow"
+                    and receipt.get("download_dir") == destination
+                ):
+                    yield False
+                    return
+            if media_type != "application/x-moltskin-download-scope":
+                raise MoltskinError(
+                    "DOWNLOAD_SCOPE_UNSUPPORTED", "The service did not acknowledge the download directory.",
+                )
+            # Keep the iterator alive with the response: closing its transport drops the override.
+            lines = response.iter_lines()
+            if next(lines, None) != "ready-v1":
+                raise MoltskinError("DOWNLOAD_SCOPE_CLOSED", "The download service disconnected before the callback.")
+            yield True
 
     def download_click(
         self,

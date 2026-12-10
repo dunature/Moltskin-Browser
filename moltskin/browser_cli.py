@@ -9,7 +9,9 @@ built-in AI Agent (`/api/v1/agent/*`) so external and built-in agents never conf
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,7 +92,8 @@ API_SCHEMA: dict[str, dict[str, str]] = {
     },
     "interact": {
         "click(target=None, x=None, y=None, button='left', click_count=1, humanize=True, speed=1.0, dialog=None, prompt_text='', retries=3)": (
-            "Click @N, loc=..., CSS/Shadow/iframe selector, or (x, y). Returns popups if a new tab opened; pass dialog='accept'|'dismiss' to handle blocking alert/confirm/prompt."
+            "Click @N, a locator, selector, or (x, y). Returns new tabs in popups. "
+            "Pass dialog='accept'|'dismiss' for an expected dialog. An unexpected dialog is dismissed and reported as UNEXPECTED_DIALOG."
         ),
         "fill(target, value, clear=True, submit=False, humanize=True, speed=1.0, retries=3)": (
             "Fill input/textarea/select resolved via @N, loc=..., or selector (with post-fill verification & recovery)."
@@ -147,6 +150,8 @@ def _is_transient_error(exc: Exception) -> bool:
     if isinstance(exc, BrowserCLIError):
         return exc.transient
     if isinstance(exc, MoltskinError):
+        if exc.code == "UNEXPECTED_DIALOG":
+            return False
         if exc.status in _TRANSIENT_HTTP_STATUSES:
             return True
         code = (exc.code or "").upper()
@@ -199,93 +204,124 @@ class _RefCacheStore:
         self.path = path or _default_ref_store_path()
 
     def _read(self) -> dict[str, Any]:
-        if not self.path.is_file():
-            return {}
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             return raw if isinstance(raw, dict) else {}
-        except Exception:  # noqa: BLE001
+        except (FileNotFoundError, ValueError):
             return {}
 
-    def _write(self, data: dict[str, Any]) -> None:
+    def _update(self, change: Callable[[dict[str, Any]], bool]) -> bool:
+        # Lock the whole read/modify/replace, including updates for unrelated profiles.
+        from platforms import locks as file_locks
+
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            with self.path.with_name(self.path.name + ".lock").open("a+b") as handle, file_locks.exclusive(handle):
+                data = self._read()
+                if change(data):
+                    fd, path = tempfile.mkstemp(dir=self.path.parent)
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                            stream.write(json.dumps(data, ensure_ascii=False))
+                        os.replace(path, self.path)
+                    finally:
+                        Path(path).unlink(missing_ok=True)
         except OSError:
-            pass
+            return False
+        return True
 
-    def load_profile_state(self, profile_id: str) -> tuple[str, dict[str, dict[str, Any]]]:
-        data = self._read()
-        entry = data.get(profile_id)
-        if not isinstance(entry, dict):
-            return "", {}
-        now = time.time()
-        last_tid = str(entry.get("last_target_id") or "")
-        targets = entry.get("targets") or {}
-        if not last_tid or not isinstance(targets, dict):
-            return last_tid, {}
-        t_entry = targets.get(last_tid)
-        if not isinstance(t_entry, dict) or (now - float(t_entry.get("ts") or 0)) > _REF_CACHE_TTL_SEC:
-            return last_tid, {}
-        refs = t_entry.get("refs")
-        return last_tid, (refs if isinstance(refs, dict) else {})
+    @staticmethod
+    def document_key(url: str) -> str:
+        # URLs can contain private query parameters; only equality matters for refs.
+        return hashlib.sha256(url.encode()).hexdigest() if url else ""
 
-    def load_target_refs(self, profile_id: str, target_id: str) -> dict[str, dict[str, Any]]:
-        if not profile_id or not target_id:
-            return {}
-        data = self._read()
-        entry = data.get(profile_id)
-        if not isinstance(entry, dict):
-            return {}
-        t_entry = (entry.get("targets") or {}).get(target_id)
-        if not isinstance(t_entry, dict):
-            return {}
-        if (time.time() - float(t_entry.get("ts") or 0)) > _REF_CACHE_TTL_SEC:
-            return {}
-        refs = t_entry.get("refs")
-        return dict(refs) if isinstance(refs, dict) else {}
+    @staticmethod
+    def _fresh(target: Any, now: float) -> bool:
+        if not isinstance(target, dict):
+            return False
+        try:
+            return now - float(target.get("ts") or 0) <= _REF_CACHE_TTL_SEC
+        except (OverflowError, TypeError, ValueError):
+            return False
 
-    def save_target_refs(self, profile_id: str, target_id: str, refs: dict[str, dict[str, Any]]) -> None:
-        if not profile_id or not target_id:
-            return
-        data = self._read()
-        now = time.time()
-        entry = data.get(profile_id)
+    @classmethod
+    def _fresh_refs(cls, target: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        if not cls._fresh(target, time.time()):
+            return {}
+        refs = target.get("refs")
+        return refs if isinstance(refs, dict) else {}
+
+    def load_profile_state(self, profile_id: str) -> tuple[str, dict[str, dict[str, Any]], str]:
+        try:
+            entry = self._read().get(profile_id)
+        except OSError:
+            return "", {}, ""
         if not isinstance(entry, dict):
-            entry = {"targets": {}}
+            return "", {}, ""
+        tid = str(entry.get("last_target_id") or "")
         targets = entry.get("targets")
-        if not isinstance(targets, dict):
-            targets = {}
-        # Prune stale entries
-        targets = {
-            k: v
-            for k, v in targets.items()
-            if isinstance(v, dict) and (now - float(v.get("ts") or 0)) <= _REF_CACHE_TTL_SEC
-        }
-        targets[target_id] = {"ts": now, "refs": refs}
-        entry["last_target_id"] = target_id
-        entry["targets"] = targets
-        data[profile_id] = entry
-        self._write(data)
+        target = targets.get(tid) if isinstance(targets, dict) else None
+        if not isinstance(target, dict):
+            return tid, {}, ""
+        return tid, self._fresh_refs(target), str(target.get("document_key") or "")
+
+    def select_target(
+        self, profile_id: str, target_id: str, *, url: str = "", refs: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, dict[str, Any]] | None:
+        """Keep the selected tab separately from its optional document snapshot.
+
+        Omitted refs restore a fresh snapshot. An empty dict invalidates it while
+        retaining the tab, including when a requested navigation times out.
+        """
+        selected: dict[str, dict[str, Any]] = {}
+        if not profile_id or not target_id:
+            return selected
+
+        def select(data: dict[str, Any]) -> bool:
+            nonlocal selected
+            entry = data.get(profile_id)
+            if not isinstance(entry, dict):
+                data[profile_id] = entry = {}
+            targets = entry.get("targets")
+            if not isinstance(targets, dict):
+                entry["targets"] = targets = {}
+            previous = targets.get(target_id)
+            if not isinstance(previous, dict):
+                previous = {}
+            changed = entry.get("last_target_id") != target_id
+            entry["last_target_id"] = target_id
+            if refs:
+                now = time.time()
+                for key in list(targets):
+                    if not self._fresh(targets[key], now):
+                        del targets[key]
+                targets[target_id] = {"ts": now, "refs": refs, "document_key": self.document_key(url)}
+                return True
+            if refs is None and (not previous.get("document_key") or not url or self.document_key(url) == previous["document_key"]):
+                selected = self._fresh_refs(previous)
+                return changed
+            removed = targets.pop(target_id, None)
+            return changed or removed is not None
+
+        if self._update(select):
+            return selected
+        return None
 
     def clear_target(self, profile_id: str, target_id: str = "") -> None:
-        if not profile_id:
-            return
-        data = self._read()
-        entry = data.get(profile_id)
-        if not isinstance(entry, dict):
-            return
-        if not target_id:
-            data.pop(profile_id, None)
-        else:
+        def clear(data: dict[str, Any]) -> bool:
+            if not target_id:
+                return data.pop(profile_id, None) is not None
+            entry = data.get(profile_id)
+            if not isinstance(entry, dict):
+                return False
             targets = entry.get("targets")
-            if isinstance(targets, dict):
-                targets.pop(target_id, None)
+            removed = targets.pop(target_id, None) if isinstance(targets, dict) else None
             if entry.get("last_target_id") == target_id:
                 entry["last_target_id"] = ""
-        self._write(data)
+                return True
+            return removed is not None
+
+        self._update(clear)
 
 
 class MoltskinBrowserSession:
@@ -318,23 +354,35 @@ class MoltskinBrowserSession:
         if self._ref_store is None or not self.active_profile_id:
             return
         if self.active_target_id:
-            self._refs = self._ref_store.load_target_refs(self.active_profile_id, self.active_target_id)
+            self._select_tab(self.active_target_id)
             return
-        last_tid, refs = self._ref_store.load_profile_state(self.active_profile_id)
+        last_tid, refs, saved_document = self._ref_store.load_profile_state(self.active_profile_id)
         if not last_tid:
             return
         try:
-            open_ids = {str(t.get("target_id") or t.get("id") or "") for t in self.client.list_pages(self.active_profile_id)}
+            pages = self.client.list_pages(self.active_profile_id)
         except Exception:  # noqa: BLE001
-            open_ids = set()
-        if last_tid in open_ids:
-            self.active_target_id = last_tid
-            self._refs = dict(refs)
+            return
+        for page in pages:
+            if str(page.get("target_id") or page.get("id") or "") == last_tid:
+                self.active_target_id = last_tid
+                current_url = str(page.get("url") or "")
+                if saved_document and current_url and self._ref_store.document_key(current_url) != saved_document:
+                    self._select_tab(last_tid, url=current_url)
+                else:
+                    self._refs = refs
+                return
 
-    def _clear_refs(self, *, clear_persisted: bool = False) -> None:
-        self._refs.clear()
-        if clear_persisted and self._ref_store is not None and self.active_profile_id:
-            self._ref_store.clear_target(self.active_profile_id, self.active_target_id)
+    def _select_tab(self, target_id: str, *, invalidate: bool = False, url: str = "") -> None:
+        if invalidate or target_id != self.active_target_id:
+            self._refs.clear()
+        if self._ref_store is not None and target_id:
+            saved = self._ref_store.select_target(
+                self.active_profile_id, target_id, refs={} if invalidate else None, url=url,
+            )
+            if saved is not None:
+                self._refs = saved
+        self.active_target_id = target_id
 
     def _pace_before_action(self) -> None:
         if not self.pace:
@@ -393,7 +441,7 @@ class MoltskinBrowserSession:
         if not needle:
             raise BrowserCLIError("INVALID_PROFILE", "Profile name or id must not be empty.", transient=False)
 
-        profiles = self.client.list_profiles()
+        profiles = self.client.list_profiles(identity_only=True)
         matched: dict[str, Any] | None = None
         for p in profiles:
             if p.get("id") == needle or p.get("name") == needle:
@@ -455,11 +503,7 @@ class MoltskinBrowserSession:
         return self.client.list_pages(pid)
 
     def use_tab(self, target_id: str) -> str:
-        self.active_target_id = target_id
-        if self._ref_store is not None and self.active_profile_id:
-            self._refs = self._ref_store.load_target_refs(self.active_profile_id, target_id)
-        else:
-            self._refs.clear()
+        self._select_tab(target_id)
         return target_id
 
     def activate_tab(self, target_id: str | None = None) -> dict[str, Any]:
@@ -468,15 +512,14 @@ class MoltskinBrowserSession:
         if hasattr(self.client, "activate_page"):
             res = self.client.activate_page(pid, tid)
             if isinstance(res, dict) and res.get("target_id"):
-                self.active_target_id = str(res["target_id"])
+                self._select_tab(str(res["target_id"]))
             return res
         return {"target_id": tid, "activated": False}
 
     def new_tab(self, url: str = "about:blank") -> dict[str, Any]:
         pid = self._require_profile()
         tab = self.client.new_page(pid, url=url)
-        self.active_target_id = str(tab.get("target_id") or tab.get("id") or "")
-        self._clear_refs(clear_persisted=True)
+        self._select_tab(str(tab.get("target_id") or tab.get("id") or ""), invalidate=True)
         if self.active_target_id and hasattr(self.client, "activate_page"):
             try:
                 self.client.activate_page(pid, self.active_target_id)
@@ -497,23 +540,23 @@ class MoltskinBrowserSession:
             self._refs.clear()
         return res
 
-    def go_back(self, *, timeout: float = 15.0) -> dict[str, Any]:
+    def _navigate_history(self, direction: str, timeout: float) -> dict[str, Any]:
         pid = self._require_profile()
-        res = self.client.navigate_history(pid, "back", target_id=self.active_target_id, timeout=timeout)
-        self._clear_refs(clear_persisted=True)
-        return res
+        self._select_tab(self.active_target_id, invalidate=True)
+        result = self.client.navigate_history(pid, direction, target_id=self.active_target_id, timeout=timeout)
+        tid = result.get("target_id")
+        if tid and tid != self.active_target_id:
+            self._select_tab(str(tid), invalidate=True)
+        return result
+
+    def go_back(self, *, timeout: float = 15.0) -> dict[str, Any]:
+        return self._navigate_history("back", timeout)
 
     def go_forward(self, *, timeout: float = 15.0) -> dict[str, Any]:
-        pid = self._require_profile()
-        res = self.client.navigate_history(pid, "forward", target_id=self.active_target_id, timeout=timeout)
-        self._clear_refs(clear_persisted=True)
-        return res
+        return self._navigate_history("forward", timeout)
 
     def reload(self, *, timeout: float = 15.0) -> dict[str, Any]:
-        pid = self._require_profile()
-        res = self.client.navigate_history(pid, "reload", target_id=self.active_target_id, timeout=timeout)
-        self._clear_refs(clear_persisted=True)
-        return res
+        return self._navigate_history("reload", timeout)
 
     def open_or_reuse_tab(self, url: str, *, wait: bool = True, timeout: float = 20.0) -> dict[str, Any]:
         pid = self._require_profile()
@@ -528,18 +571,11 @@ class MoltskinBrowserSession:
             if t_url in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/") and blank_tab is None:
                 blank_tab = t
 
-        if reused is not None:
-            tid = str(reused.get("target_id") or reused.get("id") or "")
-            reused_url = str(reused.get("url") or "")
-            self.active_target_id = tid
-            if reused_url.rstrip("/") != url.rstrip("/"):
-                nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
-                self._clear_refs(clear_persisted=True)
-                if isinstance(nav, dict):
-                    return {**nav, "reused": True, "navigated": True, "previous_url": reused_url}
-                return {"target_id": tid, "url": url, "reused": True, "navigated": True, "previous_url": reused_url}
-            if self._ref_store is not None:
-                self._refs = self._ref_store.load_target_refs(pid, tid)
+        tab = reused or blank_tab or self.client.new_page(pid, url="about:blank")
+        tid = str(tab.get("target_id") or tab.get("id") or "")
+        previous_url = str(tab.get("url") or "")
+        if reused is not None and previous_url.rstrip("/") == url.rstrip("/"):
+            self._select_tab(tid, url=previous_url)
             if hasattr(self.client, "activate_page"):
                 try:
                     self.client.activate_page(pid, tid)
@@ -547,25 +583,20 @@ class MoltskinBrowserSession:
                     pass
             return {
                 "target_id": tid,
-                "url": reused_url or url,
-                "title": reused.get("title", ""),
+                "url": previous_url or url,
+                "title": tab.get("title", ""),
                 "reused": True,
                 "navigated": False,
                 "previous_url": "",
             }
 
-        if blank_tab is not None:
-            tid = str(blank_tab.get("target_id") or blank_tab.get("id") or "")
-            self.active_target_id = tid
-            nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
-            self._clear_refs(clear_persisted=True)
-            return nav
-
-        tab = self.client.new_page(pid, url="about:blank")
-        tid = str(tab.get("target_id") or tab.get("id") or "")
-        self.active_target_id = tid
+        self._select_tab(tid, invalidate=True)
         nav = self.client.navigate(pid, url, target_id=tid, wait_until="load" if wait else "none", timeout=timeout)
-        self._clear_refs(clear_persisted=True)
+        if isinstance(nav, dict) and nav.get("target_id") and nav["target_id"] != tid:
+            self._select_tab(str(nav["target_id"]), invalidate=True)
+        if reused is not None:
+            details = nav if isinstance(nav, dict) else {"target_id": tid, "url": url}
+            return {**details, "reused": True, "navigated": True, "previous_url": previous_url}
         return nav
 
     def capture_network_json(
@@ -595,8 +626,7 @@ class MoltskinBrowserSession:
         if not chosen_tid:
             tab = self.client.new_page(pid, url="about:blank")
             chosen_tid = str(tab.get("target_id") or tab.get("id") or "")
-        self.active_target_id = chosen_tid
-        self._refs.clear()
+        self._select_tab(chosen_tid, invalidate=True)
         return self.client.capture_network_json(
             pid,
             url,
@@ -673,13 +703,14 @@ class MoltskinBrowserSession:
                 if el.get("in_shadow"):
                     parts.append("[shadow]")
                 if el.get("in_iframe"):
-                    parts.append("[iframe]")
+                    origin = el.get("frame_origin")
+                    parts.append(f"[iframe {origin}]" if origin else "[iframe]")
                 if el.get("disabled"):
                     parts.append("[disabled]")
                 lines.append(" ".join(parts))
 
         if self._ref_store is not None and self.active_target_id:
-            self._ref_store.save_target_refs(pid, self.active_target_id, dict(self._refs))
+            self._ref_store.select_target(pid, self.active_target_id, refs=self._refs, url=url)
 
         if include_text and data.get("text"):
             body = str(data["text"]).strip()
@@ -761,7 +792,7 @@ class MoltskinBrowserSession:
 
         return raw
 
-    def _with_retry(self, fn: Any, *, retries: int = 3) -> Any:
+    def _with_retry(self, fn: Any, *, retries: int = 3, retry_cdp_timeout: bool = True) -> Any:
         attempts = max(1, int(retries))
         last_err: Exception | None = None
         for attempt in range(attempts):
@@ -769,6 +800,8 @@ class MoltskinBrowserSession:
                 return fn()
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
+                if not retry_cdp_timeout and isinstance(exc, MoltskinError) and exc.code == "CDP_TIMEOUT":
+                    raise
                 if attempt + 1 >= attempts or not _is_transient_error(exc):
                     raise
                 time.sleep(0.35 * (attempt + 1))
@@ -794,9 +827,9 @@ class MoltskinBrowserSession:
     ) -> dict[str, Any]:
         pid = self._require_profile()
         self._pace_before_action()
+        sel = self.resolve_target(target) if target is not None else None
 
         def _do() -> dict[str, Any]:
-            sel = self.resolve_target(target) if target is not None else None
             kw: dict[str, Any] = {
                 "target_id": self.active_target_id,
                 "button": button,
@@ -813,7 +846,8 @@ class MoltskinBrowserSession:
                 kw["prompt_text"] = prompt_text
             return self.client.click(pid, selector=sel, **kw)
 
-        res = self._with_retry(_do, retries=retries)
+        # A lost acknowledgement can follow the mouse release. Replaying the click could submit twice.
+        res = self._with_retry(_do, retries=retries, retry_cdp_timeout=False)
         self._last_action_at = time.monotonic()
         return res
 
@@ -830,9 +864,9 @@ class MoltskinBrowserSession:
     ) -> dict[str, Any]:
         pid = self._require_profile()
         self._pace_before_action()
+        sel = self.resolve_target(target)
 
         def _do() -> dict[str, Any]:
-            sel = self.resolve_target(target)
             kw: dict[str, Any] = {
                 "target_id": self.active_target_id,
                 "clear": clear,
@@ -843,7 +877,8 @@ class MoltskinBrowserSession:
                 kw["speed"] = speed
             return self.client.fill(pid, selector=sel, value=value, **kw)
 
-        res = self._with_retry(_do, retries=retries)
+        # Enter can submit the form before Chromium acknowledges the key event.
+        res = self._with_retry(_do, retries=retries, retry_cdp_timeout=not submit)
         self._last_action_at = time.monotonic()
         return res
 
@@ -878,9 +913,9 @@ class MoltskinBrowserSession:
     ) -> dict[str, Any]:
         pid = self._require_profile()
         self._pace_before_action()
+        sel = self.resolve_target(target) if target is not None else None
 
         def _do() -> dict[str, Any]:
-            sel = self.resolve_target(target) if target is not None else None
             kw: dict[str, Any] = {"target_id": self.active_target_id, "humanize": humanize}
             if x is not None and y is not None:
                 kw["x"] = x
@@ -1000,36 +1035,39 @@ class MoltskinBrowserSession:
             )
             self._last_action_at = time.monotonic()
             return res
-        self.client.set_download_dir(pid, str(dl_dir), behavior="allow")
-        before = {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in dl_dir.iterdir() if p.is_file()}
-        if callable(action):
-            action()
-        elif isinstance(action, str) and action.strip():
-            self.click(action, humanize=humanize)
-        else:
+        if not (callable(action) or isinstance(action, str) and action.strip()):
             raise BrowserCLIError("INVALID_ACTION", "wait_for_download expects a callable or click target.", transient=False)
+        with self.client.download_scope(pid, str(dl_dir)) as held_scope:
+            before = {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in dl_dir.iterdir() if p.is_file()}
+            if callable(action):
+                action()
+            else:
+                self.click(action, humanize=humanize)
 
-        deadline = time.monotonic() + max(1.0, float(timeout))
-        stable_candidate: tuple[Path, int, float] | None = None
-        while time.monotonic() < deadline:
-            candidates = [
-                p
-                for p in dl_dir.iterdir()
-                if p.is_file()
-                and not p.name.endswith((".crdownload", ".tmp", ".part"))
-                and (p.name not in before or (p.stat().st_mtime_ns, p.stat().st_size) != before[p.name])
-            ]
-            in_progress = any(p.name.endswith((".crdownload", ".part")) for p in dl_dir.iterdir() if p.is_file())
-            if candidates and not in_progress:
-                newest = max(candidates, key=lambda p: p.stat().st_mtime_ns)
-                sz = newest.stat().st_size
-                if stable_candidate and stable_candidate[0] == newest and stable_candidate[1] == sz:
-                    if (time.monotonic() - stable_candidate[2]) >= 0.2:
-                        return {"path": str(newest), "name": newest.name, "size": sz, "dir": str(dl_dir)}
-                else:
-                    stable_candidate = (newest, sz, time.monotonic())
-            time.sleep(0.1)
-        raise BrowserCLIError("DOWNLOAD_TIMEOUT", f"Timed out after {timeout:.1f}s waiting for download in {dl_dir}", transient=True)
+            deadline = time.monotonic() + max(1.0, float(timeout))
+            stable_candidate: tuple[Path, int, float] | None = None
+            while time.monotonic() < deadline:
+                candidates = [
+                    p
+                    for p in dl_dir.iterdir()
+                    if p.is_file()
+                    and not p.name.endswith((".crdownload", ".tmp", ".part"))
+                    and (p.name not in before or (p.stat().st_mtime_ns, p.stat().st_size) != before[p.name])
+                ]
+                in_progress = any(p.name.endswith((".crdownload", ".part")) for p in dl_dir.iterdir() if p.is_file())
+                if candidates and not in_progress:
+                    newest = max(candidates, key=lambda p: p.stat().st_mtime_ns)
+                    sz = newest.stat().st_size
+                    if stable_candidate and stable_candidate[0] == newest and stable_candidate[1] == sz:
+                        if (time.monotonic() - stable_candidate[2]) >= 0.2:
+                            return {"path": str(newest), "name": newest.name, "size": sz, "dir": str(dl_dir)}
+                    else:
+                        stable_candidate = (newest, sz, time.monotonic())
+                time.sleep(0.1)
+            message = f"Timed out after {timeout:.1f}s waiting for download in {dl_dir}"
+            if held_scope is False:
+                message += ". This service cannot hold a callback download directory. Pass a click target or update the service."
+            raise BrowserCLIError("DOWNLOAD_TIMEOUT", message, transient=True)
 
     def cdp(self, method: str, params: dict[str, Any] | None = None, *, browser_level: bool = False) -> Any:
         pid = self._require_profile()
@@ -1086,9 +1124,9 @@ class MoltskinBrowserSession:
                         max_elements=80,
                         include_text=bool(text),
                     )
-                    if snap.get("target_id"):
-                        self.active_target_id = str(snap["target_id"])
                     cur_url = str(snap.get("url") or "")
+                    if snap.get("target_id") and snap["target_id"] != self.active_target_id:
+                        self._select_tab(str(snap["target_id"]), url=cur_url)
                     cur_text = str(snap.get("text") or "")
                     cur_els = snap.get("elements") or []
                     url_ok = (not url_contains) or (url_contains in cur_url)
