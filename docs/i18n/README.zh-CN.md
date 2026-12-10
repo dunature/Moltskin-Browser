@@ -7,6 +7,8 @@
 ### 面向多账号与 AI Agent 的开源指纹浏览器
 
 <p>
+  <a href="https://pypi.org/project/moltskin/"><img src="https://img.shields.io/pypi/v/moltskin?style=flat-square&color=16a34a&label=PyPI" alt="PyPI moltskin"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml"><img src="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4"><img src="https://img.shields.io/badge/版本-v1.0.4-2563eb?style=flat-square" alt="v1.0.4"></a>
   <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
@@ -18,7 +20,8 @@
 </p>
 
 <p>
-  <a href="#下载中心v102">下载中心（macOS / Windows）</a> ·
+  <a href="#开发者与-ai-agent-极速接入pip-install-moltskin"><code>pip install moltskin</code></a> ·
+  <a href="#下载中心v104">桌面端下载</a> ·
   <a href="#离线测试与可复核原生验收">1 分钟自验脚本</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="../BENCHMARKS.md">实测跑分</a> ·
@@ -39,6 +42,28 @@
 </p>
 
 > **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](../../chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](../../SECURITY.md)。
+
+## 开发者与 AI Agent 极速接入（`pip install moltskin`）
+
+可直接从 [PyPI](https://pypi.org/project/moltskin/) 安装 Python 包，**无需下载 200MB 桌面端或启动后台服务**，3 行代码拉起带环境隔离与 C++ 指纹补丁的 Chromium `159.0.8154.59`（首次运行自动拉取并做 SHA-256 强校验）：
+
+```bash
+pip install moltskin
+moltskin install        # 可选：提前拉取并校验定制 Chromium 159 内核
+```
+
+```python
+from moltskin import launch_browser
+
+with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
+    print(browser.cdp_url)   # 直接接入 Playwright / browser-use / Stagehand / CDP
+```
+
+**一行命令为 Claude Code / Codex / Cursor 接入隐身 MCP 浏览器：**
+
+```bash
+uvx --from moltskin moltskin-mcp   # 安装后也可直接运行 `moltskin mcp` 或 `moltskin-mcp`
+```
 
 ## 下载中心（`v1.0.4`）
 

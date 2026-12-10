@@ -7,6 +7,8 @@
 ### Open-Source Anti-Detect Fingerprint Browser for Multi-Account & AI Agents
 
 <p>
+  <a href="https://pypi.org/project/moltskin/"><img src="https://img.shields.io/pypi/v/moltskin?style=flat-square&color=16a34a&label=PyPI" alt="PyPI moltskin"></a>
+  <a href="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml"><img src="https://github.com/yushui2022/Moltskin-Browser/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.4"><img src="https://img.shields.io/badge/Release-v1.0.4-2563eb?style=flat-square" alt="Release v1.0.4"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.59_(10_Orthogonal_C%2B%2B_Patches)-0f172a?style=flat-square" alt="Chromium 159.0.8154.59">
   <img src="https://img.shields.io/badge/OS-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="OS">
@@ -18,7 +20,8 @@
 </p>
 
 <p>
-  <a href="#downloads-v102">Downloads</a> ·
+  <a href="#pip-install-for-developers--ai-agents"><code>pip install moltskin</code></a> ·
+  <a href="#downloads-v104">Desktop Downloads</a> ·
   <a href="#verification--reproducible-acceptance">Self-Verify (1 min)</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="docs/BENCHMARKS.md">Benchmarks</a> ·
@@ -39,6 +42,28 @@
 </p>
 
 > **Project Stage, Intended Use & Built-In Safeguards (`Beta`)**: Moltskin is designed for **authorized multi-region brand/store management, agency client workspace isolation, localization QA, privacy isolation, and sandboxed AI agent workflows**. It ships with **default human-approval gates** before publish/submit actions, **zero built-in CAPTCHA solving or bypasses**, **optional** local credential storage (you can keep using 1Password / hardware keys), and **zero cloud telemetry**. Users are responsible for complying with local laws and target platform Terms of Service. Moltskin has not yet undergone an independent third-party security audit; see [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md), [chromium/UPSTREAM_SLA.md](chromium/UPSTREAM_SLA.md), and [SECURITY.md](SECURITY.md).
+
+## `pip install` for Developers & AI Agents
+
+Install the Python package from [PyPI](https://pypi.org/project/moltskin/) and launch a C++-patched, profile-isolated stealth Chromium `159.0.8154.59` in 3 lines — **no desktop app or background daemon required** (auto-downloads & SHA-256 verifies the prebuilt Chromium kernel on first run):
+
+```bash
+pip install moltskin
+moltskin install        # Optional: pre-fetch & SHA-256 verify patched Chromium 159
+```
+
+```python
+from moltskin import launch_browser
+
+with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
+    print(browser.cdp_url)   # Connect directly via Playwright, browser-use, Stagehand, or CDP
+```
+
+**Give Claude Code / Codex / Cursor a stealth MCP browser in one command:**
+
+```bash
+uvx --from moltskin moltskin-mcp   # or after pip install: `moltskin mcp` / `moltskin-mcp`
+```
 
 ## Downloads (`v1.0.4`)
 
