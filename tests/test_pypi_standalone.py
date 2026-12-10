@@ -129,7 +129,7 @@ def test_launch_browser_end_to_end_mocked_process(data_dir, tmp_path, monkeypatc
 
     with standalone.launch_browser(
         profile="davvid",
-        proxy="http://user:pass@127.0.0.1:9999",
+        proxy="http://pxuser:s3cr3t_px_tok@127.0.0.1:9999",
         os_family="windows",
         headless=False,
         auto_install=False,
@@ -141,7 +141,7 @@ def test_launch_browser_end_to_end_mocked_process(data_dir, tmp_path, monkeypatc
         assert "--moltskin-profile-label=davvid" in captured_cmd
         assert "--moltskin-hide-webdriver" in captured_cmd
         assert any(a.startswith("--proxy-server=http://127.0.0.1:") for a in captured_cmd)
-        assert not any("pass" in a for a in captured_cmd)
+        assert not any("s3cr3t_px_tok" in a or "pxuser" in a for a in captured_cmd)
 
     assert fake_proc.send_signal.called or fake_proc.terminate.called
 
