@@ -266,7 +266,7 @@ function rowHtml(p, index) {
           <button type="button" class="txt" data-action="detail" data-id="${p.id}" aria-haspopup="dialog" title="${esc(p.name)}">${esc(p.name)}</button>
           ${agentControlBadge(p)}
         </div>
-        <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}</span>
+        <span class="profile-meta">${statusHtml(p)}<span class="profile-engine" title="${esc(cfg)}" translate="no">Chromium</span>${socialRowBadges(p)}${typeof window.teamSyncRowBadge === "function" ? window.teamSyncRowBadge(p) : ""}</span>
       </div>
     </td>
     ${c.sequence ? `<td class="dim seq-cell" title="上下拖动可调整序号"><span class="row-drag-handle" aria-hidden="true">⋮⋮</span><span>${profileSeq(p.id)}</span></td>` : ""}
@@ -787,6 +787,9 @@ function openRowMenu(anchor, id) {
     <button data-cmd="quick-proxy" data-id="${id}" ${running ? "disabled" : ""}>${icon("globe")}修改代理</button>
     <button data-cmd="duplicate" data-id="${id}">${icon("copy")}复制环境</button>
     <button data-cmd="export-one" data-id="${id}">${icon("export")}导出指纹与配置</button>
+    <button data-cmd="export-mskin" data-id="${id}" ${running ? "disabled" : ""}>${icon("lock")}导出加密迁移包 (.mskin)</button>
+    ${window.__teamSyncStatus?.enabled ? `<button data-cmd="sync-push" data-id="${id}" ${running ? "disabled" : ""}>${icon("export")}推送到团队云盘</button>
+    <button data-cmd="sync-pull" data-id="${id}" ${running ? "disabled" : ""}>${icon("import")}从团队云盘拉取</button>` : ""}
     <button data-cmd="randomize-chromium" data-id="${id}" ${running ? "disabled" : ""}>${icon("shuffle")}重新生成自洽画像</button>
     <div class="sep"></div>
     <button data-cmd="trash" data-id="${id}">${icon("trash")}移入回收站</button>`;
@@ -819,6 +822,9 @@ pop.addEventListener("click", async (e) => {
   if (cmd === "toggle-pin-resident" && typeof window.togglePinResidentById === "function") return window.togglePinResidentById(id);
   if (cmd === "duplicate") return duplicateProfile(id);
   if (cmd === "export-one") return exportProfiles([id]);
+  if (cmd === "export-mskin") return window.openBundleExportModal?.(id);
+  if (cmd === "sync-push") return window.teamSyncPushProfile?.(id);
+  if (cmd === "sync-pull") return window.teamSyncPullProfile?.(id);
   if (cmd === "trash") return trashProfile(id);
   if (cmd === "randomize-chromium") {
     const ok = await askConfirm({
@@ -1332,9 +1338,12 @@ if ($("trashBtn")) $("trashBtn").onclick = () => go("trash");
 if ($("tableImportBtn")) $("tableImportBtn").onclick = () => window.openTableImportModal?.();
 if ($("moreToolsBtn")) {
   $("moreToolsBtn").onclick = (e) => {
+    const syncOn = Boolean(window.__teamSyncStatus?.enabled);
     openPop(e.currentTarget, `
       <button data-more-tool="table-import">${icon("import")}表格批量导入（Excel / CSV）</button>
       <button data-more-tool="table-export">${icon("export")}导出表格（Excel / CSV）</button>
+      <button data-more-tool="bundle-import">${icon("lock")}导入加密迁移包 (.mskin)</button>
+      ${syncOn ? `<button data-more-tool="sync-now">${icon("refresh")}立即同步团队窗口</button>` : ""}
       <div class="sep"></div>
       <button data-more-tool="import">${icon("import")}导入配置（JSON）</button>
       <button data-more-tool="export">${icon("export")}导出全部配置（JSON）</button>
@@ -1347,6 +1356,8 @@ if ($("moreToolsBtn")) {
         const act = btn.dataset.moreTool;
         if (act === "table-import") window.openTableImportModal?.();
         else if (act === "table-export") window.openTableExportModal?.();
+        else if (act === "bundle-import") window.openBundleImportModal?.();
+        else if (act === "sync-now") window.teamSyncNow?.();
         else if (act === "import") $("importFile").click();
         else if (act === "export") exportProfiles();
         else if (act === "trash") go("trash");

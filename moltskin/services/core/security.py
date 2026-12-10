@@ -253,8 +253,12 @@ def required_scope_for_request(method: str, path: str) -> str:
     if path.startswith("/api/v1/auth/tokens") or path == "/api/v1/system/prepare-quit":
         return "admin"
 
-    # 2. Updater & backup/restore -> update
-    if path.startswith("/api/v1/system/update") or path.startswith("/api/v1/backup"):
+    # 2. Updater & backup/restore/team-sync -> update
+    if (
+        path.startswith("/api/v1/system/update")
+        or path.startswith("/api/v1/backup")
+        or path.startswith("/api/v1/sync")
+    ):
         return "update"
 
     # 3. Vault, credentials, TOTP, email/SMS OTP -> vault

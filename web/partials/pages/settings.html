@@ -159,6 +159,142 @@
             </div>
           </div>
 
+          <div class="panel" style="grid-column: 1 / -1" id="teamSyncPanelCard">
+            <div class="panel-head st-panel-head" style="flex-wrap:wrap;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span>团队协作</span>
+                <span class="st-panel-sub">端到端加密（E2EE）· 不经过官方服务器 · 仅存团队自有存储</span>
+              </div>
+              <span class="agent-pill" id="tsStatusPill" style="font-weight:500;white-space:nowrap">未开启 · 纯本地模式</span>
+            </div>
+            <div class="panel-body">
+              <div class="ts-wrap">
+                <div class="st-row" style="padding-top:0">
+                  <div class="st-row-info">
+                    <span class="st-row-label">启用团队云盘同步与占用锁</span>
+                    <span class="st-row-desc">开启后支持多人共用公司自己的 S3 / R2 / 阿里云 OSS / WebDAV / 共享盘同步指纹与便携 Cookie，开窗自动加锁防撞号；个人单机可保持关闭</span>
+                  </div>
+                  <select class="st-sr-select" id="tsEnabled" tabindex="-1"><option value="false">关闭</option><option value="true">开启</option></select>
+                  <button type="button" class="st-switch" id="tsEnabledSwitch" role="switch" aria-checked="false" data-bind-select="tsEnabled" aria-label="启用团队云盘同步与占用锁"></button>
+                </div>
+
+                <div class="ts-provider-row">
+                  <span class="ai-cfg-label">存储方式（自带云盘 / 内网存储）</span>
+                  <div class="pref-seg ts-provider-seg" id="tsProviderSeg" role="radiogroup" aria-label="团队同步存储方式">
+                    <button type="button" class="active" data-ts-provider="s3" role="radio" aria-checked="true">S3 兼容（R2 / OSS / COS / MinIO）</button>
+                    <button type="button" data-ts-provider="webdav" role="radio" aria-checked="false">WebDAV（群晖 NAS / Nextcloud / 坚果云）</button>
+                    <button type="button" data-ts-provider="local" role="radio" aria-checked="false">共享文件夹（SMB / iCloud / OneDrive）</button>
+                  </div>
+                </div>
+
+                <div class="ai-cfg-box">
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="tsMemberName">本机成员昵称（用于占用锁展示）</label>
+                    <input class="input" id="tsMemberName" spellcheck="false" placeholder="例如：张三-Mac / 运营A-Win">
+                  </div>
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="tsPassphrase">
+                      <span>团队加密口令</span>
+                      <span class="ai-enc-tag"><span>E2EE 仅存本地</span></span>
+                    </label>
+                    <input class="input" id="tsPassphrase" type="password" autocomplete="new-password" spellcheck="false" placeholder="至少 4 位；所有成员填相同口令（留空保持已存口令）">
+                  </div>
+
+                  <!-- S3 兼容字段 -->
+                  <div class="ai-cfg-field" data-ts-group="s3">
+                    <label class="ai-cfg-label" for="tsS3Endpoint">S3 Endpoint 地址</label>
+                    <input class="input" id="tsS3Endpoint" dir="ltr" spellcheck="false" placeholder="https://<account>.r2.cloudflarestorage.com 或 https://oss-cn-hangzhou.aliyuncs.com">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="s3">
+                    <label class="ai-cfg-label" for="tsS3Bucket">存储桶名称（Bucket）</label>
+                    <input class="input" id="tsS3Bucket" dir="ltr" spellcheck="false" placeholder="例如：company-moltskin-sync">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="s3">
+                    <label class="ai-cfg-label" for="tsS3AccessKey">Access Key ID</label>
+                    <input class="input" id="tsS3AccessKey" dir="ltr" spellcheck="false" placeholder="AKIA… / R2 Access Key">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="s3">
+                    <label class="ai-cfg-label" for="tsS3SecretKey">Secret Access Key</label>
+                    <input class="input" id="tsS3SecretKey" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密钥">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="s3">
+                    <label class="ai-cfg-label" for="tsS3Region">Region 区域</label>
+                    <input class="input" id="tsS3Region" dir="ltr" spellcheck="false" placeholder="auto（R2 填 auto，OSS/AWS 填对应区域）">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="s3" style="justify-content:flex-end">
+                    <label class="ti-check" style="margin-top:18px">
+                      <input type="checkbox" id="tsS3PathStyle" checked>
+                      <span>使用 Path-Style 路径风格（R2 / MinIO 推荐开启，阿里云 OSS 可关闭）</span>
+                    </label>
+                  </div>
+
+                  <!-- WebDAV 字段 -->
+                  <div class="ai-cfg-field full" data-ts-group="webdav" hidden>
+                    <label class="ai-cfg-label" for="tsWebdavUrl">WebDAV 服务地址</label>
+                    <input class="input" id="tsWebdavUrl" dir="ltr" spellcheck="false" placeholder="https://dav.example.com/moltskin 或 http://192.168.1.10:5005/moltskin">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="webdav" hidden>
+                    <label class="ai-cfg-label" for="tsWebdavUser">WebDAV 用户名</label>
+                    <input class="input" id="tsWebdavUser" dir="ltr" spellcheck="false" placeholder="账号或邮箱">
+                  </div>
+                  <div class="ai-cfg-field" data-ts-group="webdav" hidden>
+                    <label class="ai-cfg-label" for="tsWebdavPass">WebDAV 密码 / 应用密码</label>
+                    <input class="input" id="tsWebdavPass" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密码">
+                  </div>
+
+                  <!-- 共享文件夹字段 -->
+                  <div class="ai-cfg-field full" data-ts-group="local" hidden>
+                    <label class="ai-cfg-label" for="tsLocalDir">共享目录绝对路径</label>
+                    <input class="input" id="tsLocalDir" dir="ltr" spellcheck="false" placeholder="例如：/Volumes/TeamNAS/moltskin 或 /Users/name/Library/Mobile Documents/com~apple~CloudDocs/moltskin">
+                  </div>
+
+                  <div class="ai-cfg-field">
+                    <label class="ai-cfg-label" for="tsPrefix">目录前缀（空间命名）</label>
+                    <input class="input" id="tsPrefix" dir="ltr" spellcheck="false" placeholder="moltskin-team">
+                  </div>
+                </div>
+
+                <div class="ts-toggles">
+                  <label class="ti-check"><input type="checkbox" id="tsAutoLockPull" checked><span>打开窗口前自动加占用锁并拉取云端最新 Cookie 与指纹</span></label>
+                  <label class="ti-check"><input type="checkbox" id="tsAutoPushClose" checked><span>关闭窗口后自动加密推送最新登录态并释放占用锁</span></label>
+                  <label class="ti-check"><input type="checkbox" id="tsWarnCrossOs" checked><span>跨系统同步指纹（如 macOS ↔ Windows）时提前警告风险</span></label>
+                </div>
+
+                <div class="ai-cfg-foot">
+                  <span class="hint" id="tsActionMsg" role="status" style="flex:1 1 220px">所有指纹、代理密码、账密与 Cookie 均在本机加密后上传，云端仅存密文</span>
+                  <div class="ai-cfg-foot-btns" style="flex-wrap:wrap">
+                    <button class="btn small" type="button" id="tsImportInviteBtn">粘贴团队邀请码</button>
+                    <button class="btn small" type="button" id="tsExportInviteBtn">复制团队邀请码</button>
+                    <button class="btn small" type="button" id="tsTestBtn">测试连通</button>
+                    <button class="btn small" type="button" id="tsSyncNowBtn">立即双向同步</button>
+                    <button class="btn small primary" type="button" id="tsSaveBtn">保存协作配置</button>
+                  </div>
+                </div>
+
+                <!-- 活跃占用锁 -->
+                <div class="ts-locks-box" id="tsLocksBox" hidden>
+                  <div class="ts-locks-head">
+                    <strong>当前活跃占用锁</strong>
+                    <button class="btn small ghost" type="button" id="tsRefreshLocksBtn">刷新锁态</button>
+                  </div>
+                  <div id="tsLocksList" class="ts-locks-list"></div>
+                </div>
+
+                <!-- 离线单窗口加密迁移包 -->
+                <div class="ts-bundle-bar">
+                  <div>
+                    <strong>单窗口加密迁移包（.mskin）</strong>
+                    <div class="hint">不配云盘也能协作：将单个窗口的指纹、代理、账密、2FA 与便携 Cookie 用口令加密打包发给同事</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn small" type="button" id="tsExportBundleBtn">导出迁移包 (.mskin)</button>
+                    <button class="btn small" type="button" id="tsImportBundleBtn">导入迁移包 (.mskin)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="panel" style="grid-column: 1 / -1">
             <div class="panel-body">
               <div class="cx-analytics" id="usageAnalyticsRoot">

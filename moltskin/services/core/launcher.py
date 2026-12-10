@@ -142,6 +142,11 @@ def _finish_session(
             "UPDATE profiles SET status=?, updated_at=? WHERE id=? AND last_session_id=?",
             (profile_status, db.now(), profile_id, session_id),
         )
+    try:
+        from . import team_sync
+        team_sync.on_after_close(profile_id)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _recover_exit(session, code: str, message: str) -> None:
@@ -553,9 +558,14 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
             except ValueError as exc:
                 raise LaunchError("PROXY_CREDENTIAL", str(exc), 422) from exc
 
-        from . import ai_web_ops, ecommerce_ops
+        from . import ai_web_ops, ecommerce_ops, team_sync
         ecommerce_ops.check_pre_launch_store_guard(conn, profile, proxy)
         ai_web_ops.check_pre_launch_ai_guard(conn, profile, proxy)
+
+    try:
+        team_sync.on_before_launch(profile_id)
+    except team_sync.TeamSyncError as exc:
+        raise LaunchError(exc.code, exc.message, exc.status) from exc
 
     from . import memory_governor
     memory_governor.ensure_capacity_for_launch(profile_id)

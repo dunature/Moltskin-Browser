@@ -888,6 +888,96 @@
   </div>
 </dialog>
 
+<!-- 粘贴团队协作邀请码 -->
+<dialog class="mask" id="teamInviteMask" aria-labelledby="teamInviteTitle">
+  <div class="modal" style="width:min(520px, 94vw)">
+    <div class="head">
+      <span id="teamInviteTitle">粘贴团队邀请码一键接入</span>
+      <button class="x" data-close="teamInviteMask" type="button" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <label for="tiInviteCodeInput">团队邀请配置码</label>
+        <textarea class="input" id="tiInviteCodeInput" rows="3" dir="ltr" spellcheck="false" placeholder="粘贴管理员发来的 mskin-team-v1:… 配置串"></textarea>
+      </div>
+      <div class="field">
+        <label for="tiInvitePassInput">团队加密口令</label>
+        <input class="input" id="tiInvitePassInput" type="password" autocomplete="new-password" placeholder="输入团队共享加密口令">
+      </div>
+      <div class="field">
+        <label for="tiInviteMemberInput">本机成员昵称</label>
+        <input class="input" id="tiInviteMemberInput" placeholder="例如：运营小李-Win">
+      </div>
+      <div class="field-error" id="tiInviteErr" role="alert" hidden></div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="teamInviteMask">取消</button>
+      <button class="btn primary" type="button" id="tiInviteJoinBtn">解包并接入团队</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 导出单窗口加密迁移包 (.mskin) -->
+<dialog class="mask" id="bundleExportMask" aria-labelledby="bundleExportTitle">
+  <div class="modal" style="width:min(480px, 94vw)">
+    <div class="head">
+      <span id="bundleExportTitle">导出单窗口加密迁移包 (.mskin)</span>
+      <button class="x" data-close="bundleExportMask" type="button" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <label for="beProfileSelect">选择要导出的窗口</label>
+        <select class="select" id="beProfileSelect"></select>
+      </div>
+      <div class="field">
+        <label for="bePassInput">迁移包加密口令（至少 4 位）</label>
+        <input class="input" id="bePassInput" type="password" autocomplete="new-password" placeholder="对方导入时需要输入此口令解密">
+      </div>
+      <label class="ti-check">
+        <input type="checkbox" id="beIncludeState" checked>
+        <span>包含便携 Cookie 与登录态（剔除大体积缓存）</span>
+      </label>
+      <div class="field-error" id="beErr" role="alert" hidden></div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="bundleExportMask">取消</button>
+      <button class="btn primary" type="button" id="beExportGoBtn">加密导出 .mskin</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 导入单窗口加密迁移包 (.mskin) -->
+<dialog class="mask" id="bundleImportMask" aria-labelledby="bundleImportTitle">
+  <div class="modal" style="width:min(480px, 94vw)">
+    <div class="head">
+      <span id="bundleImportTitle">导入加密迁移包 (.mskin)</span>
+      <button class="x" data-close="bundleImportMask" type="button" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="body single" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <label for="biFileInput">选择 .mskin 迁移包文件</label>
+        <input class="input" id="biFileInput" type="file" accept=".mskin,application/octet-stream">
+      </div>
+      <div class="field">
+        <label for="biPassInput">解密口令</label>
+        <input class="input" id="biPassInput" type="password" autocomplete="new-password" placeholder="输入发送方设置的加密口令">
+      </div>
+      <div class="field">
+        <label for="biModeSelect">导入方式</label>
+        <select class="select" id="biModeSelect">
+          <option value="new">作为新窗口导入（不覆盖已有窗口）</option>
+          <option value="auto">若本机已有同 ID 窗口则更新覆盖</option>
+        </select>
+      </div>
+      <div class="field-error" id="biErr" role="alert" hidden></div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" data-close="bundleImportMask">取消</button>
+      <button class="btn primary" type="button" id="biImportGoBtn">解密并还原窗口</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog class="mask" id="launchMask" aria-labelledby="launchTitle" aria-describedby="launchName launchStatus">
   <div class="modal launch-dialog">
     <div class="head"><span id="launchTitle">正在启动浏览器</span></div>

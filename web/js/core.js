@@ -105,6 +105,13 @@ const ACTION_LABEL = {
   "trash.purge_batch": "批量清理回收站",
   "profile.table_import": "表格批量导入窗口",
   "profile.table_export": "导出窗口表格",
+  "sync.config_update": "更新团队协作配置",
+  "sync.push": "推送窗口到团队云盘",
+  "sync.pull": "从团队云盘拉取窗口",
+  "sync.all": "团队双向同步",
+  "sync.unlock": "释放团队占用锁",
+  "sync.bundle_export": "导出加密迁移包",
+  "sync.bundle_import": "导入加密迁移包",
   "profile.duplicate": "复制环境",
   "profile.reset_fingerprint": "重置指纹",
   "profile.randomize_chromium": "生成自洽画像",
@@ -543,7 +550,7 @@ function go(page) {
   if (page === "logs") loadLogs();
   if (page === "trash" && typeof window.loadTrash === "function") window.loadTrash();
   if (page === "proxies") renderProxies();
-  if (page === "settings") loadSettings();
+  if (page === "settings") { loadSettings(); if (typeof window.loadTeamSync === "function") window.loadTeamSync(); }
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
   if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }
   if (page === "schedules") { renderSchedules(); loadSchedules(); }

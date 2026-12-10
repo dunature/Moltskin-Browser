@@ -1012,7 +1012,7 @@ STYLE_FILES = frozenset({
     "tokens", "layout", "modals", "agent", "rtl",
 })
 JS_FILES = frozenset({
-    "core", "profiles", "table-import", "proxies", "settings",
+    "core", "profiles", "table-import", "proxies", "settings", "team-sync",
     "social-suite", "agent", "live-view", "workspaces",
     "ws-scraper", "ws-ecommerce", "ws-ai-web",
     "i18n-patterns", "appearance-usage",

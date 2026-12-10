@@ -1012,3 +1012,33 @@ svg.brand-ico { width: 12px; height: 12px; fill: currentColor; stroke: none; fle
 .ti-stat-card.err .ti-stat-val { color: #dc2626; }
 .ti-result-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
+/* 团队协作设置卡片与窗口占用锁 */
+#teamInviteMask[hidden], #teamInviteMask [hidden],
+#bundleExportMask[hidden], #bundleExportMask [hidden],
+#bundleImportMask[hidden], #bundleImportMask [hidden],
+#teamSyncPanelCard [hidden] { display: none !important; }
+.ts-wrap { display: flex; flex-direction: column; gap: 14px; }
+.ts-provider-row { display: flex; flex-direction: column; gap: 7px; }
+.ts-provider-seg { flex-wrap: wrap; width: fit-content; }
+.ts-toggles { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 9px; background: var(--panel-2); }
+.ts-bundle-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border: 1px dashed var(--border); border-radius: 10px; background: var(--panel-2);
+}
+.ts-locks-box {
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--panel-2);
+}
+.ts-locks-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12.5px; }
+.ts-locks-list { display: flex; flex-direction: column; gap: 6px; }
+.ts-lock-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px;
+  border-radius: 8px; border: 1px solid var(--border-soft); background: var(--panel); font-size: 12px;
+}
+.ts-lock-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; background: #fef3c7; color: #92400e; border: 1px solid #fde68a;
+}
+:root[data-mode="dark"] .ts-lock-pill {
+  background: rgb(146 64 14 / 30%); color: #fcd34d; border-color: rgb(245 158 11 / 35%);
+}
+
