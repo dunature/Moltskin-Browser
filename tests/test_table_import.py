@@ -292,7 +292,8 @@ def test_security_guards_xxe_auth_and_scoped_tokens(api):
     assert api.get("/api/v1/export/table", headers=ro_hdr).status_code == 403
 
 
-def test_table_import_ui_markup_rendered():
+def test_table_import_ui_markup_rendered(api):
+    import re
     from moltskin.services.core.web_templates import render_index_html
 
     html = render_index_html(Path(__file__).resolve().parents[1] / "web")
@@ -300,3 +301,7 @@ def test_table_import_ui_markup_rendered():
     assert 'id="tableImportMask"' in html
     assert 'id="tableExportMask"' in html
     assert '/js/table-import.js' in html
+    # Ensure every local /js/*.js script referenced by index.html is actually served (200)
+    for src in re.findall(r'<script\s+src="(/js/[^"]+\.js)"', html):
+        resp = api.get(src)
+        assert resp.status_code == 200, f"Referenced script {src} returned {resp.status_code}"
