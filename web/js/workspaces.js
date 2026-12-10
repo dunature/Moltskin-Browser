@@ -108,7 +108,7 @@
       applyWsModeDom("scraper");
     } else if (page === "sales-hub") {
       applyWsModeDom("sales");
-    } else if (["windows", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
+    } else if (["windows", "trash", "proxies", "vault", "extensions", "schedules", "logs", "settings"].includes(page)) {
       applyWsModeDom("base");
     }
   };

@@ -233,6 +233,68 @@
       </div>
     </section>
 
+    <!-- ============ 回收站 ============ -->
+    <section class="page" id="page-trash" data-page="trash">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>回收站</h1>
+          <p>查看过去移入回收站的浏览器窗口，支持一键恢复、批量清理或一键清空</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="trashPageRefreshBtn" type="button"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+          <button class="btn danger" id="trashPageEmptyBtn" type="button" disabled><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>一键清空回收站</button>
+        </div>
+      </header>
+      <div class="scroll" style="padding-bottom:28px">
+        <div class="card" style="overflow:hidden">
+          <div class="vault-toolbar">
+            <label class="window-search" style="flex:1 1 160px;min-width:140px;max-width:320px">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <input class="input" id="trashPageSearch" type="search" placeholder="搜索已删除窗口名称或备注…">
+            </label>
+            <div class="trash-batch-bar" id="trashBatchBar" hidden style="display:flex;align-items:center;gap:8px">
+              <span class="muted" id="trashSelectedCount" style="font-size:12.5px">已选 0 个</span>
+              <button class="btn small" id="trashBatchRestoreBtn" type="button">批量恢复</button>
+              <button class="btn small danger" id="trashBatchPurgeBtn" type="button">批量永久删除</button>
+            </div>
+            <span class="sub-count" id="trashPageCount" style="margin-left:auto;white-space:nowrap"></span>
+          </div>
+          <div class="trash-notice muted" id="trashPageNotice" role="status" style="padding:0 16px"></div>
+          <div id="trashPageTableWrap">
+            <table class="grid vault-table" aria-label="回收站窗口列表">
+              <colgroup>
+                <col style="width:42px">
+                <col style="width:36%">
+                <col style="width:20%">
+                <col style="width:24%">
+                <col style="width:170px">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style="text-align:center"><input type="checkbox" id="trashSelectAll" aria-label="全选回收站窗口"></th>
+                  <th>窗口名称</th>
+                  <th>内核</th>
+                  <th>移入时间</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="trashPageRows"></tbody>
+            </table>
+          </div>
+          <div id="trashPageEmpty" style="display:none;padding:42px 20px">
+            <div class="panel-empty-clean">
+              <span class="empty-badge"><svg class="i"><use href="#i-trash"/></svg></span>
+              <strong>回收站为空</strong>
+              <span>在浏览器窗口列表中将环境「移入回收站」后，会保留在这里随时恢复或彻底清理</span>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <button class="btn small" type="button" data-goto="windows">返回浏览器窗口</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ 密码保险箱 ============ -->
     <section class="page" id="page-vault" data-page="vault">
       <header class="page-head">

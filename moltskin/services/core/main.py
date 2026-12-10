@@ -1712,6 +1712,30 @@ def list_trashed_profiles():
     return {"data": recycle.list_profiles()}
 
 
+class TrashBatchRequest(BaseModel):
+    ids: list[str] | None = None
+
+
+@app.delete("/api/v1/trash/profiles")
+def empty_trashed_profiles():
+    """一键清空回收站全部已删除环境及其本地数据目录。"""
+    return {"data": recycle.purge_many(None)}
+
+
+@app.post("/api/v1/trash/profiles/purge")
+def purge_trashed_profiles_batch(payload: TrashBatchRequest = Body(default_factory=TrashBatchRequest)):
+    """批量永久删除指定回收站环境（ids 为空时清空全部）。"""
+    return {"data": recycle.purge_many(payload.ids)}
+
+
+@app.post("/api/v1/trash/profiles/restore")
+def restore_trashed_profiles_batch(payload: TrashBatchRequest):
+    """批量恢复回收站中的指定环境。"""
+    if not payload.ids:
+        raise HTTPException(422, detail={"code": "EMPTY_IDS", "message": "请至少选择 1 个回收站环境"})
+    return {"data": recycle.restore_many(payload.ids)}
+
+
 @app.post("/api/v1/profiles/{profile_id}/trash")
 def trash_profile(profile_id: str):
     return {"data": recycle.archive(profile_id)}

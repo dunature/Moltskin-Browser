@@ -224,4 +224,66 @@ def test_recycle_bin_requires_token(api):
     assert api.get(TRASH, headers=denied).status_code == 401
     assert api.post(f"{TRASH}/{pid}/restore", headers=denied).status_code == 401
     assert api.delete(f"{TRASH}/{pid}", headers=denied).status_code == 401
+    assert api.delete(TRASH, headers=denied).status_code == 401
+    assert api.post(f"{TRASH}/purge", json={"ids": [pid]}, headers=denied).status_code == 401
+    assert api.post(f"{TRASH}/restore", json={"ids": [pid]}, headers=denied).status_code == 401
     assert [row["id"] for row in api.get(TRASH).json()["data"]] == [pid]
+
+
+def test_empty_all_and_batch_purge_and_restore_and_stats_badge(api):
+    p1 = create(api, "alpha", remark="first-note")
+    p2 = create(api, "beta", remark="second-note")
+    p3 = create(api, "gamma", remark="third-note")
+    dirs = [Path(p["user_data_dir"]) for p in (p1, p2, p3)]
+    for d in dirs:
+        (d / "state.bin").write_bytes(b"data")
+
+    for p in (p1, p2, p3):
+        api.post(f"{PROFILES}/{p['id']}/trash").raise_for_status()
+
+    stats = api.get("/api/v1/stats").raise_for_status().json()["data"]
+    assert stats["trashed_total"] == 3
+
+    listed = api.get(TRASH).raise_for_status().json()["data"]
+    by_id = {row["id"]: row for row in listed}
+    assert by_id[p1["id"]]["remark"] == "first-note"
+    assert by_id[p2["id"]]["remark"] == "second-note"
+
+    # Batch restore p1 & p2 together; empty ids fails with 422
+    assert api.post(f"{TRASH}/restore", json={"ids": []}).status_code == 422
+    restored = api.post(f"{TRASH}/restore", json={"ids": [p1["id"], p2["id"]]}).raise_for_status().json()["data"]
+    assert restored["count"] == 2
+    assert set(restored["restored"]) == {p1["id"], p2["id"]}
+    assert restored["failed"] == []
+    assert api.get("/api/v1/stats").json()["data"]["trashed_total"] == 1
+
+    # Move p1 & p2 back to trash, then batch-purge subset [p1]
+    api.post(f"{PROFILES}/{p1['id']}/trash").raise_for_status()
+    api.post(f"{PROFILES}/{p2['id']}/trash").raise_for_status()
+    subset = api.post(f"{TRASH}/purge", json={"ids": [p1["id"]]}).raise_for_status().json()["data"]
+    assert subset["count"] == 1 and subset["purged"] == [p1["id"]]
+    assert not dirs[0].exists()
+    assert dirs[1].exists() and dirs[2].exists()
+    assert api.get("/api/v1/stats").json()["data"]["trashed_total"] == 2
+
+    # One-click empty all remaining trashed profiles via DELETE /api/v1/trash/profiles
+    emptied = api.delete(TRASH).raise_for_status().json()["data"]
+    assert emptied["count"] == 2
+    assert set(emptied["purged"]) == {p2["id"], p3["id"]}
+    assert emptied["failed"] == []
+    assert not dirs[1].exists() and not dirs[2].exists()
+    assert api.get(TRASH).json()["data"] == []
+    assert api.get("/api/v1/stats").json()["data"]["trashed_total"] == 0
+
+
+def test_recycle_bin_sidebar_module_and_page_rendered():
+    from moltskin.services.core.web_templates import render_index_html
+
+    html = render_index_html(Path(__file__).resolve().parents[1] / "web")
+    assert 'id="page-trash"' in html
+    assert 'href="#/trash"' in html
+    assert 'id="navTrash"' in html
+    assert 'id="trashPageEmptyBtn"' in html
+    assert 'id="trashBatchRestoreBtn"' in html
+    assert 'id="trashBatchPurgeBtn"' in html
+    assert 'id="trashEmptyAll"' in html

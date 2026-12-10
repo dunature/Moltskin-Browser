@@ -4242,7 +4242,22 @@
     "，可核对请求头和网页读到的 UA。": ", istek üstbilgilerini ve sayfada okunan UA'yı doğrulamak için.",
     "，多账号高频并发易关联风控": ", yüksek sıklıklı çoklu hesap eşzamanlılığı ilişkilendirme riski taşır",
     "，当前支持 1 至": ", şu anda 1 ila",
-    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": ", aynı ana sürümü veya daha yenisini seçin. Eski çekirdekleri test etmek için yeni bir profil oluşturun."
+    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": ", aynı ana sürümü veya daha yenisini seçin. Eski çekirdekleri test etmek için yeni bir profil oluşturun.",
+    "一键清空": "Boşalt",
+    "一键清空回收站": "Çöp Kutusunu Boşalt",
+    "全选回收站窗口": "Çöp kutusundaki tüm pencereleri seç",
+    "回收站为空": "Çöp kutusu boş",
+    "回收站窗口列表": "Çöp kutusundaki pencereler",
+    "在浏览器窗口列表中将环境「移入回收站」后，会保留在这里随时恢复或彻底清理": "Tarayıcı pencerelerinden çöp kutusuna taşınan profiller burada saklanır; istediğiniz zaman geri yükleyebilir veya kalıcı olarak silebilirsiniz.",
+    "批量恢复": "Seçilenleri Geri Yükle",
+    "批量永久删除": "Seçilenleri Kalıcı Sil",
+    "搜索已删除窗口名称或备注…": "Silinen pencere adı veya notu ara…",
+    "查看过去移入回收站的浏览器窗口，支持一键恢复、批量清理或一键清空": "Çöp kutusuna taşınan tarayıcı pencerelerini görüntüleyin; tek tıkla geri yükleyin, toplu silin veya tümünü boşaltın.",
+    "移入时间": "Taşınma Zamanı",
+    "返回浏览器窗口": "Tarayıcı Pencerelerine Dön",
+    "正在清空…": "Boşaltılıyor…",
+    "没有匹配的已删除窗口": "Eşleşen silinmiş pencere yok",
+    "批量清理回收站": "Çöp kutusunu toplu temizle"
   },
   "tpl": [
     [

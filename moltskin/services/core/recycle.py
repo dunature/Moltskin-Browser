@@ -61,7 +61,7 @@ def remove_profile_record(conn: sqlite3.Connection, profile_id: str, delete_data
     return directory
 
 
-def _log(conn: sqlite3.Connection, action: str, profile_id: str, detail: dict | None = None):
+def _log(conn: sqlite3.Connection, action: str, profile_id: str | None, detail: dict | None = None):
     conn.execute("INSERT INTO logs(actor, action, target_id, detail, created_at) VALUES ('local', ?, ?, ?, ?)",
                  (action, profile_id, json.dumps(detail or {}, ensure_ascii=False), db.now()))
 
@@ -89,9 +89,31 @@ def _profile_data(row: sqlite3.Row) -> dict:
 def list_profiles() -> list[dict]:
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, name, engine, trashed_at, purge_started FROM trashed_profiles ORDER BY trashed_at DESC, id"
+            "SELECT id, name, engine, trashed_at, purge_started, profile_json FROM trashed_profiles ORDER BY trashed_at DESC, id"
         ).fetchall()
-    return [{**row, "purge_started": bool(row["purge_started"])} for row in rows]
+    items: list[dict] = []
+    for row in rows:
+        extra: dict = {}
+        try:
+            saved = json.loads(row["profile_json"] or "{}")
+            if isinstance(saved, dict):
+                extra = {
+                    "social_platform": str(saved.get("social_platform") or ""),
+                    "account_username": str(saved.get("account_username") or ""),
+                    "remark": str(saved.get("remark") or ""),
+                    "badge_color": str(saved.get("badge_color") or ""),
+                }
+        except (TypeError, ValueError):
+            extra = {}
+        items.append({
+            "id": row["id"],
+            "name": row["name"],
+            "engine": row["engine"],
+            "trashed_at": row["trashed_at"],
+            "purge_started": bool(row["purge_started"]),
+            **extra,
+        })
+    return items
 
 
 def archive(profile_id: str) -> dict:
@@ -191,3 +213,52 @@ def purge(profile_id: str) -> None:
                 raise _error(500, "PURGE_FAILED", "环境文件未完全删除，请检查目录权限后重试。") from exc
         conn.execute("DELETE FROM trashed_profiles WHERE id=?", (profile_id,))
         _log(conn, "profile.purge", profile_id)
+
+
+def purge_many(profile_ids: list[str] | None = None) -> dict:
+    """Permanently purge either the requested trashed profile IDs or the entire recycle bin."""
+    if profile_ids is None:
+        with db.session() as conn:
+            target_ids = [r["id"] for r in conn.execute("SELECT id FROM trashed_profiles ORDER BY trashed_at DESC, id").fetchall()]
+    else:
+        seen: set[str] = set()
+        target_ids = []
+        for raw in profile_ids:
+            pid = str(raw or "").strip()
+            if pid and pid not in seen:
+                seen.add(pid)
+                target_ids.append(pid)
+    purged: list[str] = []
+    failed: list[dict] = []
+    for pid in target_ids:
+        try:
+            purge(pid)
+            purged.append(pid)
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {"code": "PURGE_FAILED", "message": str(exc.detail)}
+            failed.append({"id": pid, "code": detail.get("code", "PURGE_FAILED"), "message": detail.get("message", "永久删除失败")})
+    if purged:
+        with db.session() as conn:
+            _log(conn, "trash.purge_batch", None, {"count": len(purged), "failed": len(failed), "all": profile_ids is None})
+    return {"purged": purged, "failed": failed, "count": len(purged)}
+
+
+def restore_many(profile_ids: list[str]) -> dict:
+    """Restore multiple trashed profiles in order, collecting per-item errors."""
+    seen: set[str] = set()
+    target_ids: list[str] = []
+    for raw in profile_ids:
+        pid = str(raw or "").strip()
+        if pid and pid not in seen:
+            seen.add(pid)
+            target_ids.append(pid)
+    restored: list[str] = []
+    failed: list[dict] = []
+    for pid in target_ids:
+        try:
+            restore(pid)
+            restored.append(pid)
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {"code": "RESTORE_FAILED", "message": str(exc.detail)}
+            failed.append({"id": pid, "code": detail.get("code", "RESTORE_FAILED"), "message": detail.get("message", "恢复失败")})
+    return {"restored": restored, "failed": failed, "count": len(restored)}

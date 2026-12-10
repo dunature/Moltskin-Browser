@@ -488,6 +488,7 @@ function renderQuota() {
     </div>`;
   setNavBadge("navWindows", s.profiles_total);
   setNavBadge("navProxies", pxTotal);
+  setTrashBadge(s.trashed_total || 0);
   $("tabAll").textContent = state.profiles.length;
   $("tabRunning").textContent = state.profiles.filter((p) => p.status === "running").length;
   $("tabStopped").textContent = state.profiles.filter((p) => p.status !== "running").length;
@@ -997,32 +998,156 @@ let trashLoadError = "";
 let trashNotice = "";
 let trashPending = null;
 const trashErrors = new Map();
+const trashSelected = new Set();
+
+function _filterTrash(rawQuery) {
+  const q = String(rawQuery || "").trim().toLocaleLowerCase();
+  if (!q) return trashProfiles;
+  return trashProfiles.filter((p) => {
+    const hay = [p.name, p.remark, p.account_username, p.social_platform, p.id].filter(Boolean).join(" ").toLocaleLowerCase();
+    return hay.includes(q);
+  });
+}
+
+async function _confirmTrashAction(title, text) {
+  if ($("trashConfirmTitle")) $("trashConfirmTitle").textContent = title;
+  $("trashConfirmText").textContent = text;
+  trashConfirm.returnValue = "cancel";
+  trashConfirm.showModal();
+  await new Promise((resolve) => trashConfirm.addEventListener("close", resolve, { once: true }));
+  return trashConfirm.returnValue === "purge";
+}
 
 function renderTrash() {
-  const query = $("trashSearch").value.trim().toLocaleLowerCase();
-  const rows = trashProfiles.filter((p) => p.name.toLocaleLowerCase().includes(query));
+  const validIds = new Set(trashProfiles.map((p) => p.id));
+  for (const id of [...trashSelected]) if (!validIds.has(id)) trashSelected.delete(id);
+
+  // 1) 弹窗视图（保留兼容）
+  const modalQuery = $("trashSearch") ? $("trashSearch").value.trim().toLocaleLowerCase() : "";
+  const modalRows = _filterTrash(modalQuery);
   const notice = $("trashNotice");
-  let message = trashNotice;
-  if (trashLoading) message = "正在读取回收站…";
-  else if (trashLoadError) message = trashLoadError;
-  else if (!rows.length) message = [message, query ? "没有匹配的环境。" : "回收站为空。"].filter(Boolean).join(" ");
-  notice.textContent = message;
-  notice.classList.toggle("trash-error", Boolean(trashLoadError));
-  $("trashRefresh").disabled = trashLoading || Boolean(trashPending);
-  $("trashItems").innerHTML = trashLoadError ? "" : rows.map((p) => {
-    const pending = trashPending?.id === p.id ? trashPending.action : null;
-    const disabled = trashPending || trashLoading ? "disabled" : "";
-    const error = trashErrors.get(p.id);
-    return `<li class="trash-item" data-id="${esc(p.id)}">
-      <div class="trash-meta"><strong>${esc(p.name)}</strong>
-        <div class="hint">${esc(engineName(p))} · 移入于 ${esc(fmtTime(p.trashed_at))}</div>
-        ${p.purge_started ? '<div class="hint">删除中断，请重试永久删除。</div>' : ""}
-        ${error ? `<div class="trash-error" role="alert">${esc(error)}</div>` : ""}
-      </div>
-      <button class="btn small" data-trash-action="restore" ${disabled || (p.purge_started ? "disabled" : "")}>${pending === "restore" ? "恢复中…" : "恢复"}</button>
-      <button class="btn small danger" data-trash-action="purge" ${disabled}>${pending === "purge" ? "删除中…" : "永久删除"}</button>
-    </li>`;
-  }).join("");
+  if (notice) {
+    let message = trashNotice;
+    if (trashLoading) message = "正在读取回收站…";
+    else if (trashLoadError) message = trashLoadError;
+    else if (!modalRows.length) message = [message, modalQuery ? "没有匹配的环境。" : "回收站为空。"].filter(Boolean).join(" ");
+    notice.textContent = message;
+    notice.classList.toggle("trash-error", Boolean(trashLoadError));
+  }
+  if ($("trashRefresh")) $("trashRefresh").disabled = trashLoading || Boolean(trashPending);
+  if ($("trashEmptyAll")) $("trashEmptyAll").disabled = trashLoading || Boolean(trashPending) || !trashProfiles.length;
+  if ($("trashItems")) {
+    $("trashItems").innerHTML = trashLoadError ? "" : modalRows.map((p) => {
+      const pending = trashPending?.id === p.id ? trashPending.action : null;
+      const disabled = trashPending || trashLoading ? "disabled" : "";
+      const error = trashErrors.get(p.id);
+      return `<li class="trash-item" data-id="${esc(p.id)}">
+        <div class="trash-meta"><strong>${esc(p.name)}</strong>
+          <div class="hint">${esc(engineName(p))} · 移入于 ${esc(fmtTime(p.trashed_at))}</div>
+          ${p.purge_started ? '<div class="hint">删除中断，请重试永久删除。</div>' : ""}
+          ${error ? `<div class="trash-error" role="alert">${esc(error)}</div>` : ""}
+        </div>
+        <button class="btn small" data-trash-action="restore" ${disabled || (p.purge_started ? "disabled" : "")}>${pending === "restore" ? "恢复中…" : "恢复"}</button>
+        <button class="btn small danger" data-trash-action="purge" ${disabled}>${pending === "purge" ? "删除中…" : "永久删除"}</button>
+      </li>`;
+    }).join("");
+  }
+
+  // 2) 侧边栏独立回收站页面 (#page-trash)
+  const pageQuery = $("trashPageSearch") ? $("trashPageSearch").value.trim() : "";
+  const pageRows = _filterTrash(pageQuery);
+  const total = trashProfiles.length;
+  const busy = trashLoading || Boolean(trashPending);
+
+  if ($("trashPageRefreshBtn")) $("trashPageRefreshBtn").disabled = busy;
+  if ($("trashPageEmptyBtn")) {
+    $("trashPageEmptyBtn").disabled = busy || !total;
+    const isEmptying = trashPending?.action === "empty";
+    $("trashPageEmptyBtn").innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>${isEmptying ? "正在清空…" : "一键清空回收站"}`;
+  }
+  if ($("trashPageCount")) {
+    $("trashPageCount").textContent = pageQuery
+      ? `匹配 ${pageRows.length} / 共 ${total} 个已删除窗口`
+      : (total ? `共 ${total} 个已删除窗口` : "");
+  }
+  const pageNotice = $("trashPageNotice");
+  if (pageNotice) {
+    let pMsg = trashNotice;
+    if (trashLoading) pMsg = "正在读取回收站…";
+    else if (trashLoadError) pMsg = trashLoadError;
+    else if (pageQuery && !pageRows.length && total > 0) pMsg = "没有匹配的已删除窗口。";
+    pageNotice.textContent = pMsg;
+    pageNotice.classList.toggle("trash-error", Boolean(trashLoadError));
+  }
+
+  const batchBar = $("trashBatchBar");
+  if (batchBar) {
+    const selCount = trashSelected.size;
+    batchBar.hidden = selCount === 0;
+    if ($("trashSelectedCount")) $("trashSelectedCount").textContent = `已选 ${selCount} 个`;
+    const restorableCount = [...trashSelected].filter((id) => {
+      const item = trashProfiles.find((x) => x.id === id);
+      return item && !item.purge_started;
+    }).length;
+    if ($("trashBatchRestoreBtn")) $("trashBatchRestoreBtn").disabled = busy || restorableCount === 0;
+    if ($("trashBatchPurgeBtn")) $("trashBatchPurgeBtn").disabled = busy || selCount === 0;
+  }
+
+  const selectAll = $("trashSelectAll");
+  if (selectAll) {
+    const visibleSelected = pageRows.filter((p) => trashSelected.has(p.id)).length;
+    selectAll.disabled = busy || !pageRows.length;
+    selectAll.checked = pageRows.length > 0 && visibleSelected === pageRows.length;
+    selectAll.indeterminate = visibleSelected > 0 && visibleSelected < pageRows.length;
+  }
+
+  const tableWrap = $("trashPageTableWrap");
+  const emptyWrap = $("trashPageEmpty");
+  const tbody = $("trashPageRows");
+  const showEmpty = !trashLoading && !trashLoadError && total === 0;
+  if (tableWrap) tableWrap.style.display = showEmpty ? "none" : "";
+  if (emptyWrap) emptyWrap.style.display = showEmpty ? "" : "none";
+  if (tbody) {
+    if (trashLoadError || showEmpty) {
+      tbody.innerHTML = "";
+    } else if (!pageRows.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:28px 16px" class="muted">没有匹配的已删除窗口</td></tr>`;
+    } else {
+      tbody.innerHTML = pageRows.map((p) => {
+        const checked = trashSelected.has(p.id);
+        const pending = trashPending?.id === p.id ? trashPending.action : null;
+        const disabled = busy ? "disabled" : "";
+        const error = trashErrors.get(p.id);
+        const subParts = [];
+        if (p.social_platform) subParts.push(p.social_platform);
+        if (p.account_username) subParts.push(`@${p.account_username.replace(/^@/, "")}`);
+        if (p.remark) subParts.push(p.remark);
+        const dotStyle = p.badge_color
+          ? `display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(p.badge_color)};margin-right:7px;flex-shrink:0`
+          : "";
+        return `<tr data-id="${esc(p.id)}">
+          <td style="text-align:center"><input type="checkbox" data-trash-check="${esc(p.id)}" ${checked ? "checked" : ""} ${disabled} aria-label="选择 ${esc(p.name)}"></td>
+          <td>
+            <div style="display:flex;align-items:center;min-width:0">
+              ${dotStyle ? `<span style="${dotStyle}" aria-hidden="true"></span>` : ""}
+              <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</strong>
+            </div>
+            ${subParts.length ? `<div class="muted" style="font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(subParts.join(" · "))}</div>` : ""}
+            ${p.purge_started ? '<div class="muted" style="font-size:12px;margin-top:2px;color:var(--danger,#ef4444)">删除中断，请重试永久删除。</div>' : ""}
+            ${error ? `<div class="trash-error" role="alert" style="font-size:12px;margin-top:2px">${esc(error)}</div>` : ""}
+          </td>
+          <td><span class="muted" style="font-size:12.5px">${esc(engineName(p))}</span></td>
+          <td><span class="muted" style="font-size:12.5px">${esc(fmtTime(p.trashed_at))}</span></td>
+          <td style="text-align:right;white-space:nowrap">
+            <div style="display:inline-flex;gap:6px;align-items:center">
+              <button class="btn small" type="button" data-trash-action="restore" ${disabled || (p.purge_started ? "disabled" : "")}>${pending === "restore" ? "恢复中…" : "恢复"}</button>
+              <button class="btn small danger" type="button" data-trash-action="purge" ${disabled}>${pending === "purge" ? "删除中…" : "永久删除"}</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+  }
 }
 
 async function loadTrash() {
@@ -1032,7 +1157,10 @@ async function loadTrash() {
   renderTrash();
   try {
     const rows = await api("/trash/profiles");
-    if (loadId === trashLoadId) trashProfiles = rows;
+    if (loadId === trashLoadId) {
+      trashProfiles = Array.isArray(rows) ? rows : [];
+      setTrashBadge(trashProfiles.length);
+    }
   } catch (err) {
     if (loadId === trashLoadId) trashLoadError = `读取失败。${err.message}`;
   } finally {
@@ -1042,16 +1170,166 @@ async function loadTrash() {
     }
   }
 }
+window.loadTrash = loadTrash;
+
+async function handleSingleTrashAction(profileId, action) {
+  if (trashPending || trashLoading) return;
+  const profile = trashProfiles.find((p) => p.id === profileId);
+  if (!profile) return;
+  if (action === "purge") {
+    const confirmed = await _confirmTrashAction(
+      "永久删除环境",
+      `永久删除「${profile.name}」及其本地浏览数据？此操作无法撤销。`,
+    );
+    if (!confirmed) return;
+  }
+  trashPending = { id: profile.id, action };
+  trashErrors.delete(profile.id);
+  trashNotice = "";
+  renderTrash();
+  const path = "/trash/profiles/" + encodeURIComponent(profile.id);
+  try {
+    if (action === "restore") {
+      const restored = await api(path + "/restore", { method: "POST" });
+      trashSelected.delete(profile.id);
+      trashNotice = `已恢复「${restored.name}」。`;
+      toast(`已恢复「${restored.name}」`);
+    } else {
+      await api(path, { method: "DELETE" });
+      trashSelected.delete(profile.id);
+      trashNotice = `已永久删除「${profile.name}」。`;
+      toast(`已永久删除「${profile.name}」`);
+    }
+  } catch (err) {
+    trashErrors.set(profile.id, err.message);
+    trashNotice = `「${profile.name}」操作失败。`;
+    toast(err.message, true);
+  } finally {
+    trashPending = null;
+    await Promise.all([loadTrash(), refresh({ silent: true })]);
+    if (trashDialog.open && !trashDialog.contains(document.activeElement)) $("trashSearch").focus();
+  }
+}
+
+async function emptyAllTrash() {
+  if (trashPending || trashLoading || !trashProfiles.length) return;
+  const total = trashProfiles.length;
+  const confirmed = await _confirmTrashAction(
+    "一键清空回收站",
+    `将永久删除回收站内全部 ${total} 个浏览器窗口及其本地浏览数据（Cookie、缓存、本地存储）。此操作无法撤销，确定清空吗？`,
+  );
+  if (!confirmed) return;
+  trashPending = { id: "__all__", action: "empty" };
+  trashErrors.clear();
+  trashNotice = "";
+  renderTrash();
+  try {
+    const res = await api("/trash/profiles", { method: "DELETE" });
+    const count = Number(res?.count || 0);
+    const failed = Array.isArray(res?.failed) ? res.failed : [];
+    for (const item of failed) {
+      if (item?.id) trashErrors.set(item.id, item.message || "永久删除失败");
+    }
+    trashSelected.clear();
+    if (failed.length) {
+      trashNotice = `已清空 ${count} 个，另有 ${failed.length} 个删除失败。`;
+      toast(trashNotice, true);
+    } else {
+      trashNotice = `已一键清空回收站（共永久删除 ${count} 个窗口）。`;
+      toast(`已清空回收站（${count} 个）`);
+    }
+  } catch (err) {
+    trashNotice = `清空失败：${err.message}`;
+    toast(err.message, true);
+  } finally {
+    trashPending = null;
+    await Promise.all([loadTrash(), refresh({ silent: true })]);
+  }
+}
+
+async function batchRestoreTrash() {
+  const ids = [...trashSelected].filter((id) => {
+    const item = trashProfiles.find((x) => x.id === id);
+    return item && !item.purge_started;
+  });
+  if (trashPending || trashLoading || !ids.length) return;
+  trashPending = { id: "__batch__", action: "restore" };
+  trashNotice = "";
+  renderTrash();
+  try {
+    const res = await api("/trash/profiles/restore", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    const count = Number(res?.count || 0);
+    const failed = Array.isArray(res?.failed) ? res.failed : [];
+    for (const id of res?.restored || []) trashSelected.delete(id);
+    for (const item of failed) {
+      if (item?.id) trashErrors.set(item.id, item.message || "恢复失败");
+    }
+    if (failed.length) {
+      trashNotice = `已恢复 ${count} 个，失败 ${failed.length} 个。`;
+      toast(trashNotice, true);
+    } else {
+      trashNotice = `已批量恢复 ${count} 个窗口。`;
+      toast(`已恢复 ${count} 个窗口`);
+    }
+  } catch (err) {
+    trashNotice = `批量恢复失败：${err.message}`;
+    toast(err.message, true);
+  } finally {
+    trashPending = null;
+    await Promise.all([loadTrash(), refresh({ silent: true })]);
+  }
+}
+
+async function batchPurgeTrash() {
+  const ids = [...trashSelected];
+  if (trashPending || trashLoading || !ids.length) return;
+  const confirmed = await _confirmTrashAction(
+    "批量永久删除",
+    `永久删除已选中的 ${ids.length} 个窗口及其本地浏览数据？此操作无法撤销。`,
+  );
+  if (!confirmed) return;
+  trashPending = { id: "__batch__", action: "purge" };
+  trashNotice = "";
+  renderTrash();
+  try {
+    const res = await api("/trash/profiles/purge", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    const count = Number(res?.count || 0);
+    const failed = Array.isArray(res?.failed) ? res.failed : [];
+    for (const id of res?.purged || []) trashSelected.delete(id);
+    for (const item of failed) {
+      if (item?.id) trashErrors.set(item.id, item.message || "永久删除失败");
+    }
+    if (failed.length) {
+      trashNotice = `已永久删除 ${count} 个，失败 ${failed.length} 个。`;
+      toast(trashNotice, true);
+    } else {
+      trashNotice = `已批量永久删除 ${count} 个窗口。`;
+      toast(`已永久删除 ${count} 个窗口`);
+    }
+  } catch (err) {
+    trashNotice = `批量删除失败：${err.message}`;
+    toast(err.message, true);
+  } finally {
+    trashPending = null;
+    await Promise.all([loadTrash(), refresh({ silent: true })]);
+  }
+}
 
 function openTrashModal() {
-  $("trashSearch").value = "";
+  if ($("trashSearch")) $("trashSearch").value = "";
   trashProfiles = [];
   trashNotice = "";
   trashErrors.clear();
   trashDialog.showModal();
   loadTrash();
 }
-if ($("trashBtn")) $("trashBtn").onclick = openTrashModal;
+if ($("trashBtn")) $("trashBtn").onclick = () => go("trash");
 if ($("moreToolsBtn")) {
   $("moreToolsBtn").onclick = (e) => {
     openPop(e.currentTarget, `
@@ -1066,49 +1344,55 @@ if ($("moreToolsBtn")) {
         const act = btn.dataset.moreTool;
         if (act === "import") $("importFile").click();
         else if (act === "export") exportProfiles();
-        else if (act === "trash") openTrashModal();
+        else if (act === "trash") go("trash");
       };
     });
   };
 }
-$("trashClose").onclick = () => trashDialog.close();
-$("trashSearch").oninput = renderTrash;
-$("trashRefresh").onclick = () => { trashNotice = ""; loadTrash(); };
-$("trashItems").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-trash-action]");
-  if (!button || trashPending || trashLoading) return;
-  const profile = trashProfiles.find((p) => p.id === button.closest(".trash-item").dataset.id);
-  if (!profile) return;
-  const action = button.dataset.trashAction;
-  if (action === "purge") {
-    $("trashConfirmText").textContent = `永久删除「${profile.name}」及其本地浏览数据？此操作无法撤销。`;
-    trashConfirm.returnValue = "cancel";
-    trashConfirm.showModal();
-    await new Promise((resolve) => trashConfirm.addEventListener("close", resolve, { once: true }));
-    if (trashConfirm.returnValue !== "purge") return;
-  }
-  trashPending = { id: profile.id, action };
-  trashErrors.delete(profile.id);
-  trashNotice = "";
-  renderTrash();
-  const path = "/trash/profiles/" + encodeURIComponent(profile.id);
-  try {
-    if (action === "restore") {
-      const restored = await api(path + "/restore", { method: "POST" });
-      trashNotice = `已恢复「${restored.name}」。`;
+if ($("trashClose")) $("trashClose").onclick = () => trashDialog.close();
+if ($("trashSearch")) $("trashSearch").oninput = renderTrash;
+if ($("trashRefresh")) $("trashRefresh").onclick = () => { trashNotice = ""; loadTrash(); };
+if ($("trashEmptyAll")) $("trashEmptyAll").onclick = emptyAllTrash;
+if ($("trashItems")) {
+  $("trashItems").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-trash-action]");
+    if (!button) return;
+    const id = button.closest(".trash-item")?.dataset.id;
+    if (id) handleSingleTrashAction(id, button.dataset.trashAction);
+  });
+}
+if ($("trashPageSearch")) $("trashPageSearch").oninput = renderTrash;
+if ($("trashPageRefreshBtn")) $("trashPageRefreshBtn").onclick = () => { trashNotice = ""; loadTrash(); };
+if ($("trashPageEmptyBtn")) $("trashPageEmptyBtn").onclick = emptyAllTrash;
+if ($("trashBatchRestoreBtn")) $("trashBatchRestoreBtn").onclick = batchRestoreTrash;
+if ($("trashBatchPurgeBtn")) $("trashBatchPurgeBtn").onclick = batchPurgeTrash;
+if ($("trashSelectAll")) {
+  $("trashSelectAll").onchange = (e) => {
+    const pageRows = _filterTrash($("trashPageSearch")?.value || "");
+    if (e.target.checked) {
+      pageRows.forEach((p) => trashSelected.add(p.id));
     } else {
-      await api(path, { method: "DELETE" });
-      trashNotice = `已永久删除「${profile.name}」。`;
+      pageRows.forEach((p) => trashSelected.delete(p.id));
     }
-  } catch (err) {
-    trashErrors.set(profile.id, err.message);
-    trashNotice = `「${profile.name}」操作失败。`;
-  } finally {
-    trashPending = null;
-    await Promise.all([loadTrash(), refresh({ silent: true })]);
-    if (trashDialog.open && !trashDialog.contains(document.activeElement)) $("trashSearch").focus();
-  }
-});
+    renderTrash();
+  };
+}
+if ($("trashPageRows")) {
+  $("trashPageRows").addEventListener("change", (event) => {
+    const cb = event.target.closest("[data-trash-check]");
+    if (!cb) return;
+    const id = cb.dataset.trashCheck;
+    if (cb.checked) trashSelected.add(id);
+    else trashSelected.delete(id);
+    renderTrash();
+  });
+  $("trashPageRows").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-trash-action]");
+    if (!button) return;
+    const id = button.closest("tr")?.dataset.id;
+    if (id) handleSingleTrashAction(id, button.dataset.trashAction);
+  });
+}
 
 /* ---------------- 创建 / 编辑 ---------------- */
 const editor = $("profileMask");

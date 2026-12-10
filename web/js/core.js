@@ -102,6 +102,7 @@ const ACTION_LABEL = {
   "profile.trash": "移入回收站",
   "profile.restore": "从回收站恢复",
   "profile.purge": "永久删除环境",
+  "trash.purge_batch": "批量清理回收站",
   "profile.duplicate": "复制环境",
   "profile.reset_fingerprint": "重置指纹",
   "profile.randomize_chromium": "生成自洽画像",
@@ -508,6 +509,13 @@ function setNavBadge(id, val) {
   el.textContent = String(n);
   el.hidden = n <= 0;
 }
+function setTrashBadge(val) {
+  const n = Number(val) || 0;
+  document.querySelectorAll(".nav-trash-count").forEach((el) => {
+    el.textContent = String(n);
+    el.hidden = n <= 0;
+  });
+}
 if ($("sideCmdBtn")) {
   $("sideCmdBtn").onclick = () => {
     go("windows");
@@ -521,7 +529,7 @@ function go(page) {
   const fromDrawer = mobileNav.open;
   if (fromDrawer) mobileNav.close();
   state.page = page;
-  const pageTitles = { windows: "浏览器窗口", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
+  const pageTitles = { windows: "浏览器窗口", trash: "回收站", proxies: "代理 IP", vault: "密码保险箱", extensions: "扩展中心", schedules: "定时任务", logs: "操作日志", settings: "设置", help: "使用帮助" };
   document.title = "Moltskin";
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((n) => {
@@ -531,6 +539,7 @@ function go(page) {
   });
   closePop();
   if (page === "logs") loadLogs();
+  if (page === "trash" && typeof window.loadTrash === "function") window.loadTrash();
   if (page === "proxies") renderProxies();
   if (page === "settings") loadSettings();
   if (page === "extensions") { renderExtensions(); loadExtensions(); }

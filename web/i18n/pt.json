@@ -4242,7 +4242,22 @@
     "，可核对请求头和网页读到的 UA。": ", para verificar os cabeçalhos da requisição e o UA lido pela página.",
     "，多账号高频并发易关联风控": ", alta concorrência multicontas em alta frequência arrisca alertas de vínculo",
     "，当前支持 1 至": ", atualmente suporta de 1 a",
-    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": ", selecione a mesma versão principal ou mais recente. Crie um novo perfil para testar núcleos antigos."
+    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": ", selecione a mesma versão principal ou mais recente. Crie um novo perfil para testar núcleos antigos.",
+    "一键清空": "Esvaziar",
+    "一键清空回收站": "Esvaziar lixeira",
+    "全选回收站窗口": "Selecionar todas as janelas na lixeira",
+    "回收站为空": "A lixeira está vazia",
+    "回收站窗口列表": "Lista de janelas na lixeira",
+    "在浏览器窗口列表中将环境「移入回收站」后，会保留在这里随时恢复或彻底清理": "As janelas movidas para a lixeira ficam aqui para restaurar ou excluir permanentemente a qualquer momento.",
+    "批量恢复": "Restaurar selecionadas",
+    "批量永久删除": "Excluir selecionadas",
+    "搜索已删除窗口名称或备注…": "Pesquisar nome ou nota da janela excluída…",
+    "查看过去移入回收站的浏览器窗口，支持一键恢复、批量清理或一键清空": "Veja as janelas do navegador movidas para a lixeira com restauração em um clique, exclusão em lote ou esvaziamento.",
+    "移入时间": "Movido em",
+    "返回浏览器窗口": "Voltar para Janelas",
+    "正在清空…": "Esvaziando…",
+    "没有匹配的已删除窗口": "Nenhuma janela excluída correspondente",
+    "批量清理回收站": "Limpeza em lote da lixeira"
   },
   "tpl": [
     [

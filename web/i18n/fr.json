@@ -4242,7 +4242,22 @@
     "，可核对请求头和网页读到的 UA。": "\", pour vérifier les en-têtes de requête et l'UA lu par la page.",
     "，多账号高频并发易关联风控": "\", les opérations simultanées fréquentes sur plusieurs comptes risquent un signalement pour corrélation",
     "，当前支持 1 至": "\", prend actuellement en charge de 1 à",
-    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": "\", sélectionnez la même version majeure ou une version plus récente. Créez un nouveau profil pour tester d'anciens noyaux."
+    "，请选择同一主版本或更高版本。测试旧内核时请新建环境。": "\", sélectionnez la même version majeure ou une version plus récente. Créez un nouveau profil pour tester d'anciens noyaux.",
+    "一键清空": "Vider",
+    "一键清空回收站": "Vider la corbeille",
+    "全选回收站窗口": "Tout sélectionner dans la corbeille",
+    "回收站为空": "La corbeille est vide",
+    "回收站窗口列表": "Liste des fenêtres dans la corbeille",
+    "在浏览器窗口列表中将环境「移入回收站」后，会保留在这里随时恢复或彻底清理": "Les fenêtres déplacées dans la corbeille sont conservées ici pour être restaurées ou supprimées définitivement à tout moment.",
+    "批量恢复": "Restaurer la sélection",
+    "批量永久删除": "Supprimer définitivement",
+    "搜索已删除窗口名称或备注…": "Rechercher le nom ou la note d'une fenêtre supprimée…",
+    "查看过去移入回收站的浏览器窗口，支持一键恢复、批量清理或一键清空": "Consultez les fenêtres déplacées dans la corbeille avec restauration en un clic, suppression par lot ou vidage complet.",
+    "移入时间": "Déplacé le",
+    "返回浏览器窗口": "Retour aux fenêtres",
+    "正在清空…": "Vidage…",
+    "没有匹配的已删除窗口": "Aucune fenêtre supprimée correspondante",
+    "批量清理回收站": "Purge par lot de la corbeille"
   },
   "tpl": [
     [
