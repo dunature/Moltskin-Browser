@@ -152,6 +152,10 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
         # Keep ui::Compositor and renderer frame production active at 60fps even when the external
         # browser window is 100% behind Moltskin on macOS/Windows (prevents occluded capture hangs).
         args.extend(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"])
+    if _host_platform_family() == "linux":
+        args.append("--password-store=basic")
+        if not headless and Path("/sys/module/nouveau").is_dir() and not os.environ.get("MOLTSKIN_LINUX_FORCE_GPU"):
+            args.append("--disable-gpu")
     has_rich_badge = PROFILE_BADGE_CAPABILITY in capabilities
     if dock_badge and not headless and DOCK_BADGE_CAPABILITY in capabilities:
         clean_badge = re.sub(r"[\r\n\t\x00]+", " ", str(dock_badge)).strip()[:24]

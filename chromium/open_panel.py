@@ -276,7 +276,9 @@ def open_manager(port: int, data: Path) -> None:
             args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
                     "--no-first-run", "--no-default-browser-check", "--window-size=1680,980", f"--app={panel_url}"]
             if sys.platform.startswith("linux"):
-                args.append("--class=moltskin")
+                args.extend(["--class=moltskin", "--password-store=basic"])
+                if Path("/sys/module/nouveau").is_dir() and not os.environ.get("MOLTSKIN_LINUX_FORCE_GPU"):
+                    args.append("--disable-gpu")
             panel_env = os.environ.copy()
             if sys.platform == "darwin":
                 dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
