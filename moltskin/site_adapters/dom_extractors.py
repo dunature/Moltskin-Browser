@@ -308,39 +308,6 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
 }})()"""
 
-    if p == "bilibili" and a == "comments":
-        return f"""(() => {{
-  window.scrollBy(0, 750);
-  const lim = {lim};
-  const out = [];
-  for (const el of document.querySelectorAll('.reply-item, .list-item')) {{
-    if (out.length >= lim) break;
-    const author = (el.querySelector('.user-name, .name')?.textContent || '').trim();
-    const text = (el.querySelector('.reply-content, .text')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 240);
-    const likes = (el.querySelector('.reply-like span, .like span')?.textContent || '').trim();
-    if (text) out.push({{ author, text, likes }});
-  }}
-  return {{ url: location.href, title: document.title, items: out }};
-}})()"""
-
-    if p == "bilibili":
-        return f"""(() => {{
-  const lim = {lim};
-  const out = [];
-  const seen = new Set();
-  for (const el of document.querySelectorAll('.bili-video-card, .video-card')) {{
-    if (out.length >= lim) break;
-    const a = el.querySelector('a[href*="/video/BV"]');
-    if (!a || !a.href || seen.has(a.href)) continue;
-    seen.add(a.href);
-    const title = (el.querySelector('.bili-video-card__info--tit, .video-name')?.textContent || a.getAttribute('title') || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
-    const author = (el.querySelector('.bili-video-card__info--author, .up-name__text')?.textContent || '').trim();
-    const views = (el.querySelector('.bili-video-card__stats--item, .play-text')?.textContent || '').trim();
-    if (title) out.push({{ title, author, views, url: a.href.split('?')[0] }});
-  }}
-  return {{ url: location.href, title: document.title, items: out }};
-}})()"""
-
     if p == "douyin" and a == "profile":
         return f"""(() => {{
   const lim = {lim};
@@ -610,60 +577,6 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
     out.push({{ author: m ? '@' + m[1] : '', title: desc, url: href }});
   }}
   return {{ url: location.href, title: document.title, items: out }};
-}})()"""
-
-    if p == "xhs" and a == "user":
-        return f"""(() => {{
-  const lim = {lim};
-  const name = (document.querySelector('.user-name, .nickname')?.textContent || '').trim();
-  const bio = (document.querySelector('.user-desc')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
-  const stats = Array.from(document.querySelectorAll('.user-interactions > div, .data-info .count')).map(el => el.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
-  const out = [];
-  for (const el of document.querySelectorAll('section.note-item')) {{
-    if (out.length >= lim) break;
-    const title = (el.querySelector('.title, a.title span')?.textContent || '').trim();
-    const likes = (el.querySelector('.like-wrapper .count, .count')?.textContent || '').trim();
-    const a = el.querySelector('a[href*="/explore/"], a.cover');
-    if (title || a?.href) out.push({{ title: title.slice(0, 160), likes, url: a?.href || '' }});
-  }}
-  const loginWall = Boolean(document.querySelector('.login-modal, .login-container'));
-  return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: name ? {{ name, stats, bio }} : null, items: out }};
-}})()"""
-
-    if p == "xhs" and a == "note":
-        return f"""(() => {{
-  const lim = {lim};
-  const title = (document.querySelector('#detail-title, .title')?.textContent || '').trim();
-  const desc = (document.querySelector('#detail-desc, .desc')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 1200);
-  const author = (document.querySelector('.author-wrapper .username, .username')?.textContent || '').trim();
-  const likes = (document.querySelector('.like-wrapper .count')?.textContent || '').trim();
-  const comments = [];
-  for (const c of document.querySelectorAll('.comment-item, .parent-comment')) {{
-    if (comments.length >= lim) break;
-    const ca = (c.querySelector('.author-wrapper .name, .name')?.textContent || '').trim();
-    const ct = (c.querySelector('.content')?.textContent || '').trim().slice(0, 200);
-    if (ct) comments.push({{ author: ca, text: ct }});
-  }}
-  const loginWall = Boolean(document.querySelector('.login-modal, .login-container'));
-  return {{ url: location.href, title: title || document.title, login_required: loginWall, note: (title || desc) ? {{ title, author, likes, desc, comments }} : null }};
-}})()"""
-
-    if p == "xhs":
-        return f"""(() => {{
-  const lim = {lim};
-  const out = [];
-  for (const el of document.querySelectorAll('section.note-item')) {{
-    if (out.length >= lim) break;
-    const title = (el.querySelector('.title, a.title span')?.textContent || '').trim();
-    const author = (el.querySelector('.author .name, .name')?.textContent || '').trim();
-    const likes = (el.querySelector('.like-wrapper .count, .count')?.textContent || '').trim();
-    const a = el.querySelector('a[href*="/explore/"], a[href*="/search_result/"], a.cover');
-    const href = a?.href || '';
-    if (!title && !href) continue;
-    out.push({{ title: title.slice(0, 160), author, likes, url: href }});
-  }}
-  const loginWall = Boolean(document.querySelector('.login-modal, .login-container'));
-  return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
 }})()"""
 
     if p == "reddit":

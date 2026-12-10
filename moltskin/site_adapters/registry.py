@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 DEFAULT_ADAPTERS_DIR = Path.home() / ".moltskin" / "adapters"
 
-# Explicit Core vs Community support boundary for the 14 built-in platforms.
+# Explicit Core vs Community support boundary for the 12 built-in platforms.
 # - "stable": Backed by public APIs, RSS/oEmbed, or low-churn structured endpoints.
 # - "community": Dynamic anti-bot social frontends maintained best-effort via real
 #   isolated browser sessions + passive network JSON + generic snapshot fallback.
@@ -34,11 +34,6 @@ PLATFORM_SUPPORT_TIERS: dict[str, dict[str, str]] = {
         "support_tier": "stable",
         "support_label": "Tier 1 · Stable Endpoints & Browser",
         "support_label_zh": "Tier 1 · 稳定端点与浏览器混合",
-    },
-    "bilibili": {
-        "support_tier": "stable",
-        "support_label": "Tier 1 · Public API & Browser",
-        "support_label_zh": "Tier 1 · 公开接口与浏览器混合",
     },
     "amazon": {
         "support_tier": "stable",
@@ -66,11 +61,6 @@ PLATFORM_SUPPORT_TIERS: dict[str, dict[str, str]] = {
         "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",
     },
     "douyin": {
-        "support_tier": "community",
-        "support_label": "Tier 2 · Community Best-Effort (Browser + Fallback)",
-        "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",
-    },
-    "xhs": {
         "support_tier": "community",
         "support_label": "Tier 2 · Community Best-Effort (Browser + Fallback)",
         "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",

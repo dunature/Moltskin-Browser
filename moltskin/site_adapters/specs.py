@@ -26,10 +26,7 @@ PLATFORM_ALIASES: dict[str, str] = {
     "twitter": "x",
     "ig": "instagram",
     "ins": "instagram",
-    "bili": "bilibili",
     "dy": "douyin",
-    "xiaohongshu": "xhs",
-    "red": "xhs",
     "gh": "github",
     "hackernews": "hn",
     "amz": "amazon",
@@ -110,20 +107,6 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site linkedin company "openai"',
         ],
     },
-    "bilibili": {
-        "label": "Bilibili (B站)",
-        "actions": (
-            "hot", "search", "user", "video", "comments",
-            "ranking", "related", "tags", "weekly", "search_users",
-        ),
-        "default_profile": "cli-bilibili",
-        "examples": [
-            'moltskin-browser site bilibili hot --limit 8 --format table',
-            'moltskin-browser site bili ranking --limit 10 --format table',
-            'moltskin-browser site bili user 946974',
-            'moltskin-browser site bili video BV1xx411c7mD',
-        ],
-    },
     "douyin": {
         "label": "抖音 (Douyin)",
         "actions": ("hot", "search", "profile", "video", "search_users", "hashtag", "comments", "discover"),
@@ -132,16 +115,6 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site douyin hot --limit 8',
             'moltskin-browser site dy profile "https://www.douyin.com/user/..."',
             'moltskin-browser site dy video "https://www.douyin.com/video/..."',
-        ],
-    },
-    "xhs": {
-        "label": "小红书 (Xiaohongshu)",
-        "actions": ("search", "explore", "user", "note", "search_users", "comments", "hashtag", "board"),
-        "default_profile": "小红书主号",
-        "examples": [
-            'moltskin-browser site xhs search "效率工具" --limit 8',
-            'moltskin-browser site xhs user "https://www.xiaohongshu.com/user/profile/..."',
-            'moltskin-browser site xhs note "https://www.xiaohongshu.com/explore/..."',
         ],
     },
     "amazon": {
@@ -223,7 +196,7 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
 
 
 NO_QUERY_ACTIONS: frozenset[str] = frozenset({
-    "trending", "top", "hot", "home", "feed", "explore", "ranking", "weekly", "new", "ask", "show",
+    "trending", "top", "hot", "home", "feed", "explore", "new", "ask", "show",
     "discover", "bestsellers", "new_releases", "deals", "live_recommend", "trending_hashtags",
     "trending_songs", "trending_creators", "trending_videos", "top_ads", "shop_hot", "recommended_reels",
     "shorts_feed", "trending_music", "trending_gaming", "home", "subscriptions", "liked", "watch_later",

@@ -8,12 +8,9 @@ import time
 from typing import Any
 from urllib.parse import quote_plus, urlparse
 
-from .urls import _extract_bvid
-
 
 _WINDOW_FETCH_ALLOWED_HOSTS: frozenset[str] = frozenset({
     "hn.algolia.com",
-    "api.bilibili.com",
     "api.github.com",
     "www.reddit.com",
 })
@@ -95,35 +92,6 @@ def _build_window_fetch_spec(
             else f"https://hn.algolia.com/api/v1/search?query={quote_plus(q)}&tags=story&hitsPerPage={lim}"
         )
         return {"origin": "https://news.ycombinator.com/", "urls": [api_url], "credentials": "omit"}
-
-    if platform == "bilibili" and action == "hot":
-        return {
-            "origin": "https://www.bilibili.com/",
-            "urls": [f"https://api.bilibili.com/x/web-interface/popular?ps={lim}&pn=1"],
-            "credentials": "include",
-        }
-
-    if platform == "bilibili" and action == "video":
-        bvid = _extract_bvid(q)
-        if bvid.startswith("BV"):
-            return {
-                "origin": "https://www.bilibili.com/",
-                "urls": [f"https://api.bilibili.com/x/web-interface/view?bvid={quote_plus(bvid)}"],
-                "credentials": "include",
-            }
-
-    if platform == "bilibili" and action == "user":
-        m = re.search(r"(\d{3,})", q)
-        if m:
-            uid = m.group(1)
-            return {
-                "origin": "https://www.bilibili.com/",
-                "urls": [
-                    f"https://api.bilibili.com/x/web-interface/card?mid={uid}",
-                    f"https://api.bilibili.com/x/relation/stat?vmid={uid}",
-                ],
-                "credentials": "include",
-            }
 
     if platform == "github" and action == "search" and q:
         return {
@@ -305,59 +273,6 @@ def _parse_window_fetch_responses(
             for h in hits[:lim]
         ]
         return {"items": items}
-
-    if platform == "bilibili" and action == "hot":
-        raw_list = (data.get("data") or {}).get("list") or []
-        if not raw_list:
-            return None
-        items = [
-            {
-                "title": v.get("title") or "",
-                "author": (v.get("owner") or {}).get("name") or "",
-                "bvid": v.get("bvid") or "",
-                "views": (v.get("stat") or {}).get("view") or 0,
-                "likes": (v.get("stat") or {}).get("like") or 0,
-                "url": f"https://www.bilibili.com/video/{v.get('bvid', '')}",
-            }
-            for v in raw_list[:lim]
-        ]
-        return {"items": items}
-
-    if platform == "bilibili" and action == "video":
-        d = data.get("data")
-        if not isinstance(d, dict) or not d.get("bvid"):
-            return None
-        st = d.get("stat") or {}
-        return {
-            "video": {
-                "bvid": d.get("bvid") or "",
-                "title": d.get("title") or "",
-                "author": (d.get("owner") or {}).get("name") or "",
-                "views": st.get("view") or 0,
-                "likes": st.get("like") or 0,
-                "coins": st.get("coin") or 0,
-                "favorites": st.get("favorite") or 0,
-                "comments": st.get("reply") or 0,
-                "desc": (d.get("desc") or "")[:400],
-                "url": f"https://www.bilibili.com/video/{d.get('bvid', '')}",
-            }
-        }
-
-    if platform == "bilibili" and action == "user":
-        card = (data.get("data") or {}).get("card") or {}
-        rel = (payloads[1].get("data") or {}) if len(payloads) > 1 and isinstance(payloads[1], dict) else {}
-        if not card and not rel:
-            return None
-        return {
-            "profile_meta": {
-                "name": card.get("name") or "",
-                "followers": rel.get("follower") or card.get("fans") or 0,
-                "following": rel.get("following") or card.get("attention") or 0,
-                "videos": (data.get("data") or {}).get("archive_count") or 0,
-                "likes": (data.get("data") or {}).get("like_num") or 0,
-                "bio": (card.get("sign") or "")[:240],
-            }
-        }
 
     if platform == "github" and action == "search":
         raw = data.get("items") or []
@@ -545,17 +460,12 @@ def _try_window_fetch_path(
 # ---------------------------------------------------------------------------
 
 NETWORK_JSON_RULES: dict[tuple[str, str], dict[str, Any]] = {
-    # Note: SSR-initial-load search pages (e.g. bilibili/youtube search) embed page-1 results in HTML
+    # Note: SSR-initial-load search pages (e.g. youtube search) embed page-1 results in HTML
     # and do not fire XHR on initial load, so they stay on fast isolated-world DOM extraction.
-    ("bilibili", "comments"): {"patterns": ("/x/v2/reply/wbi/main", "/x/v2/reply/main"), "min_captures": 1},
     ("douyin", "profile"): {"patterns": ("/aweme/v1/web/user/profile/other", "/aweme/v1/web/aweme/post"), "min_captures": 2, "settle_seconds": 0.6},
     ("douyin", "search"): {"patterns": ("/aweme/v1/web/general/search", "/aweme/v1/web/search/item"), "min_captures": 1},
     ("douyin", "video"): {"patterns": ("/aweme/v1/web/aweme/detail",), "min_captures": 1},
     ("douyin", "hot"): {"patterns": ("/aweme/v1/web/hot/search/list",), "min_captures": 1},
-    ("xhs", "search"): {"patterns": ("/api/sns/web/v1/search/notes",), "min_captures": 1},
-    ("xhs", "explore"): {"patterns": ("/api/sns/web/v1/homefeed",), "min_captures": 1},
-    ("xhs", "user"): {"patterns": ("/api/sns/web/v1/user_posted",), "min_captures": 1},
-    ("xhs", "note"): {"patterns": ("/api/sns/web/v1/feed",), "min_captures": 1},
     ("tiktok", "profile"): {"patterns": ("/api/post/item_list", "/api/user/detail"), "min_captures": 2, "settle_seconds": 0.6},
     ("tiktok", "search"): {"patterns": ("/api/search/general/full", "/api/search/item/full"), "min_captures": 1},
     ("tiktok", "feed"): {"patterns": ("/api/recommend/item_list",), "min_captures": 1},
@@ -588,48 +498,7 @@ def _parse_network_json(
     detail_video: dict[str, Any] = {}
     detail_note: dict[str, Any] = {}
 
-    if platform == "bilibili" and action == "search":
-        for cap in captures:
-            rows = (cap.get("data") or {}).get("data", {}).get("result") or []
-            for r in rows:
-                if not isinstance(r, dict):
-                    continue
-                bvid = str(r.get("bvid") or "")
-                title = _strip_html_tags(r.get("title") or "")
-                if not title:
-                    continue
-                items.append({
-                    "title": title,
-                    "author": str(r.get("author") or ""),
-                    "bvid": bvid,
-                    "play": r.get("play"),
-                    "danmaku": r.get("video_review"),
-                    "likes": r.get("like"),
-                    "duration": str(r.get("duration") or ""),
-                    "url": f"https://www.bilibili.com/video/{bvid}" if bvid else str(r.get("arcurl") or ""),
-                })
-                if len(items) >= lim:
-                    break
-
-    elif platform == "bilibili" and action == "comments":
-        for cap in captures:
-            replies = (cap.get("data") or {}).get("data", {}).get("replies") or []
-            for r in replies:
-                if not isinstance(r, dict):
-                    continue
-                text = str((r.get("content") or {}).get("message") or "").strip()
-                if not text:
-                    continue
-                items.append({
-                    "author": str((r.get("member") or {}).get("uname") or ""),
-                    "text": text,
-                    "likes": r.get("like", 0),
-                    "comments": r.get("rcount", 0),
-                })
-                if len(items) >= lim:
-                    break
-
-    elif platform == "douyin":
+    if platform == "douyin":
         for cap in captures:
             data = cap.get("data") or {}
             if not isinstance(data, dict):
@@ -703,45 +572,6 @@ def _parse_network_json(
                         "title": word,
                         "points": w.get("hot_value"),
                         "url": f"https://www.douyin.com/search/{quote_plus(word)}",
-                    })
-                    if len(items) >= lim:
-                        break
-
-    elif platform == "xhs":
-        for cap in captures:
-            d = (cap.get("data") or {}).get("data") or {}
-            if not isinstance(d, dict):
-                continue
-            if action == "note":
-                cards = d.get("items") or []
-                if cards and isinstance(cards[0], dict):
-                    nc = cards[0].get("note_card") or {}
-                    interact = nc.get("interact_info") or {}
-                    detail_note = {
-                        "note_id": str(cards[0].get("id") or ""),
-                        "title": str(nc.get("title") or ""),
-                        "desc": str(nc.get("desc") or ""),
-                        "author": str((nc.get("user") or {}).get("nickname") or ""),
-                        "likes": interact.get("liked_count"),
-                        "comments": interact.get("comment_count"),
-                        "collects": interact.get("collected_count"),
-                    }
-            else:
-                raw_items = d.get("items") or d.get("notes") or []
-                for it in raw_items:
-                    if not isinstance(it, dict):
-                        continue
-                    nc = it.get("note_card") or it
-                    nid = str(it.get("id") or nc.get("note_id") or "")
-                    title = str(nc.get("display_title") or nc.get("title") or "").strip()
-                    if not title and not nid:
-                        continue
-                    interact = nc.get("interact_info") or {}
-                    items.append({
-                        "title": title or f"笔记 {nid}",
-                        "author": str((nc.get("user") or {}).get("nickname") or ""),
-                        "likes": interact.get("liked_count"),
-                        "url": f"https://www.xiaohongshu.com/explore/{nid}" if nid else "",
                     })
                     if len(items) >= lim:
                         break

@@ -122,12 +122,12 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "search_scrape_endpoints",
-            "description": "在「采集接口市场」里查找可用的数据采集接口（覆盖 YouTube/TikTok/Instagram/X/Reddit/Amazon/Facebook/Bilibili 等 14 个平台、200+ 接口）。按平台、类型或关键词筛选，最多返回 15 条，返回每个接口的 action、是否需要参数、登录要求。",
+            "description": "在「采集接口市场」里查找可用的数据采集接口（覆盖 YouTube/TikTok/Instagram/X/Reddit/Amazon/Facebook 等 12 个平台、190+ 接口）。按平台、类型或关键词筛选，最多返回 15 条，返回每个接口的 action、是否需要参数、登录要求。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "description": "可选：关键词，如 字幕、粉丝、评论、热榜、商品"},
-                    "platform": {"type": "string", "description": "可选：平台，如 youtube、tiktok、instagram、reddit、amazon、facebook、bilibili、threads、hn、github"},
+                    "platform": {"type": "string", "description": "可选：平台，如 youtube、tiktok、instagram、reddit、amazon、facebook、threads、hn、github"},
                     "category": {"type": "string", "description": "可选：类型 key，如 search、trending、user_info、post、comment、transcript、shop、jobs、hashtag、live、ads、relation、utility"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 15},
                 },

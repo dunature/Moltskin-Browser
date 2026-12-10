@@ -42,14 +42,16 @@ def test_directory_exposes_support_tiers_for_all_platforms() -> None:
     clear_custom_adapters()
     directory = site_cli.list_site_directory()
     sites = {s["platform"]: s for s in directory["builtin_sites"]}
-    assert len(sites) >= 14
-    for name in ("github", "hn", "reddit", "youtube", "bilibili", "amazon"):
+    assert len(sites) == 12
+    assert "bilibili" not in sites
+    assert "xhs" not in sites
+    for name in ("github", "hn", "reddit", "youtube", "amazon"):
         assert sites[name]["support_tier"] == "stable"
         assert "Tier 1" in sites[name]["support_label"]
-    for name in ("x", "tiktok", "instagram", "linkedin", "douyin", "xhs", "facebook", "threads"):
+    for name in ("x", "tiktok", "instagram", "linkedin", "douyin", "facebook", "threads"):
         assert sites[name]["support_tier"] == "community"
         assert "Tier 2" in sites[name]["support_label"]
-    assert get_platform_support_meta("xhs")["support_tier"] == "community"
+    assert get_platform_support_meta("instagram")["support_tier"] == "community"
 
 
 def test_hot_loaded_custom_adapter_can_override_or_add_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,8 +67,8 @@ def _run(session, action, *, query="", limit=8, **kwargs):
     }
 
 ADAPTER = {
-    "platform": "xhs",
-    "label": "XHS Hotfix",
+    "platform": "instagram",
+    "label": "Instagram Hotfix",
     "actions": ("search",),
     "run": _run,
 }
@@ -75,10 +77,10 @@ ADAPTER = {
     )
     monkeypatch.setenv("MOLTSKIN_ADAPTERS_DIR", str(tmp_path))
     loaded = load_custom_adapters(force=True)
-    assert "xhs" in loaded
+    assert "instagram" in loaded
 
     session = _DummySession([])
-    res = site_cli.run_site_action(session, "xhs", "search", query="desk setup")
+    res = site_cli.run_site_action(session, "instagram", "search", query="desk setup")
     assert res["mode"] == "custom_adapter"
     assert res["support_tier"] == "custom"
     assert res["count"] == 1
@@ -96,13 +98,13 @@ def test_dom_drift_triggers_graceful_fallback_snapshot(monkeypatch: pytest.Monke
 
     # First call: vertical DOM extractor returns empty items (simulating platform DOM redesign)
     # Second call: generic fallback snapshot returns readable headings, links & text excerpt
-    empty_dom = {"url": "https://www.xiaohongshu.com/search_result?keyword=test", "title": "小红书", "items": []}
+    empty_dom = {"url": "https://www.instagram.com/explore/tags/test/", "title": "Instagram", "items": []}
     fallback_snap = {
-        "url": "https://www.xiaohongshu.com/search_result?keyword=test",
-        "title": "小红书 - 搜索结果",
-        "headings": ["热门笔记"],
-        "links": [{"title": "Desk Setup Guide", "url": "https://www.xiaohongshu.com/explore/123"}],
-        "text_excerpt": "热门笔记 Desk Setup Guide 实用分享",
+        "url": "https://www.instagram.com/explore/tags/test/",
+        "title": "Instagram - #test",
+        "headings": ["Top Posts"],
+        "links": [{"title": "Desk Setup Guide", "url": "https://www.instagram.com/p/123/"}],
+        "text_excerpt": "Top Posts Desk Setup Guide",
     }
 
     # Simulate deadline expiring after first DOM attempt so fallback runs immediately
@@ -110,13 +112,13 @@ def test_dom_drift_triggers_graceful_fallback_snapshot(monkeypatch: pytest.Monke
     monkeypatch.setattr(site_cli.time, "monotonic", lambda: next(ticks, 100.0))
 
     session = _DummySession([empty_dom, fallback_snap])
-    res = site_cli.run_site_action(session, "xhs", "search", query="test", wait_seconds=2.0)
+    res = site_cli.run_site_action(session, "instagram", "search", query="test", wait_seconds=2.0)
 
     assert res["mode"] == "isolated_browser"
     assert res["support_tier"] == "community"
     assert res["count"] == 0
     assert res["fallback_used"] is True
     assert res["fallback_reason"] == "dom_extractor_empty"
-    assert res["fallback_snapshot"]["headings"] == ["热门笔记"]
+    assert res["fallback_snapshot"]["headings"] == ["Top Posts"]
     assert len(res["fallback_snapshot"]["links"]) == 1
     assert "~/.moltskin/adapters/" in res["hint"]

@@ -33,7 +33,6 @@ from .site_adapters.dom_extractors import (
     _harvest_js,
 )
 from .site_adapters.fast_api import (
-    _extract_bvid,
     _http_get_json,
     _try_direct_fast_path,
 )

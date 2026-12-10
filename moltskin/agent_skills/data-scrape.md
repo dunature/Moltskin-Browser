@@ -1,7 +1,7 @@
 ---
 name: data-scrape
 title: 数据采集（接口市场 / 达人与评价抓取）
-summary: 211 个平台采集接口（YouTube、TikTok、Instagram、Reddit、Amazon、Facebook 等）；先查接口再运行，比手动翻网页快得多。
+summary: 193 个平台采集接口（YouTube、TikTok、Instagram、Reddit、Amazon、Facebook 等）；先查接口再运行，比手动翻网页快得多。
 workspace: scraper
 tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_browser_steps
 ---
@@ -19,7 +19,7 @@ tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_br
 3. 数据质量差或没有对应接口时，才退回 `run_browser_steps` 手动抓取。
 
 ## 用哪个窗口（每个窗口有采集权限）
-- 公共直连接口（`route=api`，如 YouTube RSS、Bilibili、GitHub、HN）**不需要窗口**，不要指定 `profile`，也不会弹卡片。
+- 公共直连接口（`route=api`，如 YouTube RSS、GitHub、HN）**不需要窗口**，不要指定 `profile`，也不会弹卡片。
 - 需要浏览器的接口：直接调用 `run_scrape`，**不要自己填 `profile`，也不要用文字去问用户**。窗口的采集权限由用户在「采集窗口」页设置：
   - **允许完全使用**：系统直接用这个窗口，不弹卡片、不询问（包括它已登录的账号）；
   - **使用前询问**（默认）：采集前系统弹「选择采集窗口」卡片，由用户点选，同一段对话内沿用；

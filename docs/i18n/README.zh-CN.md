@@ -219,10 +219,10 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **Experimental / 社区维护站点适配器（`moltskin-browser site`，暂停新增 · 欢迎 PR）**：现有站点适配器（GitHub / HN / Reddit / YouTube / B站 / Amazon / X / TikTok / Instagram / LinkedIn / 抖音 / 小红书 / Facebook / Threads）均标记为 **Experimental / 社区共建（不承诺 SLA）**。在 AI Agent 时代，通用 `snapshot_page` + `click` / `fill` / `upload` 原语已可直接驱动任意网站，我们不再继续手写脆弱的站点 DOM 适配器；现有适配器在页面改版时自动回退通用语义快照，并支持通过 `~/.moltskin/adapters/*.py` 热修复（详见 [站点适配器与容错架构](../SITE_ADAPTERS.md) 与 [CLI 命令大全](cli-reference.zh-CN.md)）：
+- **Experimental / 社区维护站点适配器（`moltskin-browser site`，暂停新增 · 欢迎 PR）**：现有站点适配器（GitHub / HN / Reddit / YouTube / Amazon / X / TikTok / Instagram / LinkedIn / 抖音 / Facebook / Threads）均标记为 **Experimental / 社区共建（不承诺 SLA）**。在 AI Agent 时代，通用 `snapshot_page` + `click` / `fill` / `upload` 原语已可直接驱动任意网站，我们不再继续手写脆弱的站点 DOM 适配器；现有适配器在页面改版时自动回退通用语义快照，并支持通过 `~/.moltskin/adapters/*.py` 热修复（详见 [站点适配器与容错架构](../SITE_ADAPTERS.md) 与 [CLI 命令大全](cli-reference.zh-CN.md)）：
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
-  moltskin-browser site bilibili hot --limit 8 --format table
+  moltskin-browser site hn top --limit 8 --format table
   moltskin-browser site amazon product B09B8V1LZ3
   moltskin-browser site list --format md
   ```

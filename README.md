@@ -219,10 +219,10 @@ Drive isolated Moltskin profiles directly from **Google Antigravity**, **Claude 
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **Experimental / Community-Maintained Site CLI Adapters (`moltskin-browser site`, new adapters paused — PRs welcome)**: Existing adapters (GitHub, HN, Reddit, YouTube, Bilibili, Amazon, X, TikTok, Instagram, LinkedIn, Douyin, Xiaohongshu, Facebook, Threads) are **experimental and community-maintained** with no SLA. Because AI Agents can drive any website directly via generic `snapshot_page` + `click` / `fill` / `upload` primitives, we have paused adding new DOM adapters; existing ones automatically fall back to generic page snapshots on DOM changes and support hot-patching via `~/.moltskin/adapters/*.py` (see [Site Adapters & Resilience](docs/SITE_ADAPTERS.md) & [CLI Command Reference](docs/cli-reference.md)):
+- **Experimental / Community-Maintained Site CLI Adapters (`moltskin-browser site`, new adapters paused — PRs welcome)**: Existing adapters (GitHub, HN, Reddit, YouTube, Amazon, X, TikTok, Instagram, LinkedIn, Douyin, Facebook, Threads) are **experimental and community-maintained** with no SLA. Because AI Agents can drive any website directly via generic `snapshot_page` + `click` / `fill` / `upload` primitives, we have paused adding new DOM adapters; existing ones automatically fall back to generic page snapshots on DOM changes and support hot-patching via `~/.moltskin/adapters/*.py` (see [Site Adapters & Resilience](docs/SITE_ADAPTERS.md) & [CLI Command Reference](docs/cli-reference.md)):
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
-  moltskin-browser site bilibili hot --limit 8 --format table
+  moltskin-browser site hn top --limit 8 --format table
   moltskin-browser site amazon product B09B8V1LZ3
   moltskin-browser site list --format md
   ```

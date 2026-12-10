@@ -1149,11 +1149,11 @@ def main(argv: list[str] | None = None) -> int:
 
     p_site = sub.add_parser(
         "site",
-        help="12-platform structured CLI (youtube|x|tiktok|instagram|linkedin|bilibili|douyin|xhs|amazon|reddit|github|hn|list)",
+        help="12-platform structured CLI (youtube|x|tiktok|instagram|linkedin|douyin|amazon|reddit|threads|facebook|github|hn|list)",
     )
-    p_site.add_argument("platform", help="Platform key/alias (youtube|x|tiktok|ig|linkedin|bili|dy|xhs|amazon|reddit|github|hn) or 'list'")
-    p_site.add_argument("action", nargs="?", default="", help="Platform action (e.g. search|trending|transcript|comments|product|thread|profile|note|hot|video|jobs|repo|top)")
-    p_site.add_argument("query", nargs="*", help="Optional search query, URL, handle, ASIN, or BV ID")
+    p_site.add_argument("platform", help="Platform key/alias (youtube|x|tiktok|ig|linkedin|dy|amazon|reddit|th|fb|github|hn) or 'list'")
+    p_site.add_argument("action", nargs="?", default="", help="Platform action (e.g. search|trending|transcript|comments|product|thread|profile|hot|video|jobs|repo|top)")
+    p_site.add_argument("query", nargs="*", help="Optional search query, URL, handle, or ASIN")
     p_site.add_argument("--profile", "-p", default="", help="Profile name or ID (auto-selects matching profile if omitted)")
     p_site.add_argument("--limit", "-n", type=int, default=8, help="Max structured items to return (default 8)")
     p_site.add_argument("--format", "-f", choices=("json", "md", "table"), default="json", help="Output format: json (default), md, or table")

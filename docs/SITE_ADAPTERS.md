@@ -3,7 +3,7 @@
 Moltskin intentionally separates its **Core Runtime** from its **Optional Vertical Site Adapters**:
 
 - **Core (First-Party SLA)**: Patched Chromium kernels (`159` / `158` / `156`), per-profile fingerprint & proxy isolation, desktop workbench, and the generic **MCP / CDP / AI Agent** control plane (`snapshot_page`, `click`, `type`, `navigate`).
-- **Site Adapters (Optional Pluggable Layer)**: The built-in 14-platform / 211-action CLI shortcuts (`moltskin-browser site <platform> <action>`). Because social platforms frequently change DOM structures and frontend fields, Moltskin is designed so **adapter drift never breaks the core browser** and can be mitigated in three ways:
+- **Site Adapters (Optional Pluggable Layer)**: The built-in 12-platform / 193-action CLI shortcuts (`moltskin-browser site <platform> <action>`). Because social platforms frequently change DOM structures and frontend fields, Moltskin is designed so **adapter drift never breaks the core browser** and can be mitigated in three ways:
 
 ---
 
@@ -13,10 +13,10 @@ Every built-in platform declares an explicit `support_tier` in `list_site_direct
 
 | Tier | Platforms | Execution Basis | Maintenance Expectation |
 | :--- | :--- | :--- | :--- |
-| **Tier 1 (`stable`)** | `github`, `hn`, `reddit`, `youtube`, `bilibili`, `amazon` | Public APIs, RSS/oEmbed, unsigned JSON, or low-churn DOM | Actively maintained; high stability |
-| **Tier 2 (`community`)** | `x`, `tiktok`, `instagram`, `linkedin`, `douyin`, `xhs`, `facebook`, `threads` | Real isolated Chromium session (browser-native signing & cookies) + passive CDP network JSON + DOM + generic fallback | Best-effort & community PRs; hot-patchable without app rebuild |
+| **Tier 1 (`stable`)** | `github`, `hn`, `reddit`, `youtube`, `amazon` | Public APIs, RSS/oEmbed, unsigned JSON, or low-churn DOM | Actively maintained; high stability |
+| **Tier 2 (`community`)** | `x`, `tiktok`, `instagram`, `linkedin`, `douyin`, `facebook`, `threads` | Real isolated Chromium session (browser-native signing & cookies) + passive CDP network JSON + DOM + generic fallback | Best-effort & community PRs; hot-patchable without app rebuild |
 
-> **Why Moltskin does not break on signature updates**: Unlike pure HTTP reverse-engineered scrapers (which break whenever Xiaohongshu `x-s`, Douyin `a_bogus`, or TikTok `X-Bogus` algorithms rotate), Moltskin executes Tier 2 actions inside a **real isolated Chromium browser session**. The browser itself computes native signatures and carries real cookies/fingerprints; only page extraction depends on frontend structure.
+> **Why Moltskin does not break on signature updates**: Unlike pure HTTP reverse-engineered scrapers (which break whenever platform request-signing parameters rotate), Moltskin executes Tier 2 actions inside a **real isolated Chromium browser session**. The browser itself computes native signatures and carries real cookies/fingerprints; only page extraction depends on frontend structure.
 
 ---
 
@@ -42,10 +42,10 @@ This ensures AI Agents receive usable structured page content even on the day a 
 Drop any `.py` file into `~/.moltskin/adapters/` (or set `MOLTSKIN_ADAPTERS_DIR`) exposing an `ADAPTER` dict. It is auto-loaded on the next CLI or API call and can either **add a new platform** or **hot-patch an existing platform action**:
 
 ```python
-# ~/.moltskin/adapters/xhs_hotfix.py
+# ~/.moltskin/adapters/custom_site.py
 def run(session, action, *, query="", limit=8, **kwargs):
-    session.use_profile("小红书 · 种草号", create=True)
-    url = f"https://www.xiaohongshu.com/search_result?keyword={query}"
+    session.use_profile("cli-custom", create=True)
+    url = f"https://example.com/search?q={query}"
     session.open_or_reuse_tab(url, wait=True)
     res = session.js("({ title: document.title, url: location.href })", isolated=True)
     return {
@@ -55,10 +55,10 @@ def run(session, action, *, query="", limit=8, **kwargs):
     }
 
 ADAPTER = {
-    "platform": "xhs",
-    "label": "小红书 (Local Hotfix)",
+    "platform": "example",
+    "label": "Example Site (Local Adapter)",
     "actions": ("search",),
     "run": run,
-    "examples": ['moltskin-browser site xhs search "desk setup"'],
+    "examples": ['moltskin-browser site example search "desk setup"'],
 }
 ```

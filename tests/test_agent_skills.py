@@ -56,7 +56,7 @@ def test_search_scrape_endpoints_filters_and_caps(data_dir):
     assert all(e["route"] == "api" for e in sub["endpoints"])
 
     huge = side_agent.execute_agent_tool("search_scrape_endpoints", {"limit": 999})["result"]
-    assert huge["shown"] == 15 and huge["total_matched"] >= 200
+    assert huge["shown"] == 15 and huge["total_matched"] >= 190
 
 
 def test_run_scrape_compacts_result_and_reports_block(data_dir, monkeypatch):

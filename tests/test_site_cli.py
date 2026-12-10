@@ -8,15 +8,17 @@ import pytest
 from moltskin import site_cli
 
 
-def test_site_directory_has_14_platforms_and_211_actions():
+def test_site_directory_has_12_platforms_and_193_actions():
     directory = site_cli.list_site_directory()
-    assert directory["platforms_count"] == 14
-    assert directory["actions_count"] == 211
+    assert directory["platforms_count"] == 12
+    assert directory["actions_count"] == 193
     keys = {s["platform"] for s in directory["builtin_sites"]}
     assert keys == {
-        "youtube", "x", "tiktok", "instagram", "linkedin", "bilibili",
-        "douyin", "xhs", "amazon", "reddit", "github", "hn", "threads", "facebook",
+        "youtube", "x", "tiktok", "instagram", "linkedin",
+        "douyin", "amazon", "reddit", "github", "hn", "threads", "facebook",
     }
+    assert "bilibili" not in keys
+    assert "xhs" not in keys
     ext_names = {e["name"] for e in directory["external_official_clis"]}
     assert {"douyin-open-cli", "gh"} <= ext_names
 
@@ -25,9 +27,7 @@ def test_platform_aliases_resolve_cleanly():
     assert site_cli.resolve_platform("yt") == "youtube"
     assert site_cli.resolve_platform("twitter") == "x"
     assert site_cli.resolve_platform("ig") == "instagram"
-    assert site_cli.resolve_platform("bili") == "bilibili"
     assert site_cli.resolve_platform("dy") == "douyin"
-    assert site_cli.resolve_platform("xiaohongshu") == "xhs"
     assert site_cli.resolve_platform("amz") == "amazon"
     assert site_cli.resolve_platform("li") == "linkedin"
     assert site_cli.resolve_platform("gh") == "github"
@@ -44,10 +44,7 @@ def test_platform_aliases_resolve_cleanly():
         ("tiktok", "profile", "@tiktok", "tiktok.com/@tiktok"),
         ("ig", "profile", "@instagram", "instagram.com/instagram/"),
         ("linkedin", "jobs", "AI Engineer", "linkedin.com/jobs/search/?keywords=AI+Engineer"),
-        ("bili", "user", "946974", "space.bilibili.com/946974/video"),
-        ("bili", "video", "BV1ypkyzWEus", "bilibili.com/video/BV1ypkyzWEus"),
         ("dy", "hot", "", "douyin.com/hot"),
-        ("xhs", "search", "效率工具", "xiaohongshu.com/search_result?keyword="),
         ("amazon", "product", "B09B8V1LZ3", "amazon.com/dp/B09B8V1LZ3"),
         ("reddit", "hot", "LocalLLaMA", "reddit.com/r/LocalLLaMA/hot/"),
         ("github", "trending", "", "github.com/trending"),
@@ -80,7 +77,7 @@ def test_format_site_output_json_md_table():
     assert "AI Agents Explained" in as_table
 
     dir_md = site_cli.format_site_output(site_cli.list_site_directory(), "md")
-    assert "14 Platforms · 211 Actions" in dir_md
+    assert "12 Platforms · 193 Actions" in dir_md
 
 
 def test_run_site_action_validation_errors():
@@ -89,6 +86,12 @@ def test_run_site_action_validation_errors():
 
     with pytest.raises(ValueError, match="Unknown platform"):
         site_cli.run_site_action(_DummySession(), "unknown_site", "search", query="x")
+
+    with pytest.raises(ValueError, match="Unknown platform"):
+        site_cli.run_site_action(_DummySession(), "xhs", "search", query="x")
+
+    with pytest.raises(ValueError, match="Unknown platform"):
+        site_cli.run_site_action(_DummySession(), "bilibili", "hot")
 
     with pytest.raises(ValueError, match="Unsupported action"):
         site_cli.run_site_action(_DummySession(), "youtube", "nonexistent", query="x")
@@ -203,7 +206,7 @@ def test_chromium_patch_orthogonality_and_geolocation_ownership():
     assert "current_result_->get_position()->timestamp = base::Time::Now();" in p07_text
 
 
-def test_site_cli_passive_network_intercept_douyin_and_bilibili():
+def test_site_cli_passive_network_intercept_douyin_and_tiktok():
     """Passive CDP Network JSON interception returns rich exact integers with mode='network_intercept'."""
     class _NetInterceptSession:
         def __init__(self, captures):
@@ -262,28 +265,26 @@ def test_site_cli_passive_network_intercept_douyin_and_bilibili():
     assert dy_res["items"][0]["likes"] == 12483
     assert dy_res["items"][0]["url"] == "https://www.douyin.com/video/73000123456"
 
-    # 2. Bilibili comments: extracts exact author, text, and like counts
-    bili_sess = _NetInterceptSession([
+    # 2. TikTok video detail: extracts exact stats via passive network capture
+    tt_sess = _NetInterceptSession([
         {
-            "url": "https://api.bilibili.com/x/v2/reply/wbi/main?oid=123",
+            "url": "https://www.tiktok.com/api/item/detail/?itemId=730001",
             "data": {
-                "data": {
-                    "replies": [
-                        {
-                            "member": {"uname": "热评用户A"},
-                            "content": {"message": "非常实用的工具"},
-                            "like": 1520,
-                            "rcount": 34,
-                        }
-                    ]
+                "itemInfo": {
+                    "itemStruct": {
+                        "id": "730001",
+                        "desc": "Desk setup tour",
+                        "author": {"uniqueId": "creator_a"},
+                        "stats": {"playCount": 98000, "diggCount": 1520, "commentCount": 34, "shareCount": 12},
+                    }
                 }
             },
         }
     ])
-    bili_res = site_cli.run_site_action(bili_sess, "bilibili", "comments", query="BV1ypkyzWEus", limit=5)
-    assert bili_res["mode"] == "network_intercept"
-    assert bili_res["items"][0]["author"] == "热评用户A"
-    assert bili_res["items"][0]["likes"] == 1520
+    tt_res = site_cli.run_site_action(tt_sess, "tiktok", "video", query="https://www.tiktok.com/@creator_a/video/730001", limit=5)
+    assert tt_res["mode"] == "network_intercept"
+    assert tt_res["video"]["author"] == "@creator_a"
+    assert tt_res["video"]["likes"] == 1520
 
 
 def test_site_cli_passive_network_falls_back_to_dom_without_double_navigate():
@@ -331,7 +332,8 @@ def test_window_fetch_allowlist_proxy_safe_and_circuit_breaker(monkeypatch):
     monkeypatch.setattr(site_cli, "_WINDOW_FETCH_MIN_INTERVAL_SEC", 0.0)
 
     assert site_cli._is_allowed_window_fetch_url("https://www.reddit.com/r/LocalLLaMA/hot.json")
-    assert site_cli._is_allowed_window_fetch_url("https://api.bilibili.com/x/web-interface/popular")
+    assert site_cli._is_allowed_window_fetch_url("https://api.github.com/repos/yushui2022/Moltskin-Browser")
+    assert not site_cli._is_allowed_window_fetch_url("https://api.bilibili.com/x/web-interface/popular")
     assert not site_cli._is_allowed_window_fetch_url("https://www.douyin.com/aweme/v1/web/aweme/post/")
     assert not site_cli._is_allowed_window_fetch_url("http://www.reddit.com/r/LocalLLaMA/hot.json")
 

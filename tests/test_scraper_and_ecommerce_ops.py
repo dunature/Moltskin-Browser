@@ -904,16 +904,18 @@ def test_email_window_platforms_credentials_and_isolation(api):
 def test_scraper_multi_platform_site_cli_hub_endpoints_and_ui(api, monkeypatch):
     from moltskin import site_cli
 
-    # 1. Directory endpoint returns 12 platforms, 41 actions, and enriched Chinese metadata
+    # 1. Directory endpoint returns 12 platforms, 193 actions, and enriched Chinese metadata
     dir_resp = api.get("/api/v1/scraper-ops/site-cli/directory")
     assert dir_resp.status_code == 200
     dir_data = dir_resp.json()["data"]
-    assert dir_data["platforms_count"] == 14
-    assert dir_data["actions_count"] == 211
+    assert dir_data["platforms_count"] == 12
+    assert dir_data["actions_count"] == 193
+    site_keys = {s["platform"] for s in dir_data["sites"]}
+    assert "xhs" not in site_keys and "bilibili" not in site_keys
     yt_site = next(s for s in dir_data["sites"] if s["platform"] == "youtube")
     assert any(m["key"] == "channel" and m["label"] == "频道作品与粉丝" for m in yt_site["actions_meta"])
     all_meta = [m for s in dir_data["sites"] for m in s["actions_meta"]]
-    assert len(all_meta) == 211
+    assert len(all_meta) == 193
     assert all(m["category"] in {c["key"] for c in dir_data["categories"]} for m in all_meta)
     assert all(m["route"] in ("api", "browser") and m["login"] in ("none", "recommended", "required") for m in all_meta)
     hn_top = next(m for s in dir_data["sites"] if s["platform"] == "hn" for m in s["actions_meta"] if m["key"] == "top")

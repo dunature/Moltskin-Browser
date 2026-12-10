@@ -1230,7 +1230,7 @@
     }
   });
 
-  /* ---------------- 5.5 多平台 CLI 极速采集工作台（14 平台 · 211 动作） ---------------- */
+  /* ---------------- 5.5 多平台 CLI 极速采集工作台（12 平台 · 193 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
     youtube: {
       bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
@@ -1249,17 +1249,9 @@
       fg: "#ffffff", svg: "b-instagram",
       desc: "支持达人主页粉丝/帖子数与简介、单帖详情及话题探索",
     },
-    xhs: {
-      bg: "#FF2442", fg: "#ffffff", svg: "b-xiaohongshu", sizeCls: "wide-glyph",
-      desc: "支持种草笔记搜索、发现页热榜、博主主页粉丝与笔记详情提取",
-    },
     douyin: {
       bg: "#000000", fg: "#ffffff", svg: "b-tiktok-color",
       desc: "支持抖音视频搜索、实时热榜、达人主页粉丝获赞与作品列表",
-    },
-    bilibili: {
-      bg: "#00AEEC", fg: "#ffffff", svg: "b-bilibili",
-      desc: "支持视频搜索、全站热门、UP 主主页粉丝投稿、单视频数据与热评",
     },
     amazon: {
       bg: "#232F3E", fg: "#ffffff", svg: "b-amazon-color",
@@ -1310,18 +1302,9 @@
       { action: "profile", query: "@instagram", label: "查主页：@instagram" },
       { action: "search", query: "minimalistdesk", label: "探话题：#minimalistdesk" },
     ],
-    xhs: [
-      { action: "search", query: "桌面好物", label: "搜笔记：桌面好物" },
-      { action: "hot", query: "", label: "看发现页热榜" },
-    ],
     douyin: [
       { action: "hot", query: "", label: "看抖音实时热榜" },
       { action: "search", query: "效率工具", label: "搜视频：效率工具" },
-    ],
-    bilibili: [
-      { action: "hot", query: "", label: "看 B 站全站热门" },
-      { action: "user", query: "946974", label: "查 UP 主投稿：946974" },
-      { action: "video", query: "BV1ypkyzWEus", label: "查视频：BV1ypkyzWEus" },
     ],
     amazon: [
       { action: "search", query: "usb c hub", label: "搜商品：usb c hub" },
@@ -1355,7 +1338,7 @@
 
   const SCLI_STORE_KEY = "moltskin.scli.state.v3";
   const SCLI_HISTORY_KEY = "moltskin.scli.history.v1";
-  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "xhs", "bilibili", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
+  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
   const SCLI_CAT_ICON = { search: "search", trending: "bolt", user_info: "at", post: "window", comment: "send", transcript: "list", shop: "tag", jobs: "folder", hashtag: "at", discover: "globe", media: "window", live: "bolt", ads: "tag", utility: "list", relation: "at" };
   const SCLI_LOGIN_TEXT = { none: "免登录", recommended: "建议登录", required: "需登录" };
   const SCLI_ITEM_METRICS = [
@@ -1409,7 +1392,6 @@
   function scliDetectFromInput(raw) {
     const v = String(raw || "").trim();
     if (!v) return null;
-    if (/^BV[0-9A-Za-z]{10}$/.test(v)) return { platform: "bilibili", action: "video" };
     if (/^B0[0-9A-Z]{8}$/.test(v)) return { platform: "amazon", action: "product" };
     let u;
     try { u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch (_) { return null; }
@@ -1430,16 +1412,10 @@
       if (/^\/(p|reel)\//.test(path)) return { platform: "instagram", action: "post" };
       if (/^\/[A-Za-z0-9_.]+\/?$/.test(path)) return { platform: "instagram", action: "profile" };
     }
-    if (h.endsWith("xiaohongshu.com")) {
-      if (/\/(explore|discovery\/item)\//.test(path)) return { platform: "xhs", action: "note" };
-      if (path.startsWith("/user/profile")) return { platform: "xhs", action: "user" };
-    }
     if (h.endsWith("douyin.com")) {
       if (path.startsWith("/video/")) return { platform: "douyin", action: "video" };
       if (path.startsWith("/user/")) return { platform: "douyin", action: "profile" };
     }
-    if (h === "space.bilibili.com") return { platform: "bilibili", action: "user" };
-    if (h.endsWith("bilibili.com") && /\/video\/BV/.test(path)) return { platform: "bilibili", action: "video" };
     if (/(^|\.)amazon\./.test(h) && /\/(dp|gp\/product)\//.test(path)) return { platform: "amazon", action: "product" };
     if (h.endsWith("linkedin.com") && /^\/(in|company)\//.test(path)) return { platform: "linkedin", action: "profile" };
     if (h.endsWith("reddit.com") && /^\/r\/[^/]+/.test(path)) return { platform: "reddit", action: "hot", query: path.split("/")[2] };
@@ -1605,7 +1581,7 @@
     renderScliFilters();
     renderScliHistory();
     renderScliGrid();
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 211);
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 193);
   }
 
   /* ---------- 调试抽屉 ---------- */
@@ -2006,6 +1982,7 @@
       }
       const f = scliPrefs.filters;
       if (f.plat !== "all" && !sites.some((s) => s.platform === f.plat)) f.plat = "all";
+      scliHistory = scliHistory.filter((h) => Boolean(scliEndpoint(h.p, h.a)));
       renderScliMarket();
       if ($("scliDrawer")?.open) renderScliDrawer();
       scliRefreshRecCount();

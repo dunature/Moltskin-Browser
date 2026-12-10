@@ -8,11 +8,6 @@ from urllib.parse import quote, quote_plus
 from .specs import resolve_platform
 
 
-def _extract_bvid(q: str) -> str:
-    m = re.search(r"(BV[0-9A-Za-z]{10})", q or "")
-    return m.group(1) if m else (q or "").strip()
-
-
 def _normalize_yt_url(q: str) -> str:
     s = (q or "").strip()
     return s if s.startswith("http") else f"https://www.youtube.com/watch?v={s}"
@@ -252,23 +247,6 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return q if q.startswith("http") else f"https://www.linkedin.com/in/{q.strip('/')}/"
         if a == "company":
             return q if q.startswith("http") else f"https://www.linkedin.com/company/{q.strip('/')}/"
-    elif p == "bilibili":
-        if a == "hot":
-            return "https://www.bilibili.com/v/popular/all"
-        if a == "ranking":
-            return "https://www.bilibili.com/v/popular/rank/all"
-        if a == "weekly":
-            return "https://www.bilibili.com/v/popular/history"
-        if a == "search":
-            return f"https://search.bilibili.com/all?keyword={enc}"
-        if a == "search_users":
-            return f"https://search.bilibili.com/upuser?keyword={enc}"
-        if a == "user":
-            uid_m = re.search(r"(\d{4,})", q)
-            return q if q.startswith("http") else f"https://space.bilibili.com/{uid_m.group(1) if uid_m else q}/video"
-        if a in ("video", "comments", "related", "tags"):
-            bvid = _extract_bvid(q)
-            return q if q.startswith("http") else f"https://www.bilibili.com/video/{bvid}"
     elif p == "douyin":
         if a == "hot":
             return "https://www.douyin.com/hot"
@@ -285,20 +263,6 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return q if q.startswith("http") else f"https://www.douyin.com/user/{q.strip('/')}"
         if a in ("video", "comments"):
             return q if q.startswith("http") else f"https://www.douyin.com/video/{q.strip('/')}"
-    elif p == "xhs":
-        if a == "search":
-            return f"https://www.xiaohongshu.com/search_result?keyword={enc}"
-        if a == "search_users":
-            return f"https://www.xiaohongshu.com/search_result?keyword={enc}&type=51"
-        if a == "hashtag":
-            tag = q.lstrip("#").strip()
-            return f"https://www.xiaohongshu.com/search_result?keyword={quote_plus('#' + tag)}"
-        if a == "explore":
-            return "https://www.xiaohongshu.com/explore"
-        if a in ("user", "board"):
-            return q if q.startswith("http") else f"https://www.xiaohongshu.com/user/profile/{q.strip('/')}"
-        if a in ("note", "comments"):
-            return q if q.startswith("http") else f"https://www.xiaohongshu.com/explore/{q}"
     elif p == "reddit":
         if a == "search":
             return f"https://www.reddit.com/search/?q={enc}"
