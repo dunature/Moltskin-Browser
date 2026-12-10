@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.4 — 2026-12-10
+
+### Native Profile Identification, AI Control Polish & UX
+
+- **原生地址栏环境标签与 Dock / 任务栏彩色胶囊徽章（Issue #4，零网页 DOM 注入）**：
+  - 在 Chromium `159.0.8154.59` 原生 C++ 工具栏（刷新按钮与地址栏之间）新增 `MoltskinProfileChipButton` 环境标识胶囊，纯白半粗体高对比文字，完全不向网页 DOM 注入任何节点，保持指纹 100% 纯净，点击可一键跳回工作台；
+  - 同步在 macOS Dock 图标（Retina 512×512 圆角胶囊 + 自适应粗体白字）与 Windows 任务栏（`ITaskbarList3::SetOverlayIcon`）渲染多窗区分徽章，原生能力探针升级至 `32/32`（新增 `moltskin-profile-badge`）；
+  - 默认以窗口名称为主开箱即用（无冗余 `#序号` 前缀），在新建/编辑窗口中新增可选「地址栏与图标短标签」及「标识样式」（自动彩色胶囊 / 5 色预设 / 仅文本 / 隐藏），并完整支持窗口复制、导入导出与 20 国语言词典。
+- **AI 中控实时接管光晕与审批卡片升级（`agent.js` + `agent.css` + `agent_tools.py` + `side_agent.py`）**：
+  - 为实时视口与 AI 多窗监控引入 60fps 流体呼吸蓝光边缘波纹、点状光晕光标轨迹及底部悬浮接管栏；
+  - 重构 Side Agent 审批拦截卡片，支持本地加密凭据内联覆写（`autofill_overrides`）、本对话单窗免审、多窗勾选、视口一键预览及深色模式完整适配，去除冗余演示文案与按钮；
+  - 修复 Side Agent 窗口编号与自定义排序（`sort_order`）不一致的问题，以及外观设置页 `appearance-usage.js` 切换报错。
+- **新建窗口免选模块（`profiles.js` + `modals-core.html`）**：
+  - 新建/批量新建浏览器窗口时允许不勾选任何所属模块直接创建（默认保留在「基础环境」），也支持随时清除或调整已绑定的所属模块。
+
 ## 1.0.3 — 2026-12-09
 
 ### Security, Trust & Engineering Hygiene
