@@ -798,21 +798,23 @@ class MoltskinClient:
         click_count: int = 1,
         humanize: bool = True,
         speed: float = 1.0,
+        dialog: str | None = None,
+        prompt_text: str = "",
     ) -> dict[str, Any]:
-        return self._request(
-            "POST",
-            f"/profiles/{profile_id}/pages/click",
-            json={
-                "selector": selector,
-                "x": x,
-                "y": y,
-                "target_id": target_id,
-                "button": button,
-                "click_count": click_count,
-                "humanize": humanize,
-                "speed": speed,
-            },
-        )
+        payload: dict[str, Any] = {
+            "selector": selector,
+            "x": x,
+            "y": y,
+            "target_id": target_id,
+            "button": button,
+            "click_count": click_count,
+            "humanize": humanize,
+            "speed": speed,
+        }
+        if dialog is not None:
+            payload["dialog"] = dialog
+            payload["prompt_text"] = prompt_text
+        return self._request("POST", f"/profiles/{profile_id}/pages/click", json=payload)
 
     def hover(
         self,
@@ -935,6 +937,84 @@ class MoltskinClient:
             "POST",
             f"/profiles/{profile_id}/pages/press",
             json={"key": key, "target_id": target_id, "humanize": humanize, "speed": speed},
+        )
+
+    def activate_page(self, profile_id: str, target_id: str = "") -> dict[str, Any]:
+        return self._request("POST", f"/profiles/{profile_id}/pages/activate", json={"target_id": target_id})
+
+    def handle_dialog(
+        self,
+        profile_id: str,
+        *,
+        accept: bool = True,
+        prompt_text: str = "",
+        target_id: str = "",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/dialog",
+            json={"accept": accept, "prompt_text": prompt_text, "target_id": target_id},
+        )
+
+    def set_download_dir(
+        self,
+        profile_id: str,
+        download_dir: str,
+        *,
+        behavior: str = "allow",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/download-dir",
+            json={"download_dir": download_dir, "behavior": behavior},
+        )
+
+    def download_click(
+        self,
+        profile_id: str,
+        selector: str | None = None,
+        *,
+        download_dir: str,
+        x: float | None = None,
+        y: float | None = None,
+        target_id: str = "",
+        humanize: bool = True,
+        speed: float = 1.0,
+        timeout: float = 30.0,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/download",
+            json={
+                "selector": selector,
+                "download_dir": download_dir,
+                "x": x,
+                "y": y,
+                "target_id": target_id,
+                "humanize": humanize,
+                "speed": speed,
+                "timeout": timeout,
+            },
+        )
+
+    def raw_cdp(
+        self,
+        profile_id: str,
+        method: str,
+        params: dict[str, Any] | None = None,
+        *,
+        target_id: str = "",
+        browser_level: bool = False,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/profiles/{profile_id}/pages/cdp",
+            json={
+                "method": method,
+                "params": params or {},
+                "target_id": target_id,
+                "browser_level": browser_level,
+            },
         )
 
     def evaluate(

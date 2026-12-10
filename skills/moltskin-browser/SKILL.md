@@ -56,19 +56,24 @@ log(snapshot_text())
 EOF
 ```
 
-Then act on the `@1`, `@2` refs returned by `snapshot_text()`:
+Then act directly on the `@1`, `@2` refs returned by `snapshot_text()` — `@N` refs and the active tab **persist across CLI turns** automatically until the page navigates:
 
 ```bash
 moltskin-browser run --profile "research-us" <<'EOF'
-open_or_reuse_tab("https://example.com")
-snapshot_text()
-click("@1")
-fill("@2", "moltskin")
-press("Enter")
+fill("@2", "moltskin", submit=True)
 wait_for(text="Results", timeout=15)
-log(snapshot_text())
+log(snapshot_text(scope="viewport"))
 EOF
 ```
+
+### Rich Interactive Primitives (Forms, Uploads, Dialogs, Popups, Downloads, Shadow/iframe)
+
+- **Shadow DOM & same-origin `<iframe>` piercing**: `snapshot_text()` automatically inspects open Shadow DOM (`[shadow]`) and visible same-origin iframes (`[iframe]`), generating `>>>` selectors that `click()` / `fill()` / `hover()` interact with natively.
+- **Dropdowns & File Uploads**: `select_option("@4", "Japan")` (matches option value or label); `upload("@5", "/path/to/photo.png")` (or list of paths).
+- **Blocking Dialogs (`alert`/`confirm`/`prompt`)**: `click("@6", dialog="accept", prompt_text="ok")` handles dialogs atomically without hanging (returns `dialogs` info); or `handle_dialog(accept=True)` for an already-open dialog.
+- **Popup Tracking (`target="_blank"`)**: `res = click("@7")` returns `res["popups"]` if clicking opened a new tab, so you can immediately `use_tab(res["popups"][0]["target_id"])`.
+- **Downloads**: `dl = wait_for_download("@8", timeout=30)` (or pass a lambda) returns `{"path", "name", "size"}`.
+- **Coordinates, Drag, History, Network, Safe CDP**: `click(x=400, y=300)`, `move_mouse(x, y)`, `drag("@1", "@2")`, `go_back()`, `go_forward()`, `reload()`, `capture_network_json(url, ["api/feed"])`, `cdp("Page.printToPDF", {...})`.
 
 ## Multi-Profile, Proxy & Kernel Options
 

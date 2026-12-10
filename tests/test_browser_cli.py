@@ -350,5 +350,61 @@ def test_detect_caller_agent_and_memory_governor_tracking(monkeypatch: pytest.Mo
     assert memory_governor.get_agent_control(pid) is None
 
 
+def test_persistent_refs_across_sessions_and_new_primitives(tmp_path: Path) -> None:
+    client = _FakeClient()
+    client.upload_files = lambda pid, files, **kw: (client.calls.append(("upload", (kw.get("selector"), files))), {"uploaded_count": len(files)})[1]  # type: ignore[attr-defined]
+    client.navigate_history = lambda pid, action, **kw: (client.calls.append(("history", action)), {"action": action, "navigated": True})[1]  # type: ignore[attr-defined]
+    client.handle_dialog = lambda pid, **kw: (client.calls.append(("dialog", kw.get("accept"))), {"handled": True})[1]  # type: ignore[attr-defined]
+    client.raw_cdp = lambda pid, method, **kw: (client.calls.append(("cdp", method)), {"method": method, "result": {}})[1]  # type: ignore[attr-defined]
+    client.move_mouse = lambda pid, x, y, **kw: (client.calls.append(("move_mouse", (x, y))), {"moved": True})[1]  # type: ignore[attr-defined]
+    client.drag = lambda pid, **kw: (client.calls.append(("drag", (kw.get("source_selector"), kw.get("target_selector")))), {"dragged": True})[1]  # type: ignore[attr-defined]
+    client.set_download_dir = lambda pid, dl_dir, **kw: (client.calls.append(("dl_dir", dl_dir)), {"download_dir": dl_dir})[1]  # type: ignore[attr-defined]
+
+    ref_file = tmp_path / "refs.json"
+    # Turn 1: snapshot persists @1..@3 + active tab
+    sess1 = MoltskinBrowserSession(client, profile_id="p1", pace=False, persist_refs=True, refs_store_path=ref_file)  # type: ignore[arg-type]
+    snap = sess1.snapshot_text()
+    assert "@1 a[link]" in snap
+    assert ref_file.exists()
+
+    # Turn 2: fresh session restores active tab and @1..@3 without re-snapshotting!
+    sess2 = MoltskinBrowserSession(client, pace=False, persist_refs=True, refs_store_path=ref_file)  # type: ignore[arg-type]
+    sess2.use_profile("research-us")
+    assert sess2.active_target_id == "tab-1"
+    sess2.click("@1")
+    assert ("click", "a#more") in client.calls
+
+    # New primitives work cleanly via run_script namespace
+    f = tmp_path / "demo.txt"
+    f.write_text("hi", encoding="utf-8")
+    dl_dir = tmp_path / "dl"
+    run_script(
+        f"""
+select_option("@2", "val-1")
+upload("@2", {str(f)!r})
+move_mouse(100, 200)
+drag("@1", "@3")
+handle_dialog(accept=False)
+cdp("Page.getLayoutMetrics")
+dl = wait_for_download(lambda: ({str(dl_dir / 'report.csv')!r} and open({str(dl_dir / 'report.csv')!r}, 'w').write('a,b')), save_dir={str(dl_dir)!r}, timeout=5)
+assert dl["name"] == "report.csv"
+go_back()
+""",
+        sess2,
+    )
+    assert ("fill", ("input[name='q']", "val-1")) in client.calls
+    assert ("upload", ("input[name='q']", [str(f)])) in client.calls
+    assert ("move_mouse", (100.0, 200.0)) in client.calls
+    assert ("drag", ("a#more", "button.go")) in client.calls
+    assert ("dialog", False) in client.calls
+    assert ("cdp", "Page.getLayoutMetrics") in client.calls
+    assert ("history", "back") in client.calls
+
+    # Navigation clears cached refs for that tab
+    with pytest.raises(BrowserCLIError) as exc_info:
+        sess2.click("@1")
+    assert exc_info.value.code == "INVALID_REF"
+
+
 
 

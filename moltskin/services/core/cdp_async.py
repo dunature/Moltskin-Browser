@@ -33,6 +33,9 @@ from .cdp_common import (
     _emit_cursor,
     _find_element_iife,
     _locate_selector_js,
+    _read_input_state_js,
+    _select_option_js,
+    _set_value_fallback_js,
     normalize_snapshot_fields,
 )
 
@@ -218,6 +221,8 @@ class AsyncCDPBrowserSession:
         self.timeout = max(0.5, float(timeout))
         self._ws: _AsyncLoopbackWebSocket | None = None
         self._next_id = 0
+        self._auto_dialog: tuple[bool, str] | None = None
+        self._handled_dialogs: list[dict[str, Any]] = []
 
     async def __aenter__(self) -> "AsyncCDPBrowserSession":
         port, ws_path = await read_devtools_endpoint(self.profile_dir, timeout=min(self.timeout, 5.0))
@@ -263,6 +268,24 @@ class AsyncCDPBrowserSession:
         call_id = await self.send_async(method, params, session_id=session_id)
         while True:
             incoming = await self._ws.recv_json()
+            if incoming.get("method") == "Page.javascriptDialogOpening" and self._auto_dialog is not None:
+                d_params = incoming.get("params") or {}
+                d_sid = incoming.get("sessionId") or session_id
+                accept, prompt_text = self._auto_dialog
+                self._handled_dialogs.append(
+                    {
+                        "type": str(d_params.get("type") or ""),
+                        "message": str(d_params.get("message") or ""),
+                        "default_prompt": str(d_params.get("defaultPrompt") or ""),
+                        "handled": "accept" if accept else "dismiss",
+                    }
+                )
+                await self.send_async(
+                    "Page.handleJavaScriptDialog",
+                    {"accept": accept, "promptText": prompt_text},
+                    session_id=d_sid,
+                )
+                continue
             if incoming.get("id") != call_id:
                 continue
             if "error" in incoming:
@@ -314,8 +337,13 @@ class AsyncCDPBrowserSession:
         created = await self.call("Target.createTarget", {"url": "about:blank", "background": True})
         return {"target_id": created["targetId"], "title": "", "url": "about:blank", "attached": False}
 
-    async def attach_page(self, target_id: str = "") -> tuple[str, dict[str, Any]]:
+    async def attach_page(self, target_id: str = "", *, activate: bool = False) -> tuple[str, dict[str, Any]]:
         target = await self.resolve_page_target(target_id)
+        if activate:
+            try:
+                await self.call("Target.activateTarget", {"targetId": target["target_id"]})
+            except Exception:
+                pass
         attached = await self.call(
             "Target.attachToTarget",
             {"targetId": target["target_id"], "flatten": True},
@@ -413,6 +441,13 @@ async def close_page(profile_dir: str | Path, target_id: str) -> dict[str, Any]:
         return {"target_id": target_id, "closed": bool(res.get("success", True))}
 
 
+async def activate_page(profile_dir: str | Path, target_id: str = "") -> dict[str, Any]:
+    async with AsyncCDPBrowserSession(profile_dir) as session:
+        target = await session.resolve_page_target(target_id)
+        await session.call("Target.activateTarget", {"targetId": target["target_id"]})
+        return {"target_id": target["target_id"], "activated": True, "url": target.get("url", "")}
+
+
 async def navigate(
     profile_dir: str | Path,
     url: str,
@@ -427,7 +462,7 @@ async def navigate(
         raise CDPError("INVALID_WAIT_UNTIL", "wait_until 须为 none、domcontentloaded 或 load", 422)
     clean_url = url.strip()
     async with AsyncCDPBrowserSession(profile_dir, timeout=timeout) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         prev_loader = (
             (await session.call("Page.getFrameTree", session_id=sid))
             .get("frameTree", {})
@@ -656,10 +691,13 @@ async def click(
     click_count: int = 1,
     humanize_input: bool = True,
     speed: float = 1.0,
+    dialog: str | None = None,
+    prompt_text: str = "",
 ) -> dict[str, Any]:
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         tw, vw, vh = 36.0, 1280.0, 800.0
+        opens_new_tab = False
         if selector:
             pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
             if pos is None:
@@ -670,25 +708,44 @@ async def click(
             tw = min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0))
             vw = float(pos.get("viewport_w") or 1280.0)
             vh = float(pos.get("viewport_h") or 800.0)
+            opens_new_tab = bool(pos.get("opens_new_tab"))
         elif x is not None and y is not None:
             cx, cy = float(x), float(y)
         else:
             raise CDPError("MISSING_TARGET", "click 需要提供 selector 或 (x, y) 坐标", 422)
-        moves = await _dispatch_click(
-            session,
-            sid,
-            target["target_id"],
-            cx,
-            cy,
-            button=button,
-            click_count=max(1, int(click_count)),
-            humanized=humanize_input,
-            speed=speed,
-            target_width=tw,
-            viewport_w=vw,
-            viewport_h=vh,
-        )
-        return {
+        before_ids = {p["target_id"] for p in await session.page_targets()}
+        dialog_mode = (dialog or "").strip().lower()
+        if dialog_mode in ("accept", "dismiss"):
+            session._auto_dialog = (dialog_mode == "accept", str(prompt_text or ""))
+            await session.call("Page.enable", session_id=sid)
+        try:
+            moves = await _dispatch_click(
+                session,
+                sid,
+                target["target_id"],
+                cx,
+                cy,
+                button=button,
+                click_count=max(1, int(click_count)),
+                humanized=humanize_input,
+                speed=speed,
+                target_width=tw,
+                viewport_w=vw,
+                viewport_h=vh,
+            )
+        finally:
+            if dialog_mode in ("accept", "dismiss"):
+                try:
+                    await session.call("Page.disable", session_id=sid)
+                except Exception:
+                    pass
+        after_pages = await session.page_targets()
+        popups = [p for p in after_pages if p["target_id"] not in before_ids]
+        if opens_new_tab and not popups:
+            await asyncio.sleep(0.1)
+            after_pages = await session.page_targets()
+            popups = [p for p in after_pages if p["target_id"] not in before_ids]
+        result: dict[str, Any] = {
             "target_id": target["target_id"],
             "clicked": True,
             "x": round(cx, 1),
@@ -696,6 +753,11 @@ async def click(
             "humanized": humanize_input,
             "trajectory_steps": moves,
         }
+        if popups:
+            result["popups"] = popups
+        if session._handled_dialogs:
+            result["dialogs"] = list(session._handled_dialogs)
+        return result
 
 
 async def _dispatch_key(
@@ -710,7 +772,7 @@ async def _dispatch_key(
     if key in _KEY_DEFS:
         vk, k_val, code = _KEY_DEFS[key]
         down_params: dict[str, Any] = {
-            "type": "rawKeyDown",
+            "type": "keyDown" if key in ("Enter", "Space") else "rawKeyDown",
             "windowsVirtualKeyCode": vk,
             "key": k_val,
             "code": code,
@@ -788,7 +850,7 @@ async def _dispatch_typing_plan(session: AsyncCDPBrowserSession, sid: str, value
                     },
                     session_id=sid,
                 )
-            down_type = "rawKeyDown" if step.key in ("Enter", "Tab") else "keyDown"
+            down_type = "rawKeyDown" if step.key == "Tab" else "keyDown"
             down_params: dict[str, Any] = {
                 "type": down_type,
                 "windowsVirtualKeyCode": step.vk,
@@ -844,7 +906,7 @@ async def fill(
     if not selector:
         raise CDPError("MISSING_SELECTOR", "fill 需要提供 selector", 422)
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
         if pos is None:
             raise CDPError("ELEMENT_NOT_FOUND", f"未找到输入框：{selector}", 404)
@@ -853,6 +915,8 @@ async def fill(
 
         find_expr = _find_element_iife(selector)
         keystrokes = 0
+        verified = True
+        recovered = False
         if pos.get("tag") == "select":
             await _move_cursor(
                 session,
@@ -866,17 +930,8 @@ async def fill(
                 viewport_w=float(pos.get("viewport_w") or 1280.0),
                 viewport_h=float(pos.get("viewport_h") or 800.0),
             )
-            sel_js = f"""
-            (() => {{
-              const el = {find_expr};
-              if (!el) return false;
-              el.value = {json.dumps(value)};
-              el.dispatchEvent(new Event('input', {{ bubbles: true }}));
-              el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-              return true;
-            }})()
-            """
-            await session.eval_isolated(sid, sel_js)
+            sel_res = await session.eval_isolated(sid, _select_option_js(selector, value))
+            verified = bool(isinstance(sel_res, dict) and sel_res.get("matched"))
         else:
             await _dispatch_click(
                 session,
@@ -889,6 +944,11 @@ async def fill(
                 target_width=min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0)),
                 viewport_w=float(pos.get("viewport_w") or 1280.0),
                 viewport_h=float(pos.get("viewport_h") or 800.0),
+            )
+            # Ensure focus actually landed (handles Shadow DOM / iframe / custom focus wrappers).
+            await session.eval_isolated(
+                sid,
+                f"(() => {{ const el = {find_expr}; if (el && el.focus) {{ try {{ el.focus({{ preventScroll: true }}); }} catch (_) {{ el.focus(); }} }} }})()",
             )
             if clear and pos.get("has_value", True):
                 await _trusted_clear_focused(session, sid, humanized=humanize_input)
@@ -903,9 +963,10 @@ async def fill(
                         (() => {{
                           const el = {find_expr};
                           if (!el) return;
+                          const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
                           const proto = el.tagName === 'TEXTAREA'
-                            ? window.HTMLTextAreaElement.prototype
-                            : window.HTMLInputElement.prototype;
+                            ? win.HTMLTextAreaElement.prototype
+                            : win.HTMLInputElement.prototype;
                           const desc = Object.getOwnPropertyDescriptor(proto, 'value');
                           if (desc && desc.set) desc.set.call(el, '');
                           else el.value = '';
@@ -922,6 +983,21 @@ async def fill(
                         await asyncio.sleep(0.045 / max(0.25, min(float(speed or 1.0), 4.0)))
                     await session.call("Input.insertText", {"text": text_str}, session_id=sid)
                     keystrokes = 1
+                # Verify keystrokes actually populated the field; recover transparently if dropped.
+                post_state = await session.eval_isolated(sid, _read_input_state_js(selector))
+                if isinstance(post_state, dict) and post_state.get("is_text_like") and int(post_state.get("length") or 0) == 0:
+                    await session.eval_isolated(
+                        sid,
+                        f"(() => {{ const el = {find_expr}; if (el && el.focus) el.focus(); }})()",
+                    )
+                    await session.call("Input.insertText", {"text": text_str}, session_id=sid)
+                    post_state = await session.eval_isolated(sid, _read_input_state_js(selector))
+                    if isinstance(post_state, dict) and int(post_state.get("length") or 0) == 0:
+                        fb = await session.eval_isolated(sid, _set_value_fallback_js(selector, text_str))
+                        verified = bool(isinstance(fb, dict) and fb.get("ok"))
+                    else:
+                        verified = True
+                    recovered = True
             await session.eval_isolated(
                 sid,
                 f"""
@@ -935,13 +1011,17 @@ async def fill(
             if humanize_input:
                 await asyncio.sleep(0.055 / max(0.25, min(float(speed or 1.0), 4.0)))
             await _dispatch_key(session, sid, "Enter", humanized=humanize_input, speed=speed)
-        return {
+        out: dict[str, Any] = {
             "target_id": target["target_id"],
             "filled": True,
+            "verified": verified,
             "selector": selector,
             "humanized": humanize_input,
             "keystrokes": keystrokes,
         }
+        if recovered:
+            out["recovered"] = True
+        return out
 
 
 async def move_mouse(
@@ -955,7 +1035,7 @@ async def move_mouse(
 ) -> dict[str, Any]:
     cx, cy = float(x), float(y)
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         vp = (
             await session.eval_isolated(
                 sid, "({w: Math.max(1, window.innerWidth || 1280), h: Math.max(1, window.innerHeight || 800)})"
@@ -994,7 +1074,7 @@ async def hover(
     speed: float = 1.0,
 ) -> dict[str, Any]:
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         tw, vw, vh = 36.0, 1280.0, 800.0
         if selector:
             pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
@@ -1046,7 +1126,7 @@ async def drag(
     speed: float = 1.0,
 ) -> dict[str, Any]:
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         vw, vh = 1280.0, 800.0
         if source_selector:
             s_pos = await session.eval_isolated(sid, _locate_selector_js(source_selector, jitter=humanize_input))
@@ -1133,7 +1213,7 @@ async def scroll(
 ) -> dict[str, Any]:
     dx, dy = float(delta_x), float(delta_y)
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         vp = (
             await session.eval_isolated(
                 sid,
@@ -1365,9 +1445,165 @@ async def press_key(
     speed: float = 1.0,
 ) -> dict[str, Any]:
     async with AsyncCDPBrowserSession(profile_dir) as session:
-        sid, target = await session.attach_page(target_id)
+        sid, target = await session.attach_page(target_id, activate=True)
         await _dispatch_key(session, sid, key, humanized=humanize_input, speed=speed)
         return {"target_id": target["target_id"], "pressed": key, "humanized": humanize_input}
+
+
+async def handle_dialog(
+    profile_dir: str | Path,
+    *,
+    accept: bool = True,
+    prompt_text: str = "",
+    target_id: str = "",
+) -> dict[str, Any]:
+    async with AsyncCDPBrowserSession(profile_dir) as session:
+        sid, target = await session.attach_page(target_id, activate=True)
+        await session.call(
+            "Page.handleJavaScriptDialog",
+            {"accept": bool(accept), "promptText": str(prompt_text or "")},
+            session_id=sid,
+        )
+        return {
+            "target_id": target["target_id"],
+            "handled": True,
+            "accept": bool(accept),
+        }
+
+
+async def set_download_dir(
+    profile_dir: str | Path,
+    download_dir: str | Path,
+    *,
+    behavior: str = "allow",
+) -> dict[str, Any]:
+    beh = (behavior or "allow").strip()
+    if beh not in ("allow", "deny", "default", "allowAndName"):
+        raise CDPError("INVALID_BEHAVIOR", "behavior 须为 allow / deny / default / allowAndName", 422)
+    resolved = Path(download_dir).expanduser().resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+    async with AsyncCDPBrowserSession(profile_dir) as session:
+        await session.call(
+            "Browser.setDownloadBehavior",
+            {"behavior": beh, "downloadPath": str(resolved), "eventsEnabled": True},
+        )
+        return {"behavior": beh, "download_dir": str(resolved)}
+
+
+async def download_click(
+    profile_dir: str | Path,
+    selector: str | None = None,
+    *,
+    download_dir: str | Path,
+    x: float | None = None,
+    y: float | None = None,
+    target_id: str = "",
+    humanize_input: bool = True,
+    speed: float = 1.0,
+    timeout: float = 30.0,
+) -> dict[str, Any]:
+    """Keep a single CDP WebSocket open across setDownloadBehavior -> click -> downloadProgress(completed)."""
+    dl_dir = Path(download_dir).expanduser().resolve()
+    dl_dir.mkdir(parents=True, exist_ok=True)
+    wait_sec = max(1.0, min(float(timeout), 180.0))
+    before = {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in dl_dir.iterdir() if p.is_file()}
+
+    async with AsyncCDPBrowserSession(profile_dir, timeout=max(wait_sec + 5.0, 15.0)) as session:
+        sid, target = await session.attach_page(target_id, activate=True)
+        await session.call(
+            "Browser.setDownloadBehavior",
+            {"behavior": "allow", "downloadPath": str(dl_dir), "eventsEnabled": True},
+        )
+        tw, vw, vh = 36.0, 1280.0, 800.0
+        if selector:
+            pos = await session.eval_isolated(sid, _locate_selector_js(selector, jitter=humanize_input))
+            if pos is None:
+                raise CDPError("ELEMENT_NOT_FOUND", f"未找到下载触发元素：{selector}", 404)
+            if pos.get("hidden"):
+                raise CDPError("ELEMENT_HIDDEN", f"下载触发元素不可见：{selector}", 422)
+            cx, cy = float(pos["x"]), float(pos["y"])
+            tw = min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0))
+            vw = float(pos.get("viewport_w") or 1280.0)
+            vh = float(pos.get("viewport_h") or 800.0)
+        elif x is not None and y is not None:
+            cx, cy = float(x), float(y)
+        else:
+            raise CDPError("MISSING_TARGET", "download_click 需要提供 selector 或 (x, y) 坐标", 422)
+
+        await _dispatch_click(
+            session,
+            sid,
+            target["target_id"],
+            cx,
+            cy,
+            humanized=humanize_input,
+            speed=speed,
+            target_width=tw,
+            viewport_w=vw,
+            viewport_h=vh,
+        )
+
+        suggested = ""
+        completed = False
+        deadline = time.monotonic() + wait_sec
+        assert session._ws is not None
+        while time.monotonic() < deadline:
+            rem = max(0.05, min(0.25, deadline - time.monotonic()))
+            try:
+                ev = await asyncio.wait_for(session._ws.recv_json(), timeout=rem)
+                m = ev.get("method")
+                p = ev.get("params") or {}
+                if m == "Browser.downloadWillBegin":
+                    suggested = str(p.get("suggestedFilename") or suggested)
+                elif m == "Browser.downloadProgress":
+                    st = str(p.get("state") or "")
+                    if st == "completed":
+                        completed = True
+                    elif st == "canceled":
+                        raise CDPError("DOWNLOAD_CANCELED", "下载已取消", 422)
+            except asyncio.TimeoutError:
+                pass
+
+            candidates = [
+                f
+                for f in dl_dir.iterdir()
+                if f.is_file()
+                and not f.name.endswith((".crdownload", ".tmp", ".part"))
+                and (f.name not in before or (f.stat().st_mtime_ns, f.stat().st_size) != before[f.name])
+            ]
+            in_prog = any(f.name.endswith((".crdownload", ".part")) for f in dl_dir.iterdir() if f.is_file())
+            if candidates and (completed or not in_prog):
+                chosen = (dl_dir / suggested) if (suggested and (dl_dir / suggested).is_file()) else max(
+                    candidates, key=lambda f: f.stat().st_mtime_ns
+                )
+                return {
+                    "target_id": target["target_id"],
+                    "path": str(chosen),
+                    "name": chosen.name,
+                    "size": chosen.stat().st_size,
+                    "dir": str(dl_dir),
+                }
+        raise CDPError("DOWNLOAD_TIMEOUT", f"等待文件下载超时（{wait_sec:.1f}s）：{dl_dir}", 408)
+
+
+async def raw_cdp(
+    profile_dir: str | Path,
+    method: str,
+    params: dict[str, Any] | None = None,
+    *,
+    target_id: str = "",
+    browser_level: bool = False,
+) -> dict[str, Any]:
+    meth = (method or "").strip()
+    if not meth:
+        raise CDPError("INVALID_METHOD", "CDP method 不能为空", 422)
+    async with AsyncCDPBrowserSession(profile_dir) as session:
+        if browser_level:
+            res = await session.call(meth, params or {})
+            return {"method": meth, "browser_level": True, "result": res}
+        sid, target = await session.attach_page(target_id)
+        res = await session.call(meth, params or {}, session_id=sid)
+        return {"target_id": target["target_id"], "method": meth, "result": res}
 
 
 async def evaluate(
@@ -1411,7 +1647,7 @@ async def set_file_input(
 
     sel = (selector or "input[type='file']").strip() or "input[type='file']"
     async with AsyncCDPBrowserSession(profile_dir) as sess:
-        sid, target = await sess.attach_page(target_id)
+        sid, target = await sess.attach_page(target_id, activate=True)
         doc = await sess.call("DOM.getDocument", {"depth": -1, "pierce": True}, session_id=sid)
         root = doc.get("root") or {}
         root_id = int(root.get("nodeId") or 0)
@@ -1661,12 +1897,17 @@ _SYNC_ORIGINALS: dict[str, Any] = {
         "list_pages",
         "new_page",
         "close_page",
+        "activate_page",
         "navigate",
         "snapshot",
         "click",
         "fill",
         "set_file_input",
         "press_key",
+        "handle_dialog",
+        "set_download_dir",
+        "download_click",
+        "raw_cdp",
         "evaluate",
         "screenshot",
         "move_mouse",
@@ -1683,12 +1924,17 @@ _ASYNC_HANDLERS: dict[str, Any] = {
     "list_pages": list_pages,
     "new_page": new_page,
     "close_page": close_page,
+    "activate_page": activate_page,
     "navigate": navigate,
     "snapshot": snapshot,
     "click": click,
     "fill": fill,
     "set_file_input": set_file_input,
     "press_key": press_key,
+    "handle_dialog": handle_dialog,
+    "set_download_dir": set_download_dir,
+    "download_click": download_click,
+    "raw_cdp": raw_cdp,
     "evaluate": evaluate,
     "screenshot": screenshot,
     "move_mouse": move_mouse,

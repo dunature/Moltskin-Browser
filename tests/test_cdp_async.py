@@ -139,6 +139,11 @@ def test_page_control_routes_are_non_blocking_coroutines():
         page_control.wait_profile_page,
         page_control.history_profile_page,
         page_control.capture_profile_page_network,
+        page_control.activate_profile_page,
+        page_control.handle_profile_page_dialog,
+        page_control.set_profile_download_dir,
+        page_control.download_from_profile_page,
+        page_control.call_profile_raw_cdp,
     ]
     for fn in route_fns:
         assert inspect.iscoroutinefunction(fn), f"{fn.__name__} must be async def"

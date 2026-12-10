@@ -275,8 +275,8 @@ def required_scope_for_request(method: str, path: str) -> str:
     if "/cookies" in path or path.endswith("/state") or "/state/" in path:
         return "cookies"
 
-    # 5. Arbitrary JS evaluation -> evaluate
-    if path.endswith("/page/evaluate") or "/page/evaluate/" in path:
+    # 5. Arbitrary JS evaluation & raw CDP commands -> evaluate
+    if path.endswith("/page/evaluate") or "/page/evaluate/" in path or path.endswith("/pages/cdp"):
         return "evaluate"
 
     # 6. Read-only access to non-secret endpoints

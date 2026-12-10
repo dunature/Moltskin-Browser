@@ -45,39 +45,54 @@ class CDPError(RuntimeError):
 
 _SNAPSHOT_JS = """
 (() => {
-  const isVisible = (el) => {
-    const style = window.getComputedStyle(el);
+  const isVisible = (el, win) => {
+    const style = (win || window).getComputedStyle(el);
     if (!style || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
       return false;
     }
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
   };
-  const cssPath = (el) => {
+  const cssPathInRoot = (el, rootNode) => {
+    const scope = rootNode || document;
+    const isDoc = scope.nodeType === 9;
+    const stopNode = isDoc ? scope.documentElement : scope;
     if (el.id && /^[A-Za-z_][A-Za-z0-9_\\-:.]*$/.test(el.id)) {
       const byId = '#' + CSS.escape(el.id);
-      if (document.querySelectorAll(byId).length === 1) return byId;
+      try {
+        if (scope.querySelectorAll(byId).length === 1) return byId;
+      } catch (_) {}
     }
     for (const attr of ['data-testid', 'name', 'aria-label', 'placeholder']) {
       const v = el.getAttribute(attr);
       if (v && v.length <= 64) {
         const candidate = `${el.tagName.toLowerCase()}[${attr}="${CSS.escape(v)}"]`;
         try {
-          if (document.querySelectorAll(candidate).length === 1) return candidate;
+          if (scope.querySelectorAll(candidate).length === 1) return candidate;
         } catch (_) {}
       }
     }
     const parts = [];
     let cur = el;
-    while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
+    while (cur && cur.nodeType === 1 && cur !== stopNode) {
       let tag = cur.tagName.toLowerCase();
       if (cur.id && /^[A-Za-z_][A-Za-z0-9_\\-:.]*$/.test(cur.id)) {
-        parts.unshift('#' + CSS.escape(cur.id));
-        break;
+        const byId = '#' + CSS.escape(cur.id);
+        try {
+          if (scope.querySelectorAll(byId).length === 1) {
+            parts.unshift(byId);
+            break;
+          }
+        } catch (_) {}
       }
       const parent = cur.parentElement;
       if (parent) {
         const siblings = Array.from(parent.children).filter((c) => c.tagName === cur.tagName);
+        if (siblings.length > 1) {
+          tag += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
+        }
+      } else if (!isDoc && cur.parentNode === scope) {
+        const siblings = Array.from(scope.children || []).filter((c) => c.tagName === cur.tagName);
         if (siblings.length > 1) {
           tag += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
         }
@@ -87,58 +102,177 @@ _SNAPSHOT_JS = """
     }
     return parts.join(' > ');
   };
-  const query = [
+  const labelTextOnly = (labelEl) => {
+    if (!labelEl) return '';
+    const pieces = [];
+    const walkText = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const t = (node.nodeValue || '').trim();
+        if (t) pieces.push(t);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tname = node.tagName.toUpperCase();
+      if (tname === 'INPUT' || tname === 'SELECT' || tname === 'TEXTAREA' || tname === 'OPTION' || tname === 'SCRIPT' || tname === 'STYLE') {
+        return;
+      }
+      for (const ch of node.childNodes) walkText(ch);
+    };
+    walkText(labelEl);
+    return pieces.join(' ').replace(/\\s+/g, ' ').trim();
+  };
+  const getAccessibleLabel = (el, rootNode) => {
+    const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+    if (ariaLabel) return ariaLabel;
+    const labelledBy = (el.getAttribute('aria-labelledby') || '').trim();
+    if (labelledBy && rootNode) {
+      const parts = labelledBy.split(/\\s+/).map((id) => {
+        const target = rootNode.getElementById ? rootNode.getElementById(id) : rootNode.querySelector('#' + CSS.escape(id));
+        return target ? (target.innerText || target.textContent || '').trim() : '';
+      }).filter(Boolean);
+      if (parts.length) return parts.join(' ');
+    }
+    const tag = el.tagName.toLowerCase();
+    const isFormCtrl = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if (isFormCtrl) {
+      if (el.id && rootNode && rootNode.querySelector) {
+        try {
+          const explicit = rootNode.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+          const txt = labelTextOnly(explicit);
+          if (txt) return txt;
+        } catch (_) {}
+      }
+      if (el.closest) {
+        const wrap = el.closest('label');
+        const txt = labelTextOnly(wrap);
+        if (txt) return txt;
+      }
+      const ph = (el.getAttribute('placeholder') || '').trim();
+      if (ph) return ph;
+      const ttl = (el.getAttribute('title') || '').trim();
+      if (ttl) return ttl;
+      const nm = (el.getAttribute('name') || '').trim();
+      if (nm) return nm;
+      return '';
+    }
+    const txt = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+    if (txt) return txt;
+    const ttl = (el.getAttribute('title') || '').trim();
+    if (ttl) return ttl;
+    const img = el.querySelector && el.querySelector('img[alt]');
+    if (img && img.getAttribute('alt')) return img.getAttribute('alt').trim();
+    return '';
+  };
+  const interactiveSelector = [
     'a[href]', 'button', 'input:not([type="hidden"])', 'textarea', 'select',
     '[role="button"]', '[role="link"]', '[role="textbox"]', '[role="checkbox"]',
     '[role="radio"]', '[role="combobox"]', '[role="tab"]', '[contenteditable="true"]'
   ].join(',');
-  const nodes = Array.from(document.querySelectorAll(query));
   const elements = [];
-  for (const el of nodes) {
-    if (elements.length >= __MAX_ELEMENTS__) break;
-    if (!isVisible(el)) continue;
-    const r = el.getBoundingClientRect();
-    const tag = el.tagName.toLowerCase();
-    const type = (el.getAttribute('type') || '').toLowerCase();
-    const label = (
-      el.getAttribute('aria-label') ||
-      el.innerText ||
-      el.textContent ||
-      el.getAttribute('placeholder') ||
-      el.getAttribute('title') ||
-      ''
-    ).replace(/\\s+/g, ' ').trim().slice(0, 120);
-    const item = {
-      selector: cssPath(el),
-      tag,
-      role: el.getAttribute('role') || '',
-      label,
-      rect: {
-        x: Math.round(r.x),
-        y: Math.round(r.y),
-        width: Math.round(r.width),
-        height: Math.round(r.height),
-      },
-    };
-    if (type) item.type = type;
-    if ('disabled' in el && el.disabled) item.disabled = true;
-    if (tag === 'a') item.href = el.getAttribute('href') || '';
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-      const rawValue = String(el.value || '');
-      const valueCap = tag === 'textarea' ? 1200 : 240;
-      item.value = type === 'password' ? '***' : (rawValue.length > valueCap ? rawValue.slice(0, valueCap) + '…' : rawValue);
-      if (type !== 'password' && rawValue.length > valueCap) item.value_length = rawValue.length;
-      if (type === 'checkbox' || type === 'radio') item.checked = Boolean(el.checked);
-    } else if (el.isContentEditable) {
-      const rawEditable = String(el.innerText || '').trim();
-      item.value = rawEditable.length > 1200 ? rawEditable.slice(0, 1200) + '…' : rawEditable;
-      if (rawEditable.length > 1200) item.value_length = rawEditable.length;
+  const extraTexts = [];
+  const seenRoots = new Set();
+  const collectRoot = (rootNode, win, prefix, offsetX, offsetY, depth, inShadow, inIframe) => {
+    if (!rootNode || depth > 4 || elements.length >= __MAX_ELEMENTS__ || seenRoots.has(rootNode)) return;
+    seenRoots.add(rootNode);
+    let nodes = [];
+    try {
+      nodes = Array.from(rootNode.querySelectorAll(interactiveSelector));
+    } catch (_) {
+      return;
     }
-    elements.push(item);
-  }
-  const bodyText = __INCLUDE_TEXT__
+    for (const el of nodes) {
+      if (elements.length >= __MAX_ELEMENTS__) break;
+      if (!isVisible(el, win)) continue;
+      const r = el.getBoundingClientRect();
+      const tag = el.tagName.toLowerCase();
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      const label = getAccessibleLabel(el, rootNode).replace(/\\s+/g, ' ').trim().slice(0, 120);
+      const localSel = cssPathInRoot(el, rootNode);
+      const fullSel = prefix ? `${prefix} >>> ${localSel}` : localSel;
+      const item = {
+        selector: fullSel,
+        tag,
+        role: el.getAttribute('role') || '',
+        label,
+        rect: {
+          x: Math.round(r.x + offsetX),
+          y: Math.round(r.y + offsetY),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        },
+      };
+      if (type) item.type = type;
+      if ('disabled' in el && el.disabled) item.disabled = true;
+      if (inShadow) item.in_shadow = true;
+      if (inIframe) item.in_iframe = true;
+      if (tag === 'a') item.href = el.getAttribute('href') || '';
+      if (tag === 'select') {
+        const rawValue = String(el.value || '');
+        item.value = rawValue.slice(0, 120);
+        const opts = Array.from(el.options || []).slice(0, 8).map((o) => {
+          const ot = (o.textContent || '').replace(/\\s+/g, ' ').trim();
+          return o.value && ot && o.value !== ot ? `${o.value}:${ot}` : (o.value || ot);
+        });
+        if (opts.length) item.options = opts;
+      } else if (tag === 'input' || tag === 'textarea') {
+        const rawValue = String(el.value || '');
+        const valueCap = tag === 'textarea' ? 1200 : 240;
+        item.value = type === 'password' ? '***' : (rawValue.length > valueCap ? rawValue.slice(0, valueCap) + '…' : rawValue);
+        if (type !== 'password' && rawValue.length > valueCap) item.value_length = rawValue.length;
+        if (type === 'checkbox' || type === 'radio') item.checked = Boolean(el.checked);
+      } else if (el.isContentEditable) {
+        const rawEditable = String(el.innerText || '').trim();
+        item.value = rawEditable.length > 1200 ? rawEditable.slice(0, 1200) + '…' : rawEditable;
+        if (rawEditable.length > 1200) item.value_length = rawEditable.length;
+      }
+      elements.push(item);
+    }
+    if (elements.length >= __MAX_ELEMENTS__) return;
+    // Recurse into open Shadow DOM hosts and visible same-origin iframes
+    let allEls = [];
+    try {
+      allEls = Array.from(rootNode.querySelectorAll('*'));
+    } catch (_) {
+      return;
+    }
+    for (const host of allEls) {
+      if (elements.length >= __MAX_ELEMENTS__) break;
+      if (host.shadowRoot) {
+        const hostSel = cssPathInRoot(host, rootNode);
+        const nextPrefix = prefix ? `${prefix} >>> ${hostSel}` : hostSel;
+        collectRoot(host.shadowRoot, win, nextPrefix, offsetX, offsetY, depth + 1, true, inIframe);
+      }
+      if (host.tagName === 'IFRAME' || host.tagName === 'FRAME') {
+        if (!isVisible(host, win)) continue;
+        try {
+          const childDoc = host.contentDocument;
+          const childWin = host.contentWindow;
+          if (!childDoc || !childWin) continue;
+          const fr = host.getBoundingClientRect();
+          const st = (win || window).getComputedStyle(host);
+          const bl = parseFloat(st.borderLeftWidth || '0') || 0;
+          const bt = parseFloat(st.borderTopWidth || '0') || 0;
+          const frameSel = cssPathInRoot(host, rootNode);
+          const nextPrefix = prefix ? `${prefix} >>> ${frameSel}` : frameSel;
+          if (__INCLUDE_TEXT__ && childDoc.body && childDoc.body.innerText) {
+            const ft = childDoc.body.innerText.replace(/\\n{3,}/g, '\\n\\n').trim();
+            if (ft) extraTexts.push(ft.slice(0, 600));
+          }
+          collectRoot(childDoc, childWin, nextPrefix, offsetX + fr.left + bl, offsetY + fr.top + bt, depth + 1, inShadow, true);
+        } catch (_) {
+          // Cross-origin iframe; cannot inspect DOM directly.
+        }
+      }
+    }
+  };
+  collectRoot(document, window, '', 0, 0, 0, false, false);
+  let bodyText = __INCLUDE_TEXT__
     ? ((document.body && document.body.innerText) || '').replace(/\\n{3,}/g, '\\n\\n').trim()
     : '';
+  if (__INCLUDE_TEXT__ && extraTexts.length) {
+    bodyText = (bodyText ? bodyText + '\\n\\n' : '') + extraTexts.join('\\n\\n');
+  }
   // Offsets are UTF-16 positions in the normalized document text. Never split a surrogate pair.
   const boundary = (index) => {
     const unit = bodyText.charCodeAt(index);
@@ -174,15 +308,25 @@ _SNAPSHOT_JS = """
       matches.push({label, excerpt});
     }
   }
+  const scrollHeight = Math.max(
+    (document.documentElement && document.documentElement.scrollHeight) || 0,
+    (document.body && document.body.scrollHeight) || 0,
+    window.innerHeight || 0
+  );
+  const scrollY = Math.round(window.scrollY || 0);
+  const innerH = window.innerHeight || 800;
   return {
     url: location.href,
     title: document.title || '',
     ready_state: document.readyState,
     viewport: {
       width: window.innerWidth,
-      height: window.innerHeight,
-      scroll_x: Math.round(window.scrollX),
-      scroll_y: Math.round(window.scrollY),
+      height: innerH,
+      scroll_x: Math.round(window.scrollX || 0),
+      scroll_y: scrollY,
+      scroll_height: Math.round(scrollHeight),
+      more_above: scrollY > 40,
+      more_below: (scrollY + innerH) < (scrollHeight - 40),
     },
     text: bodyText.slice(start, end),
     text_offset: start,
@@ -194,19 +338,73 @@ _SNAPSHOT_JS = """
 """
 
 
-def _find_element_iife(selector: str) -> str:
+def _resolve_target_iife(selector: str) -> str:
+    """Return JS IIFE resolving selector (including Shadow DOM / same-origin iframe '>>>' chains) to {el, offsetX, offsetY} or null."""
     sel_json = json.dumps(selector)
     return f"""(() => {{
       const raw = {sel_json};
+      const searchText = (root, needle, offsetX, offsetY, depth) => {{
+        if (!root || depth > 4) return null;
+        try {{
+          const candidates = Array.from(root.querySelectorAll(
+            'a,button,label,input,textarea,select,[role="button"],[role="link"],[role="tab"],[role="menuitem"],span,div,li,p,h1,h2,h3'
+          ));
+          const hit = candidates.find((n) => (n.innerText || n.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase().includes(needle));
+          if (hit) return {{ el: hit, offsetX, offsetY }};
+          for (const host of Array.from(root.querySelectorAll('*'))) {{
+            if (host.shadowRoot) {{
+              const sub = searchText(host.shadowRoot, needle, offsetX, offsetY, depth + 1);
+              if (sub) return sub;
+            }}
+            if ((host.tagName === 'IFRAME' || host.tagName === 'FRAME') && host.contentDocument) {{
+              const fr = host.getBoundingClientRect();
+              const sub = searchText(host.contentDocument, needle, offsetX + fr.left, offsetY + fr.top, depth + 1);
+              if (sub) return sub;
+            }}
+          }}
+        }} catch (_) {{}}
+        return null;
+      }};
       if (raw.startsWith('text=')) {{
         const needle = raw.slice(5).trim().toLowerCase();
-        const candidates = Array.from(document.querySelectorAll(
-          'a,button,label,input,textarea,select,[role="button"],[role="link"],[role="tab"],[role="menuitem"],span,div,li,p,h1,h2,h3'
-        ));
-        return candidates.find((n) => (n.innerText || n.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase().includes(needle)) || null;
+        return searchText(document, needle, 0, 0, 0);
       }}
-      return document.querySelector(raw);
+      if (raw.includes(' >>> ')) {{
+        const parts = raw.split(' >>> ').map((s) => s.trim()).filter(Boolean);
+        let root = document;
+        let win = window;
+        let offsetX = 0;
+        let offsetY = 0;
+        let el = null;
+        for (let i = 0; i < parts.length; i++) {{
+          if (!root || !root.querySelector) return null;
+          el = root.querySelector(parts[i]);
+          if (!el) return null;
+          if (i < parts.length - 1) {{
+            if (el.shadowRoot) {{
+              root = el.shadowRoot;
+            }} else if ((el.tagName === 'IFRAME' || el.tagName === 'FRAME') && el.contentDocument) {{
+              const fr = el.getBoundingClientRect();
+              const st = (win || window).getComputedStyle(el);
+              offsetX += fr.left + (parseFloat(st.borderLeftWidth || '0') || 0);
+              offsetY += fr.top + (parseFloat(st.borderTopWidth || '0') || 0);
+              root = el.contentDocument;
+              win = el.contentWindow || win;
+            }} else {{
+              return null;
+            }}
+          }}
+        }}
+        return el ? {{ el, offsetX, offsetY }} : null;
+      }}
+      const direct = document.querySelector(raw);
+      if (direct) return {{ el: direct, offsetX: 0, offsetY: 0 }};
+      return null;
     }})()"""
+
+
+def _find_element_iife(selector: str) -> str:
+    return f"(() => {{ const _r = {_resolve_target_iife(selector)}; return _r ? _r.el : null; }})()"
 
 
 def _locate_selector_js(
@@ -223,15 +421,21 @@ def _locate_selector_js(
     jitter_flag = "true" if jitter else "false"
     return f"""
 (() => {{
-  const el = {_find_element_iife(selector)};
-  if (!el) return null;
+  const resolved = {_resolve_target_iife(selector)};
+  if (!resolved || !resolved.el) return null;
+  const el = resolved.el;
   {scroll_stmt}
+  // Re-resolve frame offsets after scrollIntoView in case iframe scrolled.
+  const finalResolved = {json.dumps(' >>> ' in selector)} ? {_resolve_target_iife(selector)} : resolved;
+  const ox = (finalResolved && finalResolved.offsetX) || 0;
+  const oy = (finalResolved && finalResolved.offsetY) || 0;
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return {{ hidden: true }};
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute('type') || '').toLowerCase();
-  let cx = r.left + r.width / 2;
-  let cy = r.top + r.height / 2;
+  const doc = el.ownerDocument || document;
+  let localCx = r.left + r.width / 2;
+  let localCy = r.top + r.height / 2;
   if ({jitter_flag} && r.width > 4 && r.height > 4) {{
     const gauss = () => {{
       let u = 0, v = 0;
@@ -251,22 +455,27 @@ def _locate_selector_js(
     for (let attempt = 0; attempt < 4; attempt++) {{
       const tx = Math.max(r.left + padX, Math.min(r.right - padX, r.left + r.width * meanRx + gauss() * sigX));
       const ty = Math.max(r.top + padY, Math.min(r.bottom - padY, r.top + r.height * meanRy + gauss() * sigY));
-      const hit = document.elementFromPoint(tx, ty);
+      const rootHit = (el.getRootNode && el.getRootNode().elementFromPoint) ? el.getRootNode() : doc;
+      const hit = rootHit.elementFromPoint ? rootHit.elementFromPoint(tx, ty) : null;
       if (!hit || hit === el || el.contains(hit) || hit.contains(el)) {{
-        cx = Math.round(tx * 10) / 10;
-        cy = Math.round(ty * 10) / 10;
+        localCx = Math.round(tx * 10) / 10;
+        localCy = Math.round(ty * 10) / 10;
         break;
       }}
     }}
   }}
+  const cx = Math.round((localCx + ox) * 10) / 10;
+  const cy = Math.round((localCy + oy) * 10) / 10;
   let hasValue = false;
   if ('value' in el) hasValue = String(el.value || '').length > 0;
   else if (el.isContentEditable) hasValue = String(el.textContent || '').length > 0;
+  const anchor = el.closest ? el.closest('a[target]') : null;
+  const opensNewTab = Boolean(anchor && (anchor.getAttribute('target') || '').toLowerCase() === '_blank');
   return {{
     x: cx,
     y: cy,
-    left: r.left,
-    top: r.top,
+    left: r.left + ox,
+    top: r.top + oy,
     width: r.width,
     height: r.height,
     viewport_w: window.innerWidth || 1280,
@@ -274,7 +483,83 @@ def _locate_selector_js(
     tag,
     type,
     has_value: hasValue,
+    opens_new_tab: opensNewTab,
   }};
+}})()
+"""
+
+
+def _select_option_js(selector: str, value: str) -> str:
+    """Set <select> by option value, exact label, or case-insensitive label."""
+    find_expr = _find_element_iife(selector)
+    val_json = json.dumps(str(value))
+    return f"""
+(() => {{
+  const el = {find_expr};
+  if (!el || el.tagName.toLowerCase() !== 'select') return {{ matched: false }};
+  const wanted = {val_json};
+  const wantedLower = wanted.toLowerCase();
+  const opts = Array.from(el.options || []);
+  let chosen = opts.find((o) => o.value === wanted)
+    || opts.find((o) => (o.textContent || '').trim() === wanted)
+    || opts.find((o) => o.value.toLowerCase() === wantedLower)
+    || opts.find((o) => (o.textContent || '').trim().toLowerCase() === wantedLower);
+  if (chosen) {{
+    el.value = chosen.value;
+  }} else {{
+    el.value = wanted;
+  }}
+  el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+  el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+  return {{ matched: Boolean(chosen), value: el.value }};
+}})()
+"""
+
+
+def _set_value_fallback_js(selector: str, value: str) -> str:
+    """Fallback native value setter if trusted key events did not populate an input."""
+    find_expr = _find_element_iife(selector)
+    val_json = json.dumps(str(value))
+    return f"""
+(() => {{
+  const el = {find_expr};
+  if (!el) return {{ ok: false, length: 0 }};
+  const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+  if ('value' in el) {{
+    const proto = el.tagName === 'TEXTAREA'
+      ? win.HTMLTextAreaElement.prototype
+      : win.HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, {val_json});
+    else el.value = {val_json};
+    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+    el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+    return {{ ok: String(el.value || '').length > 0, length: String(el.value || '').length }};
+  }}
+  if (el.isContentEditable) {{
+    el.textContent = {val_json};
+    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+    return {{ ok: String(el.textContent || '').length > 0, length: String(el.textContent || '').length }};
+  }}
+  return {{ ok: false, length: 0 }};
+}})()
+"""
+
+
+def _read_input_state_js(selector: str) -> str:
+    """Inspect current element value length and focus state for post-fill verification."""
+    find_expr = _find_element_iife(selector)
+    return f"""
+(() => {{
+  const el = {find_expr};
+  if (!el) return null;
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  const isTextLike = (tag === 'textarea' || (tag === 'input' && !['file','checkbox','radio','button','submit','reset','image'].includes(type)) || el.isContentEditable);
+  let length = 0;
+  if ('value' in el) length = String(el.value || '').length;
+  else if (el.isContentEditable) length = String(el.textContent || '').trim().length;
+  return {{ is_text_like: isTextLike, length }};
 }})()
 """
 

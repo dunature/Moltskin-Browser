@@ -62,9 +62,21 @@ async def list_profile_pages(profile_id: str):
 @router.post("/api/v1/profiles/{profile_id}/pages", status_code=201)
 async def create_profile_page(profile_id: str, payload: dict[str, Any] | None = None):
     directory = _running_chromium_dir(profile_id)
-    url = str((payload or {}).get("url") or "about:blank")
+    body = payload or {}
+    url = str(body.get("url") or "about:blank")
+    background = bool(body.get("background", True))
     try:
-        return {"data": await cdp_async.dispatch("new_page", directory, url=url)}
+        return {"data": await cdp_async.dispatch("new_page", directory, url=url, background=background)}
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/activate")
+async def activate_profile_page(profile_id: str, payload: dict[str, Any] | None = None):
+    directory = _running_chromium_dir(profile_id)
+    body = payload or {}
+    try:
+        return {"data": await cdp_async.dispatch("activate_page", directory, target_id=str(body.get("target_id") or ""))}
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
 
@@ -122,6 +134,7 @@ async def click_profile_page(profile_id: str, payload: dict[str, Any]):
     selector = payload.get("selector")
     x = payload.get("x")
     y = payload.get("y")
+    dialog = payload.get("dialog")
     try:
         return {
             "data": await cdp_async.dispatch(
@@ -135,6 +148,8 @@ async def click_profile_page(profile_id: str, payload: dict[str, Any]):
                 click_count=int(payload.get("click_count") or 1),
                 humanize_input=bool(payload.get("humanize", True)),
                 speed=float(payload.get("speed") or 1.0),
+                dialog=str(dialog) if dialog is not None else None,
+                prompt_text=str(payload.get("prompt_text") or ""),
             )
         }
     except cdp.CDPError as exc:
@@ -203,6 +218,89 @@ async def press_profile_page(profile_id: str, payload: dict[str, Any]):
                 target_id=str(payload.get("target_id") or ""),
                 humanize_input=bool(payload.get("humanize", True)),
                 speed=float(payload.get("speed") or 1.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/dialog")
+async def handle_profile_page_dialog(profile_id: str, payload: dict[str, Any] | None = None):
+    directory = _running_chromium_dir(profile_id)
+    body = payload or {}
+    try:
+        return {
+            "data": await cdp_async.dispatch(
+                "handle_dialog",
+                directory,
+                accept=bool(body.get("accept", True)),
+                prompt_text=str(body.get("prompt_text") or ""),
+                target_id=str(body.get("target_id") or ""),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/download-dir")
+async def set_profile_download_dir(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    dl_dir = str(payload.get("download_dir") or "").strip()
+    if not dl_dir:
+        raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    try:
+        return {
+            "data": await cdp_async.dispatch(
+                "set_download_dir",
+                directory,
+                dl_dir,
+                behavior=str(payload.get("behavior") or "allow"),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/download")
+async def download_from_profile_page(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    dl_dir = str(payload.get("download_dir") or "").strip()
+    if not dl_dir:
+        raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    selector = payload.get("selector")
+    x = payload.get("x")
+    y = payload.get("y")
+    try:
+        return {
+            "data": await cdp_async.dispatch(
+                "download_click",
+                directory,
+                str(selector) if selector is not None else None,
+                download_dir=dl_dir,
+                x=float(x) if x is not None else None,
+                y=float(y) if y is not None else None,
+                target_id=str(payload.get("target_id") or ""),
+                humanize_input=bool(payload.get("humanize", True)),
+                speed=float(payload.get("speed") or 1.0),
+                timeout=float(payload.get("timeout") or 30.0),
+            )
+        }
+    except cdp.CDPError as exc:
+        _raise_cdp_error(exc)
+
+
+@router.post("/api/v1/profiles/{profile_id}/pages/cdp")
+async def call_profile_raw_cdp(profile_id: str, payload: dict[str, Any]):
+    directory = _running_chromium_dir(profile_id)
+    try:
+        return {
+            "data": await cdp_async.dispatch(
+                "raw_cdp",
+                directory,
+                str(payload.get("method") or ""),
+                payload.get("params") if isinstance(payload.get("params"), dict) else None,
+                target_id=str(payload.get("target_id") or ""),
+                browser_level=bool(payload.get("browser_level", False)),
             )
         }
     except cdp.CDPError as exc:
