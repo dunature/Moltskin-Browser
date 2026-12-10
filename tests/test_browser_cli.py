@@ -151,6 +151,21 @@ def test_use_profile_existing_and_autocreate() -> None:
     assert p2["id"] == "p2"
     assert ("launch", "p2") in client.calls
     assert client.last_launch_background is True
+    assert ("create_profile", {
+        "name": "shop-eu",
+        "chromium_kernel_version": "158.0.8127.88",
+        "proxy_text": "socks5://127.0.0.1:1080",
+    }) in client.calls
+
+    p3 = sess.create_profile("pool-jp", os_family="macos", proxy="px_abc123", tags=["shop"], remark="cli")
+    assert p3["id"] == "p3"
+    assert ("create_profile", {
+        "name": "pool-jp",
+        "os_family": "macos",
+        "proxy_id": "px_abc123",
+        "tags": ["shop"],
+        "remark": "cli",
+    }) in client.calls
 
     with pytest.raises(BrowserCLIError) as exc_info:
         sess.use_profile("nonexistent", create=False)

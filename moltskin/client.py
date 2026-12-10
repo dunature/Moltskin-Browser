@@ -239,6 +239,9 @@ class MoltskinClient:
         legacy_os = extra.pop("os", None)
         if os_family == "auto" and legacy_os in ("windows", "macos", "linux"):
             os_family = legacy_os
+        legacy_proxy = extra.pop("proxy_url", None)
+        if not proxy_text and isinstance(legacy_proxy, str) and legacy_proxy.strip():
+            proxy_text = legacy_proxy.strip()
         body: dict[str, Any] = {
             "name": name,
             "engine": "chromium",

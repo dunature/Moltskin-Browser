@@ -58,9 +58,12 @@ class BrowserCLIError(RuntimeError):
 
 API_SCHEMA: dict[str, dict[str, str]] = {
     "profiles": {
-        "list_profiles()": "List isolated Moltskin profiles (id, name, running, proxy, kernel_version).",
+        "list_profiles()": "List isolated Moltskin panel profiles (id, name, running, proxy_id, kernel_version).",
+        "create_profile(name, os_family='auto', kernel='', proxy='', proxy_id=None, group_id=None, tags=None, remark='', startup_urls=None, launch=True)": (
+            "Explicitly create a new fingerprint profile in the control panel (and optionally launch & select it)."
+        ),
         "use_profile(name_or_id, create=True, kernel='', proxy='', os_family='auto')": (
-            "Select (or create) and launch an isolated profile. Never touches built-in Agent state."
+            "Select an existing panel profile (or auto-create if create=True) and launch it. Never touches built-in Agent state."
         ),
         "stop_profile(profile_id=None)": "Stop the active or specified profile.",
     },
@@ -427,6 +430,65 @@ class MoltskinBrowserSession:
             )
         return result
 
+    def create_profile(
+        self,
+        name: str,
+        *,
+        os_family: str = "auto",
+        kernel: str = "",
+        proxy: str = "",
+        proxy_id: str | None = None,
+        group_id: str | None = None,
+        tags: list[str] | None = None,
+        remark: str = "",
+        startup_urls: list[str] | None = None,
+        launch: bool = True,
+        background: bool = True,
+    ) -> dict[str, Any]:
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise BrowserCLIError("INVALID_PROFILE", "Profile name must not be empty.", transient=False)
+        create_kwargs: dict[str, Any] = {"name": clean_name}
+        if os_family and os_family != "auto":
+            create_kwargs["os_family"] = os_family
+        if kernel:
+            create_kwargs["chromium_kernel_version"] = kernel
+        clean_proxy = (proxy or "").strip()
+        if proxy_id:
+            create_kwargs["proxy_id"] = proxy_id
+        elif clean_proxy:
+            if clean_proxy.startswith("px_"):
+                create_kwargs["proxy_id"] = clean_proxy
+            else:
+                create_kwargs["proxy_text"] = clean_proxy
+        if group_id:
+            create_kwargs["group_id"] = group_id
+        if tags:
+            create_kwargs["tags"] = list(tags)
+        if remark:
+            create_kwargs["remark"] = remark
+        if startup_urls:
+            create_kwargs["startup_urls"] = list(startup_urls)
+        created = self.client.create_profile(**create_kwargs)
+        pid = str(created["id"])
+        running = False
+        if launch:
+            try:
+                self.client.launch(pid, background=background)
+            except BrowserCLIError as exc:
+                if exc.code != "PROFILE_LOCKED":
+                    raise
+            running = True
+            self.active_profile_id = pid
+            self.active_target_id = ""
+            self._refs.clear()
+        return {
+            "id": pid,
+            "name": created.get("name", clean_name),
+            "running": running,
+            "proxy_id": created.get("proxy_id") or "",
+        }
+
     def use_profile(
         self,
         name_or_id: str,
@@ -466,8 +528,12 @@ class MoltskinBrowserSession:
                 create_kwargs["os_family"] = os_family
             if kernel:
                 create_kwargs["chromium_kernel_version"] = kernel
-            if proxy:
-                create_kwargs["proxy_url"] = proxy
+            clean_proxy = (proxy or "").strip()
+            if clean_proxy:
+                if clean_proxy.startswith("px_"):
+                    create_kwargs["proxy_id"] = clean_proxy
+                else:
+                    create_kwargs["proxy_text"] = clean_proxy
             matched = self.client.create_profile(**create_kwargs)
 
         pid = str(matched["id"])
@@ -1197,6 +1263,7 @@ class MoltskinBrowserSession:
             "session": self,
             "client": self.client,
             "list_profiles": self.list_profiles,
+            "create_profile": self.create_profile,
             "use_profile": self.use_profile,
             "stop_profile": self.stop_profile,
             "list_tabs": self.list_tabs,
@@ -1521,6 +1588,27 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_profiles(args: argparse.Namespace) -> int:
+    with MoltskinClient(base_url=args.base_url, token=args.token) as client:
+        profiles = client.list_profiles()
+        items = [
+            {
+                "id": p.get("id", ""),
+                "name": p.get("name", ""),
+                "running": bool(p.get("running") or p.get("status") == "running"),
+                "proxy_id": p.get("proxy_id") or "",
+                "kernel_version": (p.get("fingerprint") or {}).get("chromium_kernel_version", "")
+                if isinstance(p.get("fingerprint"), dict)
+                else p.get("chromium_kernel_version", ""),
+            }
+            for p in profiles
+        ]
+        if getattr(args, "running", False):
+            items = [item for item in items if item["running"]]
+        print(json.dumps(items, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     if args.code is not None:
         code = args.code
@@ -1539,7 +1627,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     with MoltskinClient(base_url=args.base_url, token=args.token, agent_source=agent_src) as client:
         session = MoltskinBrowserSession(client, pace=not args.fast, persist_refs=True)
         if args.profile:
-            session.use_profile(args.profile, kernel=args.kernel or "", proxy=args.proxy or "")
+            session.use_profile(
+                args.profile,
+                create=not getattr(args, "no_create", False),
+                kernel=args.kernel or "",
+                proxy=args.proxy or "",
+                os_family=getattr(args, "os_family", "auto") or "auto",
+            )
         run_script(code, session)
     return 0
 
@@ -1604,14 +1698,20 @@ def main(argv: list[str] | None = None) -> int:
     p_status = sub.add_parser("status", help="Check Moltskin daemon, kernels and running profiles")
     p_status.set_defaults(func=_cmd_status)
 
+    p_profiles = sub.add_parser("profiles", help="List existing fingerprint profiles in the control panel")
+    p_profiles.add_argument("--running", action="store_true", help="Only show currently running profiles")
+    p_profiles.set_defaults(func=_cmd_profiles)
+
     p_help = sub.add_parser("help", help="Print the compact batch helper API reference")
     p_help.add_argument("topic", nargs="?", default="", help="Optional topic (profiles|tabs|inspect|interact|util)")
     p_help.set_defaults(func=lambda a: (print(format_api_help(a.topic)), 0)[1])
 
     p_run = sub.add_parser("run", help="Execute a batch browser script from stdin, -c, or -f")
     p_run.add_argument("--profile", "-p", default="", help="Profile name or ID to select/launch before running")
+    p_run.add_argument("--no-create", action="store_true", help="Fail if --profile does not already exist in the control panel")
+    p_run.add_argument("--os", dest="os_family", default="auto", choices=("auto", "macos", "windows", "linux"), help="OS fingerprint preset when auto-creating a profile")
     p_run.add_argument("--kernel", default="", help="Chromium kernel version when auto-creating a profile (e.g. 159.0.8154.59)")
-    p_run.add_argument("--proxy", default="", help="Proxy URL when auto-creating a profile")
+    p_run.add_argument("--proxy", default="", help="Proxy URI or pool ID (px_...) when auto-creating a profile")
     p_run.add_argument("--fast", action="store_true", help="Disable randomized inter-action human pacing (local QA only)")
     p_run.add_argument("-c", "--code", default=None, help="Inline Python snippet")
     p_run.add_argument("-f", "--file", default="", help="Path to Python script file")

@@ -43,6 +43,7 @@ moltskin-browser site hn top --limit 10 --format table
 
 ```bash
 moltskin-browser status
+moltskin-browser profiles          # List existing fingerprint profiles in the control panel
 ```
 
 ## Recommended Batch Workflow (1 Heredoc = Multiple Steps)
