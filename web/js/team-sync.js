@@ -1,7 +1,35 @@
 /* ---------------- 团队协作（E2EE 云盘同步 + 占用锁 + .mskin 迁移包） ---------------- */
 (() => {
   let currentProvider = "s3";
-  window.__teamSyncStatus = { enabled: false, locks: {}, profiles: {} };
+  let pollTimer = null;
+  window.__teamSyncStatus = { enabled: false, locks: {}, profiles: {}, conflicts: [] };
+
+  const S3_PRESETS = {
+    r2: {
+      endpointHint: "https://<account_id>.r2.cloudflarestorage.com",
+      region: "auto",
+      pathStyle: true,
+      label: "Cloudflare R2（推荐：个人免费额度充裕）",
+    },
+    aliyun: {
+      endpointHint: "https://oss-cn-hangzhou.aliyuncs.com",
+      region: "oss-cn-hangzhou",
+      pathStyle: false,
+      label: "阿里云 OSS（使用虚拟主机风格）",
+    },
+    tencent: {
+      endpointHint: "https://cos.ap-guangzhou.myqcloud.com",
+      region: "ap-guangzhou",
+      pathStyle: false,
+      label: "腾讯云 COS",
+    },
+    minio: {
+      endpointHint: "http://192.168.1.10:9000",
+      region: "us-east-1",
+      pathStyle: true,
+      label: "自建 MinIO（内网高速）",
+    },
+  };
 
   function _authHeaders(extra = {}) {
     const tok = window.__MOLTSKIN_API_TOKEN__ || (typeof TOKEN === "string" ? TOKEN : "");
@@ -91,35 +119,88 @@
     _renderStatusPill(cfg);
   }
 
-  function _renderLocks(status) {
+  function _renderStatusDetails(status) {
+    const enabled = Boolean(status?.enabled);
+    if ($("winTeamSyncBtn")) $("winTeamSyncBtn").hidden = !enabled;
+
+    // Meta summary pills
+    const metaEl = $("tsMetaSummary");
+    const locks = Object.values(status?.locks || {}).filter((l) => l && l.active);
+    const conflicts = Array.isArray(status?.conflicts) ? status.conflicts : [];
+    if (metaEl) {
+      metaEl.hidden = !enabled;
+      if (enabled) {
+        const pills = [
+          `<span class="ti-pill">本机：${esc(status.member_name || "")} (${esc(status.current_os || "")})</span>`,
+          `<span class="ti-pill ok">已同步窗口 ${status.synced_count || 0}</span>`,
+          `<span class="ti-pill ${locks.length ? "warn" : ""}">云端活跃锁 ${locks.length}</span>`,
+        ];
+        if (conflicts.length) pills.push(`<span class="ti-pill err">冲突/异常 ${conflicts.length}</span>`);
+        if (status.remote_error) pills.push(`<span class="ti-pill err">连接异常：${esc(status.remote_error)}</span>`);
+        metaEl.innerHTML = pills.join("");
+      }
+    }
+
+    // Conflicts list
+    const cBox = $("tsConflictsBox");
+    const cList = $("tsConflictsList");
+    const nameMap = new Map((state?.profiles || []).map((p) => [p.id, p.name]));
+    if (cBox && cList) {
+      cBox.hidden = !enabled || conflicts.length === 0;
+      cList.innerHTML = cBox.hidden ? "" : conflicts.map((c) => {
+        const pname = nameMap.get(c.profile_id) || c.profile_id;
+        return `<div class="ts-lock-item">
+          <div>
+            <strong>${esc(pname)}</strong>
+            <div class="muted" style="font-size:11.5px;margin-top:2px;color:#b91c1c">${esc(c.message)}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex:none">
+            <button class="btn small" type="button" data-ts-resolve-pull="${esc(c.profile_id)}">以云端为准</button>
+            <button class="btn small danger" type="button" data-ts-resolve-push="${esc(c.profile_id)}">以本机覆盖</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    // Active locks list
     const box = $("tsLocksBox");
     const listEl = $("tsLocksList");
-    if (!box || !listEl) return;
-    const locks = Object.values(status?.locks || {}).filter((l) => l && l.active);
-    box.hidden = !status?.enabled || locks.length === 0;
-    if (box.hidden) {
-      listEl.innerHTML = "";
-      return;
+    if (box && listEl) {
+      box.hidden = !enabled || locks.length === 0;
+      listEl.innerHTML = box.hidden ? "" : locks.map((lk) => {
+        const pname = nameMap.get(lk.profile_id) || lk.profile_id;
+        const who = lk.held_by_me ? `${lk.holder}（本机）` : lk.holder;
+        return `<div class="ts-lock-item">
+          <div>
+            <strong>${esc(pname)}</strong>
+            <span class="muted" style="margin-left:8px">占用人：${esc(who)} · ${esc(lk.host_os || "")} · ${lk.age_sec || 0} 秒前活跃</span>
+          </div>
+          <button class="btn small danger" type="button" data-ts-unlock="${esc(lk.profile_id)}">强制释放锁</button>
+        </div>`;
+      }).join("");
     }
-    const nameMap = new Map((state?.profiles || []).map((p) => [p.id, p.name]));
-    listEl.innerHTML = locks.map((lk) => {
-      const pname = nameMap.get(lk.profile_id) || lk.profile_id;
-      const who = lk.held_by_me ? `${lk.holder}（本机）` : lk.holder;
-      return `<div class="ts-lock-item">
-        <div>
-          <strong>${esc(pname)}</strong>
-          <span class="muted" style="margin-left:8px">占用人：${esc(who)} · ${esc(lk.host_os || "")} · ${lk.age_sec || 0} 秒前活跃</span>
-        </div>
-        <button class="btn small danger" type="button" data-ts-unlock="${esc(lk.profile_id)}">强制释放锁</button>
-      </div>`;
-    }).join("");
+
+    _ensureLockPoller(enabled);
+  }
+
+  function _ensureLockPoller(enabled) {
+    if (enabled && !pollTimer) {
+      pollTimer = setInterval(() => {
+        if (!document.hidden && window.__teamSyncStatus?.enabled) {
+          refreshTeamSyncStatus(true);
+        }
+      }, 30000);
+    } else if (!enabled && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
   }
 
   async function refreshTeamSyncStatus(silent = true) {
     try {
       const st = await api("/sync/status");
-      window.__teamSyncStatus = st || { enabled: false, locks: {}, profiles: {} };
-      _renderLocks(window.__teamSyncStatus);
+      window.__teamSyncStatus = st || { enabled: false, locks: {}, profiles: {}, conflicts: [] };
+      _renderStatusDetails(window.__teamSyncStatus);
       if (state?.page === "windows" && typeof renderList === "function") {
         renderList();
       }
@@ -143,22 +224,35 @@
   window.teamSyncRowBadge = function teamSyncRowBadge(p) {
     const st = window.__teamSyncStatus;
     if (!st?.enabled || !p?.id) return "";
+    const parts = [];
     const lk = st.locks?.[p.id];
     if (lk && lk.active && !lk.held_by_me) {
-      return `<span class="ts-lock-pill" title="正由团队成员 ${esc(lk.holder)} 使用中（${lk.age_sec || 0} 秒前活跃）">🔒 ${esc(lk.holder)} 使用中</span>`;
+      parts.push(`<span class="ts-lock-pill" title="正由团队成员 ${esc(lk.holder)} 使用中（${lk.age_sec || 0} 秒前活跃）">🔒 ${esc(lk.holder)} 使用中</span>`);
     }
-    return "";
+    const pState = st.profiles?.[p.id];
+    if (pState?.last_error) {
+      parts.push(`<span class="ts-conflict-pill" title="${esc(pState.last_error)}">⚠ 同步冲突</span>`);
+    }
+    return parts.join("");
   };
 
   window.teamSyncNow = async function teamSyncNow() {
-    const btn = $("tsSyncNowBtn");
-    if (btn) btn.disabled = true;
-    if ($("tsActionMsg")) $("tsActionMsg").textContent = "正在执行团队双向同步…";
+    const btns = [$("tsSyncNowBtn"), $("winTeamSyncBtn")].filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; });
+    if ($("tsActionMsg")) $("tsActionMsg").textContent = "正在执行团队三路双向同步…";
     try {
       const res = await api("/sync/now", { method: "POST", body: JSON.stringify({ allow_cross_os: true }) });
-      const msg = `同步完成：拉取 ${res.pulled || 0} 个，推送 ${res.pushed || 0} 个${res.skipped_locked ? `，跳过占用中 ${res.skipped_locked} 个` : ""}${res.errors?.length ? `，异常 ${res.errors.length} 个` : ""}`;
+      const parts = [
+        `拉取 ${res.pulled || 0}`,
+        `推送 ${res.pushed || 0}`,
+      ];
+      if (res.unchanged) parts.push(`无变化 ${res.unchanged}`);
+      if (res.conflicts?.length) parts.push(`冲突 ${res.conflicts.length}`);
+      if (res.skipped_locked) parts.push(`占用跳过 ${res.skipped_locked}`);
+      if (res.errors?.length) parts.push(`异常 ${res.errors.length}`);
+      const msg = `同步完成：${parts.join("，")}`;
       if ($("tsActionMsg")) $("tsActionMsg").textContent = msg;
-      toast(msg, Boolean(res.errors?.length));
+      toast(msg, Boolean(res.conflicts?.length || res.errors?.length));
       await Promise.all([
         refreshTeamSyncStatus(true),
         typeof refresh === "function" ? refresh({ silent: true }) : Promise.resolve(),
@@ -167,20 +261,20 @@
       if ($("tsActionMsg")) $("tsActionMsg").textContent = `同步失败：${err.message}`;
       toast(err.message, true);
     } finally {
-      if (btn) btn.disabled = false;
+      btns.forEach((b) => { b.disabled = false; });
     }
   };
 
-  window.teamSyncPushProfile = async function teamSyncPushProfile(profileId) {
+  window.teamSyncPushProfile = async function teamSyncPushProfile(profileId, force = false) {
     try {
       const res = await api(`/sync/profiles/${encodeURIComponent(profileId)}/push`, {
         method: "POST",
-        body: JSON.stringify({ force: false }),
+        body: JSON.stringify({ force: Boolean(force) }),
       });
       toast(`已加密推送「${res.name}」（v${res.revision}）`);
       await refreshTeamSyncStatus(true);
     } catch (err) {
-      if (err.code === "SYNC_CONFLICT") {
+      if (err.code === "SYNC_CONFLICT" && !force) {
         const ok = await askConfirm({
           title: "云端版本较新",
           text: `${esc(err.message)}<br>是否强制用本机状态覆盖云端？`,
@@ -188,53 +282,57 @@
           danger: true,
         });
         if (!ok) return;
-        try {
-          const res = await api(`/sync/profiles/${encodeURIComponent(profileId)}/push`, {
-            method: "POST",
-            body: JSON.stringify({ force: true }),
-          });
-          toast(`已强制覆盖推送「${res.name}」（v${res.revision}）`);
-          await refreshTeamSyncStatus(true);
-        } catch (err2) { toast(err2.message, true); }
-        return;
+        return window.teamSyncPushProfile(profileId, true);
       }
       toast(err.message, true);
     }
   };
 
-  window.teamSyncPullProfile = async function teamSyncPullProfile(profileId) {
+  window.teamSyncPullProfile = async function teamSyncPullProfile(profileId, allowCrossOs = false) {
     try {
       const res = await api(`/sync/profiles/${encodeURIComponent(profileId)}/pull`, {
         method: "POST",
-        body: JSON.stringify({ allow_cross_os: false }),
+        body: JSON.stringify({ allow_cross_os: Boolean(allowCrossOs) }),
       });
       toast(`已拉取「${res.name}」（v${res.revision}，还原 ${res.cookies_applied || 0} 条 Cookie）`);
       await Promise.all([refreshTeamSyncStatus(true), typeof refresh === "function" ? refresh({ silent: true }) : Promise.resolve()]);
     } catch (err) {
-      if (err.code === "CROSS_OS_MISMATCH") {
+      if (err.code === "CROSS_OS_MISMATCH" && !allowCrossOs) {
         const ok = await askConfirm({
           title: "跨系统指纹风险提示",
           text: `${esc(err.message)}`,
           okText: "仍要拉取",
         });
         if (!ok) return;
-        try {
-          const res = await api(`/sync/profiles/${encodeURIComponent(profileId)}/pull`, {
-            method: "POST",
-            body: JSON.stringify({ allow_cross_os: true }),
-          });
-          toast(`已拉取「${res.name}」（v${res.revision}）`);
-          await Promise.all([refreshTeamSyncStatus(true), typeof refresh === "function" ? refresh({ silent: true }) : Promise.resolve()]);
-        } catch (err2) { toast(err2.message, true); }
-        return;
+        return window.teamSyncPullProfile(profileId, true);
       }
       toast(err.message, true);
     }
   };
 
-  // Wire provider segmented tabs
+  // Wire provider segmented tabs & S3 quick presets
   document.querySelectorAll("#tsProviderSeg [data-ts-provider]").forEach((btn) => {
     btn.addEventListener("click", () => _setProviderUI(btn.dataset.tsProvider));
+  });
+  document.querySelectorAll("#teamSyncPanelCard [data-ts-s3-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = S3_PRESETS[btn.dataset.tsS3Preset];
+      if (!p) return;
+      _setProviderUI("s3");
+      if ($("tsS3Endpoint")) $("tsS3Endpoint").placeholder = p.endpointHint;
+      if ($("tsS3Region")) $("tsS3Region").value = p.region;
+      if ($("tsS3PathStyle")) $("tsS3PathStyle").checked = p.pathStyle;
+      if ($("tsActionMsg")) $("tsActionMsg").textContent = `已套用 ${p.label} 参数模板，填入 Endpoint、Bucket 与 Key 即可测试连通。`;
+    });
+  });
+
+  // Password eye toggles
+  document.querySelectorAll("#teamSyncPanelCard [data-ts-eye]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const inp = $(btn.dataset.tsEye);
+      if (!inp) return;
+      inp.type = inp.type === "password" ? "text" : "password";
+    });
   });
 
   if ($("tsSaveBtn")) {
@@ -282,7 +380,25 @@
   }
 
   if ($("tsSyncNowBtn")) $("tsSyncNowBtn").onclick = () => window.teamSyncNow();
+  if ($("winTeamSyncBtn")) $("winTeamSyncBtn").onclick = () => window.teamSyncNow();
   if ($("tsRefreshLocksBtn")) $("tsRefreshLocksBtn").onclick = () => refreshTeamSyncStatus(false);
+
+  if ($("tsConflictsList")) {
+    $("tsConflictsList").addEventListener("click", async (e) => {
+      const pullBtn = e.target.closest("[data-ts-resolve-pull]");
+      if (pullBtn) return window.teamSyncPullProfile(pullBtn.dataset.tsResolvePull, false);
+      const pushBtn = e.target.closest("[data-ts-resolve-push]");
+      if (pushBtn) {
+        const ok = await askConfirm({
+          title: "确认以本机覆盖云端",
+          text: "将使用当前设备的本地指纹与 Cookie 覆盖云端最新版本，确定继续吗？",
+          okText: "覆盖云端",
+          danger: true,
+        });
+        if (ok) return window.teamSyncPushProfile(pushBtn.dataset.tsResolvePush, true);
+      }
+    });
+  }
 
   if ($("tsLocksList")) {
     $("tsLocksList").addEventListener("click", async (e) => {
@@ -307,21 +423,38 @@
     });
   }
 
-  // Team invite export / import
+  // Team invite export / import (with inline fallback box)
   if ($("tsExportInviteBtn")) {
     $("tsExportInviteBtn").onclick = async () => {
       try {
         const res = await api("/sync/invite/export", { method: "POST" });
         const code = res.invite_code || "";
-        if (navigator.clipboard && code) {
-          await navigator.clipboard.writeText(code);
-          toast("已复制团队加密邀请码，发给同事并告知口令即可接入");
-        } else {
-          toast("已生成团队邀请码");
+        if ($("tsInviteOutInput")) $("tsInviteOutInput").value = code;
+        if ($("tsInviteOutBox")) $("tsInviteOutBox").hidden = !code;
+        try {
+          if (navigator.clipboard && code) await navigator.clipboard.writeText(code);
+          toast("已生成并复制团队加密邀请码，发给同事并告知口令即可接入");
+        } catch {
+          toast("已生成团队邀请码，请从下方输入框复制");
         }
-        if ($("tsActionMsg")) $("tsActionMsg").textContent = "已复制加密团队邀请码到剪贴板（不含明文口令，同事粘贴并输入团队口令即可 10 秒接入）。";
+        if ($("tsActionMsg")) $("tsActionMsg").textContent = "已生成团队加密邀请码（不含明文口令）。";
       } catch (err) {
         toast(err.message, true);
+      }
+    };
+  }
+  if ($("tsInviteOutClose")) $("tsInviteOutClose").onclick = () => { if ($("tsInviteOutBox")) $("tsInviteOutBox").hidden = true; };
+  if ($("tsInviteOutCopy")) {
+    $("tsInviteOutCopy").onclick = async () => {
+      const val = $("tsInviteOutInput")?.value || "";
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        toast("已复制邀请码");
+      } catch {
+        $("tsInviteOutInput").select();
+        document.execCommand("copy");
+        toast("已复制邀请码");
       }
     };
   }
@@ -506,6 +639,5 @@
     };
   }
 
-  // Initial lightweight status load on app boot (only polls remote locks when enabled)
-  setTimeout(() => { refreshTeamSyncStatus(true); }, 1200);
+  setTimeout(() => { refreshTeamSyncStatus(true); }, 1000);
 })();

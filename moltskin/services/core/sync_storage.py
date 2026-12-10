@@ -1,4 +1,12 @@
-"""Zero-dependency team sync storage backends: S3-compatible (SigV4), WebDAV, and Shared Folder."""
+"""Zero-dependency team sync storage backends: S3-compatible (SigV4), WebDAV, and Shared Folder.
+
+Features:
+- Persistent HTTP connection pooling (reuses TCP/TLS sessions across batch sync operations)
+- Bounded automatic retries with exponential backoff on transient network / 429 / 5xx errors
+- Structured S3 XML error parsing (AccessDenied, NoSuchBucket, SignatureDoesNotMatch, etc.)
+- XXE / DOCTYPE rejection on all remote XML responses
+- Symlink-escape & path-traversal guards on local shared folders
+"""
 
 from __future__ import annotations
 
@@ -7,6 +15,8 @@ import hashlib
 import hmac
 import os
 import posixpath
+import threading
+import time
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -15,6 +25,17 @@ from urllib.parse import quote, unquote, urlparse
 from xml.etree import ElementTree as ET
 
 import httpx
+
+_TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+_MAX_RETRIES = 3
+_S3_ERROR_HINTS = {
+    "AccessDenied": "存储桶访问被拒绝，请检查 Access Key 读写权限",
+    "InvalidAccessKeyId": "Access Key ID 无效或不存在",
+    "SignatureDoesNotMatch": "签名校验失败，请检查 Secret Access Key、Region 或 Path-Style 设置",
+    "NoSuchBucket": "指定的存储桶（Bucket）不存在，请先在云端创建",
+    "PermanentRedirect": "存储桶区域或 Endpoint 不匹配，请核对 Endpoint 与 Region",
+    "AuthorizationHeaderMalformed": "Region 参数与存储桶所在区域不匹配",
+}
 
 
 class SyncStorageError(RuntimeError):
@@ -47,8 +68,66 @@ def _validate_http_url(url: str, label: str) -> str:
     return clean
 
 
+def _safe_xml_parse(raw: bytes, context_label: str) -> ET.Element:
+    head = raw[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise SyncStorageError(f"{context_label} 包含不安全的 XML 实体声明，已拒绝解析")
+    try:
+        return ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise SyncStorageError(f"{context_label} 响应 XML 无效：{exc}") from exc
+
+
+def _parse_s3_error(resp: httpx.Response, action: str) -> str:
+    code = ""
+    msg = ""
+    if resp.content and b"<" in resp.content[:256]:
+        try:
+            root = _safe_xml_parse(resp.content, "S3 错误响应")
+            for el in root.iter():
+                if el.tag.endswith("}Code") or el.tag == "Code":
+                    code = (el.text or "").strip()
+                elif el.tag.endswith("}Message") or el.tag == "Message":
+                    msg = (el.text or "").strip()
+        except SyncStorageError:
+            pass
+    hint = _S3_ERROR_HINTS.get(code)
+    if hint:
+        return f"S3 {action}失败：{hint}（{code}，HTTP {resp.status_code}）"
+    if code or msg:
+        detail = f"{code}: {msg}" if (code and msg) else (code or msg)
+        return f"S3 {action}失败（HTTP {resp.status_code}）：{detail[:160]}"
+    return f"S3 {action}失败（HTTP {resp.status_code}）"
+
+
+def _request_with_retry(fn, label: str) -> httpx.Response:
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_RETRIES):
+        try:
+            resp = fn()
+            if resp.status_code in _TRANSIENT_HTTP_STATUS and attempt + 1 < _MAX_RETRIES:
+                time.sleep(0.25 * (2**attempt))
+                continue
+            return resp
+        except httpx.HTTPError as exc:
+            last_exc = exc
+            if attempt + 1 < _MAX_RETRIES:
+                time.sleep(0.25 * (2**attempt))
+                continue
+    raise SyncStorageError(f"{label}网络请求失败：{last_exc}") from last_exc
+
+
 class SyncStorageBackend(ABC):
     """Minimal object-store abstraction shared by Local Folder, WebDAV, and S3 SigV4."""
+
+    def close(self) -> None:
+        return None
+
+    def __enter__(self) -> SyncStorageBackend:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
 
     @abstractmethod
     def get_bytes(self, key: str) -> bytes | None:
@@ -74,7 +153,7 @@ class SyncStorageBackend(ABC):
             self.put_bytes(probe_key, payload, content_type="text/plain")
             got = self.get_bytes(probe_key)
             if got != payload:
-                raise SyncStorageError("读写校验不一致，请检查存储权限或代理设置")
+                raise SyncStorageError("读写校验不一致，请检查存储权限或网络代理")
         finally:
             try:
                 self.delete(probe_key)
@@ -103,7 +182,14 @@ class LocalFolderStorage(SyncStorageBackend):
 
     def _resolve_path(self, key: str) -> Path:
         rel = _clean_rel_key(key)
-        target = (self.root / rel).resolve()
+        raw_target = self.root / rel
+        # Guard against symlinks inside the sync directory redirecting outside self.root
+        cur = self.root
+        for part in Path(rel).parts:
+            cur = cur / part
+            if cur.is_symlink():
+                raise SyncStorageError("同步目录内存在符号链接，已拒绝访问以防路径穿越")
+        target = raw_target.resolve()
         try:
             target.relative_to(self.root)
         except ValueError as exc:
@@ -142,11 +228,16 @@ class LocalFolderStorage(SyncStorageBackend):
         start = (self.root / clean).resolve() if clean else self.root
         if not start.exists():
             return []
+        try:
+            start.relative_to(self.root)
+        except ValueError:
+            return []
         keys: list[str] = []
         for entry in start.rglob("*"):
-            if entry.is_file() and not entry.name.startswith("."):
-                rel = entry.relative_to(self.root).as_posix()
-                keys.append(rel)
+            if entry.is_symlink() or not entry.is_file() or entry.name.startswith("."):
+                continue
+            rel = entry.relative_to(self.root).as_posix()
+            keys.append(rel)
         return sorted(keys)
 
 
@@ -169,6 +260,20 @@ class WebDAVStorage(SyncStorageBackend):
         self.prefix = _clean_prefix(prefix)
         self.auth = (username, password) if (username or password) else None
         self.timeout = timeout
+        self._client = httpx.Client(
+            auth=self.auth,
+            timeout=timeout,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=6),
+        )
+        self._known_dirs: set[str] = set()
+        self._dir_lock = threading.Lock()
+
+    def close(self) -> None:
+        try:
+            self._client.close()
+        except Exception:  # noqa: BLE001
+            pass
 
     def _full_url(self, rel_key: str, *, trailing_slash: bool = False) -> str:
         rel = _clean_rel_key(rel_key) if rel_key else ""
@@ -179,26 +284,27 @@ class WebDAVStorage(SyncStorageBackend):
             url += "/"
         return url
 
-    def _ensure_dirs(self, client: httpx.Client, rel_key: str) -> None:
+    def _ensure_dirs(self, rel_key: str) -> None:
         joined = "/".join(p for p in (self.prefix, _clean_rel_key(rel_key)) if p)
         parts = joined.split("/")[:-1]
         cur: list[str] = []
         for seg in parts:
             cur.append(quote(seg, safe=""))
-            dir_url = f"{self.base_url}/{'/'.join(cur)}/"
-            resp = client.request("MKCOL", dir_url)
-            # 201 Created, 405 Already Exists, 301/409 parent/exists are normal for MKCOL
-            if resp.status_code not in (200, 201, 204, 301, 302, 405):
-                if resp.status_code in (401, 403):
-                    raise SyncStorageError(f"WebDAV 认证或权限失败（HTTP {resp.status_code}）")
+            dir_key = "/".join(cur)
+            with self._dir_lock:
+                if dir_key in self._known_dirs:
+                    continue
+            dir_url = f"{self.base_url}/{dir_key}/"
+            resp = _request_with_retry(lambda u=dir_url: self._client.request("MKCOL", u), "WebDAV 创建目录")
+            if resp.status_code in (200, 201, 204, 301, 302, 405):
+                with self._dir_lock:
+                    self._known_dirs.add(dir_key)
+            elif resp.status_code in (401, 403):
+                raise SyncStorageError(f"WebDAV 认证或权限失败（HTTP {resp.status_code}）")
 
     def get_bytes(self, key: str) -> bytes | None:
         url = self._full_url(key)
-        try:
-            with httpx.Client(auth=self.auth, timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(url)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"WebDAV 读取失败：{exc}") from exc
+        resp = _request_with_retry(lambda: self._client.get(url), "WebDAV 读取")
         if resp.status_code == 404:
             return None
         if resp.status_code >= 400:
@@ -207,32 +313,31 @@ class WebDAVStorage(SyncStorageBackend):
 
     def put_bytes(self, key: str, data: bytes, *, content_type: str = "application/octet-stream") -> None:
         url = self._full_url(key)
-        try:
-            with httpx.Client(auth=self.auth, timeout=self.timeout, follow_redirects=True) as client:
-                self._ensure_dirs(client, key)
-                resp = client.put(url, content=data, headers={"Content-Type": content_type})
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"WebDAV 写入失败：{exc}") from exc
+        self._ensure_dirs(key)
+        resp = _request_with_retry(
+            lambda: self._client.put(url, content=data, headers={"Content-Type": content_type}),
+            "WebDAV 写入",
+        )
         if resp.status_code >= 400:
             raise SyncStorageError(f"WebDAV 写入错误（HTTP {resp.status_code}）")
 
     def delete(self, key: str) -> None:
         url = self._full_url(key)
-        try:
-            with httpx.Client(auth=self.auth, timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.delete(url)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"WebDAV 删除失败：{exc}") from exc
+        resp = _request_with_retry(lambda: self._client.delete(url), "WebDAV 删除")
         if resp.status_code not in (200, 202, 204, 404):
             raise SyncStorageError(f"WebDAV 删除错误（HTTP {resp.status_code}）")
 
-    def _propfind(self, client: httpx.Client, rel_dir: str, depth: str = "1") -> list[tuple[str, bool]]:
+    def _propfind(self, rel_dir: str, depth: str = "1") -> list[tuple[str, bool]]:
         url = self._full_url(rel_dir, trailing_slash=True)
-        resp = client.request(
-            "PROPFIND",
-            url,
-            headers={"Depth": depth, "Content-Type": "application/xml; charset=utf-8"},
-            content=b'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>',
+        body = b'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>'
+        resp = _request_with_retry(
+            lambda: self._client.request(
+                "PROPFIND",
+                url,
+                headers={"Depth": depth, "Content-Type": "application/xml; charset=utf-8"},
+                content=body,
+            ),
+            "WebDAV 列目录",
         )
         if resp.status_code == 404:
             return []
@@ -242,11 +347,7 @@ class WebDAVStorage(SyncStorageBackend):
         base_path = urlparse(self.base_url).path.rstrip("/")
         full_prefix = "/".join(p for p in (base_path, self.prefix) if p).strip("/")
         req_path = urlparse(url).path.rstrip("/")
-
-        try:
-            root = ET.fromstring(resp.content)
-        except ET.ParseError as exc:
-            raise SyncStorageError(f"WebDAV PROPFIND 响应 XML 无效：{exc}") from exc
+        root = _safe_xml_parse(resp.content, "WebDAV PROPFIND")
 
         entries: list[tuple[str, bool]] = []
         for node in root.iter():
@@ -278,27 +379,22 @@ class WebDAVStorage(SyncStorageBackend):
         found: list[str] = []
         visited: set[str] = set()
         queue: list[str] = [clean]
-        try:
-            with httpx.Client(auth=self.auth, timeout=self.timeout, follow_redirects=True) as client:
-                while queue:
-                    cur = queue.pop(0)
-                    if cur in visited:
-                        continue
-                    visited.add(cur)
-                    for rel, is_dir in self._propfind(client, cur, depth="1"):
-                        if is_dir:
-                            if rel not in visited and len(visited) < 256:
-                                queue.append(rel)
-                        elif not posixpath.basename(rel).startswith("."):
-                            found.append(rel)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"WebDAV 列目录失败：{exc}") from exc
+        while queue:
+            cur = queue.pop(0)
+            if cur in visited:
+                continue
+            visited.add(cur)
+            for rel, is_dir in self._propfind(cur, depth="1"):
+                if is_dir:
+                    if rel not in visited and len(visited) < 256:
+                        queue.append(rel)
+                elif not posixpath.basename(rel).startswith("."):
+                    found.append(rel)
         return sorted(set(found))
 
 
 # ---------------------------------------------------------------------------
 # 3. S3-Compatible Object Storage (Cloudflare R2, Aliyun OSS, COS, MinIO, AWS S3)
-#    Pure stdlib AWS Signature Version 4 + httpx (zero boto3 dependency)
 # ---------------------------------------------------------------------------
 
 
@@ -338,6 +434,17 @@ class S3SigV4Storage(SyncStorageBackend):
             raise SyncStorageError("请填写存储桶名称（Bucket）")
         if not self.access_key or not self.secret_key:
             raise SyncStorageError("请填写 Access Key ID 与 Secret Access Key")
+        self._client = httpx.Client(
+            timeout=timeout,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=6),
+        )
+
+    def close(self) -> None:
+        try:
+            self._client.close()
+        except Exception:  # noqa: BLE001
+            pass
 
     def _object_key(self, rel_key: str) -> str:
         rel = _clean_rel_key(rel_key)
@@ -423,41 +530,39 @@ class S3SigV4Storage(SyncStorageBackend):
     def get_bytes(self, key: str) -> bytes | None:
         obj_key = self._object_key(key)
         url, host, uri = self._build_request_url_and_host(obj_key)
-        headers = self._signed_headers("GET", uri, host)
-        try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(url, headers=headers)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"S3 读取失败：{exc}") from exc
+        resp = _request_with_retry(
+            lambda: self._client.get(url, headers=self._signed_headers("GET", uri, host)),
+            "S3 读取",
+        )
         if resp.status_code == 404:
             return None
         if resp.status_code >= 400:
-            raise SyncStorageError(f"S3 读取错误（HTTP {resp.status_code}）")
+            raise SyncStorageError(_parse_s3_error(resp, "读取"))
         return resp.content
 
     def put_bytes(self, key: str, data: bytes, *, content_type: str = "application/octet-stream") -> None:
         obj_key = self._object_key(key)
         url, host, uri = self._build_request_url_and_host(obj_key)
-        headers = self._signed_headers("PUT", uri, host, payload=data, content_type=content_type)
-        try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.put(url, content=data, headers=headers)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"S3 写入失败：{exc}") from exc
+        resp = _request_with_retry(
+            lambda: self._client.put(
+                url,
+                content=data,
+                headers=self._signed_headers("PUT", uri, host, payload=data, content_type=content_type),
+            ),
+            "S3 写入",
+        )
         if resp.status_code >= 400:
-            raise SyncStorageError(f"S3 写入错误（HTTP {resp.status_code}）")
+            raise SyncStorageError(_parse_s3_error(resp, "写入"))
 
     def delete(self, key: str) -> None:
         obj_key = self._object_key(key)
         url, host, uri = self._build_request_url_and_host(obj_key)
-        headers = self._signed_headers("DELETE", uri, host)
-        try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.delete(url, headers=headers)
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"S3 删除失败：{exc}") from exc
+        resp = _request_with_retry(
+            lambda: self._client.delete(url, headers=self._signed_headers("DELETE", uri, host)),
+            "S3 删除",
+        )
         if resp.status_code not in (200, 202, 204, 404):
-            raise SyncStorageError(f"S3 删除错误（HTTP {resp.status_code}）")
+            raise SyncStorageError(_parse_s3_error(resp, "删除"))
 
     def list_keys(self, prefix: str = "") -> list[str]:
         clean_sub = _clean_prefix(prefix)
@@ -467,46 +572,52 @@ class S3SigV4Storage(SyncStorageBackend):
         keys: list[str] = []
         token: str | None = None
 
-        try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                for _ in range(20):
-                    params: list[tuple[str, str]] = [("list-type", "2")]
-                    if full_prefix:
-                        params.append(("prefix", full_prefix))
-                    if token:
-                        params.append(("continuation-token", token))
-                    url, host, uri = self._build_request_url_and_host("")
-                    headers = self._signed_headers("GET", uri, host, query_params=params)
-                    query_str = "&".join(f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in sorted(params))
-                    resp = client.get(f"{url}?{query_str}", headers=headers)
-                    if resp.status_code >= 400:
-                        raise SyncStorageError(f"S3 列举对象失败（HTTP {resp.status_code}）")
-                    try:
-                        root = ET.fromstring(resp.content)
-                    except ET.ParseError as exc:
-                        raise SyncStorageError(f"S3 ListObjectsV2 响应 XML 无效：{exc}") from exc
-                    for elem in root.iter():
-                        if elem.tag.endswith("}Key") or elem.tag == "Key":
-                            k = (elem.text or "").strip()
-                            if not k or k.endswith("/"):
-                                continue
-                            rel = k[len(self.prefix) + 1 :] if (self.prefix and k.startswith(self.prefix + "/")) else k
-                            if rel and not posixpath.basename(rel).startswith("."):
-                                keys.append(rel)
-                    is_trunc = next(
-                        ((e.text or "").strip().lower() == "true" for e in root.iter() if e.tag.endswith("}IsTruncated") or e.tag == "IsTruncated"),
-                        False,
-                    )
-                    next_tok = next(
-                        ((e.text or "").strip() for e in root.iter() if e.tag.endswith("}NextContinuationToken") or e.tag == "NextContinuationToken"),
-                        "",
-                    )
-                    if is_trunc and next_tok:
-                        token = next_tok
-                    else:
-                        break
-        except httpx.HTTPError as exc:
-            raise SyncStorageError(f"S3 列举对象失败：{exc}") from exc
+        for _ in range(25):
+            params: list[tuple[str, str]] = [("list-type", "2")]
+            if full_prefix:
+                params.append(("prefix", full_prefix))
+            if token:
+                params.append(("continuation-token", token))
+            url, host, uri = self._build_request_url_and_host("")
+            query_str = "&".join(f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in sorted(params))
+            resp = _request_with_retry(
+                lambda q=query_str, p=params: self._client.get(
+                    f"{url}?{q}",
+                    headers=self._signed_headers("GET", uri, host, query_params=p),
+                ),
+                "S3 列举对象",
+            )
+            if resp.status_code >= 400:
+                raise SyncStorageError(_parse_s3_error(resp, "列举对象"))
+            root = _safe_xml_parse(resp.content, "S3 ListObjectsV2")
+            for elem in root.iter():
+                if elem.tag.endswith("}Key") or elem.tag == "Key":
+                    k = (elem.text or "").strip()
+                    if not k or k.endswith("/"):
+                        continue
+                    rel = k[len(self.prefix) + 1 :] if (self.prefix and k.startswith(self.prefix + "/")) else k
+                    if rel and not posixpath.basename(rel).startswith("."):
+                        keys.append(rel)
+            is_trunc = next(
+                (
+                    (e.text or "").strip().lower() == "true"
+                    for e in root.iter()
+                    if e.tag.endswith("}IsTruncated") or e.tag == "IsTruncated"
+                ),
+                False,
+            )
+            next_tok = next(
+                (
+                    (e.text or "").strip()
+                    for e in root.iter()
+                    if e.tag.endswith("}NextContinuationToken") or e.tag == "NextContinuationToken"
+                ),
+                "",
+            )
+            if is_trunc and next_tok:
+                token = next_tok
+            else:
+                break
         return sorted(set(keys))
 
 

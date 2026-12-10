@@ -4379,7 +4379,18 @@
     "输入团队共享加密口令": "Enter shared team passphrase",
     "迁移包加密口令（至少 4 位）": "Bundle Encryption Passphrase (min 4 chars)",
     "选择 .mskin 迁移包文件": "Select .mskin bundle file",
-    "选择要导出的窗口": "Select window to export"
+    "选择要导出的窗口": "Select window to export",
+    "为保护数据，冲突不会自动覆盖；请选择保留哪一端": "Conflicts are never overwritten automatically; choose which version to keep",
+    "云同步": "Cloud Sync",
+    "团队加密邀请码（不含明文口令，发给同事并口头告知口令）": "Encrypted Team Invite Code (passphrase excluded; share passphrase separately)",
+    "快捷填入模板：": "Quick presets:",
+    "显示/隐藏口令": "Show/hide passphrase",
+    "显示/隐藏密码": "Show/hide password",
+    "检测到同步冲突或异常": "Sync Conflicts or Errors Detected",
+    "立即执行团队云端双向同步": "Run two-way team cloud sync now",
+    "腾讯云 COS": "Tencent COS",
+    "自建 MinIO": "Self-hosted MinIO",
+    "阿里云 OSS": "Aliyun OSS"
   },
   "tpl": [
     [

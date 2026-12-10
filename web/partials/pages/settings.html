@@ -187,6 +187,8 @@
                   </div>
                 </div>
 
+                <div class="ts-meta-strip" id="tsMetaSummary" hidden></div>
+
                 <div class="ai-cfg-box">
                   <div class="ai-cfg-field">
                     <label class="ai-cfg-label" for="tsMemberName">本机成员昵称（用于占用锁展示）</label>
@@ -197,7 +199,23 @@
                       <span>团队加密口令</span>
                       <span class="ai-enc-tag"><span>E2EE 仅存本地</span></span>
                     </label>
-                    <input class="input" id="tsPassphrase" type="password" autocomplete="new-password" spellcheck="false" placeholder="至少 4 位；所有成员填相同口令（留空保持已存口令）">
+                    <div class="ai-key-wrap">
+                      <input class="input" id="tsPassphrase" type="password" autocomplete="new-password" spellcheck="false" placeholder="至少 4 位；所有成员填相同口令（留空保持已存口令）">
+                      <button type="button" class="ai-key-eye" data-ts-eye="tsPassphrase" title="显示/隐藏口令" aria-label="显示/隐藏口令">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- S3 厂商快捷预设 -->
+                  <div class="ai-cfg-field full" data-ts-group="s3">
+                    <div class="ts-presets-row">
+                      <span class="muted" style="font-size:12px">快捷填入模板：</span>
+                      <button type="button" class="btn small ghost" data-ts-s3-preset="r2">Cloudflare R2</button>
+                      <button type="button" class="btn small ghost" data-ts-s3-preset="aliyun">阿里云 OSS</button>
+                      <button type="button" class="btn small ghost" data-ts-s3-preset="tencent">腾讯云 COS</button>
+                      <button type="button" class="btn small ghost" data-ts-s3-preset="minio">自建 MinIO</button>
+                    </div>
                   </div>
 
                   <!-- S3 兼容字段 -->
@@ -215,7 +233,12 @@
                   </div>
                   <div class="ai-cfg-field" data-ts-group="s3">
                     <label class="ai-cfg-label" for="tsS3SecretKey">Secret Access Key</label>
-                    <input class="input" id="tsS3SecretKey" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密钥">
+                    <div class="ai-key-wrap">
+                      <input class="input" id="tsS3SecretKey" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密钥">
+                      <button type="button" class="ai-key-eye" data-ts-eye="tsS3SecretKey" title="显示/隐藏密钥" aria-label="显示/隐藏密钥">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
                   </div>
                   <div class="ai-cfg-field" data-ts-group="s3">
                     <label class="ai-cfg-label" for="tsS3Region">Region 区域</label>
@@ -239,7 +262,12 @@
                   </div>
                   <div class="ai-cfg-field" data-ts-group="webdav" hidden>
                     <label class="ai-cfg-label" for="tsWebdavPass">WebDAV 密码 / 应用密码</label>
-                    <input class="input" id="tsWebdavPass" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密码">
+                    <div class="ai-key-wrap">
+                      <input class="input" id="tsWebdavPass" type="password" dir="ltr" autocomplete="new-password" spellcheck="false" placeholder="留空保持已存密码">
+                      <button type="button" class="ai-key-eye" data-ts-eye="tsWebdavPass" title="显示/隐藏密码" aria-label="显示/隐藏密码">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
                   </div>
 
                   <!-- 共享文件夹字段 -->
@@ -269,6 +297,27 @@
                     <button class="btn small" type="button" id="tsSyncNowBtn">立即双向同步</button>
                     <button class="btn small primary" type="button" id="tsSaveBtn">保存协作配置</button>
                   </div>
+                </div>
+
+                <!-- 生成的邀请码展示条（剪贴板降级兜底） -->
+                <div class="ts-invite-out" id="tsInviteOutBox" hidden>
+                  <div class="ts-locks-head">
+                    <strong>团队加密邀请码（不含明文口令，发给同事并口头告知口令）</strong>
+                    <button class="btn small ghost" type="button" id="tsInviteOutClose">收起</button>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <input class="input mono" id="tsInviteOutInput" readonly dir="ltr" style="font-size:11.5px;flex:1;min-width:0">
+                    <button class="btn small" type="button" id="tsInviteOutCopy">复制</button>
+                  </div>
+                </div>
+
+                <!-- 同步冲突待处理 -->
+                <div class="ts-conflicts-box" id="tsConflictsBox" hidden>
+                  <div class="ts-locks-head">
+                    <strong>检测到同步冲突或异常</strong>
+                    <span class="hint">为保护数据，冲突不会自动覆盖；请选择保留哪一端</span>
+                  </div>
+                  <div id="tsConflictsList" class="ts-locks-list"></div>
                 </div>
 
                 <!-- 活跃占用锁 -->

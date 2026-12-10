@@ -521,6 +521,26 @@ def _auto_autofill_watcher(profile_id: str, profile_dir: Path, proc: subprocess.
 
 
 def launch(profile_id: str, actor: str = "local", *, background: bool = False) -> dict:
+    sync_lock_holder: list[str | None] = [None]
+    try:
+        return _launch_impl(profile_id, actor=actor, background=background, sync_lock_holder=sync_lock_holder)
+    except BaseException:
+        if sync_lock_holder[0]:
+            try:
+                from . import team_sync
+                team_sync.on_launch_aborted(profile_id, sync_lock_holder[0])
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+
+
+def _launch_impl(
+    profile_id: str,
+    actor: str = "local",
+    *,
+    background: bool = False,
+    sync_lock_holder: list[str | None] | None = None,
+) -> dict:
     with db.session() as conn:
         profile = conn.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
         if profile is None:
@@ -563,7 +583,9 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False) -
         ai_web_ops.check_pre_launch_ai_guard(conn, profile, proxy)
 
     try:
-        team_sync.on_before_launch(profile_id)
+        tok = team_sync.on_before_launch(profile_id)
+        if sync_lock_holder is not None:
+            sync_lock_holder[0] = tok
     except team_sync.TeamSyncError as exc:
         raise LaunchError(exc.code, exc.message, exc.status) from exc
 
@@ -1016,6 +1038,11 @@ def stop_all_active(actor: str = "shutdown") -> dict:
             stopped_ids.append(sid)
         except Exception as exc:  # noqa: BLE001
             errors.append({"session_id": sid, "error": str(exc)})
+    try:
+        from . import team_sync
+        team_sync.release_all_my_locks()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         with db.session() as conn:
             conn.execute("PRAGMA wal_checkpoint(PASSIVE)")

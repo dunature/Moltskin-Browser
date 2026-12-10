@@ -305,5 +305,123 @@ def test_team_sync_security_scope_and_ui_rendered(api):
     assert 'id="teamInviteMask"' in html
     assert 'id="bundleExportMask"' in html
     assert 'id="bundleImportMask"' in html
+    assert 'id="tsConflictsBox"' in html
+    assert 'id="winTeamSyncBtn"' in html
     assert '/js/team-sync.js' in html
     assert api.get("/js/team-sync.js").status_code == 200
+
+
+def test_three_way_hash_sync_conflict_detection_and_vault_refresh(api, tmp_path):
+    shared_dir = tmp_path / "team-3way"
+    prof, _ = _seed_profile_with_proxy_and_cookie(api, "ThreeWay-01")
+    api.put(
+        "/api/v1/sync/config",
+        json={
+            "enabled": True,
+            "provider": "local",
+            "member_name": "Device-A",
+            "prefix": "ws3",
+            "local_dir": str(shared_dir),
+            "passphrase": "StrongTeamKey!",
+        },
+    ).raise_for_status()
+
+    # 1) Initial sync pushes v1; immediate re-sync reports unchanged (zero redundant push)
+    s1 = api.post("/api/v1/sync/now", json={}).raise_for_status().json()["data"]
+    assert s1["pushed"] == 1 and s1["pulled"] == 0
+    s2 = api.post("/api/v1/sync/now", json={}).raise_for_status().json()["data"]
+    assert s2["pushed"] == 0 and s2["pulled"] == 0 and s2["unchanged"] == 1
+
+    # 2) Edit profile locally -> 3-way hash detects local_dirty and automatically pushes v2!
+    api.patch(
+        f"/api/v1/profiles/{prof['id']}",
+        json={"remark": "edited locally", "account_password": "UpdatedLocalPwd!"},
+    ).raise_for_status()
+    s3 = api.post("/api/v1/sync/now", json={}).raise_for_status().json()["data"]
+    assert s3["pushed"] == 1 and s3["conflicts"] == []
+    assert s3["pushed_items"][0]["revision"] == 2
+
+    # 3) True divergence: remote advances to v3 while local ALSO changes -> conflict recorded, zero overwrite!
+    storage = sync_storage.LocalFolderStorage(shared_dir, prefix="ws3")
+    raw_mf = storage.get_bytes(f"profiles/{prof['id']}/manifest.enc")
+    remote_mf = json.loads(team_sync.decrypt_envelope(raw_mf, "StrongTeamKey!").decode("utf-8"))
+    remote_mf["revision"] = 3
+    remote_mf["updated_by"] = "Teammate-B"
+    remote_mf["profile"]["remark"] = "teammate remote edit"
+    remote_mf["profile"]["account_password"] = "TeammateNewPwd!"
+    storage.put_bytes(
+        f"profiles/{prof['id']}/manifest.enc",
+        team_sync.encrypt_envelope(json.dumps(remote_mf, ensure_ascii=False).encode("utf-8"), "StrongTeamKey!"),
+    )
+    api.patch(f"/api/v1/profiles/{prof['id']}", json={"remark": "conflicting local edit"}).raise_for_status()
+
+    s4 = api.post("/api/v1/sync/now", json={}).raise_for_status().json()["data"]
+    assert len(s4["conflicts"]) == 1
+    assert s4["pushed"] == 0 and s4["pulled"] == 0
+    st = api.get("/api/v1/sync/status").raise_for_status().json()["data"]
+    assert len(st["conflicts"]) == 1
+
+    # 4) Resolving via pull updates local profile + refreshes Vault password + clears conflict
+    api.post(f"/api/v1/sync/profiles/{prof['id']}/pull", json={"allow_cross_os": True}).raise_for_status()
+    with db.session() as conn:
+        prow = conn.execute("SELECT remark, account_password FROM profiles WHERE id=?", (prof["id"],)).fetchone()
+        vrow = conn.execute("SELECT password_enc FROM vault_items WHERE profile_id=?", (prof["id"],)).fetchone()
+        assert prow["remark"] == "teammate remote edit"
+        assert secret_store.decrypt(prow["account_password"]) == "TeammateNewPwd!"
+        assert secret_store.decrypt(vrow["password_enc"]) == "TeammateNewPwd!"
+    st_after = api.get("/api/v1/sync/status").raise_for_status().json()["data"]
+    assert st_after["conflicts"] == []
+
+
+def test_lock_token_guard_launch_abort_and_storage_security(api, tmp_path):
+    shared_dir = tmp_path / "team-locks"
+    prof, _ = _seed_profile_with_proxy_and_cookie(api, "Lock-Test-01")
+    api.put(
+        "/api/v1/sync/config",
+        json={
+            "enabled": True,
+            "provider": "local",
+            "member_name": "Device-A",
+            "prefix": "lk",
+            "local_dir": str(shared_dir),
+            "passphrase": "LockSecret!",
+        },
+    ).raise_for_status()
+
+    # Stale lock token cannot delete a newer session's lock
+    doc1 = team_sync.acquire_lock(prof["id"])
+    doc2 = team_sync.acquire_lock(prof["id"], force=True)
+    assert doc1["lock_token"] != doc2["lock_token"]
+
+    stale_rel = team_sync.release_lock(prof["id"], expected_token=doc1["lock_token"])
+    assert stale_rel["released"] is False
+    assert (shared_dir / "lk" / "locks" / f"{prof['id']}.lock").is_file()
+
+    # Launch abort immediately releases matching token
+    team_sync.on_launch_aborted(prof["id"], doc2["lock_token"])
+    assert not (shared_dir / "lk" / "locks" / f"{prof['id']}.lock").exists()
+
+    # release_all_my_locks cleans up every held lock on graceful quit
+    team_sync.acquire_lock(prof["id"])
+    assert team_sync.release_all_my_locks() == 1
+    assert not (shared_dir / "lk" / "locks" / f"{prof['id']}.lock").exists()
+
+    # LocalFolderStorage rejects symlinks escaping sync root
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    storage = sync_storage.LocalFolderStorage(shared_dir, prefix="lk")
+    (storage.root / "escape.txt").symlink_to(outside)
+    with pytest.raises(sync_storage.SyncStorageError):
+        storage.get_bytes("escape.txt")
+
+    # S3 XML error parser returns human-readable Chinese guidance and rejects XXE
+    import httpx
+
+    fake_resp = httpx.Response(
+        403,
+        content=b'<?xml version="1.0"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>',
+    )
+    msg = sync_storage._parse_s3_error(fake_resp, "写入")
+    assert "AccessDenied" in msg and "权限" in msg
+    with pytest.raises(sync_storage.SyncStorageError):
+        sync_storage._safe_xml_parse(b'<!DOCTYPE foo [<!ENTITY xxe "boom">]><r/>', "test")
