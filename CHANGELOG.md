@@ -4,77 +4,77 @@
 
 ### Native Profile Identification, AI Control Polish & UX
 
-- **原生地址栏环境标签与 Dock / 任务栏彩色胶囊徽章（Issue #4，零网页 DOM 注入）**：
-  - 在 Chromium `159.0.8154.59` 原生 C++ 工具栏（刷新按钮与地址栏之间）新增 `MoltskinProfileChipButton` 环境标识胶囊，纯白半粗体高对比文字，完全不向网页 DOM 注入任何节点，保持指纹 100% 纯净，点击可一键跳回工作台；
-  - 同步在 macOS Dock 图标（Retina 512×512 圆角胶囊 + 自适应粗体白字）与 Windows 任务栏（`ITaskbarList3::SetOverlayIcon`）渲染多窗区分徽章，原生能力探针升级至 `32/32`（新增 `moltskin-profile-badge`）；
-  - 默认以窗口名称为主开箱即用（无冗余 `#序号` 前缀），在新建/编辑窗口中新增可选「地址栏与图标短标签」及「标识样式」（自动彩色胶囊 / 5 色预设 / 仅文本 / 隐藏），并完整支持窗口复制、导入导出与 20 国语言词典。
-- **AI 中控实时接管光晕与审批卡片升级（`agent.js` + `agent.css` + `agent_tools.py` + `side_agent.py`）**：
-  - 为实时视口与 AI 多窗监控引入 60fps 流体呼吸蓝光边缘波纹、点状光晕光标轨迹及底部悬浮接管栏；
-  - 重构 Side Agent 审批拦截卡片，支持本地加密凭据内联覆写（`autofill_overrides`）、本对话单窗免审、多窗勾选、视口一键预览及深色模式完整适配，去除冗余演示文案与按钮；
-  - 修复 Side Agent 窗口编号与自定义排序（`sort_order`）不一致的问题，以及外观设置页 `appearance-usage.js` 切换报错。
-- **新建窗口免选模块（`profiles.js` + `modals-core.html`）**：
-  - 新建/批量新建浏览器窗口时允许不勾选任何所属模块直接创建（默认保留在「基础环境」），也支持随时清除或调整已绑定的所属模块。
+- **Native toolbar profile chip & Dock / Taskbar colored pill badge (Issue #4, zero web DOM injection)**:
+  - Added a native `MoltskinProfileChipButton` pill inside the Chromium `159.0.8154.59` Views toolbar (between the reload button and omnibox) with crisp high-contrast white semibold text and one-click jump back to the profile workspace — zero nodes injected into web DOMs.
+  - Added matching multi-window badges on the macOS Dock icon (Retina 512×512 rounded pill with auto-scaled bold white text) and Windows Taskbar (`ITaskbarList3::SetOverlayIcon`), bringing native capability probes to `32/32` (adding `moltskin-profile-badge`).
+  - Defaults cleanly to the profile name out of the box (no redundant `#N` prefix), with optional custom short badge text and style selector (auto colored pill / 5 color presets / text-only / hidden) in Create/Edit Profile, preserved across cloning, import/export, and all UI locales.
+- **AI Control live takeover halo & approval card overhaul (`agent.js` + `agent.css` + `agent_tools.py` + `side_agent.py`)**:
+  - Added a 60fps fluid breathing blue perimeter glow, soft cursor trail, and floating takeover bar for live viewports and multi-window AI monitoring.
+  - Rebuilt Side Agent approval cards with inline encrypted credential overrides (`autofill_overrides`), per-window session auto-approve, multi-window checkboxes, one-click viewport preview, full dark-mode parity, and removal of demo copy/buttons.
+  - Fixed Side Agent window numbering mismatch against custom `sort_order` and fixed a theme switching error in `appearance-usage.js`.
+- **Optional module selection on profile creation (`profiles.js` + `modals-core.html`)**:
+  - Creating or batch-creating profiles no longer requires selecting a business module (profiles default to **Base Profiles**), and module bindings can be cleared or adjusted at any time.
 
 ## 1.0.3 — 2026-12-09
 
 ### Security, Trust & Engineering Hygiene
 
-- **一键零依赖公开独立验证脚本（`scripts/verify_moltskin.py`）**：
-  - 仅依赖 Python 3.10+ 标准库，1 分钟独立验证本机二进制 SHA-256、31 项 C++ 补丁探针、双窗口指纹/存储隔离、第三方检测站（Bot.SannySoft / CreepJS / BrowserScan）实时结果与本地 API 安全边界，并导出 `verify-report.md`、`verify-report.json` 与现场截图。
-- **P1 安全边界与密钥加固（`Dockerfile` + `main.py` + `secret_store.py` + `db.py` + `agent_tools.py` + `agent.py`）**：
-  - `Dockerfile` 默认 `MOLTSKIN_HOST` 改回 `127.0.0.1`，`GET /` 仅对回环客户端自动注入 master token；
-  - 新增 `POST /api/v1/security/rotate-key` 原子轮换 Fernet 主密钥并重加密全部 5 张表密文，Linux 桌面接入 `libsecret`（`secret-tool`），`db.init_db()` 迁移前自动生成 `moltskin.db.pre-migrate.bak`；
-  - 发往云端 LLM 的 `snapshot_page` 默认自动脱敏 PII/密钥，新增 `agent_local_only`（禁止上云）开关；
-  - 新增遍历 OpenAPI 全部 100+ `/api/v1/*` 路由的强制 Scope 契约测试。
-- **UI、文档与工程规范收口（`web_templates.py` + `pyproject.toml` + `uv.lock` + `build_release.ps1`）**：
-  - 左上角与设置页版本徽标统一由 `__version__` 动态注入，彻底消除版本号不同步；
-  - 新增 `pyproject.toml` 与 `uv.lock`，精简聚焦中英双语文档，明确 Chromium `159` 单主力线及站点适配器/垂直工作台的 Experimental 边界，并在 Windows 打包脚本内置 Azure Trusted Signing / Authenticode 签名与强校验钩子。
+- **Zero-dependency public verification script (`scripts/verify_moltskin.py`)**:
+  - Uses only Python 3.10+ stdlib to independently verify local binary SHA-256, native C++ capability probes, two-profile fingerprint & storage isolation, live third-party detector results (Bot.SannySoft / CreepJS / BrowserScan), and local API security boundaries in ~1 minute, exporting `verify-report.md`, `verify-report.json`, and screenshots.
+- **P1 security boundaries & key hardening (`Dockerfile` + `main.py` + `secret_store.py` + `db.py` + `agent_tools.py` + `agent.py`)**:
+  - Reverted `Dockerfile` default `MOLTSKIN_HOST` to `127.0.0.1` and restricted `GET /` master-token injection to loopback clients only.
+  - Added `POST /api/v1/security/rotate-key` to atomically rotate the Fernet master key and re-encrypt all 5 secret tables; wired Linux desktop `libsecret` (`secret-tool`) support; added automatic `moltskin.db.pre-migrate.bak` backups before schema migrations in `db.init_db()`.
+  - Enabled default PII/secret redaction on `snapshot_page` payloads sent to cloud LLMs and added an `agent_local_only` toggle.
+  - Added an automated OpenAPI scope-contract test covering every `/api/v1/*` route.
+- **UI, docs & engineering hygiene (`web_templates.py` + `pyproject.toml` + `uv.lock` + `build_release.ps1`)**:
+  - Dynamically injected sidebar and settings version badges from `__version__` to prevent version drift.
+  - Added `pyproject.toml` and `uv.lock`, streamlined core docs around Chromium `159` as the primary supported line, marked site adapters and vertical workspaces as Experimental, and added Azure Trusted Signing / Authenticode signing hooks to the Windows release script.
 
 ## 1.0.2 — 2026-12-09
 
 ### Security, Reliability & Cross-Platform Hardening
 
-- **细粒度 Scoped Token 与每环境（Per-Profile）ACL（`security.py` + `main.py` + `system_settings.py` + `mcp_server.py`）**：
-  - 新增 `GET/POST/DELETE /api/v1/auth/tokens`（仅主 token / `admin` scope 可调用），支持签发短期、可撤销、按能力划分（`read-only`、`browser-control`、`cookies`、`evaluate`、`vault`、`update`、`admin`）及按 `profile_ids` 限制环境范围的 `msk_*` 代理 token，并在 HTTP 中间件层强制校验。
-- **P0/P1 安全与可靠性加固（`main.py` + `backup.py` + `updater.py` + `kernel_manager.py` + `ws-scraper.js` + `proxy_checker.py`）**：
-  - `/fonts/{name}` 严格白名单与规范路径防穿越校验；
-  - 备份/恢复支持同机 OS 密钥（Keychain/DPAPI）无明文 `proxy.key` 恢复、便携口令加密主密钥，以及全量密文字段（`proxies`/`profiles`/`vault_items`/`settings`/`trashed_profiles`）统一迁移；
-  - 更新器改为严格 fail-closed SHA-256 校验（支持 Windows `SHA256SUMS.txt`），macOS 应用替换增加签名校验与失败自动回滚；
-  - 修复采集截图按钮 401、内核卸载 DB 异常 fail-closed、发布脚本显式 HTTP 200 校验，以及 IP 检测启发式口径与未知值保留。
-- **右侧 AI 中控全功能接入与拖拽发帖（`agent_tools.py` + `agent.js`）**：
-  - 支持直接拖拽/上传图片与视频到右侧对话窗并自动排期到定时发帖日历，新增日历排期管理、接码读取、代理纯净度检测、AI 窗口管理、定时任务等 7 个内置工具。
-- **Windows 与体验修复（`open_panel.py` + `layout.css` + `profiles.js`）**：
-  - 修复 Windows HiDPI 缩放下主面板右侧裁切与根滚动条错位问题；
-  - 加固 Windows `open_panel.py` 顶层 `sys.path` 与 `pythonw.exe` 报错弹窗/日志写入（`data/startup-error.log`）；
-  - 彻底关闭控制面板 Chromium 自带「保存密码」提示弹窗，并支持新建窗口留空名称自动随机生成。
+- **Scoped API tokens & per-profile ACLs (`security.py` + `main.py` + `system_settings.py` + `mcp_server.py`)**:
+  - Added `GET/POST/DELETE /api/v1/auth/tokens` (master token / `admin` scope only) to issue short-lived, revocable `msk_*` tokens scoped by capability (`read-only`, `browser-control`, `cookies`, `evaluate`, `vault`, `update`, `admin`) and restricted `profile_ids`, enforced in HTTP middleware.
+- **P0/P1 security & reliability fixes (`main.py` + `backup.py` + `updater.py` + `kernel_manager.py` + `ws-scraper.js` + `proxy_checker.py`)**:
+  - Hardened `/fonts/{name}` with strict filename allowlisting and canonical path-traversal checks.
+  - Fixed backup/restore to work seamlessly with OS key backends (Keychain/DPAPI) without requiring plaintext `proxy.key`, added passphrase-wrapped portable backups, and unified re-encryption across all secret tables (`proxies`, `profiles`, `vault_items`, `settings`, `trashed_profiles`).
+  - Changed the updater to strict fail-closed SHA-256 verification (including Windows `SHA256SUMS.txt` parsing) and added code-signature verification plus automatic rollback on macOS `.app` replacement.
+  - Fixed scraper screenshot 401 responses, made kernel uninstall fail-closed on DB errors, enforced explicit HTTP 200 verification in release scripts, and clarified heuristic IP-check labels while preserving unknown values.
+- **Full AI Control Center tool coverage & drag-and-drop scheduling (`agent_tools.py` + `agent.js`)**:
+  - Added drag-and-drop image/video uploads in the side agent pane for auto-scheduling onto the publishing calendar, plus 7 built-in tools covering calendar scheduling, OTP inbox reading, proxy hygiene checks, AI web windows, and scheduled tasks.
+- **Windows & UX fixes (`open_panel.py` + `layout.css` + `profiles.js`)**:
+  - Fixed right-edge clipping and root scrollbar misalignment under Windows HiDPI scaling.
+  - Hardened Windows `open_panel.py` top-level `sys.path` setup and added error dialogs + `data/startup-error.log` capture under `pythonw.exe`.
+  - Disabled Chromium's built-in "Save password" prompt inside the control panel window and added automatic random naming when creating a profile with an empty name.
 
 ## 1.0.1 — 2026-12-08
 
 ### Added & Improved
 
-- **代理 IP 类型与纯净度启发式评估（`proxy_checker.py` + `db.py` + `proxies.js`）**：
-  - 代理列表新增「IP 类型 / 纯净度」列，自动识别 **原生家宽 / 移动蜂窝 / 本土宽带 / 机房 IP**，结合 `hosting` / `proxy` / `mobile` 特征输出 **0–100 启发式参考评分**，并支持点击一键前往 Ping0 交叉核验。
-  - 顶部「系统网络」栏同步展示本机公网出口类型与评分；检测结果持久化至数据库。
-- **全模块统一补齐「AI 中控 ⌘J」入口（`agent.js` + 各工作台页面）**：
-  - 在社媒运营、AI 防封稳定窗口、跨境电商、数据采集、销售与询盘各模块的创建按钮旁统一加入「AI 中控 ⌘J」触发按钮。
+- **Heuristic proxy IP type & purity estimation (`proxy_checker.py` + `db.py` + `proxies.js`)**:
+  - Added an **IP Type / Purity** column classifying residential ISP, mobile cellular, local broadband, and datacenter IPs using `hosting`/`proxy`/`mobile` signals into a `0–100` heuristic score with one-click cross-check on Ping0.
+  - Surfaced host exit network type and score in the top System Network bar and persisted results in SQLite.
+- **Unified AI Control Center (`⌘J`) button across all workspaces (`agent.js` + workspace views)**:
+  - Placed the **AI Control `⌘J`** trigger consistently beside **Create Profile** across Social Ops, AI Web, E-Commerce, Data Collection, and Sales & Inquiries.
 
 ## 1.0.0 — 2026-12-08
 
 ### Public Beta Milestone (v1.0.0)
 
-- **应用内免跳转自动升级与零限流 GitHub 兜底（`updater.py` + `web/js/settings.js`）**：
-  - 左下角「检查更新」与设置页升级器完全统一：发现新版本后直接在应用内下载、校验 SHA-256 与 Apple Developer ID 签名、原子替换 `.app` 并自动重启刷新界面（100% 保留本地窗口与 Cookie）。
-  - 切换至 `yushui2022/Moltskin-Browser` 并新增公开 `releases.atom` + `expanded_assets` 零限流回退，彻底消除共享代理/VPN 下 GitHub API 60 次/小时 403 限流。
-- **AI 防封稳定窗口全面升级（`ai_web_ops.py` + `proxy_checker.py` + `ws-ai-web.js`）**：
-  - 新增 **IP 纯净度 + 指纹环境双维度评分（0–100）** 与三卡明细检测弹窗，附带 Scamalytics / Ping0 / BrowserScan / PixelScan 一键核验入口。
-  - 新增 **跨机导入/导出统一弹窗**（1:1 硬件指纹、固定 IP 锁、独立代理与可移植 Cookie，支持实时自动解析与导入覆盖优先）。
-  - 升级官方正版 Grok 与 Google 四色 Gemini 品牌 SVG 图标，优化 DeepSeek 直连与海外 AI 代理对齐逻辑。
-- **定时发帖日历矩阵化升级（`social_ops.py` + `social_publishers.py` + `workspaces.js`）**：
-  - 新增 **一稿多发 · 多窗口自动错峰**（`POST /api/v1/social-ops/calendar/fanout`）、按平台/账号窗口筛选、卡片拖拽跨天改期、`+N` 当日排期展开弹窗、大视频上传等待超时加固与电脑休眠防扎堆跳过保护。
-- **企业自有邮箱 & 短信验证码闭环（`db.py` + `sms_otp.py` + `launcher.py`）**：
-  - 开箱预置免密默认 `Gmail · 接码邮箱窗`，窗口行内直显 `<xxx>邮箱窗口绑定` 快捷弹窗。
-  - 新增合规自有号码短信接码网关（Inbound Webhook 推送 / 企业短信池 HTTP API / Twilio API），支持自动识别并填入 6 位分段验证码。
-- **新增「销售与询盘 · Beta」独立工作台占位模块（预计 12 月 12 日上线）**。
+- **In-app auto-updater & rate-limit-free GitHub fallback (`updater.py` + `web/js/settings.js`)**:
+  - Unified sidebar and settings update checks to download, verify SHA-256 and Apple Developer ID signatures, replace `.app`, and relaunch automatically while preserving all local profiles and cookies.
+  - Pointed release checks to `yushui2022/Moltskin-Browser` with a public `releases.atom` + `expanded_assets` fallback to avoid 60 req/hr GitHub API 403 limits behind shared proxies/VPNs.
+- **AI Web workspace overhaul (`ai_web_ops.py` + `proxy_checker.py` + `ws-ai-web.js`)**:
+  - Added dual-axis **IP + Fingerprint Health Score (0–100)** with a 3-card diagnostic modal and one-click links to Scamalytics, Ping0, BrowserScan, and PixelScan.
+  - Added a unified cross-machine import/export modal preserving hardware fingerprints, IP locks, proxies, and portable cookies.
+  - Updated official Grok and four-color Gemini SVG icons and refined DeepSeek direct-route vs. overseas AI proxy alignment.
+- **Matrix publishing calendar upgrades (`social_ops.py` + `social_publishers.py` + `workspaces.js`)**:
+  - Added multi-window staggered fan-out publishing (`POST /api/v1/social-ops/calendar/fanout`), platform/profile filters, drag-to-reschedule across days, `+N` overflow day modal, extended large-video upload timeouts, and sleep-wake anti-burst skip protection.
+- **Bring-your-own email & SMS OTP loop (`db.py` + `sms_otp.py` + `launcher.py`)**:
+  - Pre-seeded a default `Gmail · OTP Inbox` profile with inline mailbox binding popovers.
+  - Added a compliant BYO SMS OTP gateway (Inbound Webhook, HTTP pool API, and Twilio API) with automatic 6-digit segmented code fill.
+- **Added "Sales & Inquiries · Beta" placeholder workspace (targeted for Dec 12)**
 
 ## 0.11.0-beta — 2026-12-03
 

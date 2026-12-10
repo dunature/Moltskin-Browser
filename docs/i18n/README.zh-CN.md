@@ -41,7 +41,7 @@
   <img src="../screenshots/product-showcase.png" width="100%" alt="Moltskin 桌面控制台与多环境浏览器工作台">
 </p>
 
-> **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)、[chromium/UPSTREAM_SLA.md](../../chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](../../SECURITY.md)。
+> **当前阶段、适用场景与内置安全护栏（Beta）**：Moltskin 面向**合规的多区域品牌/店铺管理、代运营机构客户账号物理隔离、本地化 QA 测试、隐私防追踪浏览以及 AI Agent 独立沙盒研发**。产品默认开启**高危发布/提交人工审批拦截**、**不内置任何 CAPTCHA 破解或绕过功能**、本地密码库/2FA 为**完全可选模块**（高价值账号可继续使用 1Password / 硬件密钥），且**零云端同步与零遥测上报**。请在使用时遵守所在地法律法规及目标平台服务条款。本项目尚未经过独立第三方安全审计，详见 [chromium/fingerprint-coverage.md](fingerprint-coverage.zh-CN.md)、[chromium/UPSTREAM_SLA.md](../../chromium/UPSTREAM_SLA.md) 与 [SECURITY.md](../../SECURITY.md)。
 
 ## AI Agent 与开发者接入（MCP 与 CDP）
 
@@ -125,7 +125,7 @@
 | `0009` | **语言、时区与语音** | 按窗口同步 `Accept-Language`、Blink/ICU 区域、Windows 进程级 ICU `TZ` 覆盖与默认 `SpeechSynthesis` 语音对齐。 |
 | `0010` | **自动化标志抑制** | 92 行、2 个文件的小型补丁，在 Blink/Content 层关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`）并抑制自动化提示栏。 |
 
-> **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](../../chromium/README.md) · [chromium/fingerprint-coverage.md](../../chromium/fingerprint-coverage.md)。
+> **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](chromium-README.zh-CN.md) · [chromium/fingerprint-coverage.md](fingerprint-coverage.zh-CN.md)。
 
 ### 公开指纹检测站实测观测值（`2026-12-06` · macOS arm64 · Chromium `159.0.8154.59`）
 
@@ -219,7 +219,7 @@ Moltskin 同时支持**外部 AI Coding Agent 直接驱动隔离浏览器**，�
   ```bash
   uv run python -m moltskin.browser_cli install-skills
   ```
-- **Experimental / 社区维护站点适配器（`moltskin-browser site`，暂停新增 · 欢迎 PR）**：现有站点适配器（GitHub / HN / Reddit / YouTube / B站 / Amazon / X / TikTok / Instagram / LinkedIn / 抖音 / 小红书 / Facebook / Threads）均标记为 **Experimental / 社区共建（不承诺 SLA）**。在 AI Agent 时代，通用 `snapshot_page` + `click` / `fill` / `upload` 原语已可直接驱动任意网站，我们不再继续手写脆弱的站点 DOM 适配器；现有适配器在页面改版时自动回退通用语义快照，并支持通过 `~/.moltskin/adapters/*.py` 热修复（详见 [站点适配器与容错架构](../SITE_ADAPTERS.md) 与 [CLI 命令大全](../cli-reference.md)）：
+- **Experimental / 社区维护站点适配器（`moltskin-browser site`，暂停新增 · 欢迎 PR）**：现有站点适配器（GitHub / HN / Reddit / YouTube / B站 / Amazon / X / TikTok / Instagram / LinkedIn / 抖音 / 小红书 / Facebook / Threads）均标记为 **Experimental / 社区共建（不承诺 SLA）**。在 AI Agent 时代，通用 `snapshot_page` + `click` / `fill` / `upload` 原语已可直接驱动任意网站，我们不再继续手写脆弱的站点 DOM 适配器；现有适配器在页面改版时自动回退通用语义快照，并支持通过 `~/.moltskin/adapters/*.py` 热修复（详见 [站点适配器与容错架构](../SITE_ADAPTERS.md) 与 [CLI 命令大全](cli-reference.zh-CN.md)）：
   ```bash
   moltskin-browser site youtube search "AI agent" --limit 5 --format table
   moltskin-browser site bilibili hot --limit 8 --format table
