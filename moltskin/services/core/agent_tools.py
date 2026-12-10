@@ -1357,7 +1357,11 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
             _hook("upsert_window_memory", upsert_window_memory)(pid, last_url=str(res["url"]))
         prof_pub = _strip_dir(_hook("_profile_brief", _profile_brief)(pid))
         if isinstance(res, dict):
-            redact_cloud = _is_cloud_llm_active() and bool(db.get_setting("agent_cloud_pii_redaction", True))
+            try:
+                pii_redaction_enabled = bool(db.get_setting("agent_cloud_pii_redaction", True))
+            except Exception:  # noqa: BLE001
+                pii_redaction_enabled = True
+            redact_cloud = _is_cloud_llm_active() and pii_redaction_enabled
             if redact_cloud:
                 res = redact_pii_for_cloud_llm(res)
             res = {
