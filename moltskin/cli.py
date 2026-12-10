@@ -1,0 +1,222 @@
+"""Top-level `moltskin` CLI for PyPI / uvx developers.
+
+Commands:
+    moltskin install [--version 159.0.8154.59] [--force]
+    moltskin kernels
+    moltskin launch [--profile NAME] [--proxy URL] [--url URL] [--headless]
+    moltskin serve [--host 127.0.0.1] [--port 8765]
+    moltskin mcp
+    moltskin browser <args...>
+    moltskin version
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import signal
+import sys
+import time
+
+from chromium import native as chromium_native
+
+from . import __version__
+from .services.core import config, kernel_manager
+from .standalone import install_kernel, launch_browser, recommended_kernel_version
+
+
+def _cmd_install(args: argparse.Namespace) -> int:
+    ver = (args.version or "").strip() or recommended_kernel_version()
+    build = install_kernel(ver, force=bool(args.force), show_progress=not args.quiet)
+    print(f"Moltskin Chromium {build.version} ready ({len(build.capabilities)} native capabilities)")
+    print(f"Binary: {build.binary}")
+    return 0
+
+
+def _cmd_kernels(args: argparse.Namespace) -> int:
+    info = kernel_manager.list_kernels()
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Platform:    {info['platform']}")
+    print(f"Kernels dir: {info['kernels_dir']}")
+    print(f"Default:     {info['default_version'] or '(none installed — run `moltskin install`)'}")
+    print()
+    for item in info["kernels"]:
+        mark = "*" if item["is_default"] else ("+" if item["installed"] else "-")
+        status = (
+            f"installed ({item['capabilities_count']} caps)"
+            if item["installed"]
+            else (f"available ({item['download_size_mb']:.0f} MB)" if item["download_available"] else "source-only")
+        )
+        print(f"  [{mark}] {item['version']:14s}  {item['channel_label']:22s}  {status}")
+    return 0
+
+
+def _cmd_launch(args: argparse.Namespace) -> int:
+    browser = launch_browser(
+        profile=args.profile or None,
+        proxy=args.proxy or "",
+        os_family=args.os,
+        kernel_version=args.kernel or "",
+        headless=bool(args.headless),
+        language=args.language or "",
+        timezone=args.timezone or "",
+        window_size=args.window_size or "",
+        startup_urls=tuple(args.url or ()),
+        badge_text=args.badge or "",
+        badge_color=args.badge_color or "",
+        auto_install=not args.no_install,
+        show_progress=not args.quiet,
+    )
+    stopping = False
+
+    def _on_signal(_signum: int, _frame: object) -> None:
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGINT, _on_signal)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _on_signal)
+
+    try:
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "pid": browser.pid,
+                        "cdp_url": browser.cdp_url,
+                        "ws_url": browser.ws_url,
+                        "profile_dir": str(browser.profile_dir),
+                        "chromium_version": browser.chromium_version,
+                        "capabilities": len(browser.capabilities),
+                    },
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        else:
+            print(f"Moltskin Chromium {browser.chromium_version} running (PID {browser.pid})", flush=True)
+            print(f"  CDP URL: {browser.cdp_url}", flush=True)
+            print(f"  WS  URL: {browser.ws_url}", flush=True)
+            print(f"  Profile: {browser.profile_dir}", flush=True)
+            print("Press Ctrl+C to stop.", flush=True)
+        while not stopping and browser.is_running():
+            time.sleep(0.25)
+    finally:
+        browser.close()
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    if args.port:
+        config.PORT = int(args.port)
+    uvicorn.run(
+        "moltskin.services.core.main:app",
+        host=args.host,
+        port=int(args.port or config.PORT),
+        log_level="warning" if args.quiet else "info",
+    )
+    return 0
+
+
+def _cmd_mcp(_args: argparse.Namespace) -> int:
+    from .services.core.mcp_server import main as mcp_main
+
+    mcp_main()
+    return 0
+
+
+def _cmd_version(args: argparse.Namespace) -> int:
+    try:
+        build = chromium_native.resolve_build("")
+    except (FileNotFoundError, ValueError, OSError):
+        build = None
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "moltskin": __version__,
+                    "chromium": build.version if build else None,
+                    "binary": str(build.binary) if build else None,
+                    "capabilities": len(build.capabilities) if build else 0,
+                    "data_dir": str(config.DATA_DIR),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    print(f"Moltskin {__version__}")
+    if build:
+        print(f"Chromium {build.version} ({len(build.capabilities)} native capabilities) — {build.binary}")
+    else:
+        print("Chromium: not installed (run `moltskin install`)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "browser":
+        from .browser_cli import main as browser_cli_main
+
+        return int(browser_cli_main(raw[1:]))
+
+    parser = argparse.ArgumentParser(
+        prog="moltskin",
+        description="Moltskin — Open-source anti-detect Chromium for multi-account isolation & AI Agents.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_inst = sub.add_parser("install", help="Download & SHA-256 verify the patched Moltskin Chromium kernel")
+    p_inst.add_argument("--version", default="", help="Specific Chromium version (default: recommended 159)")
+    p_inst.add_argument("--force", action="store_true", help="Re-download even if already installed")
+    p_inst.add_argument("-q", "--quiet", action="store_true", help="Suppress download progress output")
+    p_inst.set_defaults(func=_cmd_install)
+
+    p_kern = sub.add_parser("kernels", help="List installed and downloadable Moltskin Chromium kernels")
+    p_kern.add_argument("--json", action="store_true", help="Output JSON")
+    p_kern.set_defaults(func=_cmd_kernels)
+
+    p_launch = sub.add_parser("launch", help="Launch a standalone stealth Chromium profile (no daemon required)")
+    p_launch.add_argument("--profile", "-p", default="", help="Persistent profile name or directory path (default: temp)")
+    p_launch.add_argument("--proxy", default="", help="Proxy URL (http/https/socks5, optional user:pass)")
+    p_launch.add_argument("--os", default="auto", choices=("auto", "macos", "windows", "linux", "android", "ios"), help="Fingerprint OS family")
+    p_launch.add_argument("--kernel", default="", help="Specific Chromium version")
+    p_launch.add_argument("--headless", action="store_true", help="Launch in headless mode")
+    p_launch.add_argument("--language", default="", help="Browser language (e.g. en-US, zh-CN)")
+    p_launch.add_argument("--timezone", default="", help="IANA timezone (e.g. America/New_York)")
+    p_launch.add_argument("--window-size", default="", help="Window size preset (e.g. 1440x900)")
+    p_launch.add_argument("--url", action="append", help="Startup URL (repeatable)")
+    p_launch.add_argument("--badge", default="", help="Native toolbar & Dock/Taskbar badge text")
+    p_launch.add_argument("--badge-color", default="", help="Badge hex color, 'plain', or 'none'")
+    p_launch.add_argument("--no-install", action="store_true", help="Fail instead of auto-downloading missing kernel")
+    p_launch.add_argument("--json", action="store_true", help="Output JSON launch info")
+    p_launch.add_argument("-q", "--quiet", action="store_true", help="Suppress progress output")
+    p_launch.set_defaults(func=_cmd_launch)
+
+    p_serve = sub.add_parser("serve", help="Run the local Moltskin FastAPI service")
+    p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_serve.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
+    p_serve.add_argument("-q", "--quiet", action="store_true", help="Reduce HTTP log verbosity")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    p_mcp = sub.add_parser("mcp", help="Run the Moltskin stdio MCP server for Claude Code / Codex / Cursor")
+    p_mcp.set_defaults(func=_cmd_mcp)
+
+    p_ver = sub.add_parser("version", help="Print Moltskin and Chromium kernel version")
+    p_ver.add_argument("--json", action="store_true", help="Output JSON")
+    p_ver.set_defaults(func=_cmd_version)
+
+    args = parser.parse_args(raw)
+    try:
+        return int(args.func(args))
+    except (ValueError, RuntimeError, FileNotFoundError, kernel_manager.KernelError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

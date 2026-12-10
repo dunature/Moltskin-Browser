@@ -286,7 +286,12 @@ def _find_extracted_binary(stage_dir: Path) -> Path | None:
     return None
 
 
-def _run_install_worker(version: str, url: str, expected_sha256: str) -> None:
+def _run_install_worker(
+    version: str,
+    url: str,
+    expected_sha256: str,
+    on_progress: Any = None,
+) -> None:
     parsed = urlparse(url)
     if parsed.scheme not in ("https", "http", "file"):
         _set_task(version, state="failed", error=f"Unsupported download scheme: {parsed.scheme}")
@@ -321,8 +326,18 @@ def _run_install_worker(version: str, url: str, expected_sha256: str) -> None:
                         downloaded_bytes=downloaded,
                         total_bytes=total,
                     )
+                    if on_progress is not None:
+                        try:
+                            on_progress("downloading", downloaded, total, min(pct, 99.0))
+                        except Exception:  # noqa: BLE001
+                            pass
 
             _set_task(version, state="verifying", progress_pct=99.0)
+            if on_progress is not None:
+                try:
+                    on_progress("verifying", downloaded, total, 99.0)
+                except Exception:  # noqa: BLE001
+                    pass
             actual_sha = h.hexdigest().lower()
             if actual_sha != expected_sha256.lower():
                 raise KernelError(
@@ -330,6 +345,11 @@ def _run_install_worker(version: str, url: str, expected_sha256: str) -> None:
                 )
 
             _set_task(version, state="extracting", progress_pct=99.5)
+            if on_progress is not None:
+                try:
+                    on_progress("extracting", downloaded, total, 99.5)
+                except Exception:  # noqa: BLE001
+                    pass
             extract_kernel_archive(archive_path, stage_dir)
 
             binary = _find_extracted_binary(stage_dir)
@@ -348,8 +368,16 @@ def _run_install_worker(version: str, url: str, expected_sha256: str) -> None:
                 shutil.rmtree(target_dir)
             shutil.move(str(stage_dir), str(target_dir))
 
-            db.log("kernel.install", version, {"sha256": actual_sha, "capabilities": len(caps)})
+            try:
+                db.log("kernel.install", version, {"sha256": actual_sha, "capabilities": len(caps)})
+            except Exception:  # noqa: BLE001
+                pass
             _set_task(version, state="installed", progress_pct=100.0, error="")
+            if on_progress is not None:
+                try:
+                    on_progress("installed", downloaded, total, 100.0)
+                except Exception:  # noqa: BLE001
+                    pass
     except (KernelError, URLError, OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
         _set_task(version, state="failed", error=str(exc))
 
@@ -360,6 +388,7 @@ def start_install(
     download_url: str = "",
     sha256: str = "",
     sync: bool = False,
+    on_progress: Any = None,
 ) -> dict[str, Any]:
     ver = version.strip()
     if not VERSION_RE.fullmatch(ver):
@@ -388,11 +417,11 @@ def start_install(
 
     task = _set_task(ver, state="downloading", progress_pct=0.0, downloaded_bytes=0, total_bytes=0, error="")
     if sync:
-        _run_install_worker(ver, url, expected_sha)
+        _run_install_worker(ver, url, expected_sha, on_progress=on_progress)
         with _LOCK:
             return dict(_INSTALL_TASKS[ver])
 
-    t = threading.Thread(target=_run_install_worker, args=(ver, url, expected_sha), daemon=True)
+    t = threading.Thread(target=_run_install_worker, args=(ver, url, expected_sha, on_progress), daemon=True)
     t.start()
     return task
 

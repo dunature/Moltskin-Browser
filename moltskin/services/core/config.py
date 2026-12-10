@@ -8,10 +8,23 @@ from typing import Literal, get_args
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-# moltskin/services/core/config.py -> 项目根目录
+from platformdirs import user_data_dir
+
+# moltskin/services/core/config.py -> 项目根目录（源码检出）或 site-packages（pip 安装）
 ROOT = Path(__file__).resolve().parents[3]
 
-DATA_DIR = Path(os.environ.get("MOLTSKIN_DATA_DIR", ROOT / "data"))
+
+def _default_data_dir() -> Path:
+    explicit = os.environ.get("MOLTSKIN_DATA_DIR", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    # Keep repo-local data/ for source checkouts & desktop app bundles; use OS user data dir for pip installs.
+    if (ROOT / "run.py").is_file() or (ROOT / ".git").exists():
+        return ROOT / "data"
+    return Path(user_data_dir("Moltskin", appauthor=False))
+
+
+DATA_DIR = _default_data_dir()
 DB_PATH = DATA_DIR / "moltskin.db"
 PROFILES_DIR = DATA_DIR / "profiles"
 RUN_DIR = DATA_DIR / "run"

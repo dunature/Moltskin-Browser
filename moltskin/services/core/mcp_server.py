@@ -31,6 +31,14 @@ def _candidate_data_dirs() -> list[Path]:
     if explicit:
         return [Path(explicit).expanduser()]
     dirs = [ROOT / "data"]
+    try:
+        from platformdirs import user_data_dir
+
+        os_dir = Path(user_data_dir("Moltskin", appauthor=False))
+        if os_dir not in dirs:
+            dirs.append(os_dir)
+    except Exception:  # noqa: BLE001
+        pass
     if sys.platform == "darwin":
         mac_dir = Path.home() / "Library" / "Application Support" / "Moltskin"
         if mac_dir not in dirs:
@@ -1244,5 +1252,10 @@ def run_social_calendar_task(task_id: str) -> dict[str, Any]:
     return _request("POST", f"/social-ops/calendar/{task_id}/run", json={})
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Console entry point for `moltskin-mcp` (stdio MCP server)."""
     mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

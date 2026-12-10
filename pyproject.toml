@@ -1,14 +1,44 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "moltskin"
 version = "1.0.4"
-description = "Open-source anti-detect fingerprint browser built on patched Chromium for multi-account isolation and AI Agents"
-readme = "README.md"
-license = { file = "LICENSE" }
+description = "Open-source anti-detect Chromium browser (10 C++ patches) with profile isolation, proxy bridge, CDP/Playwright SDK & MCP server for AI Agents"
+readme = { file = "README.md", content-type = "text/markdown" }
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
+authors = [
+    { name = "Moltskin Contributors" },
+]
+keywords = [
+    "antidetect",
+    "anti-detect",
+    "browser",
+    "chromium",
+    "fingerprint",
+    "playwright",
+    "cdp",
+    "mcp",
+    "ai-agent",
+    "stealth",
+    "automation",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
@@ -25,8 +55,25 @@ dev = [
     "ruff>=0.6",
 ]
 
+[project.urls]
+Homepage = "https://github.com/yushui2022/Moltskin-Browser"
+Repository = "https://github.com/yushui2022/Moltskin-Browser"
+Issues = "https://github.com/yushui2022/Moltskin-Browser/issues"
+Changelog = "https://github.com/yushui2022/Moltskin-Browser/blob/main/CHANGELOG.md"
+Releases = "https://github.com/yushui2022/Moltskin-Browser/releases"
+
+[project.scripts]
+moltskin = "moltskin.cli:main"
+moltskin-mcp = "moltskin.services.core.mcp_server:main"
+moltskin-browser = "moltskin.browser_cli:main"
+
 [tool.setuptools.packages.find]
 include = ["moltskin*", "platforms*", "chromium*"]
+exclude = ["tests*", "docs*", "release*", "dist*", "data*"]
+
+[tool.setuptools.package-data]
+chromium = ["kernels_catalog.json", "upstream.json", "args.gn", "args.windows.gn"]
+moltskin = ["agent_skills/*.md"]
 
 [tool.ruff]
 target-version = "py311"
@@ -38,4 +85,3 @@ select = ["E9", "F"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"

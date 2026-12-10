@@ -150,9 +150,36 @@ def build_catalog() -> tuple[dict[str, InstalledBuild], str | None, str | None]:
     return builds, default, problem
 
 
+def _pick_managed_default(builds: dict[str, InstalledBuild]) -> InstalledBuild | None:
+    if not builds:
+        return None
+    preferred = ""
+    upstream_file = Path(__file__).resolve().parent / "upstream.json"
+    if upstream_file.is_file():
+        try:
+            import json as _json
+
+            preferred = str(_json.loads(upstream_file.read_text(encoding="utf-8")).get("version") or "").strip()
+        except Exception:  # noqa: BLE001
+            preferred = ""
+    if preferred and preferred in builds:
+        return builds[preferred]
+    newest = max(builds, key=lambda v: tuple(int(p) for p in v.split(".")))
+    return builds[newest]
+
+
 def resolve_build(version: str) -> InstalledBuild:
     if not version:
-        return _read_build(default_binary())
+        try:
+            return _read_build(default_binary())
+        except FileNotFoundError:
+            builds, default, _ = build_catalog()
+            if default and default in builds:
+                return builds[default]
+            fallback = _pick_managed_default(builds)
+            if fallback is not None:
+                return fallback
+            raise
     builds, _, _ = build_catalog()
     if version not in builds:
         raise ValueError(f"本机未安装所选 Chromium {version}，请安装该版本或重新选择内核。")
