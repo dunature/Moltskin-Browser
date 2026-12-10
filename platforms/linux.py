@@ -28,9 +28,16 @@ class LinuxPlatform(PosixPlatformAdapter):
         configured = os.environ.get("MOLTSKIN_CHROMIUM_BINARY")
         if configured:
             return Path(configured).expanduser()
+        root = Path(__file__).resolve().parents[1]
+        for packaged in (
+            root.parent / "browser" / "chrome",
+            Path("/opt/moltskin/browser/chrome"),
+        ):
+            if packaged.is_file():
+                return packaged
         out = Path.home() / "chromium-baseline" / "src" / "out"
-        for directory in ("MoltskinHardwarePrivacy", "MoltskinGraphicsPrivacy", "MoltskinLocation", "MoltskinMedia",
-                          "MoltskinToolbar", "MoltskinPanel"):
+        for directory in ("Moltskin", "MoltskinHardwarePrivacy", "MoltskinGraphicsPrivacy", "MoltskinLocation",
+                          "MoltskinMedia", "MoltskinToolbar", "MoltskinPanel"):
             binary = out / directory / "chrome"
             if binary.is_file():
                 return binary

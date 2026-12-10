@@ -275,6 +275,8 @@ def open_manager(port: int, data: Path) -> None:
             panel_url = f"http://127.0.0.1:{port}/#/windows"
             args = [str(panel_binary), f"--user-data-dir={profile}", f"--moltskin-panel-port={port}",
                     "--no-first-run", "--no-default-browser-check", "--window-size=1680,980", f"--app={panel_url}"]
+            if sys.platform.startswith("linux"):
+                args.append("--class=moltskin")
             panel_env = os.environ.copy()
             if sys.platform == "darwin":
                 dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
