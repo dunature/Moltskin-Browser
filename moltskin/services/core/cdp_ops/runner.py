@@ -53,27 +53,27 @@ def op(method: str, *args: Any, **kwargs: Any) -> _SessionOp:
 
 
 def call(method: str, params: dict[str, Any] | None = None, *, session_id: str | None = None) -> _SessionOp:
-    return _SessionOp("call", (method, params), {"session_id": session_id})
+    return _SessionOp("call", (method, params), {"session_id": session_id} if session_id is not None else None)
 
 
 def send_async(method: str, params: dict[str, Any] | None = None, *, session_id: str | None = None) -> _SessionOp:
-    return _SessionOp("send_async", (method, params), {"session_id": session_id})
+    return _SessionOp("send_async", (method, params), {"session_id": session_id} if session_id is not None else None)
 
 
 def eval_isolated(session_id: str, expression: str, *, await_promise: bool = True) -> _SessionOp:
-    return _SessionOp("eval_isolated", (session_id, expression), {"await_promise": await_promise})
+    return _SessionOp("eval_isolated", (session_id, expression), {"await_promise": await_promise} if not await_promise else None)
 
 
 def eval_main(session_id: str, expression: str, *, await_promise: bool = True) -> _SessionOp:
-    return _SessionOp("eval_main", (session_id, expression), {"await_promise": await_promise})
+    return _SessionOp("eval_main", (session_id, expression), {"await_promise": await_promise} if not await_promise else None)
 
 
 def attach_page(target_id: str = "", *, activate: bool = False) -> _SessionOp:
-    return _SessionOp("attach_page", (target_id,), {"activate": activate})
+    return _SessionOp("attach_page", (target_id,), {"activate": True} if activate else None)
 
 
 def resolve_page_target(target_id: str = "", *, create_if_empty: bool = True) -> _SessionOp:
-    return _SessionOp("resolve_page_target", (target_id,), {"create_if_empty": create_if_empty})
+    return _SessionOp("resolve_page_target", (target_id,), {"create_if_empty": False} if not create_if_empty else None)
 
 
 def page_targets() -> _SessionOp:
