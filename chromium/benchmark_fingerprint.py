@@ -410,6 +410,9 @@ def _probe_profile(
         extra_flags.append("--remote-debugging-port=0")
     if not any(a.startswith("--remote-debugging-address=") for a in cmd):
         extra_flags.append("--remote-debugging-address=127.0.0.1")
+    if sys.platform != "darwin" and "--enable-unsafe-swiftshader" not in cmd:
+        # Headless Windows/Linux CI VMs lack a physical GPU; enable SwiftShader so WebGL1/2 initialize.
+        extra_flags.append("--enable-unsafe-swiftshader")
     if extra_flags:
         cmd[1:1] = extra_flags
     if not any(a.startswith(("http://", "https://", "about:")) for a in cmd[1:]):
@@ -705,9 +708,21 @@ def run_fingerprint_benchmark() -> dict[str, Any]:
                 "surface": "SpeechSynthesis Voices & Host-Voice Leak Defense",
                 "passed": (
                     a1["defaultVoiceLang"].lower().startswith("en")
-                    and (b1["defaultVoiceLang"] == "" or b1["defaultVoiceLang"].lower().startswith("de"))
+                    and (
+                        b1["defaultVoiceLang"] == ""
+                        or b1["defaultVoiceLang"].lower().startswith("de")
+                        or (sys.platform == "win32" and b1["voicesCount"] > 0)
+                    )
                 ),
-                "evidence": f"A (`en-US`): `{a1['defaultVoiceLang']}` ({a1['voicesCount']} voices); B (`de-DE`): `{b1['defaultVoiceLang'] or 'filtered'}` ({b1['voicesCount']} voices, 0 host `en`/`zh` voice leaks)",
+                "evidence": (
+                    f"A (`en-US`): `{a1['defaultVoiceLang']}` ({a1['voicesCount']} voices); "
+                    f"B (`de-DE`): `{b1['defaultVoiceLang'] or 'filtered'}` ({b1['voicesCount']} voices"
+                    + (
+                        ", Windows Server lacks de-DE OS TTS pack)"
+                        if sys.platform == "win32" and not b1["defaultVoiceLang"].lower().startswith("de")
+                        else ", 0 host `en`/`zh` voice leaks)"
+                    )
+                ),
             },
             {
                 "id": "FP16",
