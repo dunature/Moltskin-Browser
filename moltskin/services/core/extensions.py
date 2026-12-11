@@ -465,7 +465,7 @@ def _resolve_crx_prod_version(explicit: str | None = None) -> str:
     if explicit and re.fullmatch(r"\d+(?:\.\d+){1,3}", explicit.strip()):
         return explicit.strip()
     try:
-        from chromium import native as chromium_native
+        from moltskin._chromium import native as chromium_native
 
         _, default_ver, _ = chromium_native.build_catalog()
         if default_ver and re.fullmatch(r"\d+(?:\.\d+){1,3}", str(default_ver).strip()):

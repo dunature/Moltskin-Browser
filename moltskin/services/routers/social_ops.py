@@ -13,6 +13,49 @@ from ..core import db, launcher, social_ops
 router = APIRouter(tags=["social-ops"])
 
 
+def _is_admin_request(request: Request) -> bool:
+    auth_ctx = getattr(request.state, "auth", None)
+    if auth_ctx is None:
+        return True
+    return bool(auth_ctx.is_master or "admin" in auth_ctx.scopes)
+
+
+def _payload_has_local_media_paths(payload: Any) -> bool:
+    if isinstance(payload, list):
+        return any(_payload_has_local_media_paths(item) for item in payload)
+    if not isinstance(payload, dict):
+        return False
+    if str(payload.get("file_path") or "").strip():
+        return True
+    raw_paths = payload.get("media_paths")
+    if isinstance(raw_paths, list) and any(str(p or "").strip() for p in raw_paths):
+        return True
+    raw_urls = payload.get("media_urls")
+    if isinstance(raw_urls, list):
+        for u in raw_urls:
+            s = str(u or "").strip()
+            if s and not s.startswith(("/api/v1/social-ops/media/", "http://", "https://")):
+                return True
+    for nested_key in ("tasks", "items"):
+        if isinstance(payload.get(nested_key), list) and _payload_has_local_media_paths(payload[nested_key]):
+            return True
+    return False
+
+
+def _local_media_scope_denied(request: Request, payload: Any) -> JSONResponse | None:
+    if _payload_has_local_media_paths(payload) and not _is_admin_request(request):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": "SCOPE_DENIED",
+                    "message": "通过本机磁盘路径导入素材需要 admin 权限，受限 token 请改用二进制流或 data_base64 上传",
+                }
+            },
+        )
+    return None
+
+
 @router.get("/api/v1/social-ops/calendar")
 def api_list_calendar_tasks(
     domain: str = "social",
@@ -28,7 +71,10 @@ def api_list_calendar_tasks(
 
 
 @router.post("/api/v1/social-ops/calendar", status_code=201)
-def api_create_calendar_task(payload: dict[str, Any]):
+def api_create_calendar_task(request: Request, payload: dict[str, Any]):
+    denied = _local_media_scope_denied(request, payload)
+    if denied is not None:
+        return denied
     try:
         return {"data": social_ops.create_calendar_task(payload)}
     except ValueError as exc:
@@ -36,7 +82,10 @@ def api_create_calendar_task(payload: dict[str, Any]):
 
 
 @router.post("/api/v1/social-ops/calendar/batch", status_code=201)
-def api_batch_create_calendar_tasks(payload: dict[str, Any]):
+def api_batch_create_calendar_tasks(request: Request, payload: dict[str, Any]):
+    denied = _local_media_scope_denied(request, payload)
+    if denied is not None:
+        return denied
     try:
         return {"data": social_ops.batch_create_calendar_tasks(payload)}
     except ValueError as exc:
@@ -44,7 +93,10 @@ def api_batch_create_calendar_tasks(payload: dict[str, Any]):
 
 
 @router.post("/api/v1/social-ops/calendar/fanout", status_code=201)
-def api_fanout_calendar_tasks(payload: dict[str, Any]):
+def api_fanout_calendar_tasks(request: Request, payload: dict[str, Any]):
+    denied = _local_media_scope_denied(request, payload)
+    if denied is not None:
+        return denied
     try:
         return {"data": social_ops.fanout_calendar_tasks(payload)}
     except ValueError as exc:
@@ -61,6 +113,9 @@ async def api_upload_social_media(request: Request, filename: str = ""):
                 raise ValueError("请求体须为 JSON 对象")
             file_path = str(body.get("file_path") or "").strip()
             if file_path:
+                denied = _local_media_scope_denied(request, body)
+                if denied is not None:
+                    return denied
                 return {"data": social_ops.ingest_local_media_file(file_path)}
             b64 = str(body.get("data_base64") or "").strip()
             fname = str(body.get("filename") or filename or "media.mp4").strip()
@@ -155,7 +210,10 @@ def api_test_social_notification(payload: dict[str, Any] | None = None):
 
 
 @router.patch("/api/v1/social-ops/calendar/{task_id}")
-def api_update_calendar_task(task_id: str, payload: dict[str, Any]):
+def api_update_calendar_task(request: Request, task_id: str, payload: dict[str, Any]):
+    denied = _local_media_scope_denied(request, payload)
+    if denied is not None:
+        return denied
     try:
         return {"data": social_ops.update_calendar_task(task_id, payload)}
     except KeyError as exc:

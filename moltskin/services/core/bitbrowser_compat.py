@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import urlparse
 import uuid
 
-from chromium import native as chromium_native
+from moltskin._chromium import native as chromium_native
 
 from . import (
     cdp,

@@ -362,3 +362,81 @@ def test_cloud_llm_pii_redaction_and_local_only_helper():
     assert "sk-abcdef1234567890" not in redacted["text"]
     assert "[REDACTED_EMAIL]" in redacted["text"]
     assert "[REDACTED_SECRET]" in redacted["elements"][0]["text"]
+
+
+def test_macos_keychain_write_passes_secret_via_stdin_not_argv(monkeypatch):
+    import sys
+
+    captured: dict = {}
+
+    class _Done:
+        returncode = 0
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["input"] = kwargs.get("input", "")
+        return _Done()
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(secret_store.subprocess, "run", fake_run)
+    ok = secret_store._macos_keychain_write("moltskin-test", b"SUPER_SECRET_KEY_123")
+    assert ok is True
+    assert captured["cmd"] == ["security", "-i"]
+    assert all("SUPER_SECRET_KEY_123" not in arg for arg in captured["cmd"])
+    assert "SUPER_SECRET_KEY_123" in captured["input"]
+
+
+def test_browser_control_scope_cannot_ingest_arbitrary_local_media_path(data_dir, tmp_path):
+    from moltskin.services.core import security
+
+    db.init_db()
+    client = TestClient(main.app)
+    img = tmp_path / "sample.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+
+    bc = security.create_scoped_token("bc-agent", ["browser-control"])
+    bc_headers = {"Authorization": f"Bearer {bc['token']}"}
+
+    r_media = client.post("/api/v1/social-ops/media", headers=bc_headers, json={"file_path": str(img)})
+    assert r_media.status_code == 403
+    assert r_media.json()["error"]["code"] == "SCOPE_DENIED"
+
+    r_cal = client.post(
+        "/api/v1/social-ops/calendar",
+        headers=bc_headers,
+        json={"title": "test", "platform": "x", "media_paths": [str(img)]},
+    )
+    assert r_cal.status_code == 403
+    assert r_cal.json()["error"]["code"] == "SCOPE_DENIED"
+
+    # Master / admin token can still ingest local media paths normally
+    master_headers = {"Authorization": f"Bearer {security.get_token()}"}
+    r_ok = client.post("/api/v1/social-ops/media", headers=master_headers, json={"file_path": str(img)})
+    assert r_ok.status_code == 201
+
+
+def test_workbench_and_runtime_pages_use_csp_nonce_without_unsafe_inline(data_dir):
+    from moltskin.services.core import security
+
+    db.init_db()
+    now = db.now()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO profiles(id, name, engine, user_data_dir, status, last_session_id, created_at, updated_at) "
+            "VALUES ('pf_wb', 'WB', 'chromium', ?, 'running', 'ss_112233445566', ?, ?)",
+            (str(data_dir / "profiles" / "pf_wb"), now, now),
+        )
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at) VALUES ('ss_112233445566', 'pf_wb', 1, 'running', ?)",
+            (now,),
+        )
+
+    client = TestClient(main.app)
+    for url in ("/runtime.html", f"/workbench/ss_112233445566/{security.workbench_signature('ss_112233445566')}"):
+        resp = client.get(url)
+        assert resp.status_code == 200
+        csp = resp.headers.get("content-security-policy", "")
+        assert "script-src 'nonce-" in csp
+        assert "script-src 'unsafe-inline'" not in csp
+        assert "__CSP_NONCE__" not in resp.text
+        assert 'nonce="' in resp.text

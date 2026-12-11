@@ -971,7 +971,7 @@ _EMAIL_PLATFORM_KEYS = {"gmail", "outlook", "protonmail", "yahoo", "email", "mai
 def _starter_chromium_version_hint() -> str:
     """Resolve installed Chromium version once per seeding pass to avoid repeated disk probes."""
     try:
-        from chromium import native as chromium_native
+        from moltskin._chromium import native as chromium_native
         _, default_ver, _ = chromium_native.build_catalog()
         if default_ver:
             return default_ver

@@ -22,7 +22,7 @@ from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
 from . import backup, config, cookies as cookie_store, db, sync_storage, vault as secret_vault
 from .secret_store import decrypt, encrypt

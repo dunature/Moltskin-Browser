@@ -167,3 +167,24 @@ def test_cli_version_and_kernels_json(data_dir, monkeypatch, capsys):
     assert any(k["version"] == "159.0.8154.59" for k in k_out["kernels"])
     assert config.DATA_DIR == data_dir
     assert kernel_manager.load_catalog()
+
+
+def test_pypi_packaging_avoids_top_level_namespace_pollution():
+    import tomllib
+    import chromium.native as legacy_native
+    import platforms.windows as legacy_windows
+    from moltskin._chromium import native as packaged_native
+    from moltskin._platforms import windows as packaged_windows
+
+    repo_root = Path(__file__).resolve().parents[1]
+    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    includes = pyproject["tool"]["setuptools"]["packages"]["find"]["include"]
+    assert includes == ["moltskin*"]
+
+    # Compatibility shims preserve module identity for repo scripts & monkeypatches
+    assert legacy_native is packaged_native
+    assert legacy_windows is packaged_windows
+
+    # Packaged kernel manifests stay byte-identical to chromium/ sources
+    for name in ("kernels_catalog.json", "upstream.json"):
+        assert (repo_root / "moltskin" / "_chromium" / name).read_bytes() == (repo_root / "chromium" / name).read_bytes()

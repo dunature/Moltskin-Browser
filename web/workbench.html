@@ -686,7 +686,7 @@
   </main>
 
   <script type="application/json" id="workbenchContext">__WORKBENCH_CONTEXT__</script>
-  <script>
+  <script nonce="__CSP_NONCE__">
     "use strict";
     const element = id => document.getElementById(id);
     const absent = "浏览器未提供";
@@ -760,22 +760,41 @@
       const platKeys = String(profile.social_platform || "").split(",").map((x) => x.trim()).filter((x) => PLATFORM_META[x]);
       const primaryMeta = PLATFORM_META[platKeys[0]] || { label: "账号托管", short: "ACC", color: "#2563eb", url: "" };
       const badge = element("socialBadge");
+      const createBrandSvg = (d, size) => {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("width", String(size));
+        svg.setAttribute("height", String(size));
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "currentColor");
+        svg.setAttribute("fill-rule", "evenodd");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("fill-rule", "evenodd");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
+      };
       if (platKeys.length > 1) {
         badge.style.background = "transparent";
         badge.style.width = "auto";
         badge.style.paddingInline = "0";
         badge.style.display = "inline-flex";
         badge.style.gap = "4px";
-        badge.innerHTML = platKeys.map((k) => {
+        badge.replaceChildren(...platKeys.map((k) => {
           const m = PLATFORM_META[k];
           const svg = BRAND_SVG_PATHS[k];
-          return `<span style="width:24px;height:24px;border-radius:6px;display:inline-grid;place-items:center;color:#fff;background:${m.color}">${svg ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path fill-rule="evenodd" d="${svg}"/></svg>` : m.short}</span>`;
-        }).join("");
+          const chip = document.createElement("span");
+          chip.style.cssText = "width:24px;height:24px;border-radius:6px;display:inline-grid;place-items:center;color:#fff";
+          chip.style.background = m.color;
+          if (svg) chip.appendChild(createBrandSvg(svg, 13));
+          else chip.textContent = m.short;
+          return chip;
+        }));
         show("socialHeading", platKeys.map((k) => PLATFORM_META[k].label).join(" / ") + " · 账号与 2FA 验证");
       } else {
         const svgPath = BRAND_SVG_PATHS[platKeys[0]];
         if (svgPath) {
-          badge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path fill-rule="evenodd" d="${svgPath}"/></svg>`;
+          badge.replaceChildren(createBrandSvg(svgPath, 14));
           badge.style.width = "26px";
           badge.style.paddingInline = "0";
         } else {
@@ -952,16 +971,36 @@
       const meta = PLATFORM_META[slug] || PLATFORM_META.amazon;
       const icoEl = element("storeGateIco");
       icoEl.style.background = meta.color;
+      const safeExternalUrl = (raw) => {
+        try {
+          const parsed = new URL(String(raw || ""));
+          if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+        } catch (_) {}
+        return "#";
+      };
       const svgPath = BRAND_SVG_PATHS[slug === "tiktok_shop" ? "tiktok" : slug];
-      icoEl.innerHTML = svgPath
-        ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="${svgPath}"/></svg>`
-        : `<span style="font-size:12px;font-weight:700">${meta.short}</span>`;
+      if (svgPath) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("width", "20");
+        svg.setAttribute("height", "20");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "currentColor");
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", svgPath);
+        svg.appendChild(p);
+        icoEl.replaceChildren(svg);
+      } else {
+        const span = document.createElement("span");
+        span.style.cssText = "font-size:12px;font-weight:700";
+        span.textContent = meta.short;
+        icoEl.replaceChildren(span);
+      }
       show("storeGateHeading", `${storeGate.store_name || storeGate.platform} · 打开前代理 IP 检测`);
       show("storeGateSub", `${storeGate.platform} · ${storeGate.region} 站 · 确认 IP 正常前不会访问卖家后台`);
       if (storeGate.account_role === "master") element("storeRoleBadge").hidden = false;
 
       const enterBtn = element("storeGateEnterBtn");
-      enterBtn.href = storeGate.seller_url || meta.url || "#";
+      enterBtn.href = safeExternalUrl(storeGate.seller_url || meta.url);
       enterBtn.addEventListener("click", (ev) => {
         if (storeGateBlocked) {
           ev.preventDefault();
@@ -972,14 +1011,31 @@
 
       if (Array.isArray(storeGate.seller_bookmarks) && storeGate.seller_bookmarks.length) {
         const nav = element("shortcutsBar");
-        const bmHtml = storeGate.seller_bookmarks.map((b, i) => {
-          const shortLbl = i === 0 ? meta.short : "卖家";
-          const bgStyle = i === 0 ? `style="background:${meta.color};color:#fff"` : "";
-          return `<a class="shortcut" href="${b.url.replace(/"/g, "&quot;")}" rel="noopener noreferrer"><span class="shortcut-badge" ${bgStyle}>${shortLbl}</span><span>${b.title.replace(/</g, "&lt;")}</span></a>`;
-        }).join("");
-        nav.innerHTML = bmHtml
-          + `<a class="shortcut" href="https://www.browserscan.net/zh" rel="noopener noreferrer"><span class="shortcut-badge probe">BS</span><span>BrowserScan 检测</span></a>`
-          + `<a class="shortcut" href="https://ipinfo.io/" rel="noopener noreferrer"><span class="shortcut-badge probe">IP</span><span>IPinfo 归属地</span></a>`;
+        const makeShortcut = (href, badgeText, title, opts = {}) => {
+          const a = document.createElement("a");
+          a.className = "shortcut";
+          a.href = safeExternalUrl(href);
+          a.rel = "noopener noreferrer";
+          const b = document.createElement("span");
+          b.className = opts.probe ? "shortcut-badge probe" : "shortcut-badge";
+          if (opts.bg) {
+            b.style.background = opts.bg;
+            b.style.color = "#fff";
+          }
+          b.textContent = badgeText;
+          const lbl = document.createElement("span");
+          lbl.textContent = String(title || "");
+          a.append(b, lbl);
+          return a;
+        };
+        const nodes = storeGate.seller_bookmarks.map((b, i) =>
+          makeShortcut(b.url, i === 0 ? meta.short : "卖家", b.title, i === 0 ? { bg: meta.color } : {})
+        );
+        nodes.push(
+          makeShortcut("https://www.browserscan.net/zh", "BS", "BrowserScan 检测", { probe: true }),
+          makeShortcut("https://ipinfo.io/", "IP", "IPinfo 归属地", { probe: true }),
+        );
+        nav.replaceChildren(...nodes);
       }
     }
 

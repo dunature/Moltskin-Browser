@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -217,6 +218,52 @@ def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
     return pid
 
 
+def _ensure_panel_dock_shim(data: Path) -> Path | None:
+    """Return a macOS panel dock shim dylib, compiling from panel_dock_shim.m on demand."""
+    if sys.platform != "darwin":
+        return None
+    here = Path(__file__).resolve().parent
+    prebuilt = here / "libmoltskin_panel_dock.dylib"
+    if prebuilt.is_file():
+        return prebuilt
+    source = here / "panel_dock_shim.m"
+    if not source.is_file():
+        return None
+    cache_dir = data / "cache"
+    cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cached = cache_dir / "libmoltskin_panel_dock.dylib"
+    try:
+        if cached.is_file() and cached.stat().st_mtime >= source.stat().st_mtime:
+            return cached
+        clang = shutil.which("clang")
+        if not clang:
+            return None
+        tmp_out = cache_dir / f".libmoltskin_panel_dock.{os.getpid()}.dylib"
+        proc = subprocess.run(
+            [
+                clang,
+                "-dynamiclib",
+                "-O2",
+                "-framework",
+                "Cocoa",
+                "-o",
+                str(tmp_out),
+                str(source),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if proc.returncode == 0 and tmp_out.is_file():
+            tmp_out.replace(cached)
+            return cached
+        tmp_out.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        return cached if cached.is_file() else None
+    return None
+
+
 def open_manager(port: int, data: Path) -> None:
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (data / "panel.lock").open("a") as lock, (data / "panel.log").open("a") as log:
@@ -281,8 +328,8 @@ def open_manager(port: int, data: Path) -> None:
                     args.append("--disable-gpu")
             panel_env = os.environ.copy()
             if sys.platform == "darwin":
-                dock_shim = Path(__file__).resolve().parent / "libmoltskin_panel_dock.dylib"
-                if dock_shim.is_file():
+                dock_shim = _ensure_panel_dock_shim(data)
+                if dock_shim and dock_shim.is_file():
                     panel_env["DYLD_INSERT_LIBRARIES"] = str(dock_shim)
                     panel_env["MOLTSKIN_PANEL_UDD"] = str(profile)
                     panel_env["MOLTSKIN_PANEL_APP_URL"] = panel_url

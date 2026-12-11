@@ -11,9 +11,9 @@ import re
 import stat
 from pathlib import Path
 
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
-from chromium.native import (
+from moltskin._chromium.native import (
     CANVAS_READBACK_SWITCH, CAPABILITY, DOCK_BADGE_CAPABILITY, GEOLOCATION_CAPABILITY, GEOLOCATION_SPOOF_CAPABILITY,
     MEDIA_CAPTURE_CAPABILITY, PORT_SCAN_PROTECTION_CAPABILITY, PROFILE_BADGE_CAPABILITY, VERSION_PATTERN,
     AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, CLIENT_RECTS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
@@ -23,7 +23,7 @@ from chromium.native import (
     BRAND_CAPABILITY, HARDWARE_PROFILE_CAPABILITY, WEBGPU_CAPABILITY, WEBRTC_IP_CAPABILITY, WEBRTC_IPV6_RELAY_CAPABILITY,
     check_access_policies, chromium_owns_directory, resolve_build,
 )
-from chromium import macos_bundle
+from moltskin._chromium import macos_bundle
 
 from . import config
 from .security import workbench_signature

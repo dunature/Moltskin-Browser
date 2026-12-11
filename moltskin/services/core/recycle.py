@@ -11,7 +11,7 @@ from threading import Lock
 
 from fastapi import HTTPException
 
-from chromium.native import chromium_owns_directory
+from moltskin._chromium.native import chromium_owns_directory
 from . import config, db
 
 

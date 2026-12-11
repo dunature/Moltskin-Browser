@@ -62,6 +62,7 @@ Use Moltskin directly as a **profile-isolated stealth Chromium backend** for cod
   with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
       print(browser.cdp_url)   # Plug straight into Playwright, browser-use, Stagehand, or CDP
   ```
+  > **Stealth Boundary Note**: Connecting stock Playwright / Puppeteer / `browser-use` over CDP still sends `Runtime.enable` from the client driver (which strict anti-bot scripts can detect). For zero-`Runtime.enable` automation on strict targets, use Moltskin's own [`moltskin-browser` CLI](#1-token-efficient-cli--skill-moltskin-browser-recommended-for-long-sessions) or [`moltskin-mcp`](#2-mcp-server-moltskin-mcp), which operate via `Page.createIsolatedWorld`.
 
 > Looking for the visual multi-account desktop workspace, proxy pool, and built-in AI Control Center? Download the desktop app right below.
 
@@ -124,9 +125,9 @@ Every profile launches in an isolated OS process with its own `user_data_dir`, b
 | `0007` | **Geolocation, WebRTC & Network** | Per-profile GeoIP coordinate jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP, and `getStats()` + IPv6 relay enforcement; media capture policy and loopback port-scan protection. |
 | `0008` | **Navigator, UA-CH & Screen** | Desktop hardware/screen presets, high-entropy `Sec-CH-UA` metadata alignment (removing `kUACHOverrideBlank` and `HeadlessChrome`), `hardwareConcurrency`/`deviceMemory`/quota consistency, and mobile viewport/touch emulation. |
 | `0009` | **Locale, Timezone & Speech** | Per-window `Accept-Language`, Blink/ICU locale, per-profile Windows ICU `TZ` override, and default `SpeechSynthesis` voice alignment. |
-| `0010` | **Automation Flag Suppression** | 92-line, 2-file patch disabling `AutomationControlled` (`navigator.webdriver === false` in Window & Workers) and automation infobars in Blink/Content. |
+| `0010` | **Automation Flag Suppression** | 30-line, 1-file patch disabling `EnableAutomationControlled` (`navigator.webdriver === false` in Window & Workers). Zero-`Runtime.enable` page automation is handled in Moltskin's Python `Page.createIsolatedWorld` controller (`moltskin-browser` CLI / MCP), not inside the C++ binary. |
 
-> **Host-OS Fidelity Note**: Same-host OS presets (`macOS` on macOS, `Windows` on Windows, `Linux` on Linux) are enabled by default and recommended whenever consistency matters, because GPU rasterization and font glyph metrics run on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL parameters, and CSS font visibility as a compatibility layer. Details: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
+> **Host-OS & Mobile Fidelity Note**: Same-host OS presets (`macOS` on macOS, `Windows` on Windows, `Linux` on Linux) are enabled by default and recommended whenever consistency matters, because GPU rasterization and font glyph metrics run on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL parameters, and CSS font visibility as a compatibility layer. Mobile/iOS presets emulate viewport, UA-CH, and touch events on Chromium Blink + BoringSSL — they are intended for mobile layout/touch workflows and do **not** replicate native Safari/WebKit TLS or JS engine characteristics. Details: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
 ### Observed Public Detector Snapshot (`2026-12-06`, macOS arm64, Chromium `159.0.8154.59`)
 
@@ -247,7 +248,9 @@ claude mcp add moltskin -- uvx --from moltskin moltskin-mcp
 ```
 
 <details>
-<summary><strong>Codex / Cursor / Claude Desktop Configuration &amp; Built-In MCP Tools (57)</strong></summary>
+<summary><strong>Codex / Cursor / Claude Desktop Configuration &amp; Built-In MCP Tools (63)</strong></summary>
+
+> **Token-Budget Tip**: `moltskin-mcp` registers all 63 structured tools for plug-and-play MCP clients. For long multi-step coding-agent sessions where context window budget matters, prefer the [`moltskin-browser` CLI](#1-token-efficient-cli--skill-moltskin-browser-recommended-for-long-sessions) (heredoc batch scripts + compact `@N` snapshots, zero upfront MCP tool-schema overhead).
 
 #### OpenAI Codex (`~/.codex/config.toml`)
 ```toml

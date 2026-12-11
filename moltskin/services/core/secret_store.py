@@ -85,18 +85,19 @@ def _macos_keychain_read(account: str) -> bytes | None:
 def _macos_keychain_write(account: str, key: bytes) -> bool:
     if sys.platform != "darwin":
         return False
+    secret_str = key.decode("ascii")
+    if any(ch in account for ch in ('"', "\\", "\r", "\n")) or any(
+        ch in secret_str for ch in ('"', "\\", "\r", "\n")
+    ):
+        return False
+    # Pass the secret through `security -i` stdin so it never appears in process argv (`ps`).
+    cmd_line = (
+        f'add-generic-password -U -s "{KEYCHAIN_SERVICE}" '
+        f'-a "{account}" -w "{secret_str}"\n'
+    )
     proc = subprocess.run(
-        [
-            "security",
-            "add-generic-password",
-            "-U",
-            "-s",
-            KEYCHAIN_SERVICE,
-            "-a",
-            account,
-            "-w",
-            key.decode("ascii"),
-        ],
+        ["security", "-i"],
+        input=cmd_line,
         capture_output=True,
         text=True,
         check=False,

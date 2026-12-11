@@ -18,7 +18,7 @@ import signal
 import sys
 import time
 
-from chromium import native as chromium_native
+from moltskin._chromium import native as chromium_native
 
 from . import __version__
 from .services.core import config, kernel_manager

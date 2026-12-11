@@ -215,7 +215,7 @@ class _RefCacheStore:
 
     def _update(self, change: Callable[[dict[str, Any]], bool]) -> bool:
         # Lock the whole read/modify/replace, including updates for unrelated profiles.
-        from platforms import locks as file_locks
+        from moltskin._platforms import locks as file_locks
 
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

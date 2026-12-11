@@ -2,8 +2,8 @@
 
 > **给测试者（GPT / Codex / Claude Code / Antigravity）的指令**
 > 请你作为一名**严格、中立、带挑刺视角的 QA 基准评测工程师**，在本机真实运行以下 10 项测试，对比两个浏览器工具被外部 AI Agent 操控时的**控制质量、稳定性、边界能力、Token 消耗与执行速度**：
-> - **选手 A：`moltskin-browser`**（`/Users/orlando/.local/bin/moltskin-browser`）
-> - **选手 B：`ego-browser` (ego-lite)**（`/Users/orlando/.local/bin/ego-browser`）
+> - **选手 A：`moltskin-browser`**（`which moltskin-browser`，默认安装在 `~/.local/bin/moltskin-browser`）
+> - **选手 B：`ego-browser` (ego-lite)**（`which ego-browser`，默认安装在 `~/.local/bin/ego-browser`）
 >
 > **严禁自嗨与偏袒原则**：
 > 1. **严格限定评测范围**：只评测「外部 AI Agent（Antigravity / GPT / Claude）操控浏览器的**质量、成功率、边缘场景覆盖度、Token 效率和速度**」。**不要**给指纹伪装、代理池、多账号隔离加分；也**不要**使用 Moltskin 的 `site` 捷径 API 替代表单/网页操控（必须用通用浏览器操控原语硬碰硬）。
@@ -22,14 +22,14 @@
 # 1. 检查两边环境状态
 moltskin-browser status
 moltskin-browser help
-cat /Users/orlando/.gemini/config/skills/moltskin-browser/SKILL.md
+cat ~/.gemini/config/skills/moltskin-browser/SKILL.md
 
 ego-browser --version
 ego-browser skill > /tmp/ego-bench-skill.md
 cat /tmp/ego-bench-skill.md
 
 # 2. 启动统一的本地双源对抗测试夹具（提供完全一致的本地测试页面，避免公网波动）
-python3 /Users/orlando/Documents/指纹浏览器/Moltskin/scripts/agent_bench_fixture.py &
+python3 ./scripts/agent_bench_fixture.py &
 # 终端会打印 JSON：{"main_url": "http://127.0.0.1:<PORT_A>/", "cross_origin_url": "http://localhost:<PORT_B>/cross-origin-frame", ...}
 # 测试全部完成后 kill 掉该进程，并删除 /tmp/ego-bench-skill.md 与临时测试文件
 ```

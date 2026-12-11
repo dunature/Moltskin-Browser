@@ -18,13 +18,14 @@ from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from chromium import native as chromium_native
-from platforms import current as host_platform
+from moltskin._chromium import native as chromium_native
+from moltskin._platforms import current as host_platform
 
 from . import config, db
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-BUNDLED_CATALOG_PATH = REPO_ROOT / "chromium" / "kernels_catalog.json"
+_PACKAGED_CATALOG = Path(__file__).resolve().parents[2] / "_chromium" / "kernels_catalog.json"
+BUNDLED_CATALOG_PATH = _PACKAGED_CATALOG if _PACKAGED_CATALOG.is_file() else (REPO_ROOT / "chromium" / "kernels_catalog.json")
 VERSION_RE = re.compile(r"^[0-9]+(?:\.[0-9]+){3}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_EXTRACTED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB safety ceiling

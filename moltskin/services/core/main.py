@@ -16,6 +16,7 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -27,9 +28,9 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
-from chromium import native as chromium_native
+from moltskin._chromium import native as chromium_native
 from moltskin import __version__
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
 from . import (
     bitbrowser_compat,
@@ -891,12 +892,14 @@ def install_system_update():
 
 @app.get("/runtime.html", response_class=HTMLResponse)
 def runtime_page(request: Request):
+    nonce = secrets.token_urlsafe(16)
     template = (config.WEB_DIR / "runtime.html").read_text(encoding="utf-8")
     http_ua = request.headers.get("user-agent") or "请求未提供"
-    return HTMLResponse(template.replace("__HTTP_USER_AGENT__", escape(http_ua)), headers={
+    html = template.replace("__HTTP_USER_AGENT__", escape(http_ua)).replace("__CSP_NONCE__", nonce)
+    return HTMLResponse(html, headers={
         "Cache-Control": "no-store",
         "Vary": "User-Agent",
-        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
                                    "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "Referrer-Policy": "no-referrer",
     })
@@ -925,10 +928,11 @@ def _active_workbench_session(session_id: str, signature: str) -> sqlite3.Row | 
 
 @app.get("/workbench/{session_id}/{signature}", response_class=HTMLResponse)
 def session_workbench(session_id: str, signature: str):
+    nonce = secrets.token_urlsafe(16)
     headers = {
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
                                    "img-src 'self'; font-src 'self'; connect-src 'self' https://ipinfo.io https://api64.ipify.org; "
                                    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     }
@@ -945,7 +949,8 @@ def session_workbench(session_id: str, signature: str):
         ctx_dict["has_totp"] = 1
     context = json.dumps(ctx_dict, ensure_ascii=True).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
     template = (config.WEB_DIR / "workbench.html").read_text(encoding="utf-8")
-    return HTMLResponse(template.replace("__WORKBENCH_CONTEXT__", context), headers=headers)
+    html = template.replace("__WORKBENCH_CONTEXT__", context).replace("__CSP_NONCE__", nonce)
+    return HTMLResponse(html, headers=headers)
 
 
 class WorkbenchLocationRequest(BaseModel):

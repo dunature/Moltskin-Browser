@@ -19,9 +19,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from chromium import native as chromium_native
+from moltskin._chromium import native as chromium_native
 from moltskin import __version__
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
 from ..core import agent as side_agent
 from ..core import config, db, launcher

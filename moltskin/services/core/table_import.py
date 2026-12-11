@@ -14,7 +14,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 
-from chromium.native import build_catalog, WEBRTC_IP_CAPABILITY
+from moltskin._chromium.native import build_catalog, WEBRTC_IP_CAPABILITY
 from . import (
     chromium_presets,
     config,

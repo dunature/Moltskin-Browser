@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
-from pathlib import Path
 import threading
 
 from fastapi.testclient import TestClient
@@ -165,13 +164,14 @@ def test_profile_sms_phone_validation_and_custom_enterprise_api_pull(api):
 
 
 def test_live_chromium159_sms_otp_segmented_autofill(api, monkeypatch):
-    candidates = [
-        Path("/Users/orlando/chromium-baseline/src/out/Moltskin/Chromium.app/Contents/MacOS/Chromium"),
-        Path("/Applications/Moltskin.app/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Moltskin Browser"),
-    ]
-    binary = next((p for p in candidates if p.is_file()), None)
-    if binary is None:
-        pytest.skip("Real Moltskin Chromium 159 binary not present")
+    import os
+    from chromium.native import default_binary
+
+    if os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1":
+        pytest.skip("Set MOLTSKIN_TEST_NATIVE_BROWSERS=1 to run native Chromium 159 OTP test")
+    binary = default_binary()
+    if not binary.is_file():
+        pytest.skip(f"Real Moltskin Chromium 159 binary not present at {binary}")
     monkeypatch.setenv("MOLTSKIN_CHROMIUM_BINARY", str(binary))
 
     class OtpPageHandler(BaseHTTPRequestHandler):

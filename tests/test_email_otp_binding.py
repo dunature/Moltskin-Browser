@@ -99,8 +99,8 @@ def test_profile_email_window_binding_crud_and_validation(api):
 
 
 @pytest.mark.skipif(
-    not Path("/Users/orlando/chromium-baseline/src/out/Moltskin/Chromium.app/Contents/MacOS/Chromium").is_file(),
-    reason="Local Moltskin Chromium 159 binary required for dual-window live CDP test",
+    __import__("os").getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
+    reason="Native Moltskin Chromium 159 binary required for dual-window live CDP test",
 )
 def test_live_dual_window_chromium159_email_drilldown_and_segmented_otp_fill(tmp_path: Path):
     """Launch TWO real Chromium 159 windows:
@@ -160,7 +160,9 @@ def test_live_dual_window_chromium159_email_drilldown_and_segmented_otp_fill(tmp
     port = httpd.server_address[1]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
-    chrome_bin = "/Users/orlando/chromium-baseline/src/out/Moltskin/Chromium.app/Contents/MacOS/Chromium"
+    from chromium.native import default_binary
+
+    chrome_bin = str(default_binary())
     mail_dir = tmp_path / "mail_prof"
     target_dir = tmp_path / "target_prof"
     mail_dir.mkdir()

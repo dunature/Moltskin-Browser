@@ -6,8 +6,8 @@ import os
 import random
 from typing import Any
 
-from chromium import native as chromium_native
-from platforms import current as host_platform
+from moltskin._chromium import native as chromium_native
+from moltskin._platforms import current as host_platform
 
 from . import config, geoip
 

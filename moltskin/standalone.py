@@ -24,8 +24,8 @@ import tempfile
 from typing import Any, Iterable
 from urllib.parse import unquote, urlsplit
 
-from chromium import native as chromium_native
-from platforms import current as host_platform
+from moltskin._chromium import native as chromium_native
+from moltskin._platforms import current as host_platform
 
 from .services.core import cdp, chromium, chromium_presets, config, kernel_manager
 from .services.core.proxy_bridge import ProxyBridge

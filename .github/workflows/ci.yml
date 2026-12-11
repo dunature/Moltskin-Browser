@@ -30,6 +30,8 @@ jobs:
           for f in web/i18n.js web/js/*.js; do
             node --check "$f"
           done
+      - name: JS SDK & CLI tests
+        run: npm --prefix packages/js test
       - name: Byte-compile
         run: python -m compileall -q chromium moltskin tests scripts
       - name: Offline regression tests

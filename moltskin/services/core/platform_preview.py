@@ -8,8 +8,8 @@ import tempfile
 from threading import BoundedSemaphore, Thread
 import time
 
-from chromium.native import resolve_build
-from platforms import current as host_platform
+from moltskin._chromium.native import resolve_build
+from moltskin._platforms import current as host_platform
 
 from . import cdp
 

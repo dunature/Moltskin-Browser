@@ -85,7 +85,7 @@ def _read_profile_pid(profile_dir: Path) -> int | None:
 
 def _windows_profile_pid(profile_dir: Path) -> int | None:
     """Windows has no SingletonLock symlink; match the live command line."""
-    from platforms import current as host_platform
+    from moltskin._platforms import current as host_platform
 
     try:
         processes = host_platform.process_list()
@@ -129,7 +129,7 @@ def _raise_macos_browser_pids(pids: list[int]) -> None:
 def _raise_windows_browser_pids(pids: list[int]) -> None:
     if sys.platform != "win32" or not pids:
         return
-    from platforms.windows import bring_process_windows_to_front
+    from moltskin._platforms.windows import bring_process_windows_to_front
 
     try:
         bring_process_windows_to_front(pids)

@@ -12,7 +12,7 @@ import sys
 from threading import Thread
 import time
 
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
 from . import bookmarks_warmup, cdp, chromium, config, cookies as cookie_store, db, extensions, geoip, observation, social_accounts
 from .proxy_bridge import ProxyBridge, ProxyBridgeError
@@ -211,7 +211,7 @@ def _chromium_directory(profile) -> Path:
 def capture_frontmost_pid() -> int:
     """Capture the frontmost process PID (distinguishes the panel from profile windows)."""
     if sys.platform == "win32":
-        from platforms.windows import foreground_pid
+        from moltskin._platforms.windows import foreground_pid
 
         return foreground_pid()
     if sys.platform != "darwin":
@@ -239,13 +239,13 @@ _objc_activate_fn = None
 
 def _activate_windows_panel() -> bool:
     """Raise the Windows control panel window for its manager profile."""
-    from platforms.windows import WindowsPlatform
+    from moltskin._platforms.windows import WindowsPlatform
 
     try:
         pid = WindowsPlatform().find_profile_process(config.DATA_DIR / "manager-desktop")
         if pid is None:
             return False
-        from platforms.windows import bring_process_to_front
+        from moltskin._platforms.windows import bring_process_to_front
 
         return bring_process_to_front(pid, timeout=0.4)
     except OSError:
@@ -299,7 +299,7 @@ def restore_frontmost_pid(pid: int, delay: float = 0.0) -> None:
         try:
             if delay > 0:
                 time.sleep(delay)
-            from platforms.windows import bring_process_to_front
+            from moltskin._platforms.windows import bring_process_to_front
 
             bring_process_to_front(pid, timeout=0.4)
         except OSError:

@@ -16,6 +16,7 @@ __pycache__/
 # macos
 .DS_Store
 release/macos/dmg-DS_Store
+chromium/libmoltskin_panel_dock.dylib
 
 # logs / local artifacts
 *.log

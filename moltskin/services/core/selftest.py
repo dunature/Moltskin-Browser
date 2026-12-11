@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from platforms import current as host_platform
+from moltskin._platforms import current as host_platform
 
 from . import cdp, chromium, config, db, extensions, geoip
 from .proxy_bridge import ProxyBridge

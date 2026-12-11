@@ -69,12 +69,12 @@ moltskin-mcp = "moltskin.services.core.mcp_server:main"
 moltskin-browser = "moltskin.browser_cli:main"
 
 [tool.setuptools.packages.find]
-include = ["moltskin*", "platforms*", "chromium*"]
-exclude = ["tests*", "docs*", "release*", "dist*", "data*"]
+include = ["moltskin*"]
+exclude = ["tests*", "docs*", "release*", "dist*", "data*", "platforms*", "chromium*"]
 
 [tool.setuptools.package-data]
-chromium = ["kernels_catalog.json", "upstream.json", "args.gn", "args.windows.gn"]
 moltskin = ["agent_skills/*.md"]
+"moltskin._chromium" = ["kernels_catalog.json", "upstream.json"]
 
 [tool.ruff]
 target-version = "py311"
