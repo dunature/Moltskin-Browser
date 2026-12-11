@@ -4426,7 +4426,17 @@
     "粘贴 https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn 或 32 位扩展 ID": "Paste https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn or a 32-char extension ID",
     "经典 BitBrowser 兼容地址（需开启上方开关）": "Legacy BitBrowser Compat URL (requires toggle above)",
     "设置分区快速定位": "Settings section quick navigation",
-    "鉴权兼容接口（推荐 · 始终可用）": "Authenticated Compat Endpoint (Recommended · Always On)"
+    "鉴权兼容接口（推荐 · 始终可用）": "Authenticated Compat Endpoint (Recommended · Always On)",
+    "支持 Excel (.xlsx)、CSV、JSON 及 AdsPower 文本导出 (.txt) 一键迁移": "Excel (.xlsx), CSV, JSON ve AdsPower metin (.txt) dosyalarından tek tıkla geçişi destekler",
+    "单次最多 500 行；自动识别比特浏览器 / AdsPower 导出的表格、JSON 与 key=value 文本、代理、2FA、系统指纹与大体积 Cookie": "Toplu işlem başına en fazla 500 satır; BitBrowser / AdsPower tablolarını, JSON ve key=value metnini, proxy, 2FA, OS parmak izi ve büyük çerezleri otomatik algılar",
+    "点击或拖拽上传 Excel、CSV、TXT 或 JSON 文件": "Excel, CSV, TXT veya JSON dosyası yüklemek için tıklayın veya sürükleyin",
+    "点击选择或将 .xlsx / .csv / .txt / .json 文件拖到此处": "Seçmek için tıklayın veya .xlsx / .csv / .txt / .json dosyasını buraya sürükleyin",
+    "兼容比特浏览器 / AdsPower 导出的 Excel、CSV、JSON 与 AdsPower 文本 (.txt)，自动识别编码与字段，最大 20 MB": "BitBrowser / AdsPower Excel, CSV, JSON ve AdsPower metin (.txt) dışa aktarımlarıyla uyumlu, otomatik kodlama ve alan algılama (maks. 20 MB)",
+    "或直接粘贴 Excel / WPS 表格、BitBrowser / AdsPower JSON 或 AdsPower 导出文本（可选）": "Veya Excel / WPS tablosu, BitBrowser / AdsPower JSON ya da AdsPower dışa aktarım metnini doğrudan yapıştırın (isteğe bağlı)",
+    "在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 或 .txt（key=value 与星号分隔）": "Excel / WPS'ten hesap, proxy ve çerez sütunlarını kopyalayın veya BitBrowser / AdsPower JSON ya da .txt (yıldızla ayrılmış key=value) yapıştırın",
+    "将变直连": "Doğrudan olacak",
+    "原平台代理编号 (proxyid)": "Kaynak Proxy Kimliği (proxyid)",
+    "屏幕分辨率": "Ekran Çözünürlüğü"
   },
   "tpl": [
     [

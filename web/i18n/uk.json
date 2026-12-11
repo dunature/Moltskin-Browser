@@ -4426,7 +4426,17 @@
     "粘贴 https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn 或 32 位扩展 ID": "Paste https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn or a 32-char extension ID",
     "经典 BitBrowser 兼容地址（需开启上方开关）": "Legacy BitBrowser Compat URL (requires toggle above)",
     "设置分区快速定位": "Settings section quick navigation",
-    "鉴权兼容接口（推荐 · 始终可用）": "Authenticated Compat Endpoint (Recommended · Always On)"
+    "鉴权兼容接口（推荐 · 始终可用）": "Authenticated Compat Endpoint (Recommended · Always On)",
+    "支持 Excel (.xlsx)、CSV、JSON 及 AdsPower 文本导出 (.txt) 一键迁移": "Підтримка міграції в 1 клік з Excel (.xlsx), CSV, JSON та тексту AdsPower (.txt)",
+    "单次最多 500 行；自动识别比特浏览器 / AdsPower 导出的表格、JSON 与 key=value 文本、代理、2FA、系统指纹与大体积 Cookie": "До 500 рядків за раз; автовизначення таблиць, JSON і key=value тексту BitBrowser / AdsPower, проксі, 2FA, ОС та великих Cookie",
+    "点击或拖拽上传 Excel、CSV、TXT 或 JSON 文件": "Натисніть або перетягніть файл Excel, CSV, TXT або JSON для завантаження",
+    "点击选择或将 .xlsx / .csv / .txt / .json 文件拖到此处": "Натисніть для вибору або перетягніть файл .xlsx / .csv / .txt / .json сюди",
+    "兼容比特浏览器 / AdsPower 导出的 Excel、CSV、JSON 与 AdsPower 文本 (.txt)，自动识别编码与字段，最大 20 MB": "Підтримка експортів BitBrowser / AdsPower у Excel, CSV, JSON та текст AdsPower (.txt), автовизначення кодування й полів (до 20 МБ)",
+    "或直接粘贴 Excel / WPS 表格、BitBrowser / AdsPower JSON 或 AdsPower 导出文本（可选）": "Або вставте таблицю Excel / WPS, JSON BitBrowser / AdsPower чи текст експорту AdsPower (необов'язково)",
+    "在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 或 .txt（key=value 与星号分隔）": "Скопіюйте стовпці акаунтів, проксі та Cookie з Excel / WPS або вставте JSON чи .txt з BitBrowser / AdsPower (key=value із зірочками)",
+    "将变直连": "Буде напряму",
+    "原平台代理编号 (proxyid)": "ID проксі джерела (proxyid)",
+    "屏幕分辨率": "Роздільна здатність екрана"
   },
   "tpl": [
     [

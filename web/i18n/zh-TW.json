@@ -4426,7 +4426,17 @@
     "粘贴 https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn 或 32 位扩展 ID": "貼上 https://chromewebstore.google.com/detail/.../nkbihfbeogaeaoehlefnkodbefgpgknn 或 32 位擴充功能 ID",
     "经典 BitBrowser 兼容地址（需开启上方开关）": "經典 BitBrowser 相容位址（需開啟上方開關）",
     "设置分区快速定位": "設定分區快速定位",
-    "鉴权兼容接口（推荐 · 始终可用）": "驗證相容介面（推薦 · 始終可用）"
+    "鉴权兼容接口（推荐 · 始终可用）": "驗證相容介面（推薦 · 始終可用）",
+    "支持 Excel (.xlsx)、CSV、JSON 及 AdsPower 文本导出 (.txt) 一键迁移": "支援 Excel (.xlsx)、CSV、JSON 及 AdsPower 文字匯出 (.txt) 一鍵遷移",
+    "单次最多 500 行；自动识别比特浏览器 / AdsPower 导出的表格、JSON 与 key=value 文本、代理、2FA、系统指纹与大体积 Cookie": "單次最多 500 筆；自動辨識 BitBrowser / AdsPower 匯出的表格、JSON 與 key=value 文字、代理、2FA、系統指紋與大容量 Cookie",
+    "点击或拖拽上传 Excel、CSV、TXT 或 JSON 文件": "點擊或拖曳上傳 Excel、CSV、TXT 或 JSON 檔案",
+    "点击选择或将 .xlsx / .csv / .txt / .json 文件拖到此处": "點擊選擇或將 .xlsx / .csv / .txt / .json 檔案拖到此處",
+    "兼容比特浏览器 / AdsPower 导出的 Excel、CSV、JSON 与 AdsPower 文本 (.txt)，自动识别编码与字段，最大 20 MB": "相容 BitBrowser / AdsPower 匯出的 Excel、CSV、JSON 與 AdsPower 文字 (.txt)，自動辨識編碼與欄位，最大 20 MB",
+    "或直接粘贴 Excel / WPS 表格、BitBrowser / AdsPower JSON 或 AdsPower 导出文本（可选）": "或直接貼上 Excel / WPS 表格、BitBrowser / AdsPower JSON 或 AdsPower 匯出文字（選填）",
+    "在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 或 .txt（key=value 与星号分隔）": "在 Excel / WPS 中框選帳號、代理與 Cookie 欄按 Ctrl+C 複製，或直接貼上 BitBrowser / AdsPower 匯出的 JSON 或 .txt（key=value 與星號分隔）",
+    "将变直连": "將變直連",
+    "原平台代理编号 (proxyid)": "原平台代理編號 (proxyid)",
+    "屏幕分辨率": "螢幕解析度"
   },
   "tpl": [
     [
