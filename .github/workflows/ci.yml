@@ -151,7 +151,9 @@ jobs:
           python -m pytest -q --tb=short `
             tests/test_security_hardening_p0.py `
             tests/test_windows_platform.py `
-            tests/test_backup.py `
+            tests/test_windows_support.py `
+            tests/test_backup_paths.py `
+            tests/test_backup_safety.py `
             tests/test_updater.py `
             tests/test_chromium_webdriver.py `
             tests/test_chromium_canvas_noise.py `

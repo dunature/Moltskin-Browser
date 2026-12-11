@@ -952,7 +952,27 @@ def fill(
                 viewport_h=float(pos.get("viewport_h") or 800.0),
             )
             if frame_widget:
-                frame_controls.run(cdp, frame_controls.check_focus(pos))
+                try:
+                    frame_controls.run(cdp, frame_controls.check_focus(pos, attempts=6, interval=0.03))
+                except CDPError as exc:
+                    if exc.code != "FOCUS_LOST":
+                        raise
+                    # Cross-process OOPIF hit-test geometry can lag one compositor frame after a
+                    # large scroll. Re-verify the widget is unobscured before one retry click.
+                    pos = frame_controls.run(cdp, frame_controls.locate(sid, target["target_id"], selector))
+                    _dispatch_click(
+                        cdp,
+                        sid,
+                        target["target_id"],
+                        float(pos["x"]),
+                        float(pos["y"]),
+                        humanized=humanize_input,
+                        speed=speed,
+                        target_width=min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0)),
+                        viewport_w=float(pos.get("viewport_w") or 1280.0),
+                        viewport_h=float(pos.get("viewport_h") or 800.0),
+                    )
+                    frame_controls.run(cdp, frame_controls.check_focus(pos, attempts=8, interval=0.04))
             else:
                 cdp.eval_isolated(
                     sid,

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from dataclasses import dataclass
+import asyncio
 import re
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -31,6 +33,11 @@ class _Command:
     params: dict | None = None
 
 
+@dataclass
+class _Sleep:
+    seconds: float
+
+
 # Both transports drive the same protocol steps. Errors are delivered to the operation
 # so an iframe disappearing mid-snapshot does not discard the main page's controls.
 def run(session, steps: Generator):
@@ -40,6 +47,10 @@ def run(session, steps: Generator):
             command = steps.throw(error) if error else steps.send(response)
         except StopIteration as done:
             return done.value
+        if isinstance(command, _Sleep):
+            time.sleep(command.seconds)
+            response, error = None, None
+            continue
         try:
             response = session.call(command.method, command.params, session_id=command.session_id)
             error = None
@@ -54,6 +65,10 @@ async def run_async(session, steps: Generator):
             command = steps.throw(error) if error else steps.send(response)
         except StopIteration as done:
             return done.value
+        if isinstance(command, _Sleep):
+            await asyncio.sleep(command.seconds)
+            response, error = None, None
+            continue
         try:
             response = await session.call(command.method, command.params, session_id=command.session_id)
             error = None
@@ -202,7 +217,14 @@ def locate(main_sid: str, target_id: str, selector: str):
                 {
                     "contextId": world["executionContextId"],
                     "awaitPromise": True,
-                    "expression": "new Promise(r => {setTimeout(r, 90); requestAnimationFrame(() => requestAnimationFrame(r))})",
+                    "expression": (
+                        "new Promise(r => {"
+                        "let done = false;"
+                        "const finish = () => { if (!done) { done = true; r(); } };"
+                        "setTimeout(finish, 350);"
+                        "requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(finish, 40)));"
+                        "})"
+                    ),
                 },
             )
         child = yield from _content_box(sid, backend)
@@ -250,10 +272,15 @@ def locate(main_sid: str, target_id: str, selector: str):
         raise
 
 
-def check_focus(pos: dict[str, Any]):
-    widget = yield from _ax_widget(pos["frame_session"], pos["backend"])
-    if not _ax_properties(widget).get("focused"):
-        raise CDPError("FOCUS_LOST", "嵌入页面输入框未获得焦点，未继续键入", 409)
+def check_focus(pos: dict[str, Any], *, attempts: int = 1, interval: float = 0.03):
+    total = max(1, int(attempts))
+    for idx in range(total):
+        widget = yield from _ax_widget(pos["frame_session"], pos["backend"])
+        if _ax_properties(widget).get("focused"):
+            return
+        if idx + 1 < total and interval > 0:
+            yield _Sleep(interval)
+    raise CDPError("FOCUS_LOST", "嵌入页面输入框未获得焦点，未继续键入", 409)
 
 
 def verify_write(pos: dict[str, Any], text: str):

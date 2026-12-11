@@ -961,7 +961,27 @@ async def fill(
             )
             # Ensure focus actually landed (handles Shadow DOM / iframe / custom focus wrappers).
             if frame_widget:
-                await frame_controls.run_async(session, frame_controls.check_focus(pos))
+                try:
+                    await frame_controls.run_async(session, frame_controls.check_focus(pos, attempts=6, interval=0.03))
+                except CDPError as exc:
+                    if exc.code != "FOCUS_LOST":
+                        raise
+                    # Cross-process OOPIF hit-test geometry can lag one compositor frame after a
+                    # large scroll. Re-verify the widget is unobscured before one retry click.
+                    pos = await frame_controls.run_async(session, frame_controls.locate(sid, target["target_id"], selector))
+                    await _dispatch_click(
+                        session,
+                        sid,
+                        target["target_id"],
+                        float(pos["x"]),
+                        float(pos["y"]),
+                        humanized=humanize_input,
+                        speed=speed,
+                        target_width=min(float(pos.get("width") or 36.0), float(pos.get("height") or 36.0)),
+                        viewport_w=float(pos.get("viewport_w") or 1280.0),
+                        viewport_h=float(pos.get("viewport_h") or 800.0),
+                    )
+                    await frame_controls.run_async(session, frame_controls.check_focus(pos, attempts=8, interval=0.04))
             else:
                 await session.eval_isolated(
                     sid,
