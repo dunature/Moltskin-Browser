@@ -69,7 +69,7 @@ When an explicit `--user-agent` is supplied alongside `--moltskin-platform`, the
 
 Profiles can choose Apple, Intel, NVIDIA, or AMD GPU presets. The launcher passes `--moltskin-webgl-vendor` and `--moltskin-webgl-renderer`, which override only `UNMASKED_VENDOR_WEBGL` and `UNMASKED_RENDERER_WEBGL` from `WEBGL_debug_renderer_info` while keeping masked `VENDOR` / `RENDERER` as `WebKit` / `WebKit WebGL`.
 
-Cross-OS Windows presets also stabilize WebGL limits (`MAX_TEXTURE_SIZE`, `MAX_VIEWPORT_DIMS`, texture unit counts, uniform vector limits) and filter macOS-specific compressed texture extensions (ASTC/ETC/PVRTC). GPU presets only alter web-visible metadata and do not change the underlying hardware, driver, or rendering speed. If **WebGL GPU debug info** is restricted, the extension is disabled and the preset is not exposed. [WebGL Info Regression](../tests/test_chromium_webgl_info.py)
+Cross-OS presets also select a per-GPU/OS WebGL hardware profile via `--moltskin-webgl-profile` (`windows-intel`, `windows-nvidia`, `windows-amd`, `macos-apple`, `linux-mesa`), stabilizing hardware limits (`MAX_TEXTURE_SIZE`, `MAX_VIEWPORT_DIMS`, `MAX_SAMPLES`, UBO counts/sizes, `ALIASED_POINT_SIZE_RANGE`) and family-specific compressed texture extension allowlists (e.g., filtering ASTC/ETC/PVRTC/PLS on Windows D3D11 while preserving them on Apple Metal). GPU presets only alter web-visible metadata and do not change the underlying hardware, driver, or rendering speed. If **WebGL GPU debug info** is restricted, the extension is disabled and the preset is not exposed. [WebGL Info Regression](../tests/test_chromium_webgl_info.py)
 
 ### Canvas & WebGL Pixel Noise
 
@@ -101,11 +101,11 @@ Release builds pass `--moltskin-brand=chrome` so `navigator.userAgentData.brands
 
 ### WebGPU & WebGL2 Profiles
 
-Selecting a WebGL GPU preset automatically populates WebGPU `adapter.info.vendor`, `architecture`, and `device` so both graphics APIs stay aligned. WebGL2 3D textures, texture arrays, multisampling, UBOs, color attachments, line/point size ranges, and shader precision tables follow a consistent Windows ANGLE profile. [WebGPU & WebGL2 Regression](../tests/test_chromium_brand.py)
+Selecting a WebGL GPU preset automatically populates WebGPU `adapter.info.vendor`, `architecture`, and `device` so both graphics APIs stay aligned. WebGL2 3D textures, texture arrays, multisampling (`MAX_SAMPLES`), UBOs, color attachments, line/point size ranges, and shader precision tables follow the selected GPU/OS hardware profile (`windows-intel`, `windows-nvidia`, `windows-amd`, `macos-apple`, or `linux-mesa`), and `WEBGL_debug_shaders` emits D3D11 HLSL only for Windows families. [WebGPU & WebGL2 Regression](../tests/test_chromium_brand.py)
 
 ### Automation Flags & WebRTC
 
-Moltskin Chromium always launches with `--moltskin-hide-webdriver`, keeping `navigator.webdriver === false` even when driven by Playwright, CDP, or external automation clients. This is implemented in `0010-cdp-and-automation-stealth.patch` (30 lines, 1 file, disabling `AutomationControlled` and the automation infobar); `Runtime.enable`-free isolated-world CDP execution and human-paced input live in Python (`moltskin/services/core/cdp.py`). See [`tests/test_chromium_webdriver.py`](../tests/test_chromium_webdriver.py).
+Moltskin Chromium always launches with `--moltskin-hide-webdriver`, keeping `navigator.webdriver === false` even when driven by Playwright, CDP, or external automation clients. This is implemented in `0010-cdp-and-automation-stealth.patch` (458 lines, 7 files), which both disables `AutomationControlled` / the automation infobar and adds Blink/V8 Inspector `Runtime.enable` stealth (suppressing side-effectful `Error.prepareStackTrace` calls during `Runtime.enable` console replay, live `console.*(new Error())`, and exception/promise reporting while leaving normal page `err.stack` reads and Playwright bindings intact). Moltskin's own Python control layer (`moltskin/services/core/cdp.py`) additionally avoids calling `Runtime.enable` altogether via `Page.createIsolatedWorld` and dispatches human-paced CDP input. See [`tests/test_chromium_webdriver.py`](../tests/test_chromium_webdriver.py).
 
 When a profile has a bound proxy, the launcher adds `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` to block direct local UDP/STUN leaks. Profiles without a proxy keep Chromium's default WebRTC policy; STUN, media relay, and UDP candidate replacement should still be verified per target site.
 

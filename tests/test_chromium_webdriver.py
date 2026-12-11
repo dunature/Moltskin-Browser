@@ -5,7 +5,12 @@ import os
 import pytest
 from playwright.sync_api import sync_playwright
 
-from chromium.native import WEBDRIVER_CAPABILITY, default_binary, probe_capabilities
+from chromium.native import (
+    RUNTIME_ENABLE_STEALTH_CAPABILITY,
+    WEBDRIVER_CAPABILITY,
+    default_binary,
+    probe_capabilities,
+)
 
 
 def test_launcher_adds_webdriver_switch(tmp_path, monkeypatch):
@@ -49,3 +54,65 @@ def test_navigator_webdriver_stays_false_with_switch():
             assert page.evaluate("navigator.webdriver") is False
         finally:
             browser.close()
+
+
+@pytest.mark.skipif(
+    os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
+    reason="needs the installed Chromium build",
+)
+def test_native_runtime_enable_stealth_with_playwright():
+    binary, _, capabilities = probe_capabilities(default_binary())
+    if RUNTIME_ENABLE_STEALTH_CAPABILITY not in capabilities:
+        pytest.skip("installed Chromium binary predates 0010 Runtime.enable stealth patch")
+
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(
+            executable_path=str(binary),
+            headless=True,
+            args=[f"--{WEBDRIVER_CAPABILITY}"],
+        )
+        try:
+            page = browser.new_page()
+            console_messages: list[str] = []
+            page.on("console", lambda msg: console_messages.append(msg.type))
+            page.expose_function("moltskinEcho", lambda text: f"echo:{text}")
+            page.set_content("<html><body>runtime enable stealth probe</body></html>")
+
+            result = page.evaluate(
+                """async () => {
+                  const echo = await window.moltskinEcho('ok');
+                  const probes = {};
+                  for (const method of ['debug', 'log', 'error']) {
+                    let hit = false;
+                    const prev = Error.prepareStackTrace;
+                    Error.prepareStackTrace = () => {
+                      hit = true;
+                      return 'CUSTOM_STACK';
+                    };
+                    const err = new Error('probe-' + method);
+                    console[method](err);
+                    const hitDuringConsole = hit;
+                    const stackVal = err.stack;
+                    const hitOnDirectStackRead = hit;
+                    Error.prepareStackTrace = prev;
+                    probes[method] = { hitDuringConsole, hitOnDirectStackRead, stackVal };
+                  }
+                  return {
+                    webdriver: navigator.webdriver,
+                    echo,
+                    probes,
+                  };
+                }"""
+            )
+            page.wait_for_timeout(100)
+        finally:
+            browser.close()
+
+    assert result["webdriver"] is False
+    assert result["echo"] == "echo:ok"
+    assert len(console_messages) >= 3
+    for method in ("debug", "log", "error"):
+        p = result["probes"][method]
+        assert p["hitDuringConsole"] is False, (method, p)
+        assert p["hitOnDirectStackRead"] is True, (method, p)
+        assert p["stackVal"] == "CUSTOM_STACK", (method, p)

@@ -7,10 +7,10 @@ Rebased to Chromium 159.0.8154.59 (feb46ee808abee961e9321277b70b55697d3f8ad).
 ---
 diff --git a/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h b/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h
 new file mode 100644
-index 0000000000..e55f048aea
+index 0000000000..3394af6d92
 --- /dev/null
 +++ b/third_party/blink/renderer/modules/webgl/moltskin_webgl_params.h
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,385 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -19,9 +19,12 @@ index 0000000000..e55f048aea
 +#define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBGL_MOLTSKIN_WEBGL_PARAMS_H_
 +
 +#include <array>
++#include <cstdint>
 +#include <optional>
++#include <string>
 +
 +#include "base/command_line.h"
++#include "base/strings/string_util.h"
 +#include "third_party/angle/include/GLES2/gl2.h"
 +#include "third_party/angle/include/GLES2/gl2ext.h"
 +#include "third_party/angle/include/GLES3/gl3.h"
@@ -30,85 +33,219 @@ index 0000000000..e55f048aea
 +
 +namespace blink {
 +
++enum class MoltskinWebglFamily {
++  kDisabled,
++  kWindowsIntel,
++  kWindowsNvidia,
++  kWindowsAmd,
++  kMacosApple,
++  kLinuxMesa,
++};
++
++struct MoltskinWebglHardwareProfile {
++  int max_texture_size;
++  int max_cube_map_texture_size;
++  int max_renderbuffer_size;
++  int max_vertex_attribs;
++  int max_vertex_uniform_vectors;
++  int max_varying_vectors;
++  int max_combined_texture_image_units;
++  int max_vertex_texture_image_units;
++  int max_texture_image_units;
++  int max_fragment_uniform_vectors;
++  int max_texture_max_anisotropy;
++  int max_3d_texture_size;
++  int max_array_texture_layers;
++  int max_color_attachments;
++  int max_draw_buffers;
++  int max_samples;
++  int max_uniform_buffer_bindings;
++  int max_vertex_uniform_blocks;
++  int max_fragment_uniform_blocks;
++  int max_combined_uniform_blocks;
++  int uniform_buffer_offset_alignment;
++  int max_vertex_uniform_components;
++  int max_fragment_uniform_components;
++  int max_varying_components;
++  int max_vertex_output_components;
++  int max_fragment_input_components;
++  int64_t max_uniform_block_size;
++  int64_t max_combined_vertex_uniform_components;
++  int64_t max_combined_fragment_uniform_components;
++  int max_viewport_dim;
++  float max_aliased_point_size;
++};
++
++inline MoltskinWebglFamily GetMoltskinWebglFamily() {
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  if (!cmd->HasSwitch(switches::kMoltskinWebglProfile)) {
++    return MoltskinWebglFamily::kDisabled;
++  }
++  const std::string raw = base::ToLowerASCII(
++      cmd->GetSwitchValueASCII(switches::kMoltskinWebglProfile));
++  if (raw == "windows-nvidia" || raw == "nvidia") {
++    return MoltskinWebglFamily::kWindowsNvidia;
++  }
++  if (raw == "windows-amd" || raw == "amd") {
++    return MoltskinWebglFamily::kWindowsAmd;
++  }
++  if (raw == "macos-apple" || raw == "macos" || raw == "apple") {
++    return MoltskinWebglFamily::kMacosApple;
++  }
++  if (raw == "linux-mesa" || raw == "linux" || raw == "mesa") {
++    return MoltskinWebglFamily::kLinuxMesa;
++  }
++  // Legacy "windows", "windows-intel", or empty switch value defaults to
++  // Windows ANGLE/D3D11 Intel baseline for full backward compatibility.
++  return MoltskinWebglFamily::kWindowsIntel;
++}
++
 +inline bool IsMoltskinWebglProfileEnabled() {
-+  return base::CommandLine::ForCurrentProcess()->HasSwitch(
-+      switches::kMoltskinWebglProfile);
++  return GetMoltskinWebglFamily() != MoltskinWebglFamily::kDisabled;
++}
++
++inline bool IsMoltskinWindowsWebglProfile() {
++  switch (GetMoltskinWebglFamily()) {
++    case MoltskinWebglFamily::kWindowsIntel:
++    case MoltskinWebglFamily::kWindowsNvidia:
++    case MoltskinWebglFamily::kWindowsAmd:
++      return true;
++    default:
++      return false;
++  }
++}
++
++inline const MoltskinWebglHardwareProfile& GetMoltskinWebglHardwareProfile(
++    MoltskinWebglFamily family) {
++  // Windows ANGLE/D3D11 · Intel UHD 630 / Iris Xe baseline.
++  static constexpr MoltskinWebglHardwareProfile kWindowsIntelProfile = {
++      16384, 16384, 16384, 16,   4096,  30,    32,    16,    16,     1024,
++      16,    2048,  2048,  8,    8,     4,     24,    12,    12,     24,
++      256,   16384, 4096,  120,  120,   120,   65536, 212992, 200704, 32767,
++      1024.0f,
++  };
++  // Windows ANGLE/D3D11 · NVIDIA GeForce RTX/GTX discrete GPUs.
++  static constexpr MoltskinWebglHardwareProfile kWindowsNvidiaProfile = {
++      16384, 16384, 16384, 16,   4096,  30,    32,    16,    16,     1024,
++      16,    2048,  2048,  8,    8,     8,     24,    12,    12,     24,
++      256,   16384, 4096,  120,  120,   120,   65536, 212992, 200704, 32767,
++      1024.0f,
++  };
++  // Windows ANGLE/D3D11 · AMD Radeon RX discrete GPUs.
++  static constexpr MoltskinWebglHardwareProfile kWindowsAmdProfile = {
++      16384, 16384, 16384, 16,   4096,  30,    32,    16,    16,     1024,
++      16,    2048,  2048,  8,    8,     8,     24,    12,    12,     24,
++      256,   16384, 4096,  120,  120,   120,   65536, 212992, 200704, 16384,
++      1024.0f,
++  };
++  // macOS ANGLE/Metal · Apple Silicon M-series (measured on native Chromium 159).
++  static constexpr MoltskinWebglHardwareProfile kMacosAppleProfile = {
++      16384, 16384, 16384, 16,   1024,  30,    32,    16,    16,     1024,
++      16,    2048,  2048,  8,    8,     8,     32,    16,    16,     32,
++      16,    4096,  4096,  120,  120,   120,   16384, 69632,  69632,  16384,
++      511.0f,
++  };
++  // Linux ANGLE/OpenGL-Vulkan · Mesa Intel/AMD desktop GPUs.
++  static constexpr MoltskinWebglHardwareProfile kLinuxMesaProfile = {
++      16384, 16384, 16384, 16,   4096,  32,    32,    16,    16,     1024,
++      16,    2048,  2048,  8,    8,     8,     72,    14,    14,     28,
++      256,   16384, 4096,  128,  128,   128,   65536, 245760, 233472, 16384,
++      2047.0f,
++  };
++
++  switch (family) {
++    case MoltskinWebglFamily::kWindowsNvidia:
++      return kWindowsNvidiaProfile;
++    case MoltskinWebglFamily::kWindowsAmd:
++      return kWindowsAmdProfile;
++    case MoltskinWebglFamily::kMacosApple:
++      return kMacosAppleProfile;
++    case MoltskinWebglFamily::kLinuxMesa:
++      return kLinuxMesaProfile;
++    case MoltskinWebglFamily::kWindowsIntel:
++    case MoltskinWebglFamily::kDisabled:
++    default:
++      return kWindowsIntelProfile;
++  }
 +}
 +
 +inline std::optional<int> GetMoltskinWebglIntParameter(GLenum pname) {
-+  if (!IsMoltskinWebglProfileEnabled()) {
++  const MoltskinWebglFamily family = GetMoltskinWebglFamily();
++  if (family == MoltskinWebglFamily::kDisabled) {
 +    return std::nullopt;
 +  }
++  const auto& p = GetMoltskinWebglHardwareProfile(family);
 +  switch (pname) {
 +    case GL_MAX_TEXTURE_SIZE:
-+      return 16384;
++      return p.max_texture_size;
 +    case GL_MAX_CUBE_MAP_TEXTURE_SIZE:
-+      return 16384;
++      return p.max_cube_map_texture_size;
 +    case GL_MAX_RENDERBUFFER_SIZE:
-+      return 16384;
++      return p.max_renderbuffer_size;
 +    case GL_MAX_VERTEX_ATTRIBS:
-+      return 16;
++      return p.max_vertex_attribs;
 +    case GL_MAX_VERTEX_UNIFORM_VECTORS:
-+      return 4096;
++      return p.max_vertex_uniform_vectors;
 +    case GL_MAX_VARYING_VECTORS:
-+      return 30;
++      return p.max_varying_vectors;
 +    case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS:
-+      return 32;
++      return p.max_combined_texture_image_units;
 +    case GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS:
-+      return 16;
++      return p.max_vertex_texture_image_units;
 +    case GL_MAX_TEXTURE_IMAGE_UNITS:
-+      return 16;
++      return p.max_texture_image_units;
 +    case GL_MAX_FRAGMENT_UNIFORM_VECTORS:
-+      return 1024;
++      return p.max_fragment_uniform_vectors;
 +    case GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT:
-+      return 16;
-+    // WebGL2 limits on Windows ANGLE/D3D11.
++      return p.max_texture_max_anisotropy;
 +    case GL_MAX_3D_TEXTURE_SIZE:
-+      return 2048;
++      return p.max_3d_texture_size;
 +    case GL_MAX_ARRAY_TEXTURE_LAYERS:
-+      return 2048;
++      return p.max_array_texture_layers;
 +    case GL_MAX_COLOR_ATTACHMENTS:
-+      return 8;
++      return p.max_color_attachments;
 +    case GL_MAX_DRAW_BUFFERS:
-+      return 8;
++      return p.max_draw_buffers;
 +    case GL_MAX_SAMPLES:
-+      return 4;
++      return p.max_samples;
 +    case GL_MAX_UNIFORM_BUFFER_BINDINGS:
-+      return 24;
++      return p.max_uniform_buffer_bindings;
 +    case GL_MAX_VERTEX_UNIFORM_BLOCKS:
-+      return 12;
++      return p.max_vertex_uniform_blocks;
 +    case GL_MAX_FRAGMENT_UNIFORM_BLOCKS:
-+      return 12;
++      return p.max_fragment_uniform_blocks;
 +    case GL_MAX_COMBINED_UNIFORM_BLOCKS:
-+      return 24;
++      return p.max_combined_uniform_blocks;
 +    case GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT:
-+      return 256;
++      return p.uniform_buffer_offset_alignment;
 +    case GL_MAX_VERTEX_UNIFORM_COMPONENTS:
-+      return 16384;
++      return p.max_vertex_uniform_components;
 +    case GL_MAX_FRAGMENT_UNIFORM_COMPONENTS:
-+      return 4096;
++      return p.max_fragment_uniform_components;
 +    case GL_MAX_VARYING_COMPONENTS:
-+      return 120;
++      return p.max_varying_components;
 +    case GL_MAX_VERTEX_OUTPUT_COMPONENTS:
-+      return 120;
++      return p.max_vertex_output_components;
 +    case GL_MAX_FRAGMENT_INPUT_COMPONENTS:
-+      return 120;
++      return p.max_fragment_input_components;
 +    default:
 +      return std::nullopt;
 +  }
 +}
 +
 +inline std::optional<int64_t> GetMoltskinWebglInt64Parameter(GLenum pname) {
-+  if (!IsMoltskinWebglProfileEnabled()) {
++  const MoltskinWebglFamily family = GetMoltskinWebglFamily();
++  if (family == MoltskinWebglFamily::kDisabled) {
 +    return std::nullopt;
 +  }
++  const auto& p = GetMoltskinWebglHardwareProfile(family);
 +  switch (pname) {
 +    case GL_MAX_UNIFORM_BLOCK_SIZE:
-+      return 65536;
++      return p.max_uniform_block_size;
 +    case GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS:
-+      return 212992;
++      return p.max_combined_vertex_uniform_components;
 +    case GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS:
-+      return 200704;
++      return p.max_combined_fragment_uniform_components;
 +    default:
 +      return std::nullopt;
 +  }
@@ -116,25 +253,30 @@ index 0000000000..e55f048aea
 +
 +inline std::optional<std::array<int, 2>> GetMoltskinWebglInt2Parameter(
 +    GLenum pname) {
-+  if (!IsMoltskinWebglProfileEnabled()) {
++  const MoltskinWebglFamily family = GetMoltskinWebglFamily();
++  if (family == MoltskinWebglFamily::kDisabled) {
 +    return std::nullopt;
 +  }
 +  if (pname == GL_MAX_VIEWPORT_DIMS) {
-+    return std::array<int, 2>{32767, 32767};
++    const int d = GetMoltskinWebglHardwareProfile(family).max_viewport_dim;
++    return std::array<int, 2>{d, d};
 +  }
 +  return std::nullopt;
 +}
 +
 +inline std::optional<std::array<float, 2>> GetMoltskinWebglFloat2Parameter(
 +    GLenum pname) {
-+  if (!IsMoltskinWebglProfileEnabled()) {
++  const MoltskinWebglFamily family = GetMoltskinWebglFamily();
++  if (family == MoltskinWebglFamily::kDisabled) {
 +    return std::nullopt;
 +  }
 +  if (pname == GL_ALIASED_LINE_WIDTH_RANGE) {
 +    return std::array<float, 2>{1.0f, 1.0f};
 +  }
 +  if (pname == GL_ALIASED_POINT_SIZE_RANGE) {
-+    return std::array<float, 2>{1.0f, 1024.0f};
++    const float max_pt =
++        GetMoltskinWebglHardwareProfile(family).max_aliased_point_size;
++    return std::array<float, 2>{1.0f, max_pt};
 +  }
 +  return std::nullopt;
 +}
@@ -159,13 +301,12 @@ index 0000000000..e55f048aea
 +}
 +
 +inline bool IsMoltskinWebglExtensionAllowed(const String& name) {
-+  if (!IsMoltskinWebglProfileEnabled()) {
++  const MoltskinWebglFamily family = GetMoltskinWebglFamily();
++  if (family == MoltskinWebglFamily::kDisabled) {
 +    return true;
 +  }
-+  // Windows ANGLE/D3D11 WebGL1 + WebGL2 extension allowlist; excludes
-+  // Metal/mobile-only extensions such as ASTC, ETC, PVRTC and
-+  // WEBGL_shader_pixel_local_storage.
-+  static constexpr const char* kAllowedExtensions[] = {
++  // Common cross-platform desktop WebGL1 + WebGL2 core extension set.
++  static constexpr const char* kCommonDesktopExtensions[] = {
 +      "ANGLE_instanced_arrays",
 +      "EXT_blend_minmax",
 +      "EXT_clip_control",
@@ -199,7 +340,6 @@ index 0000000000..e55f048aea
 +      "OES_texture_half_float",
 +      "OES_texture_half_float_linear",
 +      "OES_vertex_array_object",
-+      "OVR_multiview2",
 +      "WEBGL_blend_func_extended",
 +      "WEBGL_clip_cull_distance",
 +      "WEBGL_color_buffer_float",
@@ -215,12 +355,42 @@ index 0000000000..e55f048aea
 +      "WEBGL_provoking_vertex",
 +      "WEBGL_stencil_texturing",
 +  };
-+  for (const char* allowed : kAllowedExtensions) {
++  for (const char* allowed : kCommonDesktopExtensions) {
 +    if (name == allowed) {
 +      return true;
 +    }
 +  }
-+  return false;
++  if (family == MoltskinWebglFamily::kMacosApple) {
++    static constexpr const char* kMacosAppleExtras[] = {
++        "WEBGL_compressed_texture_astc",
++        "WEBGL_compressed_texture_etc",
++        "WEBGL_compressed_texture_etc1",
++        "WEBGL_compressed_texture_pvrtc",
++        "WEBGL_render_shared_exponent",
++        "WEBGL_shader_pixel_local_storage",
++    };
++    for (const char* allowed : kMacosAppleExtras) {
++      if (name == allowed) {
++        return true;
++      }
++    }
++    return false;
++  }
++  if (family == MoltskinWebglFamily::kLinuxMesa) {
++    static constexpr const char* kLinuxMesaExtras[] = {
++        "OVR_multiview2",
++        "WEBGL_compressed_texture_etc",
++        "WEBGL_render_shared_exponent",
++    };
++    for (const char* allowed : kLinuxMesaExtras) {
++      if (name == allowed) {
++        return true;
++      }
++    }
++    return false;
++  }
++  // Windows ANGLE/D3D11 extras (excludes Metal/mobile ASTC/ETC/PVRTC/PLS).
++  return name == "OVR_multiview2";
 +}
 +
 +}  // namespace blink
@@ -285,7 +455,7 @@ index 0871be88f2..b51769c868 100644
  
  const char* WebGLDebugRendererInfo::ExtensionName() {
 diff --git a/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc b/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
-index 0bd94e997d..8504298096 100644
+index 0bd94e997d..976f1d2d37 100644
 --- a/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_debug_shaders.cc
 @@ -25,13 +25,234 @@
@@ -530,7 +700,7 @@ index 0bd94e997d..8504298096 100644
 -  return query.Run<GLStringQuery::TranslatedShaderSourceANGLE>(
 +  String translated = query.Run<GLStringQuery::TranslatedShaderSourceANGLE>(
        shader->Object());
-+  if (!translated.empty() && IsMoltskinWebglProfileEnabled() &&
++  if (!translated.empty() && IsMoltskinWindowsWebglProfile() &&
 +      translated.FindIgnoringAsciiCase("cbuffer DriverConstants") ==
 +          kNotFound) {
 +    return BuildDynamicD3D11Hlsl(shader, translated);

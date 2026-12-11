@@ -268,6 +268,44 @@ def test_all_chromium_patches_parse_and_preserve_header_dependencies():
     assert included_headers
 
 
+def test_stealth_kernel_patch_invariants():
+    patches_dir = Path(__file__).resolve().parents[1] / "chromium" / "patches"
+
+    p0001 = (patches_dir / "0001-moltskin-switches-and-flags.patch").read_text(encoding="utf-8")
+    for cap in (
+        "moltskin-webgl-gpu-families",
+        "moltskin-webrtc-native-stats",
+        "moltskin-runtime-enable-stealth",
+    ):
+        assert cap in p0001, f"0001 missing capability {cap}"
+
+    p0005 = (patches_dir / "0005-webgl-and-webgpu-fingerprint.patch").read_text(encoding="utf-8")
+    for token in (
+        "windows-nvidia",
+        "windows-amd",
+        "macos-apple",
+        "linux-mesa",
+        "IsMoltskinWindowsWebglProfile",
+    ):
+        assert token in p0005, f"0005 missing {token}"
+
+    p0007 = (patches_dir / "0007-webrtc-geolocation-and-network.patch").read_text(encoding="utf-8")
+    for banned in ("Imh%u", "Ims%u", "network-cost 999", "2122260223", "1686052607"):
+        assert banned not in p0007, f"0007 still contains legacy fingerprint signature: {banned}"
+    for required in ('"ethernet"', '"wifi"', "network-cost"):
+        assert required in p0007, f"0007 missing {required}"
+
+    p0010 = (patches_dir / "0010-cdp-and-automation-stealth.patch").read_text(encoding="utf-8")
+    for token in (
+        "MoltskinSuppressPrepareStackTrace",
+        "MoltskinStackSuppressionScope",
+        "MoltskinBeginConsoleApiStackSuppression",
+        "MoltskinEndOneConsoleApiNotification",
+        "devtools_session.cc",
+    ):
+        assert token in p0010, f"0010 missing {token}"
+
+
 def test_apple_silicon_presets_strictly_match_official_core_counts_and_hidpi_scales(api):
     for tmpl in chromium_presets._MACOS_TEMPLATES:
         gpu_label = tmpl["chromium_webgl"].split("|", 1)[0]

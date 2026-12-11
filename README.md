@@ -62,7 +62,7 @@ Use Moltskin directly as a **profile-isolated stealth Chromium backend** for cod
   with launch_browser(profile="us-demo-1", proxy="socks5://user:pass@host:port") as browser:
       print(browser.cdp_url)   # Plug straight into Playwright, browser-use, Stagehand, or CDP
   ```
-  > **Stealth Boundary Note**: Connecting stock Playwright / Puppeteer / `browser-use` over CDP still sends `Runtime.enable` from the client driver (which strict anti-bot scripts can detect). For zero-`Runtime.enable` automation on strict targets, use Moltskin's own [`moltskin-browser` CLI](#1-token-efficient-cli--skill-moltskin-browser-recommended-for-long-sessions) or [`moltskin-mcp`](#2-mcp-server-moltskin-mcp), which operate via `Page.createIsolatedWorld`.
+  > **Stealth Note**: Patch `0010` includes Blink/V8 Inspector `Runtime.enable` stealth (suppressing `Error.prepareStackTrace` side-effect leaks during `Runtime.enable` console replay, `console.*(new Error())`, and exception serialization) for stock Playwright / Puppeteer / `browser-use` clients on freshly built `159` kernels. For zero-`Runtime.enable` automation even without attaching a V8 debugger session, use Moltskin's own [`moltskin-browser` CLI](#1-token-efficient-cli--skill-moltskin-browser-recommended-for-long-sessions) or [`moltskin-mcp`](#2-mcp-server-moltskin-mcp), which operate via `Page.createIsolatedWorld`.
 
 > Looking for the visual multi-account desktop workspace, proxy pool, and built-in AI Control Center? Download the desktop app right below.
 
@@ -120,12 +120,12 @@ Every profile launches in an isolated OS process with its own `user_data_dir`, b
 | `0002` | **OS Shell & Workbench UI** | Native macOS dual-app Dock badges, panel shortcut URL handling, and workbench toolbar button integration. |
 | `0003` | **Canvas & ClientRects** | Deterministic `±1` edge-aware pixel perturbation across 2D, OffscreenCanvas, and Blob export paths (preserving solid fills) plus `float32` fractional `ClientRects`/`TextMetrics` perturbation. |
 | `0004` | **WebAudio** | Deterministic sub-audible perturbation across `OfflineAudioContext`, `decodeAudioData`, `AnalyserNode`, and destination channel count while keeping silent frames at exact zero. |
-| `0005` | **WebGL1/2 & WebGPU** | Aligns WebGL1/2 parameters, extension allowlists, WebGPU `adapter.info`, and symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` output. |
+| `0005` | **WebGL1/2 & WebGPU** | Per-GPU/OS WebGL1/2 hardware profiles (`windows-intel`, `windows-nvidia`, `windows-amd`, `macos-apple`, `linux-mesa`), family-specific extension allowlists, WebGPU `adapter.info`, and Windows-only symbol-preserving D3D11 HLSL `WEBGL_debug_shaders` output. |
 | `0006` | **Font Filtering** | Local font enumeration and CSS/WebFont family allowlisting in Blink and the browser font access manager. |
-| `0007` | **Geolocation, WebRTC & Network** | Per-profile GeoIP coordinate jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP, and `getStats()` + IPv6 relay enforcement; media capture policy and loopback port-scan protection. |
+| `0007` | **Geolocation, WebRTC & Network** | Per-profile GeoIP coordinate jitter; WebRTC IPv4 virtual `srflx` synthesis synchronized across `onicecandidate`, multi-`m=` SDP, and `getStats()` with native `"I"`+8-char base62 stat IDs, desktop `network-cost` (`10`/`50`) & `network_type` (`ethernet`/`wifi`), and seed-derived RFC 5245 priorities + IPv6 relay enforcement; media capture policy and loopback port-scan protection. |
 | `0008` | **Navigator, UA-CH & Screen** | Desktop hardware/screen presets, high-entropy `Sec-CH-UA` metadata alignment (removing `kUACHOverrideBlank` and `HeadlessChrome`), `hardwareConcurrency`/`deviceMemory`/quota consistency, and mobile viewport/touch emulation. |
 | `0009` | **Locale, Timezone & Speech** | Per-window `Accept-Language`, Blink/ICU locale, per-profile Windows ICU `TZ` override, and default `SpeechSynthesis` voice alignment. |
-| `0010` | **Automation Flag Suppression** | 30-line, 1-file patch disabling `EnableAutomationControlled` (`navigator.webdriver === false` in Window & Workers). Zero-`Runtime.enable` page automation is handled in Moltskin's Python `Page.createIsolatedWorld` controller (`moltskin-browser` CLI / MCP), not inside the C++ binary. |
+| `0010` | **CDP & Automation Stealth** | 458-line, 7-file Blink/Content patch disabling `EnableAutomationControlled` (`navigator.webdriver === false` in Window & Workers) and suppressing `Runtime.enable` `Error.prepareStackTrace` side-effect leaks across console replay, live `console.*(new Error())`, and exception/promise reporting for stock Playwright/Puppeteer/browser-use clients. Moltskin's native `moltskin-browser` CLI / MCP additionally avoids `Runtime.enable` entirely via `Page.createIsolatedWorld`. |
 
 > **Host-OS & Mobile Fidelity Note**: Same-host OS presets (`macOS` on macOS, `Windows` on Windows, `Linux` on Linux) are enabled by default and recommended whenever consistency matters, because GPU rasterization and font glyph metrics run on the host OS. Cross-OS presets align JS/HTTP Client Hints, WebGL parameters, and CSS font visibility as a compatibility layer. Mobile/iOS presets emulate viewport, UA-CH, and touch events on Chromium Blink + BoringSSL — they are intended for mobile layout/touch workflows and do **not** replicate native Safari/WebKit TLS or JS engine characteristics. Details: [chromium/README.md](chromium/README.md) · [chromium/fingerprint-coverage.md](chromium/fingerprint-coverage.md).
 
@@ -299,7 +299,7 @@ with client.cdp_session(profile["id"]) as cdp_url:
     agent = Agent(task="Summarize top 3 HN posts", llm=llm, browser=browser)
 ```
 
-> Also works with **Stagehand (TypeScript)** via `localBrowserLaunchOptions: { cdpUrl }` — see [`examples/stagehand_stealth.ts`](examples/stagehand_stealth.ts). For targets that strictly probe Playwright's `Runtime.enable` attach signal, use Moltskin's native Isolated-World `moltskin-browser` CLI or MCP tools above.
+> Also works with **Stagehand (TypeScript)** via `localBrowserLaunchOptions: { cdpUrl }` — see [`examples/stagehand_stealth.ts`](examples/stagehand_stealth.ts). Patch `0010` suppresses `Runtime.enable` `Error.prepareStackTrace` probes in the Blink/V8 Inspector for Playwright / `browser-use` / Stagehand clients; for strict zero-`Runtime.enable` sessions, Moltskin's native Isolated-World `moltskin-browser` CLI and MCP tools above never send `Runtime.enable` at all.
 
 ### Python SDK Example
 

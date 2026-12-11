@@ -19,7 +19,7 @@ from moltskin._chromium.native import (
     AUDIO_NOISE_CAPABILITY, CANVAS_NOISE_CAPABILITY, CLIENT_RECTS_NOISE_CAPABILITY, HARDWARE_REPORTING_CAPABILITY, LOCALE_CAPABILITY,
     FONT_FILTER_CAPABILITY, PLATFORM_CAPABILITY, SPEECH_VOICES_CAPABILITY,
     SCREEN_METRICS_CAPABILITY, SCREEN_AVAIL_CAPABILITY,
-    WEBDRIVER_CAPABILITY, WEBGL_DEBUG_INFO_CAPABILITY, WEBGL_INFO_CAPABILITY, WEBGL_PARAMS_CAPABILITY,
+    WEBDRIVER_CAPABILITY, WEBGL_DEBUG_INFO_CAPABILITY, WEBGL_GPU_FAMILIES_CAPABILITY, WEBGL_INFO_CAPABILITY, WEBGL_PARAMS_CAPABILITY,
     BRAND_CAPABILITY, HARDWARE_PROFILE_CAPABILITY, WEBGPU_CAPABILITY, WEBRTC_IP_CAPABILITY, WEBRTC_IPV6_RELAY_CAPABILITY,
     check_access_policies, chromium_owns_directory, resolve_build,
 )
@@ -288,9 +288,16 @@ def prepare_launch(profile_dir: Path, local_fonts: str, headless: bool, *,
             args.append("--moltskin-webgpu-architecture=" + architecture)
             # Keep adapter.info.device / description empty like stock Chromium 159
             # (W3C WebGPU privacy reduction) instead of emitting non-standard strings.
-        if (cross_os and target_family == "windows" and
-                WEBGL_PARAMS_CAPABILITY in capabilities):
-            args.append("--moltskin-webgl-profile=windows")
+        if (cross_os and WEBGL_PARAMS_CAPABILITY in capabilities):
+            webgl_profile = _webgl_profile_family(target_family, chromium_webgl)
+            if webgl_profile and (
+                target_family == "windows"
+                or WEBGL_GPU_FAMILIES_CAPABILITY in capabilities
+            ):
+                args.append("--moltskin-webgl-profile=" + webgl_profile)
+    elif (cross_os and target_family == "linux" and
+            WEBGL_GPU_FAMILIES_CAPABILITY in capabilities):
+        args.append("--moltskin-webgl-profile=linux-mesa")
     if canvas_noise_seed:
         args.append(f"--{CANVAS_NOISE_CAPABILITY}={canvas_noise_seed}")
     effective_rects_seed = client_rects_noise_seed or canvas_noise_seed
@@ -382,6 +389,24 @@ def _webgpu_profile(webgl_preset: str) -> tuple[str, str, str] | None:
     else:
         vendor_id, architecture = "google", "swiftshader"
     return vendor_id, architecture, label
+
+
+def _webgl_profile_family(target_family: str, webgl_preset: str) -> str | None:
+    """Map target OS family + WebGL GPU preset to a C++ 0005 hardware profile."""
+    if target_family == "windows":
+        lower = webgl_preset.lower()
+        if any(token in lower for token in ("nvidia", "geforce", "rtx", "gtx")):
+            return "windows-nvidia"
+        if any(token in lower for token in ("amd", "radeon")):
+            return "windows-amd"
+        if "intel" in lower:
+            return "windows-intel"
+        return "windows"
+    if target_family == "macos":
+        return "macos-apple"
+    if target_family == "linux":
+        return "linux-mesa"
+    return None
 
 
 _DEVICE_NOISE_SALT_CACHE: tuple[Path, str] | None = None

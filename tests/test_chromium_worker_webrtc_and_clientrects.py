@@ -10,6 +10,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import tempfile
@@ -387,6 +388,8 @@ def test_worker_parity_webrtc_stats_and_client_rects_stealth():
                                   address: e.candidate.address,
                                   port: e.candidate.port,
                                   foundation: e.candidate.foundation,
+                                  priority: e.candidate.priority,
+                                  candidate: e.candidate.candidate,
                                   url: e.candidate.url,
                                 }});
                               }} else {{
@@ -507,6 +510,23 @@ def test_worker_parity_webrtc_stats_and_client_rects_stealth():
     assert len(udp_host_stats) == 1
     assert udp_host_stats[0]["address"] == ""
     assert udp_host_stats[0]["port"] == srflx_evt["port"]
+
+    if chromium_native.WEBRTC_NATIVE_STATS_CAPABILITY in capabilities:
+        for st in (udp_host_stats[0], srflx_stats[0]):
+            assert re.fullmatch(r"I[0-9A-Za-z]{8}", st["id"]), st
+            assert not st["id"].startswith(("Imh", "Ims")), st
+            assert st.get("networkType") in ("ethernet", "wifi"), st
+            assert st["priority"] not in (2122260223, 1686052607), st
+        assert srflx_stats[0]["priority"] == srflx_evt["priority"]
+        assert udp_host_stats[0]["priority"] == wrtc["events"][0]["priority"]
+        for evt in wrtc["events"]:
+            assert "network-cost 999" not in evt["candidate"], evt
+            assert ("network-cost 10" in evt["candidate"] or "network-cost 50" in evt["candidate"]), evt
+        other_srflx = [
+            s for s in p2_other["webrtc"]["localStats"] if s.get("candidateType") == "srflx"
+        ][0]
+        assert other_srflx["id"] != srflx_stats[0]["id"]
+        assert other_srflx["priority"] != srflx_stats[0]["priority"]
 
     # 3. ClientRects & TextMetrics invariants + determinism + cross-profile uniqueness
     r1 = p1_first["rects"]

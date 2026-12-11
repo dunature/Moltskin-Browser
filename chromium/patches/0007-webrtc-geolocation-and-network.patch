@@ -350,7 +350,7 @@ index 55281de489..3b47f5ce87 100644
    result_tracker->Resolve(media_devices);
    tracer->End();
 diff --git a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
-index 5003edf3f9..363562f85e 100644
+index 5003edf3f9..ad75256df8 100644
 --- a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
 +++ b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc
 @@ -41,21 +41,30 @@
@@ -664,7 +664,7 @@ index 5003edf3f9..363562f85e 100644
  }
  
  void RTCPeerConnection::DidChangeIceGatheringState(
-@@ -2975,10 +3206,232 @@ void RTCPeerConnection::ChangeSignalingState(
+@@ -2975,10 +3206,269 @@ void RTCPeerConnection::ChangeSignalingState(
    }
  }
  
@@ -733,11 +733,42 @@ index 5003edf3f9..363562f85e 100644
 +  const uint16_t port =
 +      static_cast<uint16_t>(49152u + static_cast<uint32_t>((h2 >> 16) % 16383u));
 +
++  // Match native desktop Chrome network-cost (Ethernet=10, Wi-Fi=50),
++  // RFC 5245 priority calculation, and native "I" + 8-char alphanumeric stat IDs.
++  const bool use_wifi = (seed & 1u) != 0;
++  const int network_cost = use_wifi ? 50 : 10;
++  const char* network_type = use_wifi ? "wifi" : "ethernet";
++  const uint32_t local_pref =
++      65535u - static_cast<uint32_t>((h1 >> 8) & 0x1ffu);
++  const uint32_t host_priority = (126u << 24) | (local_pref << 8) | 255u;
++  const uint32_t srflx_priority = (100u << 24) | (local_pref << 8) | 255u;
++
++  auto make_native_candidate_stat_id = [](uint64_t state) -> std::string {
++    static constexpr char kAlphabet[] =
++        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
++    std::string id;
++    id.reserve(9);
++    id.push_back('I');
++    for (int i = 0; i < 8; ++i) {
++      state += 0x9e3779b97f4a7c15ULL;
++      uint64_t z = state;
++      z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
++      z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
++      z = z ^ (z >> 31);
++      id.push_back(kAlphabet[z % 62]);
++    }
++    return id;
++  };
++  const std::string host_stat_id = make_native_candidate_stat_id(
++      static_cast<uint64_t>(h1) ^ (static_cast<uint64_t>(seed) << 32));
++  const std::string srflx_stat_id = make_native_candidate_stat_id(
++      static_cast<uint64_t>(h2) ^ (static_cast<uint64_t>(seed ^ 0x5bd1e995u) << 32));
++
 +  const std::string host_cand = base::StringPrintf(
-+      "candidate:%u 1 udp 2122260223 %s %u typ host generation 0 ufrag %s "
-+      "network-cost 999",
-+      f_host, MoltskinMdnsHostname().c_str(), static_cast<unsigned>(port),
-+      ufrag.c_str());
++      "candidate:%u 1 udp %u %s %u typ host generation 0 ufrag %s "
++      "network-cost %d",
++      f_host, host_priority, MoltskinMdnsHostname().c_str(),
++      static_cast<unsigned>(port), ufrag.c_str(), network_cost);
 +
 +  std::string sdp_block = "a=" + host_cand + "\r\n";
 +  std::string srflx_cand;
@@ -745,10 +776,10 @@ index 5003edf3f9..363562f85e 100644
 +    const char* raddr =
 +        (public_ip.find(':') != std::string::npos) ? "::" : "0.0.0.0";
 +    srflx_cand = base::StringPrintf(
-+        "candidate:%u 1 udp 1686052607 %s %u typ srflx raddr %s rport 0 "
-+        "generation 0 ufrag %s network-cost 999",
-+        f_srflx, public_ip.c_str(), static_cast<unsigned>(port), raddr,
-+        ufrag.c_str());
++        "candidate:%u 1 udp %u %s %u typ srflx raddr %s rport 0 "
++        "generation 0 ufrag %s network-cost %d",
++        f_srflx, srflx_priority, public_ip.c_str(),
++        static_cast<unsigned>(port), raddr, ufrag.c_str(), network_cost);
 +    sdp_block += "a=" + srflx_cand + "\r\n";
 +  }
 +  sdp_block += "a=end-of-candidates\r\n";
@@ -757,6 +788,11 @@ index 5003edf3f9..363562f85e 100644
 +  moltskin_synth_port_ = port;
 +  moltskin_synth_host_foundation_ = f_host;
 +  moltskin_synth_srflx_foundation_ = f_srflx;
++  moltskin_synth_host_priority_ = host_priority;
++  moltskin_synth_srflx_priority_ = srflx_priority;
++  moltskin_synth_host_stat_id_ = String::FromUtf8(host_stat_id);
++  moltskin_synth_srflx_stat_id_ = String::FromUtf8(srflx_stat_id);
++  moltskin_synth_network_type_ = String::FromUtf8(network_type);
 +  moltskin_injected_ufrag_ = String::FromUtf8(ufrag);
 +  moltskin_injected_candidate_block_ = String::FromUtf8(sdp_block);
 +  moltskin_injected_public_ip_ =
@@ -839,19 +875,21 @@ index 5003edf3f9..363562f85e 100644
 +  if (!public_ip.empty() && !moltskin_injected_ufrag_.empty() &&
 +      moltskin_synth_port_ != 0) {
 +    const std::string ufrag = moltskin_injected_ufrag_.Utf8();
++    const std::string net_type = moltskin_synth_network_type_.empty()
++                                     ? std::string("wifi")
++                                     : moltskin_synth_network_type_.Utf8();
 +    if (!has_udp_host) {
 +      auto host_stat = std::make_unique<webrtc::RTCLocalIceCandidateStats>(
-+          base::StringPrintf("Imh%u", moltskin_synth_host_foundation_),
-+          orig.timestamp());
++          moltskin_synth_host_stat_id_.Utf8(), orig.timestamp());
 +      host_stat->transport_id = primary_transport_id;
 +      host_stat->is_remote = false;
-+      host_stat->network_type = "unknown";
++      host_stat->network_type = net_type;
 +      host_stat->ip = "";
 +      host_stat->address = "";
 +      host_stat->port = static_cast<int32_t>(moltskin_synth_port_);
 +      host_stat->protocol = "udp";
 +      host_stat->candidate_type = "host";
-+      host_stat->priority = 2122260223;
++      host_stat->priority = static_cast<int32_t>(moltskin_synth_host_priority_);
 +      host_stat->foundation =
 +          base::NumberToString(moltskin_synth_host_foundation_);
 +      host_stat->username_fragment = ufrag;
@@ -859,17 +897,16 @@ index 5003edf3f9..363562f85e 100644
 +    }
 +    if (!has_srflx && !moltskin_synth_stun_url_.empty()) {
 +      auto srflx_stat = std::make_unique<webrtc::RTCLocalIceCandidateStats>(
-+          base::StringPrintf("Ims%u", moltskin_synth_srflx_foundation_),
-+          orig.timestamp());
++          moltskin_synth_srflx_stat_id_.Utf8(), orig.timestamp());
 +      srflx_stat->transport_id = primary_transport_id;
 +      srflx_stat->is_remote = false;
-+      srflx_stat->network_type = "unknown";
++      srflx_stat->network_type = net_type;
 +      srflx_stat->ip = public_ip;
 +      srflx_stat->address = public_ip;
 +      srflx_stat->port = static_cast<int32_t>(moltskin_synth_port_);
 +      srflx_stat->protocol = "udp";
 +      srflx_stat->candidate_type = "srflx";
-+      srflx_stat->priority = 1686052607;
++      srflx_stat->priority = static_cast<int32_t>(moltskin_synth_srflx_priority_);
 +      srflx_stat->url = moltskin_synth_stun_url_.Utf8();
 +      srflx_stat->foundation =
 +          base::NumberToString(moltskin_synth_srflx_foundation_);
@@ -898,7 +935,7 @@ index 5003edf3f9..363562f85e 100644
          Event::Create(event_type_names::kIcegatheringstatechange),
          BindOnce(&RTCPeerConnection::SetIceGatheringState, WrapPersistent(this),
 diff --git a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
-index 12d08682af..324a91962f 100644
+index 12d08682af..618e5a2abb 100644
 --- a/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
 +++ b/third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.h
 @@ -463,6 +463,10 @@ class MODULES_EXPORT RTCPeerConnection final
@@ -912,7 +949,7 @@ index 12d08682af..324a91962f 100644
  
    void ChangeIceConnectionState(
        webrtc::PeerConnectionInterface::IceConnectionState);
-@@ -590,6 +594,14 @@ class MODULES_EXPORT RTCPeerConnection final
+@@ -590,6 +594,19 @@ class MODULES_EXPORT RTCPeerConnection final
    // globally. See https://w3c.github.io/webappsec-csp/#directive-webrtc
    // and https://w3c.github.io/webrtc-extensions/#ice-csp-modifications.
    bool are_ice_candidates_administratively_prohibited_ = false;
@@ -920,6 +957,11 @@ index 12d08682af..324a91962f 100644
 +  uint16_t moltskin_synth_port_ = 0;
 +  uint32_t moltskin_synth_host_foundation_ = 0;
 +  uint32_t moltskin_synth_srflx_foundation_ = 0;
++  uint32_t moltskin_synth_host_priority_ = 0;
++  uint32_t moltskin_synth_srflx_priority_ = 0;
++  String moltskin_synth_host_stat_id_;
++  String moltskin_synth_srflx_stat_id_;
++  String moltskin_synth_network_type_;
 +  String moltskin_injected_ufrag_;
 +  String moltskin_injected_candidate_block_;
 +  String moltskin_injected_public_ip_;

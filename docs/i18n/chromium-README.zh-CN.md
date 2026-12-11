@@ -69,7 +69,7 @@ Chromium 窗口可在「运行平台与架构」选择 Windows、macOS 或 Linux
 
 Chromium 窗口可在「WebGL 显卡型号」选择 Apple、Intel、NVIDIA 或 AMD 显卡预设。启动器把预设拆成 `--moltskin-webgl-vendor` 和 `--moltskin-webgl-renderer` 两个参数，内核只覆盖 `WEBGL_debug_renderer_info` 扩展返回的 `UNMASKED_VENDOR_WEBGL` 和 `UNMASKED_RENDERER_WEBGL`。遮蔽的 `VENDOR` 与 `RENDERER` 仍返回 `WebKit` 和 `WebKit WebGL`，与标准 Chromium 一致。
 
-跨系统 Windows 画像还会启用稳定的 WebGL 参数画像，例如 `MAX_TEXTURE_SIZE`、`MAX_VIEWPORT_DIMS`、纹理单元和 uniform 向量上限，并过滤 ASTC/ETC/PVRTC 等 macOS 常见压缩纹理扩展。显卡预设本身只改变网页读到的字符串，不改变实际 GPU、驱动、渲染结果或性能。选择「限制 WebGL 显卡调试信息」时，该扩展不可用，显卡预设也不会暴露。[实机回归](../../tests/test_chromium_webgl_info.py)
+跨系统画像还会按目标平台与显卡家族通过 `--moltskin-webgl-profile` 选择对应的 5 套硬件参数表（`windows-intel`、`windows-nvidia`、`windows-amd`、`macos-apple`、`linux-mesa`），分别对齐 `MAX_TEXTURE_SIZE`、`MAX_VIEWPORT_DIMS`、`MAX_SAMPLES`、UBO 上限、`ALIASED_POINT_SIZE_RANGE` 与平台专属压缩纹理扩展白名单（如 Windows D3D11 过滤 ASTC/ETC/PVRTC/PLS，macOS Apple Metal 保留原生扩展）。显卡预设本身只改变网页读到的参数与字符串，不改变实际 GPU、驱动、渲染结果或性能。选择「限制 WebGL 显卡调试信息」时，该扩展不可用，显卡预设也不会暴露。[实机回归](../../tests/test_chromium_webgl_info.py)
 
 ### Canvas 与 WebGL 像素噪声
 
@@ -101,11 +101,11 @@ Chromium 窗口可在「WebGL 显卡型号」选择 Apple、Intel、NVIDIA 或 A
 
 ### WebGPU 与 WebGL2 画像
 
-选择 WebGL 显卡预设后，同一条预设也会写入 WebGPU `adapter.info.vendor`、`architecture`、`device`，避免两套 API 暴露不同 GPU。WebGL2 的 3D 纹理、数组纹理、多重采样、UBO、颜色附件、线宽/点大小范围和 shader 精度表使用稳定的 Windows ANGLE 画像。[WebGPU 回归](../../tests/test_chromium_brand.py) · [WebGL2 回归](../../tests/test_chromium_brand.py)
+选择 WebGL 显卡预设后，同一条预设也会写入 WebGPU `adapter.info.vendor`、`architecture`、`device`，避免两套 API 暴露不同 GPU。WebGL2 的 3D 纹理、数组纹理、多重采样（`MAX_SAMPLES`）、UBO、颜色附件、线宽/点大小范围和 shader 精度表按所选 GPU/OS 硬件家族（`windows-intel`、`windows-nvidia`、`windows-amd`、`macos-apple`、`linux-mesa`）分别对齐，`WEBGL_debug_shaders` 仅对 Windows 家族输出 D3D11 HLSL。[WebGPU 回归](../../tests/test_chromium_brand.py) · [WebGL2 回归](../../tests/test_chromium_brand.py)
 
 ### 自动化标记与 WebRTC
 
-Moltskin Chromium 启动时固定传入 `--moltskin-hide-webdriver`，因此即使窗口被 Playwright、CDP 或其他自动化客户端启动，网页读取的 `navigator.webdriver` 仍为 `false`。这是正交补丁 `0010-cdp-and-automation-stealth.patch`（30 行，1 个文件，负责关闭 `AutomationControlled` 与自动化提示栏）的行为；而免 `Runtime.enable` 的隔离世界 CDP 调度与拟人鼠标/击键/滚动位于 Python 层 `moltskin/services/core/cdp.py`。实机回归见 [test_chromium_webdriver.py](../../tests/test_chromium_webdriver.py)。
+Moltskin Chromium 启动时固定传入 `--moltskin-hide-webdriver`，因此即使窗口被 Playwright、CDP 或其他自动化客户端启动，网页读取的 `navigator.webdriver` 仍为 `false`。这是正交补丁 `0010-cdp-and-automation-stealth.patch`（458 行，7 个文件）的行为：既关闭 `AutomationControlled` 与自动化提示栏，又在 Blink/V8 Inspector 层实现内核级 `Runtime.enable` 隐身（在 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 与异常/Promise 上报期间静默抑制 `Error.prepareStackTrace` 副作用触发，同时不影响正常 JS 读取 `err.stack` 与 Playwright 绑定）；而 Moltskin 自研 Python 控制层（`moltskin/services/core/cdp.py`）则进一步采用免 `Runtime.enable` 的 `Page.createIsolatedWorld` 隔离世界调度与拟人鼠标/击键/滚动。实机回归见 [test_chromium_webdriver.py](../../tests/test_chromium_webdriver.py)。
 
 窗口绑定固定代理时，启动参数还会加入 `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`，避免 WebRTC 通过非代理 UDP 暴露本机出口。未绑定代理的窗口保留 Chromium 默认策略；STUN、媒体传输和 UDP 地址替换仍需按站点单独验收。
 

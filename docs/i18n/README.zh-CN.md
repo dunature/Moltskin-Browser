@@ -119,12 +119,12 @@
 | `0002` | **系统外壳与工作台工具栏** | 原生 macOS 双应用 Dock 角标、面板快捷链接处理与工作台工具栏按钮集成。 |
 | `0003` | **Canvas 与 ClientRects** | 2D / OffscreenCanvas / Blob 导出链路一致的边缘感知单通道 `±1` 确定性微扰（纯色块保持原样），以及 `float32` 亚像素 `ClientRects`/`TextMetrics` 微扰。 |
 | `0004` | **WebAudio** | 覆盖 `OfflineAudioContext`、`decodeAudioData`、`AnalyserNode` 与输出声道数的确定性微扰（静音帧保持精确零值）。 |
-| `0005` | **WebGL1/2 与 WebGPU** | 对齐 WebGL1/2 参数与扩展白名单、WebGPU `adapter.info` 以及保留符号结构的 D3D11 HLSL `WEBGL_debug_shaders` 输出。 |
+| `0005` | **WebGL1/2 与 WebGPU** | 按 GPU/OS 硬件家族对齐 5 套实测 WebGL1/2 参数表与扩展白名单（`windows-intel`、`windows-nvidia`、`windows-amd`、`macos-apple`、`linux-mesa`）、同步 WebGPU `adapter.info`，并仅对 Windows 家族输出保留符号结构的 D3D11 HLSL `WEBGL_debug_shaders`。 |
 | `0006` | **字体过滤** | 在 Blink 与浏览器字体访问管理器层实施本地字体枚举与 CSS/WebFont 白名单过滤。 |
-| `0007` | **定位、WebRTC 与网络防护** | 按代理出口注入经纬度微抖动；WebRTC IPv4 虚拟 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()` 并管控 IPv6 中继；媒体采集策略与本地回环端口扫描防护。 |
+| `0007` | **定位、WebRTC 与网络防护** | 按代理出口注入经纬度微抖动；WebRTC IPv4 虚拟 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()`，采用 Chromium 原生 `"I"+8位` Base62 统计 ID、桌面级 `network-cost`（`10`/`50`）与 `network_type`（`ethernet`/`wifi`）及按种子派生的 RFC 5245 优先级并管控 IPv6 中继；媒体采集策略与本地回环端口扫描防护。 |
 | `0008` | **Navigator、UA-CH 与屏幕** | 桌面硬件与屏幕参数预设、高熵 `Sec-CH-UA` 头对齐（移除 `kUACHOverrideBlank` 与 `HeadlessChrome`）、`hardwareConcurrency`/`deviceMemory`/配额一致化，以及移动视口与触控仿真。 |
 | `0009` | **语言、时区与语音** | 按窗口同步 `Accept-Language`、Blink/ICU 区域、Windows 进程级 ICU `TZ` 覆盖与默认 `SpeechSynthesis` 语音对齐。 |
-| `0010` | **自动化标志抑制** | 92 行、2 个文件的小型补丁，在 Blink/Content 层关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`）并抑制自动化提示栏。 |
+| `0010` | **CDP 与自动化隐身** | 458 行、7 个文件的 Blink/Content 补丁：关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`），并在 Blink/V8 Inspector 层静默抑制 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 及异常/Promise 序列化触发的 `Error.prepareStackTrace` 副作用检测（标准 Playwright / Puppeteer / `browser-use` 直连即享内核级隐身，同时保留原生 `moltskin-browser` CLI / MCP 的零 `Runtime.enable` 隔离世界路径）。 |
 
 > **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](chromium-README.zh-CN.md) · [chromium/fingerprint-coverage.md](fingerprint-coverage.zh-CN.md)。
 
@@ -296,7 +296,7 @@ with client.cdp_session(profile["id"]) as cdp_url:
     agent = Agent(task="Summarize top 3 HN posts", llm=llm, browser=browser)
 ```
 
-> 同样支持 **Stagehand（TypeScript）** 直接传入 `localBrowserLaunchOptions: { cdpUrl }`（完整示例见 [`examples/stagehand_stealth.ts`](../../examples/stagehand_stealth.ts)）。若目标站点对 Playwright 默认注入的 `Runtime.enable` 极为敏感，可无缝切回上方的 Moltskin 原生 Isolated World CLI 或 MCP。
+> 同样支持 **Stagehand（TypeScript）** 直接传入 `localBrowserLaunchOptions: { cdpUrl }`（完整示例见 [`examples/stagehand_stealth.ts`](../../examples/stagehand_stealth.ts)）。补丁 `0010` 已在内核 Blink/V8 Inspector 层抑制 Playwright / `browser-use` / Stagehand 附着 `Runtime.enable` 时的 `Error.prepareStackTrace` 探针泄漏；若需要彻底不发 `Runtime.enable` 的零附着模式，仍可无缝使用上方的 Moltskin 原生 Isolated World CLI 或 MCP。
 
 ### Python SDK 示例
 

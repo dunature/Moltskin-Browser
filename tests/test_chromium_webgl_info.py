@@ -8,7 +8,14 @@ import sys
 import pytest
 from playwright.sync_api import sync_playwright
 
-from chromium.native import PLATFORM_CAPABILITY, WEBGL_INFO_CAPABILITY, WEBGL_PARAMS_CAPABILITY, default_binary, probe_capabilities
+from chromium.native import (
+    PLATFORM_CAPABILITY,
+    WEBGL_GPU_FAMILIES_CAPABILITY,
+    WEBGL_INFO_CAPABILITY,
+    WEBGL_PARAMS_CAPABILITY,
+    default_binary,
+    probe_capabilities,
+)
 from moltskin.services.core import chromium
 
 PRESET = (
@@ -36,6 +43,83 @@ def test_launcher_passes_webgl_preset(tmp_path, monkeypatch):
     assert "--moltskin-webgl-vendor=Google Inc. (Apple)" in args
     assert "--moltskin-webgl-renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)" in args
     assert "--moltskin-webgl-profile=windows" in args
+
+
+def test_launcher_selects_webgl_profile_by_gpu_family(tmp_path, monkeypatch):
+    full_caps = frozenset({
+        WEBGL_INFO_CAPABILITY,
+        WEBGL_PARAMS_CAPABILITY,
+        WEBGL_GPU_FAMILIES_CAPABILITY,
+        PLATFORM_CAPABILITY,
+    })
+    legacy_caps = frozenset({
+        WEBGL_INFO_CAPABILITY,
+        WEBGL_PARAMS_CAPABILITY,
+        PLATFORM_CAPABILITY,
+    })
+    monkeypatch.setattr(chromium, "check_access_policies", lambda *args: None)
+    monkeypatch.setattr(chromium, "chromium_owns_directory", lambda path: False)
+
+    monkeypatch.setattr(chromium, "_host_platform_family", lambda: "macos")
+    monkeypatch.setattr(
+        chromium,
+        "resolve_build",
+        lambda version: (tmp_path / "Chromium", "159.0.8154.59", full_caps),
+    )
+    cases = [
+        (
+            "windows:10.0.0:x86_64",
+            "NVIDIA GeForce RTX 3060|Google Inc. (NVIDIA)|ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "--moltskin-webgl-profile=windows-nvidia",
+        ),
+        (
+            "windows:10.0.0:x86_64",
+            "AMD Radeon RX 6600|Google Inc. (AMD)|ANGLE (AMD, AMD Radeon RX 6600 (0x00000073) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "--moltskin-webgl-profile=windows-amd",
+        ),
+        (
+            "windows:10.0.0:x86_64",
+            "Intel UHD 630|Google Inc. (Intel)|ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E9B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "--moltskin-webgl-profile=windows-intel",
+        ),
+        ("linux:6.8.0:x86_64", "", "--moltskin-webgl-profile=linux-mesa"),
+    ]
+    for platform_preset, webgl_preset, expected_flag in cases:
+        args, _ = chromium.prepare_launch(
+            tmp_path,
+            "standard",
+            True,
+            chromium_webgl=webgl_preset,
+            chromium_platform=platform_preset,
+        )
+        assert expected_flag in args, (platform_preset, webgl_preset, args)
+
+    # Cross-OS macOS on Windows host emits macos-apple only on upgraded kernels
+    monkeypatch.setattr(chromium, "_host_platform_family", lambda: "windows")
+    args_macos, _ = chromium.prepare_launch(
+        tmp_path,
+        "standard",
+        True,
+        chromium_webgl=PRESET,
+        chromium_platform="macos:14.6.0:arm64",
+    )
+    assert "--moltskin-webgl-profile=macos-apple" in args_macos
+
+    # Legacy pre-upgrade binaries must NOT receive macos-apple/linux-mesa
+    # (older kernels treat any --moltskin-webgl-profile value as Windows D3D11).
+    monkeypatch.setattr(
+        chromium,
+        "resolve_build",
+        lambda version: (tmp_path / "Chromium", "159.0.8154.59", legacy_caps),
+    )
+    args_legacy_macos, _ = chromium.prepare_launch(
+        tmp_path,
+        "standard",
+        True,
+        chromium_webgl=PRESET,
+        chromium_platform="macos:14.6.0:arm64",
+    )
+    assert not any(a.startswith("--moltskin-webgl-profile=") for a in args_legacy_macos)
 
 
 def test_editor_exposes_webgl_field():
@@ -163,3 +247,68 @@ def test_native_webgl_info_is_consistent():
         assert webgl2["combinedFragmentUniforms"] == 200704
         assert webgl2["pls"] is False
         assert webgl2["plsSupported"] is False
+
+
+@pytest.mark.skipif(
+    os.getenv("MOLTSKIN_TEST_NATIVE_BROWSERS") != "1",
+    reason="needs the installed Chromium build",
+)
+def test_native_webgl_gpu_families_and_shader_guard():
+    binary, _, capabilities = probe_capabilities(default_binary())
+    if WEBGL_GPU_FAMILIES_CAPABILITY not in capabilities:
+        pytest.skip("installed Chromium binary predates 0005 multi-family WebGL tables")
+
+    def _probe(profile_name: str) -> dict:
+        launch_args = [f"--moltskin-webgl-profile={profile_name}"]
+        if os.environ.get("CI") and sys.platform != "darwin":
+            launch_args.extend(["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(
+                executable_path=str(binary),
+                headless=True,
+                args=launch_args,
+            )
+            try:
+                page = browser.new_page()
+                page.set_content("<html><body>webgl family probe</body></html>")
+                return page.evaluate(
+                    """() => {
+                      const gl = document.createElement('canvas').getContext('webgl2');
+                      if (!gl) return null;
+                      let translated = '';
+                      const dbg = gl.getExtension('WEBGL_debug_shaders');
+                      if (dbg) {
+                        const vs = gl.createShader(gl.VERTEX_SHADER);
+                        gl.shaderSource(vs, 'attribute vec2 p; void main(){ gl_Position = vec4(p,0.0,1.0); }');
+                        gl.compileShader(vs);
+                        translated = dbg.getTranslatedShaderSource(vs) || '';
+                      }
+                      return {
+                        maxSamples: gl.getParameter(gl.MAX_SAMPLES),
+                        viewportDims: Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS)),
+                        uboAlign: gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT),
+                        uboBindings: gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS),
+                        pointRange: Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)),
+                        astc: gl.getSupportedExtensions().includes('WEBGL_compressed_texture_astc'),
+                        hasD3d11Cbuffer: translated.includes('cbuffer DriverConstants'),
+                      };
+                    }"""
+                )
+            finally:
+                browser.close()
+
+    intel = _probe("windows-intel")
+    nv = _probe("windows-nvidia")
+    amd = _probe("windows-amd")
+    mac = _probe("macos-apple")
+    lin = _probe("linux-mesa")
+    assert all(x is not None for x in (intel, nv, amd, mac, lin))
+
+    assert intel["maxSamples"] == 4 and intel["viewportDims"] == [32767, 32767] and intel["astc"] is False
+    assert nv["maxSamples"] == 8 and nv["viewportDims"] == [32767, 32767] and nv["astc"] is False
+    assert amd["maxSamples"] == 8 and amd["viewportDims"] == [16384, 16384] and amd["astc"] is False
+    assert mac["maxSamples"] == 8 and mac["viewportDims"] == [16384, 16384]
+    assert mac["uboAlign"] == 16 and mac["uboBindings"] == 32 and mac["pointRange"] == [1, 511]
+    assert mac["hasD3d11Cbuffer"] is False
+    assert lin["maxSamples"] == 8 and lin["viewportDims"] == [16384, 16384]
+    assert lin["uboBindings"] == 72 and lin["pointRange"] == [1, 2047] and lin["hasD3d11Cbuffer"] is False
