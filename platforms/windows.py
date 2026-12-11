@@ -461,7 +461,7 @@ class WindowsPlatform(PlatformAdapter):
         """
         if sys.platform != "win32" or not isinstance(pid, int) or pid <= 0:
             return
-        handles = process_window_handles(pid)
+        handles = visible_windows(pid)
         if not handles:
             self.send_kill(pid)
             return

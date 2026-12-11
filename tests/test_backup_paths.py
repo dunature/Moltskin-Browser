@@ -274,11 +274,11 @@ def test_chromium_login_state_backup_excludes_caches_and_restores_across_machine
     reason="needs the installed Chromium build",
 )
 def test_native_chromium_loads_hydrated_cookies_and_restored_storage_across_roots(data_dir, tmp_path):
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import subprocess
     import threading
     from chromium.native import default_binary, probe_capabilities
-    from moltskin.services.core import chromium, cookies as cookie_store
+    from moltskin.services.core import cdp, chromium, cookies as cookie_store
 
     probe_capabilities(default_binary())
     seen: list[dict] = []
@@ -286,6 +286,10 @@ def test_native_chromium_loads_hydrated_cookies_and_restored_storage_across_root
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
             cookie_hdr = self.headers.get("Cookie", "")
             if self.path == "/seed":
                 body = (
@@ -330,7 +334,7 @@ def test_native_chromium_loads_hydrated_cookies_and_restored_storage_across_root
         def log_message(self, *_a):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
@@ -348,15 +352,25 @@ def test_native_chromium_loads_hydrated_cookies_and_restored_storage_across_root
     def run_browser(target_dir: Path, path: str):
         done.clear()
         cmd, _ = chromium.prepare_launch(target_dir, "standard", True)
-        cmd.insert(1, "--use-mock-keychain")
-        cmd[-1] = f"http://127.0.0.1:{port}{path}"
+        keychain_args = __import__("platforms").current.disposable_keychain_args()
+        if keychain_args:
+            cmd[1:1] = keychain_args
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
+            cdp.read_devtools_endpoint(target_dir, timeout=20.0)
+            cdp.navigate(target_dir, f"http://127.0.0.1:{port}{path}", wait_until="load", timeout=15.0)
             assert done.wait(timeout=20)
             return seen[-1]
         finally:
-            __import__("platforms").current.send_stop(proc.pid, "chromium")
-            proc.wait(timeout=10)
+            try:
+                cdp.close_browser(target_dir, timeout=5.0)
+            except Exception:
+                __import__("platforms").current.send_stop(proc.pid, "chromium")
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                __import__("platforms").current.send_kill(proc.pid)
+                proc.wait(timeout=5)
 
     try:
         assert run_browser(pdir, "/seed") == {"seeded": True}
