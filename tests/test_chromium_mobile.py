@@ -84,8 +84,20 @@ def test_native_mobile_android_and_ios_readouts():
                                 : null;
                               const ad = navigator.gpu ? await navigator.gpu.requestAdapter() : null;
                               const voices = await new Promise(r => {
+                                let done = false;
+                                const finish = (v) => { if (!done) { done = true; r(v); } };
+                                const cur = speechSynthesis.getVoices();
+                                if (cur.length) return finish(cur);
+                                if (speechSynthesis.addEventListener) {
+                                  speechSynthesis.addEventListener('voiceschanged', () => {
+                                    const v = speechSynthesis.getVoices();
+                                    if (v.length) finish(v);
+                                  });
+                                }
                                 let n = 0;
-                                const f = () => (speechSynthesis.getVoices().length || ++n > 20) ? r(speechSynthesis.getVoices()) : setTimeout(f, 40);
+                                const f = () => (speechSynthesis.getVoices().length || ++n > 150)
+                                  ? finish(speechSynthesis.getVoices())
+                                  : setTimeout(f, 40);
                                 f();
                               });
                               return {

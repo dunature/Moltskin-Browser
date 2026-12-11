@@ -201,19 +201,33 @@ PROBE_HTML = r"""<!doctype html>
         w.postMessage("go");
       });
 
-      // 9. SpeechSynthesis voices (poll up to 1.5s for async macOS/OS TTS initialization)
+      // 9. SpeechSynthesis voices (wait up to 6s via voiceschanged + polling for cold OS TTS init)
       const voices = await new Promise((resolve) => {
         if (!window.speechSynthesis || !window.speechSynthesis.getVoices) return resolve([]);
         const read = () => (window.speechSynthesis.getVoices() || []).map(x => ({ name: x.name, lang: x.lang, def: x.default }));
         let v = read();
         if (v.length) return resolve(v);
+        let done = false;
+        const finish = (list) => {
+          if (done) return;
+          done = true;
+          clearInterval(iv);
+          if (window.speechSynthesis.removeEventListener) {
+            window.speechSynthesis.removeEventListener("voiceschanged", onChange);
+          }
+          resolve(list);
+        };
+        const onChange = () => {
+          const cur = read();
+          if (cur.length) finish(cur);
+        };
+        if (window.speechSynthesis.addEventListener) {
+          window.speechSynthesis.addEventListener("voiceschanged", onChange);
+        }
         const started = Date.now();
         const iv = setInterval(() => {
           v = read();
-          if (v.length || Date.now() - started >= 1500) {
-            clearInterval(iv);
-            resolve(v);
-          }
+          if (v.length || Date.now() - started >= 6000) finish(v);
         }, 50);
       });
 
@@ -795,6 +809,8 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Run reproducible 20-surface Moltskin fingerprint benchmark.")
     parser.add_argument("--md-out", type=Path, default=None)
     parser.add_argument("--json-out", type=Path, default=None)

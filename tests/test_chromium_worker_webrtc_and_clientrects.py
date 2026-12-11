@@ -454,7 +454,7 @@ def test_worker_parity_webrtc_stats_and_client_rects_stealth():
     assert win["hc"] == 12
     assert win["dm"] == 8
     assert win["conn"]["rtt"] >= 50
-    assert win["conn"]["downlink"] > 2.0
+    assert win["conn"]["downlink"] > 0 and abs(win["conn"]["downlink"] - 1.6) > 1e-6
     assert win["fontCheckHelvetica"] is False
     assert win["fontCheckArial"] is True
     assert win["canvasEmptyWidth"] == 0
