@@ -6,11 +6,11 @@ from typing import Any
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from ..core import agent as side_agent
-from ..core import data_export, db, social_accounts
+from ..core import data_export, db, security, social_accounts
 
 router = APIRouter()
 
@@ -84,8 +84,12 @@ def stop_side_agent_session(payload: dict[str, Any]):
 
 
 @router.get("/api/v1/agent/memories")
-def list_side_agent_memories():
-    return {"data": side_agent.list_window_memories()}
+def list_side_agent_memories(request: Request):
+    items = side_agent.list_window_memories()
+    allowed = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    if allowed is not None:
+        items = [item for item in items if str(item.get("profile_id") or "") in allowed]
+    return {"data": items}
 
 
 @router.get("/api/v1/agent/memories/{profile_id}")

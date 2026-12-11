@@ -22,6 +22,7 @@ from ..core import (
     geoip,
     launcher,
     recycle,
+    security,
     social_accounts,
     vault as secret_vault,
 )
@@ -600,8 +601,12 @@ def reset_fingerprint(
 
 
 @router.get("/api/v1/trash/profiles")
-def list_trashed_profiles():
-    return {"data": recycle.list_profiles()}
+def list_trashed_profiles(request: Request):
+    items = recycle.list_profiles()
+    allowed = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    if allowed is not None:
+        items = [item for item in items if str(item.get("id") or "") in allowed]
+    return {"data": items}
 
 
 @router.delete("/api/v1/trash/profiles")
@@ -698,8 +703,11 @@ def duplicate_profile(profile_id: str):
 
 
 @router.post("/api/v1/profiles/reorder")
-def reorder_profiles(payload: ProfileReorderRequest):
+def reorder_profiles(payload: ProfileReorderRequest, request: Request):
     """Persist custom display order (序号) for profiles; supports reordering either all or a visible subset."""
+    ok_acl, acl_code, acl_msg = security.check_profile_acl(getattr(request.state, "auth", None), payload.ids)
+    if not ok_acl:
+        raise HTTPException(403, detail={"code": acl_code, "message": acl_msg, "required_scope": "profile-acl"})
     with db.session() as conn:
         rows = conn.execute(
             "SELECT id FROM profiles "
@@ -727,7 +735,10 @@ def reorder_profiles(payload: ProfileReorderRequest):
 
 
 @router.post("/api/v1/profiles/batch")
-def batch_profiles(payload: BatchRequest):
+def batch_profiles(payload: BatchRequest, request: Request):
+    ok_acl, acl_code, acl_msg = security.check_profile_acl(getattr(request.state, "auth", None), payload.ids)
+    if not ok_acl:
+        raise HTTPException(403, detail={"code": acl_code, "message": acl_msg, "required_scope": "profile-acl"})
     if len(payload.ids) > 500:
         raise HTTPException(422, detail={"code": "BATCH_TOO_LARGE", "message": "一次最多操作 500 个环境"})
     action = payload.action

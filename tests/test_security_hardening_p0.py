@@ -234,14 +234,30 @@ def test_scoped_tokens_per_profile_acl_expiry_and_revocation(data_dir):
     assert deny_other.status_code == 403
     assert deny_other.json()["error"]["code"] == "PROFILE_ACL_DENIED"
 
-    # High-privilege capabilities remain blocked without explicit scopes
-    deny_eval = client.post("/api/v1/profiles/pf_allowed/page/evaluate", headers=acl_headers, json={"expression": "1"})
+    # High-privilege capabilities remain blocked without explicit scopes (using REAL registered routes)
+    deny_eval = client.post("/api/v1/profiles/pf_allowed/pages/evaluate", headers=acl_headers, json={"expression": "1"})
     assert deny_eval.status_code == 403
     assert deny_eval.json()["error"]["required_scope"] == "evaluate"
+
+    deny_cdp_ro = client.get("/api/v1/profiles/pf_allowed/cdp", headers=ro_headers)
+    assert deny_cdp_ro.status_code == 403
+    assert deny_cdp_ro.json()["error"]["required_scope"] == "evaluate"
+
+    deny_cdp_bc = client.get("/api/v1/profiles/pf_allowed/cdp", headers=acl_headers)
+    assert deny_cdp_bc.status_code == 403
+    assert deny_cdp_bc.json()["error"]["required_scope"] == "evaluate"
+
+    deny_bb_open = client.post("/api/v1/compat/bitbrowser/browser/open", headers=acl_headers, json={"id": "pf_allowed"})
+    assert deny_bb_open.status_code == 403
+    assert deny_bb_open.json()["error"]["required_scope"] == "evaluate"
 
     deny_cookie = client.get("/api/v1/profiles/pf_allowed/cookies", headers=acl_headers)
     assert deny_cookie.status_code == 403
     assert deny_cookie.json()["error"]["required_scope"] == "cookies"
+
+    deny_sync = client.post("/api/v1/profiles/pf_allowed/sync-from/pf_allowed", headers=acl_headers)
+    assert deny_sync.status_code == 403
+    assert deny_sync.json()["error"]["required_scope"] == "cookies"
 
     deny_upd = client.post("/api/v1/system/update/install", headers=acl_headers)
     assert deny_upd.status_code == 403
@@ -268,10 +284,18 @@ def test_every_api_route_has_valid_explicit_scope():
 
     schema = main.app.openapi()
     checked = 0
+    vault_hits = 0
+    cookies_hits = 0
+    evaluate_hits: set[tuple[str, str]] = set()
+    admin_hits = 0
     for path, methods in schema.get("paths", {}).items():
         if not path.startswith("/api/v1/") or path == "/api/v1/health":
             continue
-        sample_path = path.replace("{profile_id}", "pf_test123").replace("{id}", "pf_test123")
+        sample_path = (
+            path.replace("{profile_id}", "pf_test123")
+            .replace("{source_id}", "pf_src456")
+            .replace("{id}", "pf_test123")
+        )
         for method in sorted(methods.keys()):
             m_upper = method.upper()
             if m_upper not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
@@ -280,14 +304,31 @@ def test_every_api_route_has_valid_explicit_scope():
             assert scope in security.VALID_SCOPES, f"Invalid scope {scope!r} for {m_upper} {path}"
             if "/vault" in sample_path or "/totp" in sample_path or "/credentials" in sample_path:
                 assert scope == "vault", f"Expected vault scope for {m_upper} {path}, got {scope}"
-            if "/cookies" in sample_path:
+                vault_hits += 1
+            if "/cookies" in sample_path or "/sync-from/" in sample_path:
                 assert scope == "cookies", f"Expected cookies scope for {m_upper} {path}, got {scope}"
-            if "/page/evaluate" in sample_path:
+                cookies_hits += 1
+            if (
+                "/pages/evaluate" in sample_path
+                or sample_path.endswith("/cdp")
+                or sample_path == "/api/v1/compat/bitbrowser/browser/open"
+            ):
                 assert scope == "evaluate", f"Expected evaluate scope for {m_upper} {path}, got {scope}"
+                evaluate_hits.add((m_upper, path))
             if sample_path.startswith("/api/v1/auth/tokens") or sample_path.startswith("/api/v1/security/"):
                 assert scope == "admin", f"Expected admin scope for {m_upper} {path}, got {scope}"
+                admin_hits += 1
             checked += 1
+
+    # Non-zero route-count assertions prevent silent typo regressions where a branch matches 0 OpenAPI paths
     assert checked >= 100
+    assert vault_hits >= 5
+    assert cookies_hits >= 6
+    assert admin_hits >= 4
+    assert ("POST", "/api/v1/profiles/{profile_id}/pages/evaluate") in evaluate_hits
+    assert ("POST", "/api/v1/profiles/{profile_id}/pages/cdp") in evaluate_hits
+    assert ("GET", "/api/v1/profiles/{profile_id}/cdp") in evaluate_hits
+    assert ("POST", "/api/v1/compat/bitbrowser/browser/open") in evaluate_hits
 
 
 def test_docker_default_host_and_non_loopback_token_guard():
@@ -440,3 +481,181 @@ def test_workbench_and_runtime_pages_use_csp_nonce_without_unsafe_inline(data_di
         assert "script-src 'unsafe-inline'" not in csp
         assert "__CSP_NONCE__" not in resp.text
         assert 'nonce="' in resp.text
+
+
+def test_per_profile_acl_enforced_on_body_query_compat_and_secondary_path_routes(data_dir, monkeypatch):
+    """Per-profile ACL allowlists cannot be bypassed via JSON body, query params, name/seq refs, or secondary path IDs."""
+    from moltskin.services.core import bitbrowser_compat, launcher, security
+
+    db.init_db()
+    now = db.now()
+    with db.session() as conn:
+        for pid, name, sort_ord in (("pf_allowed", "AllowedWin", 1), ("pf_other", "OtherWin", 2)):
+            udir = data_dir / "profiles" / pid
+            udir.mkdir(parents=True, exist_ok=True)
+            conn.execute(
+                "INSERT INTO profiles(id, name, engine, user_data_dir, status, sort_order, created_at, updated_at) "
+                "VALUES (?, ?, 'chromium', ?, 'ready', ?, ?, ?)",
+                (pid, name, str(udir), sort_ord, now, now),
+            )
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at) VALUES ('ss_allowed0001', 'pf_allowed', 1111, 'running', ?)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO sessions(id, profile_id, pid, state, started_at) VALUES ('ss_other000002', 'pf_other', 2222, 'running', ?)",
+            (now,),
+        )
+
+    launched: list[str] = []
+    monkeypatch.setattr(launcher, "launch", lambda pid, **kw: launched.append(pid) or {"state": "running"})
+
+    client = TestClient(main.app)
+    tok = security.create_scoped_token(
+        "single-profile-agent",
+        ["browser-control", "evaluate", "cookies"],
+        profile_ids=["pf_allowed"],
+    )
+    hdr = {"Authorization": f"Bearer {tok['token']}"}
+
+    # 1. BitBrowser compat list/pids MUST filter strictly to pf_allowed
+    bb_list = client.post("/api/v1/compat/bitbrowser/browser/list", headers=hdr, json={})
+    assert bb_list.status_code == 200
+    assert [row["id"] for row in bb_list.json()["data"]["list"]] == ["pf_allowed"]
+
+    bb_pids = client.post("/api/v1/compat/bitbrowser/browser/pids", headers=hdr, json={})
+    assert bb_pids.status_code == 200
+    assert list(bb_pids.json()["data"].keys()) == ["pf_allowed"]
+
+    # 2. BitBrowser compat detail/open/delete/update/pids by ID, NAME, or SEQ for pf_other -> 403 PROFILE_ACL_DENIED
+    for path, body in (
+        ("/api/v1/compat/bitbrowser/browser/detail", {"id": "pf_other"}),
+        ("/api/v1/compat/bitbrowser/browser/detail", {"name": "OtherWin"}),
+        ("/api/v1/compat/bitbrowser/browser/detail", {"seq": 2}),
+        ("/api/v1/compat/bitbrowser/browser/open", {"id": "pf_other"}),
+        ("/api/v1/compat/bitbrowser/browser/open", {"name": "OtherWin"}),
+        ("/api/v1/compat/bitbrowser/browser/open", {"seq": 2}),
+        ("/api/v1/compat/bitbrowser/browser/delete", {"id": "pf_other"}),
+        ("/api/v1/compat/bitbrowser/browser/delete", {"ids": ["pf_allowed", "pf_other"]}),
+        ("/api/v1/compat/bitbrowser/browser/update", {"id": "pf_other", "remark": "pwn"}),
+        ("/api/v1/compat/bitbrowser/browser/update", {"name": "BrandNewOutsideACL"}),
+        ("/api/v1/compat/bitbrowser/browser/update/partial", {"ids": ["pf_allowed", "pf_other"], "remark": "pwn"}),
+        ("/api/v1/compat/bitbrowser/browser/pids", {"ids": ["pf_other"]}),
+        ("/api/v1/compat/bitbrowser/windowbounds", {"seqlist": [2]}),
+    ):
+        resp = client.post(path, headers=hdr, json=body)
+        assert resp.status_code == 403, f"Expected 403 on {path} {body}, got {resp.status_code}: {resp.text}"
+        assert resp.json()["error"]["code"] == "PROFILE_ACL_DENIED"
+    assert launched == []
+
+    # Verify pf_allowed survived the blocked mixed delete ["pf_allowed", "pf_other"]
+    assert client.post("/api/v1/compat/bitbrowser/browser/detail", headers=hdr, json={"name": "AllowedWin"}).status_code == 200
+
+    # 3. BitBrowser update payload cannot smuggle vault secrets without vault scope
+    deny_vault = client.post(
+        "/api/v1/compat/bitbrowser/browser/update",
+        headers=hdr,
+        json={"id": "pf_allowed", "password": "secret"},
+    )
+    assert deny_vault.status_code == 403
+    assert deny_vault.json()["error"]["required_scope"] == "vault"
+
+    # 4. Profiles batch / batch-async / reorder / clear-cache enforce profile_ids
+    for path, body in (
+        ("/api/v1/profiles/batch", {"action": "delete", "ids": ["pf_other"]}),
+        ("/api/v1/profiles/batch", {"action": "stop", "ids": ["pf_allowed", "pf_other"]}),
+        ("/api/v1/profiles/batch-async", {"action": "stop", "ids": ["pf_other"]}),
+        ("/api/v1/profiles/reorder", {"ids": ["pf_other", "pf_allowed"]}),
+        ("/api/v1/profiles/clear-cache", {"profile_ids": ["pf_other"]}),
+    ):
+        resp = client.post(path, headers=hdr, json=body)
+        assert resp.status_code == 403, f"Expected 403 on {path} {body}, got {resp.status_code}"
+        assert resp.json()["error"]["code"] == "PROFILE_ACL_DENIED"
+
+    # 5. Secondary path IDs & non-/profiles/{id} routes enforce profile_ids
+    for method, url in (
+        ("POST", "/api/v1/profiles/pf_allowed/cookies/copy-from/pf_other"),
+        ("POST", "/api/v1/profiles/pf_allowed/sync-from/pf_other"),
+        ("GET", "/api/v1/agent/memories/pf_other"),
+        ("GET", "/api/v1/sessions?profile_id=pf_other"),
+        ("GET", "/api/v1/sessions/ss_other000002"),
+        ("POST", "/api/v1/agent/chat"),
+    ):
+        resp = client.request(method, url, headers=hdr, json={})
+        assert resp.status_code == 403, f"Expected 403 on {method} {url}, got {resp.status_code}"
+        assert resp.json()["error"]["code"] == "PROFILE_ACL_DENIED"
+    # Stopping another profile's session is also denied (admin scope / ACL fail-closed)
+    assert client.post("/api/v1/sessions/ss_other000002/stop", headers=hdr).status_code == 403
+
+    # 6. Sessions listing filters strictly to pf_allowed
+    sess_list = client.get("/api/v1/sessions", headers=hdr)
+    assert sess_list.status_code == 200
+    assert [s["profile_id"] for s in sess_list.json()["data"]] == ["pf_allowed"]
+
+    # 7. Allowed profile still succeeds on evaluate/cdp auth (reaches handler -> 409 NOT_RUNNING, NOT 403)
+    eval_allowed = client.post("/api/v1/profiles/pf_allowed/pages/evaluate", headers=hdr, json={"expression": "1"})
+    assert eval_allowed.status_code != 403
+    cdp_allowed = client.get("/api/v1/profiles/pf_allowed/cdp", headers=hdr)
+    assert cdp_allowed.status_code != 403
+    assert bitbrowser_compat.op_browser_list(allowed_profile_ids=frozenset({"pf_allowed"}))["data"]["totalNum"] == 1
+
+
+def test_rotate_master_key_is_two_phase_crash_safe(data_dir, monkeypatch):
+    """Master key rotation never overwrites the active key before SQLite commits, and self-heals post-commit crashes."""
+    from moltskin.services.core import backup
+
+    monkeypatch.setenv("MOLTSKIN_KEY_BACKEND", "file")
+    db.init_db()
+    now = db.now()
+    enc_secret = secret_store.encrypt("top-secret-proxy-pw")
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO proxies(id, name, protocol, host, port, username, password, created_at, updated_at) "
+            "VALUES ('px_rot', 'RotPx', 'http', '127.0.0.1', 8080, 'u', ?, ?, ?)",
+            (enc_secret, now, now),
+        )
+    old_key = secret_store.key_path().read_bytes().strip()
+
+    # Scenario A: Crash mid-SQLite migration (Phase 2) -> active key MUST remain untouched on disk!
+    persist_calls: list[bytes] = []
+    real_persist = secret_store._persist_master_key
+
+    def _spy_persist(key: bytes, *, prefer_existing_backend: bool = False) -> str:
+        persist_calls.append(key)
+        return real_persist(key, prefer_existing_backend=prefer_existing_backend)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(secret_store, "_persist_master_key", _spy_persist)
+        mp.setattr(backup, "_migrate_all_secrets", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom-mid-sql")))
+        with pytest.raises(RuntimeError, match="boom-mid-sql"):
+            secret_store.rotate_master_key()
+
+    assert persist_calls == [], "Active master key must NEVER be overwritten before SQLite migration commits"
+    assert secret_store.key_path().read_bytes().strip() == old_key
+    assert not secret_store.pending_key_path().exists()
+    with db.session() as conn:
+        row_pw = conn.execute("SELECT password FROM proxies WHERE id='px_rot'").fetchone()["password"]
+    assert secret_store.decrypt(row_pw) == "top-secret-proxy-pw"
+
+    # Scenario B: Simulated SIGKILL right AFTER SQLite commit (Phase 2) and BEFORE active key write (Phase 3)
+    def _crash_on_promote(key: bytes, *, prefer_existing_backend: bool = False) -> str:
+        raise BaseException("simulated-sigkill-before-phase3")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(secret_store, "_persist_master_key", _crash_on_promote)
+        with pytest.raises(BaseException, match="simulated-sigkill-before-phase3"):
+            secret_store.rotate_master_key()
+
+    # Active file STILL has old_key, pending file holds new_key, DB already committed new_key ciphertexts
+    assert secret_store.key_path().read_bytes().strip() == old_key
+    assert secret_store.pending_key_path().is_file()
+    pending_key = secret_store.pending_key_path().read_bytes().strip()
+    assert pending_key != old_key
+    assert config.DB_PATH.with_name(config.DB_PATH.name + ".pre-rotate.bak").is_file()
+
+    # Next process boot: decrypt() automatically self-heals & promotes pending_key!
+    with db.session() as conn:
+        migrated_pw = conn.execute("SELECT password FROM proxies WHERE id='px_rot'").fetchone()["password"]
+    assert secret_store.decrypt(migrated_pw) == "top-secret-proxy-pw"
+    assert secret_store.key_path().read_bytes().strip() == pending_key
+    assert not secret_store.pending_key_path().exists()

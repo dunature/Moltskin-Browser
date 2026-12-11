@@ -299,11 +299,31 @@ def _extract_startup_urls(body: dict[str, Any]) -> tuple[list[str] | None, str |
 # ---------------------------------------------------------------------------
 
 
+class ProfileACLDeniedError(PermissionError):
+    """Raised when a scoped token with a profile allowlist targets a disallowed profile."""
+
+    def __init__(self, profile_id: str, message: str) -> None:
+        super().__init__(message)
+        self.profile_id = profile_id
+
+
+def _assert_profile_allowed(profile_id: str, allowed_profile_ids: frozenset[str] | None) -> None:
+    if allowed_profile_ids is not None and profile_id not in allowed_profile_ids:
+        raise ProfileACLDeniedError(
+            profile_id,
+            f"当前 token 无权访问环境 {profile_id}（受限范围：{len(allowed_profile_ids)} 个指定环境）",
+        )
+
+
 def op_health(_payload: dict[str, Any] | None = None) -> dict[str, Any]:
     return _ok({"status": "ok", "engine": "moltskin", "compat": "bitbrowser"})
 
 
-def op_browser_list(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_browser_list(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     try:
         page = max(0, int(body.get("page", 0) or 0))
@@ -324,6 +344,8 @@ def op_browser_list(payload: dict[str, Any] | None = None) -> dict[str, Any]:
 
     filtered = []
     for r in rows:
+        if allowed_profile_ids is not None and str(r["id"]) not in allowed_profile_ids:
+            continue
         seq = seq_map.get(str(r["id"]), 0)
         if name_q and name_q not in str(r["name"] or "").lower():
             continue
@@ -344,18 +366,27 @@ def op_browser_list(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     return _ok({"page": page, "pageSize": page_size, "totalNum": total, "list": items})
 
 
-def op_browser_detail(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_browser_detail(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     ref = body.get("id") or body.get("name") or body.get("seq")
     with db.session() as conn:
         row = _resolve_profile(conn, ref)
         if row is None:
             return _err("窗口不存在")
+        _assert_profile_allowed(str(row["id"]), allowed_profile_ids)
         seq = _profile_seq_map(conn).get(str(row["id"]), 1)
     return _ok(serialize_bitbrowser_profile(row, seq=seq))
 
 
-def op_browser_open(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_browser_open(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     ref = body.get("id") or body.get("name") or body.get("seq")
     if ref in (None, ""):
@@ -366,6 +397,7 @@ def op_browser_open(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if row is None:
             return _err(f"窗口不存在：{ref}")
         profile_id = str(row["id"])
+        _assert_profile_allowed(profile_id, allowed_profile_ids)
         seq = _profile_seq_map(conn).get(profile_id, 1)
         active = launcher._active_session(conn, profile_id)
 
@@ -413,24 +445,36 @@ def op_browser_open(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     )
 
 
-def op_browser_close(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_browser_close(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     refs: list[Any] = []
     if isinstance(body.get("ids"), list) and body["ids"]:
         refs.extend(body["ids"])
     elif body.get("id") not in (None, ""):
         refs.append(body["id"])
+    elif body.get("name") not in (None, ""):
+        refs.append(body["name"])
+    elif body.get("seq") not in (None, ""):
+        refs.append(body["seq"])
     if not refs:
         return _err("缺少窗口 id")
 
-    closed: list[str] = []
-    for ref in refs:
-        with db.session() as conn:
+    resolved_targets: list[tuple[str, Any]] = []
+    with db.session() as conn:
+        for ref in refs:
             row = _resolve_profile(conn, ref)
             if row is None:
                 continue
             profile_id = str(row["id"])
-            active = launcher._active_session(conn, profile_id)
+            _assert_profile_allowed(profile_id, allowed_profile_ids)
+            resolved_targets.append((profile_id, launcher._active_session(conn, profile_id)))
+
+    closed: list[str] = []
+    for profile_id, active in resolved_targets:
         if active is not None:
             live_view.live_manager.stop(profile_id)
             try:
@@ -458,7 +502,12 @@ def _apply_cookies_if_present(profile_dir: Path, raw_cookie: Any, running: bool)
         return f"Cookie 格式无效：{exc}"
 
 
-def op_browser_update(payload: dict[str, Any] | None = None, *, partial: bool = False) -> dict[str, Any]:
+def op_browser_update(
+    payload: dict[str, Any] | None = None,
+    *,
+    partial: bool = False,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     """Create a profile (when ``id``/``ids`` omitted) or update existing profile(s)."""
     body = payload if isinstance(payload, dict) else {}
     ts = db.now()
@@ -468,6 +517,9 @@ def op_browser_update(payload: dict[str, Any] | None = None, *, partial: bool = 
         target_refs = list(body["ids"])
     elif body.get("id") not in (None, ""):
         target_refs = [body["id"]]
+
+    if not target_refs and allowed_profile_ids is not None:
+        raise ProfileACLDeniedError("", "当前受限环境白名单 token 不允许创建新环境")
 
     urls, url_err = _extract_startup_urls(body)
     if url_err:
@@ -588,6 +640,14 @@ def op_browser_update(payload: dict[str, Any] | None = None, *, partial: bool = 
     # Update existing profile(s)
     updated_items: list[dict[str, Any]] = []
     with db.session() as conn:
+        resolved_rows: list[sqlite3.Row] = []
+        for ref in target_refs:
+            row = _resolve_profile(conn, ref)
+            if row is None:
+                return _err(f"窗口不存在：{ref}")
+            _assert_profile_allowed(str(row["id"]), allowed_profile_ids)
+            resolved_rows.append(row)
+
         proxy_id, should_update_proxy, px_err = _resolve_or_create_proxy(conn, body, ts)
         if px_err:
             return _err(px_err)
@@ -603,10 +663,7 @@ def op_browser_update(payload: dict[str, Any] | None = None, *, partial: bool = 
             else None
         )
 
-        for ref in target_refs:
-            row = _resolve_profile(conn, ref)
-            if row is None:
-                return _err(f"窗口不存在：{ref}")
+        for row in resolved_rows:
             pid = str(row["id"])
             sets: list[str] = ["updated_at=?"]
             params: list[Any] = [ts]
@@ -661,23 +718,36 @@ def op_browser_update(payload: dict[str, Any] | None = None, *, partial: bool = 
     return _ok(updated_items[0] if updated_items else None)
 
 
-def op_browser_delete(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_browser_delete(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     refs: list[Any] = []
     if isinstance(body.get("ids"), list) and body["ids"]:
         refs.extend(body["ids"])
     elif body.get("id") not in (None, ""):
         refs.append(body["id"])
+    elif body.get("name") not in (None, ""):
+        refs.append(body["name"])
+    elif body.get("seq") not in (None, ""):
+        refs.append(body["seq"])
     if not refs:
         return _err("缺少窗口 id")
 
-    deleted: list[str] = []
-    for ref in refs:
-        with db.session() as conn:
+    resolved_pids: list[str] = []
+    with db.session() as conn:
+        for ref in refs:
             row = _resolve_profile(conn, ref)
             if row is None:
                 continue
             pid = str(row["id"])
+            _assert_profile_allowed(pid, allowed_profile_ids)
+            resolved_pids.append(pid)
+
+    deleted: list[str] = []
+    for pid in resolved_pids:
         try:
             recycle.archive(pid)
             deleted.append(pid)
@@ -691,7 +761,12 @@ def op_browser_delete(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     return _ok({"deleted": True, "ids": deleted})
 
 
-def op_browser_pids(payload: dict[str, Any] | None = None, *, alive_only: bool = False) -> dict[str, Any]:
+def op_browser_pids(
+    payload: dict[str, Any] | None = None,
+    *,
+    alive_only: bool = False,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     req_ids = [str(x).strip() for x in (body.get("ids") or []) if str(x).strip()] if isinstance(body.get("ids"), list) else []
 
@@ -701,7 +776,9 @@ def op_browser_pids(payload: dict[str, Any] | None = None, *, alive_only: bool =
             for ref in req_ids:
                 r = _resolve_profile(conn, ref)
                 if r is not None:
-                    resolved_ids.append(str(r["id"]))
+                    pid_s = str(r["id"])
+                    _assert_profile_allowed(pid_s, allowed_profile_ids)
+                    resolved_ids.append(pid_s)
             if not resolved_ids:
                 return _ok({})
             rows = conn.execute(
@@ -717,6 +794,8 @@ def op_browser_pids(payload: dict[str, Any] | None = None, *, alive_only: bool =
     result: dict[str, int] = {}
     for sess in rows:
         pid_key = str(sess["profile_id"])
+        if allowed_profile_ids is not None and pid_key not in allowed_profile_ids:
+            continue
         if pid_key in result:
             continue
         if alive_only and not launcher._session_alive(sess):
@@ -727,7 +806,11 @@ def op_browser_pids(payload: dict[str, Any] | None = None, *, alive_only: bool =
     return _ok(result)
 
 
-def op_windowbounds(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def op_windowbounds(
+    payload: dict[str, Any] | None = None,
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     body = payload if isinstance(payload, dict) else {}
     layout_type = str(body.get("type") or "box").strip().lower()
     layout = "cascade" if layout_type == "diagonal" else "grid"
@@ -744,7 +827,11 @@ def op_windowbounds(payload: dict[str, Any] | None = None) -> dict[str, Any]:
             for ref in refs:
                 r = _resolve_profile(conn, ref)
                 if r is not None:
-                    target_ids.append(str(r["id"]))
+                    pid_s = str(r["id"])
+                    _assert_profile_allowed(pid_s, allowed_profile_ids)
+                    target_ids.append(pid_s)
+    elif allowed_profile_ids is not None:
+        target_ids = sorted(allowed_profile_ids)
 
     try:
         cols = int(body["col"]) if body.get("col") not in (None, "", 0) else None

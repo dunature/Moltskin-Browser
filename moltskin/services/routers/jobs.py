@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
-from ..core import db, jobs, launcher
+from ..core import db, jobs, launcher, security
 from .common import BatchRequest
 
 router = APIRouter(tags=["jobs"])
@@ -24,8 +24,11 @@ def get_job(job_id: str):
 
 
 @router.post("/api/v1/profiles/batch-async")
-def batch_async(payload: BatchRequest):
+def batch_async(payload: BatchRequest, request: Request):
     """批量打开/关闭并返回 job_id，前端轮询进度。"""
+    ok_acl, acl_code, acl_msg = security.check_profile_acl(getattr(request.state, "auth", None), payload.ids)
+    if not ok_acl:
+        raise HTTPException(403, detail={"code": acl_code, "message": acl_msg, "required_scope": "profile-acl"})
     if payload.action not in ("launch", "stop"):
         raise HTTPException(422, detail={"code": "INVALID_ACTION", "message": "只有打开/关闭支持进度"})
     names = {}

@@ -4,11 +4,54 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 
-from ..core import bitbrowser_compat, db
+from ..core import bitbrowser_compat, db, security
 
 router = APIRouter(tags=["compat-bitbrowser"])
+
+
+def _allowed_profiles(request: Request) -> frozenset[str] | None:
+    return security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+
+
+def _check_update_payload_scopes(request: Request, payload: dict[str, Any] | None) -> None:
+    auth_ctx = getattr(request.state, "auth", None)
+    if auth_ctx is None or auth_ctx.is_master or "admin" in auth_ctx.scopes:
+        return
+    body = payload if isinstance(payload, dict) else {}
+    if body.get("cookie") not in (None, "", []) and "cookies" not in auth_ctx.scopes:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "SCOPE_DENIED",
+                "message": "当前 token 缺少所需权限 scope: cookies",
+                "required_scope": "cookies",
+            },
+        )
+    if (body.get("password") or body.get("faSecretKey")) and "vault" not in auth_ctx.scopes:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "SCOPE_DENIED",
+                "message": "当前 token 缺少所需权限 scope: vault",
+                "required_scope": "vault",
+            },
+        )
+
+
+def _run_compat(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except bitbrowser_compat.ProfileACLDeniedError as exc:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "PROFILE_ACL_DENIED",
+                "message": str(exc),
+                "required_scope": "profile-acl",
+            },
+        ) from exc
 
 
 @router.get("/api/v1/compat/bitbrowser/status")
@@ -49,50 +92,72 @@ def compat_bb_health(payload: dict[str, Any] | None = Body(default=None)):
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/list")
-def compat_bb_browser_list(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_list(payload)
+def compat_bb_browser_list(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_browser_list, payload, allowed_profile_ids=_allowed_profiles(request))
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/detail")
-def compat_bb_browser_detail(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_detail(payload)
+def compat_bb_browser_detail(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_browser_detail, payload, allowed_profile_ids=_allowed_profiles(request))
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/open")
-def compat_bb_browser_open(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_open(payload)
+def compat_bb_browser_open(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_browser_open, payload, allowed_profile_ids=_allowed_profiles(request))
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/close")
-def compat_bb_browser_close(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_close(payload)
+def compat_bb_browser_close(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_browser_close, payload, allowed_profile_ids=_allowed_profiles(request))
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/update")
-def compat_bb_browser_update(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_update(payload, partial=False)
+def compat_bb_browser_update(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    _check_update_payload_scopes(request, payload)
+    return _run_compat(
+        bitbrowser_compat.op_browser_update,
+        payload,
+        partial=False,
+        allowed_profile_ids=_allowed_profiles(request),
+    )
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/update/partial")
-def compat_bb_browser_update_partial(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_update(payload, partial=True)
+def compat_bb_browser_update_partial(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    _check_update_payload_scopes(request, payload)
+    return _run_compat(
+        bitbrowser_compat.op_browser_update,
+        payload,
+        partial=True,
+        allowed_profile_ids=_allowed_profiles(request),
+    )
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/delete")
-def compat_bb_browser_delete(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_delete(payload)
+def compat_bb_browser_delete(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_browser_delete, payload, allowed_profile_ids=_allowed_profiles(request))
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/pids")
-def compat_bb_browser_pids(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_pids(payload, alive_only=False)
+def compat_bb_browser_pids(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(
+        bitbrowser_compat.op_browser_pids,
+        payload,
+        alive_only=False,
+        allowed_profile_ids=_allowed_profiles(request),
+    )
 
 
 @router.post("/api/v1/compat/bitbrowser/browser/pids/alive")
-def compat_bb_browser_pids_alive(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_browser_pids(payload, alive_only=True)
+def compat_bb_browser_pids_alive(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(
+        bitbrowser_compat.op_browser_pids,
+        payload,
+        alive_only=True,
+        allowed_profile_ids=_allowed_profiles(request),
+    )
 
 
 @router.post("/api/v1/compat/bitbrowser/windowbounds")
-def compat_bb_windowbounds(payload: dict[str, Any] | None = Body(default=None)):
-    return bitbrowser_compat.op_windowbounds(payload)
+def compat_bb_windowbounds(request: Request, payload: dict[str, Any] | None = Body(default=None)):
+    return _run_compat(bitbrowser_compat.op_windowbounds, payload, allowed_profile_ids=_allowed_profiles(request))

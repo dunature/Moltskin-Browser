@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -29,6 +30,41 @@ VALID_SCOPES: frozenset[str] = frozenset({
 })
 
 _PROFILE_ID_RE = re.compile(r"^/api/v1/profiles/(pf_[A-Za-z0-9_-]+)(?:/|$)")
+_ANY_PATH_PROFILE_ID_RE = re.compile(r"/(pf_[A-Za-z0-9_-]+)(?=/|$)")
+_PROFILE_ID_TOKEN_RE = re.compile(r"^pf_[A-Za-z0-9_-]+$")
+_PROFILE_COLLECTION_SEGMENTS = frozenset({
+    "batch",
+    "batch-async",
+    "clear-cache",
+    "reorder",
+    "preset-preview",
+})
+_PROFILE_ID_KEYS = frozenset({
+    "profile_id",
+    "profile_ids",
+    "source_id",
+    "source_profile_id",
+    "target_profile_id",
+    "pinned_profile_ids",
+    "selected_profile_ids",
+    "bound_email_profile_id",
+    "browser_id",
+    "browserId",
+    "browserIds",
+})
+_GENERIC_ID_ACL_PREFIXES = (
+    "/api/v1/profiles/batch",
+    "/api/v1/profiles/reorder",
+    "/api/v1/profiles/clear-cache",
+    "/api/v1/trash/profiles/",
+    "/api/v1/warmup/batch",
+    "/api/v1/windows/arrange",
+)
+_GLOBAL_ROUTES_DENIED_FOR_PROFILE_ACL = frozenset({
+    ("POST", "/api/v1/profiles"),
+    ("POST", "/api/v1/agent/chat"),
+    ("POST", "/api/v1/agent/confirm"),
+})
 
 
 @dataclass(frozen=True)
@@ -272,11 +308,22 @@ def required_scope_for_request(method: str, path: str) -> str:
         return "vault"
 
     # 4. Cookies & session state sync -> cookies
-    if "/cookies" in path or path.endswith("/state") or "/state/" in path:
+    if "/cookies" in path or "/sync-from/" in path or path.endswith("/state") or "/state/" in path:
         return "cookies"
 
-    # 5. Arbitrary JS evaluation & raw CDP commands -> evaluate
-    if path.endswith("/page/evaluate") or "/page/evaluate/" in path or path.endswith("/pages/cdp"):
+    # 5. Arbitrary JS evaluation & raw CDP commands/endpoints -> evaluate
+    #    (Includes GET /profiles/{id}/cdp and POST /compat/bitbrowser/browser/open
+    #    which return raw browser-level ws://127.0.0.1:<port>/devtools/browser/... URLs.)
+    if (
+        path.endswith("/pages/evaluate")
+        or "/pages/evaluate/" in path
+        or path.endswith("/page/evaluate")
+        or "/page/evaluate/" in path
+        or path.endswith("/pages/cdp")
+        or "/pages/cdp/" in path
+        or path.endswith("/cdp")
+        or path == "/api/v1/compat/bitbrowser/browser/open"
+    ):
         return "evaluate"
 
     # 6. Read-only access to non-secret endpoints
@@ -314,31 +361,167 @@ def required_scope_for_request(method: str, path: str) -> str:
 
 
 def extract_profile_id_from_path(path: str) -> str | None:
-    match = _PROFILE_ID_RE.match(path or "")
-    return match.group(1) if match else None
+    ids = extract_profile_ids_from_path(path)
+    return ids[0] if ids else None
+
+
+def extract_profile_ids_from_path(path: str) -> list[str]:
+    """Return every profile identifier referenced anywhere in an API URL path."""
+    raw = path or ""
+    found: list[str] = []
+    seen: set[str] = set()
+    for pid in _ANY_PATH_PROFILE_ID_RE.findall(raw):
+        if pid not in seen:
+            seen.add(pid)
+            found.append(pid)
+    # Also capture direct /api/v1/profiles/{profile_id} even if custom non-pf_ ID
+    if raw.startswith("/api/v1/profiles/"):
+        rest = raw[len("/api/v1/profiles/"):].split("/", 1)[0].strip()
+        if rest and rest not in _PROFILE_COLLECTION_SEGMENTS and rest not in seen:
+            seen.add(rest)
+            found.append(rest)
+    return found
+
+
+def _collect_profile_ids_from_value(
+    value: Any,
+    *,
+    in_profile_key: bool,
+    allow_generic_id_keys: bool,
+    out: list[str],
+    seen: set[str],
+    depth: int = 0,
+) -> None:
+    if depth > 10 or value is None:
+        return
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return
+        if in_profile_key:
+            # Handle comma-separated lists like ids=pf_1,pf_2
+            parts = [p.strip() for p in text.split(",")] if "," in text else [text]
+            for part in parts:
+                if part and part not in seen:
+                    seen.add(part)
+                    out.append(part)
+        elif _PROFILE_ID_TOKEN_RE.fullmatch(text) and text not in seen:
+            seen.add(text)
+            out.append(text)
+        return
+    if isinstance(value, (list, tuple, set)):
+        for item in value:
+            _collect_profile_ids_from_value(
+                item,
+                in_profile_key=in_profile_key,
+                allow_generic_id_keys=allow_generic_id_keys,
+                out=out,
+                seen=seen,
+                depth=depth + 1,
+            )
+        return
+    if isinstance(value, Mapping):
+        for k, v in value.items():
+            key = str(k)
+            is_target_key = key in _PROFILE_ID_KEYS or (allow_generic_id_keys and key in ("id", "ids"))
+            _collect_profile_ids_from_value(
+                v,
+                in_profile_key=is_target_key,
+                allow_generic_id_keys=allow_generic_id_keys,
+                out=out,
+                seen=seen,
+                depth=depth + 1,
+            )
+
+
+def extract_profile_ids_from_request_data(
+    path: str,
+    *,
+    query_params: Mapping[str, Any] | None = None,
+    json_body: Any = None,
+) -> list[str]:
+    """Extract all profile IDs referenced in URL path, query params, or JSON body."""
+    found = extract_profile_ids_from_path(path)
+    seen = set(found)
+    allow_generic = (path or "").startswith(_GENERIC_ID_ACL_PREFIXES)
+    if query_params:
+        _collect_profile_ids_from_value(
+            query_params,
+            in_profile_key=False,
+            allow_generic_id_keys=allow_generic,
+            out=found,
+            seen=seen,
+        )
+    if json_body is not None:
+        _collect_profile_ids_from_value(
+            json_body,
+            in_profile_key=False,
+            allow_generic_id_keys=allow_generic,
+            out=found,
+            seen=seen,
+        )
+    return found
+
+
+def allowed_profile_ids_for_auth(auth_ctx: AuthContext | None) -> frozenset[str] | None:
+    """Return the restricted profile allowlist for ``auth_ctx``, or None if unrestricted."""
+    if auth_ctx is None or auth_ctx.is_master or "admin" in auth_ctx.scopes:
+        return None
+    return auth_ctx.profile_ids or None
+
+
+def check_profile_acl(
+    auth_ctx: AuthContext | None,
+    profile_ids: Iterable[str],
+) -> tuple[bool, str, str]:
+    """Verify every profile ID in ``profile_ids`` is permitted under ``auth_ctx``."""
+    allowed = allowed_profile_ids_for_auth(auth_ctx)
+    if not allowed:
+        return True, "", ""
+    for raw_pid in profile_ids:
+        pid = str(raw_pid or "").strip()
+        if pid and pid not in allowed:
+            return (
+                False,
+                "PROFILE_ACL_DENIED",
+                f"当前 token 无权访问环境 {pid}（受限范围：{len(allowed)} 个指定环境）",
+            )
+    return True, "", ""
 
 
 def authorize_api_request(
     auth_ctx: AuthContext,
     method: str,
     path: str,
+    *,
+    query_params: Mapping[str, Any] | None = None,
+    json_body: Any = None,
 ) -> tuple[bool, str, str, str]:
     """Enforce scope & per-profile ACL. Returns (allowed, code, message, required_scope)."""
     if auth_ctx.is_master or "admin" in auth_ctx.scopes:
         return True, "", "", ""
 
-    # Per-profile ACL check
+    m_upper = (method or "GET").upper()
+
+    # Per-profile ACL check across path, query params, and JSON body
     if auth_ctx.profile_ids:
-        target_pid = extract_profile_id_from_path(path)
-        if target_pid and target_pid not in auth_ctx.profile_ids:
+        if (m_upper, path) in _GLOBAL_ROUTES_DENIED_FOR_PROFILE_ACL:
             return (
                 False,
                 "PROFILE_ACL_DENIED",
-                f"当前 token 无权访问环境 {target_pid}（受限范围：{len(auth_ctx.profile_ids)} 个指定环境）",
+                f"当前受限环境白名单 token 不允许执行全局操作 {m_upper} {path}",
                 "profile-acl",
             )
+        target_pids = extract_profile_ids_from_request_data(
+            path,
+            query_params=query_params,
+            json_body=json_body,
+        )
+        ok_acl, acl_code, acl_msg = check_profile_acl(auth_ctx, target_pids)
+        if not ok_acl:
+            return False, acl_code, acl_msg, "profile-acl"
 
-    req_scope = required_scope_for_request(method, path)
+    req_scope = required_scope_for_request(m_upper, path)
     if req_scope in auth_ctx.scopes:
         return True, "", "", req_scope
 

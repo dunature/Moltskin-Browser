@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse
 
 
@@ -18,6 +18,7 @@ from ..core import (
     observation,
     proxy_checker,
     recycle,
+    security,
     selftest,
 )
 from ..core.profile_helpers import (
@@ -211,11 +212,19 @@ def selftest_file(name: str):
 
 
 @router.post("/api/v1/profiles/clear-cache")
-def clear_profiles_cache(payload: dict[str, Any] | None = None):
+def clear_profiles_cache(request: Request, payload: dict[str, Any] | None = None):
     """Safely delete disposable Chromium disk caches for stopped profiles while preserving Cookies & logins."""
     body = payload or {}
     req_ids = body.get("profile_ids")
     target_ids = {str(x).strip() for x in req_ids if str(x).strip()} if isinstance(req_ids, list) and req_ids else None
+    allowed = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    if allowed is not None:
+        if target_ids is None:
+            target_ids = set(allowed)
+        else:
+            ok_acl, acl_code, acl_msg = security.check_profile_acl(getattr(request.state, "auth", None), target_ids)
+            if not ok_acl:
+                raise HTTPException(403, detail={"code": acl_code, "message": acl_msg, "required_scope": "profile-acl"})
 
     with db.session() as conn:
         rows = conn.execute("SELECT id, name, status, user_data_dir FROM profiles").fetchall()

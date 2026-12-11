@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+import json
 import os
 from threading import Event, Thread
 
@@ -217,7 +218,28 @@ async def auth_middleware(request: Request, call_next):
             )
         if auth_ctx is not None:
             request.state.auth = auth_ctx
-            allowed, deny_code, deny_msg, req_scope = authorize_api_request(auth_ctx, request.method, path)
+            json_body = None
+            if (
+                auth_ctx.profile_ids
+                and not auth_ctx.is_master
+                and "admin" not in auth_ctx.scopes
+                and request.method.upper() in ("POST", "PUT", "PATCH", "DELETE")
+            ):
+                ctype = (request.headers.get("content-type") or "").lower()
+                if "json" in ctype or not ctype:
+                    raw_body = await request.body()
+                    if raw_body and raw_body.strip():
+                        try:
+                            json_body = json.loads(raw_body)
+                        except (UnicodeDecodeError, ValueError):
+                            json_body = None
+            allowed, deny_code, deny_msg, req_scope = authorize_api_request(
+                auth_ctx,
+                request.method,
+                path,
+                query_params=dict(request.query_params) if request.query_params else None,
+                json_body=json_body,
+            )
             if not allowed:
                 return JSONResponse(
                     status_code=403,

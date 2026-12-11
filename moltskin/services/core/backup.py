@@ -268,8 +268,13 @@ def _safe_extract(zf: zipfile.ZipFile, destination: Path) -> None:
                 output.write(chunk)
 
 
-def _migrate_cipher_string(value: str, backup_key: bytes | None) -> tuple[str, bool]:
-    """Migrate one `enc:v1:...` string to the host's current master key (or verify same-machine key)."""
+def _migrate_cipher_string(
+    value: str,
+    backup_key: bytes | None,
+    *,
+    target_key: bytes | None = None,
+) -> tuple[str, bool]:
+    """Migrate one `enc:v1:...` string to ``target_key`` (or host's active master key)."""
     if not isinstance(value, str) or not is_encrypted(value):
         return value, False
     if backup_key is not None:
@@ -277,7 +282,7 @@ def _migrate_cipher_string(value: str, backup_key: bytes | None) -> tuple[str, b
             plain = decrypt(value, backup_key)
         except ValueError as exc:
             raise ValueError("备份中的加密凭据无法用备份密钥解密，文件可能已损坏") from exc
-        return encrypt(plain) or "", True
+        return encrypt(plain, target_key) or "", True
     # No key file inside archive (typical for macOS Keychain / Windows DPAPI same-machine backups):
     # verify that the host's active OS master key can decrypt it cleanly.
     try:
@@ -287,15 +292,20 @@ def _migrate_cipher_string(value: str, backup_key: bytes | None) -> tuple[str, b
     return value, False
 
 
-def _migrate_json_secrets(obj: Any, backup_key: bytes | None) -> tuple[Any, bool]:
+def _migrate_json_secrets(
+    obj: Any,
+    backup_key: bytes | None,
+    *,
+    target_key: bytes | None = None,
+) -> tuple[Any, bool]:
     """Recursively migrate every `enc:v1:...` string inside a JSON value."""
     if isinstance(obj, str):
-        return _migrate_cipher_string(obj, backup_key)
+        return _migrate_cipher_string(obj, backup_key, target_key=target_key)
     if isinstance(obj, list):
         changed = False
         out = []
         for item in obj:
-            new_item, item_changed = _migrate_json_secrets(item, backup_key)
+            new_item, item_changed = _migrate_json_secrets(item, backup_key, target_key=target_key)
             out.append(new_item)
             changed = changed or item_changed
         return out, changed
@@ -303,14 +313,19 @@ def _migrate_json_secrets(obj: Any, backup_key: bytes | None) -> tuple[Any, bool
         changed = False
         out_d: dict[str, Any] = {}
         for k, v in obj.items():
-            new_v, v_changed = _migrate_json_secrets(v, backup_key)
+            new_v, v_changed = _migrate_json_secrets(v, backup_key, target_key=target_key)
             out_d[k] = new_v
             changed = changed or v_changed
         return out_d, changed
     return obj, False
 
 
-def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> None:
+def _migrate_all_secrets(
+    conn: sqlite3.Connection,
+    backup_key: bytes | None,
+    *,
+    target_key: bytes | None = None,
+) -> None:
     """Re-encrypt or verify all encrypted fields across proxies, profiles, vault, settings, and trash."""
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
@@ -318,7 +333,7 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
         for proxy_id, password in conn.execute(
             "SELECT id, password FROM proxies WHERE password IS NOT NULL AND password != ''"
         ):
-            new_val, changed = _migrate_cipher_string(password, backup_key)
+            new_val, changed = _migrate_cipher_string(password, backup_key, target_key=target_key)
             if changed:
                 conn.execute("UPDATE proxies SET password=? WHERE id=?", (new_val, proxy_id))
 
@@ -330,7 +345,7 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
             for pid, raw_val in conn.execute(
                 f"SELECT id, {col} FROM profiles WHERE {col} IS NOT NULL AND {col} != ''"
             ):
-                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key, target_key=target_key)
                 if changed:
                     conn.execute(f"UPDATE profiles SET {col}=? WHERE id=?", (new_val, pid))
         if "platform_credentials" in pcols:
@@ -343,7 +358,7 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
                     parsed = json.loads(raw_json)
                 except json.JSONDecodeError:
                     continue
-                migrated, changed = _migrate_json_secrets(parsed, backup_key)
+                migrated, changed = _migrate_json_secrets(parsed, backup_key, target_key=target_key)
                 if changed:
                     conn.execute(
                         "UPDATE profiles SET platform_credentials=? WHERE id=?",
@@ -358,7 +373,7 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
             for vid, raw_val in conn.execute(
                 f"SELECT id, {col} FROM vault_items WHERE {col} IS NOT NULL AND {col} != ''"
             ):
-                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key, target_key=target_key)
                 if changed:
                     conn.execute(f"UPDATE vault_items SET {col}=? WHERE id=?", (new_val, vid))
 
@@ -367,11 +382,11 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
             try:
                 parsed = json.loads(raw_val)
             except json.JSONDecodeError:
-                new_val, changed = _migrate_cipher_string(raw_val, backup_key)
+                new_val, changed = _migrate_cipher_string(raw_val, backup_key, target_key=target_key)
                 if changed:
                     conn.execute("UPDATE settings SET value=? WHERE key=?", (new_val, skey))
                 continue
-            migrated, changed = _migrate_json_secrets(parsed, backup_key)
+            migrated, changed = _migrate_json_secrets(parsed, backup_key, target_key=target_key)
             if changed:
                 conn.execute("UPDATE settings SET value=? WHERE key=?", (json.dumps(migrated, ensure_ascii=False), skey))
 
@@ -383,7 +398,7 @@ def _migrate_all_secrets(conn: sqlite3.Connection, backup_key: bytes | None) -> 
                 parsed = json.loads(raw_json)
             except json.JSONDecodeError:
                 continue
-            migrated, changed = _migrate_json_secrets(parsed, backup_key)
+            migrated, changed = _migrate_json_secrets(parsed, backup_key, target_key=target_key)
             if changed:
                 conn.execute(
                     "UPDATE trashed_profiles SET profile_json=? WHERE id=?",
