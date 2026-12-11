@@ -350,27 +350,76 @@ def test_native_chromium_loads_hydrated_cookies_and_restored_storage_across_root
         )
 
     def run_browser(target_dir: Path, path: str):
+        import sys
+        import time
+
         done.clear()
         cmd, _ = chromium.prepare_launch(target_dir, "standard", True)
-        keychain_args = __import__("platforms").current.disposable_keychain_args()
-        if keychain_args:
-            cmd[1:1] = keychain_args
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            cdp.read_devtools_endpoint(target_dir, timeout=20.0)
-            cdp.navigate(target_dir, f"http://127.0.0.1:{port}{path}", wait_until="load", timeout=15.0)
-            assert done.wait(timeout=20)
-            return seen[-1]
-        finally:
+        extra_flags: list[str] = list(__import__("platforms").current.disposable_keychain_args())
+        if not any(a.startswith("--remote-debugging-address=") for a in cmd):
+            extra_flags.append("--remote-debugging-address=127.0.0.1")
+        if sys.platform != "darwin":
+            for flag in ("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"):
+                if flag not in cmd:
+                    extra_flags.append(flag)
+        if extra_flags:
+            cmd[1:1] = extra_flags
+        stderr_log = tmp_path / f"chrome_{path.strip('/') or 'root'}.stderr.log"
+        with stderr_log.open("wb") as err_fh:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_fh)
             try:
-                cdp.close_browser(target_dir, timeout=5.0)
-            except Exception:
-                __import__("platforms").current.send_stop(proc.pid, "chromium")
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                __import__("platforms").current.send_kill(proc.pid)
-                proc.wait(timeout=5)
+                cdp.read_devtools_endpoint(target_dir, timeout=20.0)
+                page_deadline = time.monotonic() + 10.0
+                while time.monotonic() < page_deadline:
+                    try:
+                        if cdp.list_pages(target_dir):
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(0.05)
+                url = f"http://127.0.0.1:{port}{path}"
+                last_nav_err: Exception | None = None
+                for attempt in range(3):
+                    try:
+                        cdp.navigate(target_dir, url, wait_until="load", timeout=15.0)
+                        last_nav_err = None
+                        break
+                    except cdp.CDPError as exc:
+                        last_nav_err = exc
+                        if "ERR_ABORTED" in str(exc) and attempt < 2:
+                            time.sleep(0.35)
+                            continue
+                        raise
+                if last_nav_err is not None:
+                    raise last_nav_err
+                assert done.wait(timeout=20), (
+                    f"timed out waiting for POST /report on {path}; "
+                    f"stderr={stderr_log.read_text(encoding='utf-8', errors='replace')[-1200:]}"
+                )
+                return seen[-1]
+            except Exception as exc:
+                tail = stderr_log.read_text(encoding="utf-8", errors="replace")[-1200:].strip()
+                if tail and "stderr=" not in str(exc):
+                    raise AssertionError(f"{type(exc).__name__}: {exc}\n--- chrome stderr ---\n{tail}") from exc
+                raise
+            finally:
+                try:
+                    cdp.close_browser(target_dir, timeout=5.0)
+                except Exception:
+                    __import__("platforms").current.send_stop(proc.pid, "chromium")
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    __import__("platforms").current.send_kill(proc.pid)
+                    proc.wait(timeout=5)
+                if sys.platform == "win32":
+                    # Let Windows Network Service / LevelDB child processes release file locks.
+                    lock_deadline = time.monotonic() + 3.0
+                    while time.monotonic() < lock_deadline:
+                        if not __import__("platforms").current.chromium_owns_directory(target_dir):
+                            break
+                        time.sleep(0.1)
+                    time.sleep(0.25)
 
     try:
         assert run_browser(pdir, "/seed") == {"seeded": True}
