@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import re
+import sys
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -28,8 +29,9 @@ from . import (
 )
 from .secret_store import decrypt, encrypt
 
-MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MiB
-MAX_XLSX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024  # 25 MiB zip-bomb guard
+MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MiB (supports bulk multi-profile exports with large Cookie JSON)
+MAX_CSV_FIELD_BYTES = 4 * 1024 * 1024  # 4 MiB per CSV cell (exceeds Python default 128 KiB limit)
+MAX_XLSX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MiB zip-bomb guard
 MAX_XLSX_ENTRIES = 200
 MAX_ROWS = 500
 MAX_COLS = 64
@@ -60,6 +62,7 @@ FIELD_SPECS: tuple[dict[str, Any], ...] = (
     {"key": "proxy_port", "label": "代理端口", "group": "proxy", "secret": False},
     {"key": "proxy_username", "label": "代理账号", "group": "proxy", "secret": False},
     {"key": "proxy_password", "label": "代理密码", "group": "proxy", "secret": True},
+    {"key": "proxy_ref_id", "label": "原平台代理编号 (proxyid)", "group": "proxy", "secret": False},
     {"key": "group_name", "label": "所属分组", "group": "basic", "secret": False},
     {"key": "modules", "label": "所属模块", "group": "basic", "secret": False},
     {"key": "startup_urls", "label": "起始页网址", "group": "basic", "secret": False},
@@ -67,6 +70,7 @@ FIELD_SPECS: tuple[dict[str, Any], ...] = (
     {"key": "remark", "label": "备注", "group": "basic", "secret": False},
     {"key": "cookies", "label": "Cookie", "group": "account", "secret": True},
     {"key": "os_family", "label": "操作系统（指纹）", "group": "basic", "secret": False},
+    {"key": "resolution", "label": "屏幕分辨率", "group": "basic", "secret": False},
     {"key": "user_agent", "label": "自定义 User-Agent", "group": "basic", "secret": False},
 )
 
@@ -121,6 +125,9 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "proxy_password": (
         "代理密码", "proxypass", "proxypassword",
     ),
+    "proxy_ref_id": (
+        "proxyid", "proxy_id", "savedproxyid", "代理id", "代理编号", "原代理id", "原代理编号",
+    ),
     "group_name": (
         "分组", "所属分组", "分组名称", "分组名", "窗口分组", "环境分组", "组名", "团队分组", "文件夹",
         "group", "groupname", "folder",
@@ -130,8 +137,8 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "startup_urls": (
         "起始页", "起始页网址", "启动页", "启动网址", "打开网址", "指定网址", "指定打开网址",
-        "工作台网址", "平台网址", "网址", "目标网址", "url", "urls",
-        "startupurl", "startupurls", "website", "openurl", "openurls",
+        "工作台网址", "平台网址", "网址", "目标网址", "url", "urls", "tab", "tabs", "opentabs",
+        "taburl", "taburls", "startupurl", "startupurls", "website", "openurl", "openurls",
         "workbenchurl", "domainname", "extopenurls", "extraurl", "platformurl",
     ),
     "tags": (
@@ -148,6 +155,9 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "os_family": (
         "操作系统", "系统", "系统类型", "内核系统", "平台系统",
         "os", "ostype", "osfamily", "system", "operatingsystem",
+    ),
+    "resolution": (
+        "屏幕分辨率", "分辨率", "resolution", "screenresolution",
     ),
     "user_agent": (
         "useragent", "ua", "浏览器ua", "自定义ua", "chromiumuseragent",
@@ -365,8 +375,17 @@ def decode_text_bytes(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def _ensure_csv_field_size_limit() -> None:
+    target = min(MAX_CSV_FIELD_BYTES, sys.maxsize)
+    try:
+        if csv.field_size_limit() < target:
+            csv.field_size_limit(target)
+    except OverflowError:
+        csv.field_size_limit(min(1024 * 1024, sys.maxsize))
+
+
 def parse_delimited_text(text: str) -> list[list[str]]:
-    clean = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+    clean = (text or "").replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip("\n")
     if not clean.strip():
         return []
     first_nonempty = next((ln for ln in clean.split("\n") if ln.strip()), "")
@@ -379,15 +398,133 @@ def parse_delimited_text(text: str) -> list[list[str]]:
             delimiter = ";"
         else:
             delimiter = ","
+    _ensure_csv_field_size_limit()
     reader = csv.reader(io.StringIO(clean), delimiter=delimiter)
     rows: list[list[str]] = []
-    for raw_row in reader:
-        trimmed = [str(cell or "").strip() for cell in raw_row[:MAX_COLS]]
-        if any(trimmed):
-            rows.append(trimmed)
-        if len(rows) > MAX_ROWS + 5:
-            break
+    try:
+        for raw_row in reader:
+            trimmed = [str(cell or "").strip() for cell in raw_row[:MAX_COLS]]
+            if any(trimmed):
+                rows.append(trimmed)
+            if len(rows) > MAX_ROWS + 5:
+                break
+    except csv.Error as exc:
+        raise TableImportError(f"CSV / 文本表格解析失败（如单元格过大或引号未闭合）：{exc}") from exc
     return rows
+
+
+_ADSPOWER_SEP_RE = re.compile(r"^\s*\*{5,}\s*$")
+_ADSPOWER_KV_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]{0,31})\s*=(.*)$")
+_ADSPOWER_TXT_KEYS = frozenset({
+    "acc_id", "id", "serial_number", "user_id",
+    "group", "group_name", "name", "remark", "tags",
+    "tab", "tabs", "open_urls", "domain_name",
+    "platform", "username", "password", "fakey",
+    "cookie", "cookies", "ua", "user_agent", "resolution",
+    "proxy_type", "proxy_soft", "proxy_host", "proxy_port",
+    "proxy_user", "proxy_password", "proxyid", "proxy_id",
+    "proxy_url", "ip_tab", "country", "region", "city",
+})
+
+
+def looks_like_adspower_kv_text(text: str) -> bool:
+    """Detect AdsPower `.txt` export format (`key=value` lines, profiles separated by `****...`)."""
+    clean = (text or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    if not clean.strip():
+        return False
+
+    has_star_sep = False
+    first_content_line: str | None = None
+    sampled = 0
+    kv_lines = 0
+    known_keys: set[str] = set()
+
+    for line in clean.split("\n"):
+        if not line.strip():
+            continue
+        if _ADSPOWER_SEP_RE.match(line):
+            has_star_sep = True
+            continue
+        if first_content_line is None:
+            first_content_line = line
+            if not _ADSPOWER_KV_RE.match(line):
+                return False
+        if sampled < 120:
+            sampled += 1
+            m = _ADSPOWER_KV_RE.match(line)
+            if m:
+                kv_lines += 1
+                kl = m.group(1).lower()
+                if kl in _ADSPOWER_TXT_KEYS:
+                    known_keys.add(kl)
+        elif has_star_sep:
+            break
+
+    if has_star_sep and len(known_keys) >= 2 and kv_lines >= 2:
+        return True
+    return len(known_keys) >= 3 and kv_lines >= 3 and (kv_lines / max(1, sampled)) >= 0.6
+
+
+def parse_adspower_kv_text(text: str) -> tuple[list[str], list[list[str]], str]:
+    """Parse AdsPower `.txt` key=value blocks into (headers, rows, 'adspower_txt')."""
+    clean = (text or "").replace("\x00", "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    records: list[dict[str, str]] = []
+    current: dict[str, str] = {}
+    current_key: str | None = None
+
+    def _flush() -> None:
+        nonlocal current, current_key
+        if current and any(v.strip() for v in current.values()):
+            records.append(current)
+        current = {}
+        current_key = None
+
+    for line in clean.split("\n"):
+        if _ADSPOWER_SEP_RE.match(line):
+            _flush()
+            continue
+        m = _ADSPOWER_KV_RE.match(line)
+        if m:
+            kl = m.group(1).strip().lower()
+            val = m.group(2).strip()
+            # If user pasted multiple profiles without the asterisk line, start a new block on repeated acc_id/id.
+            if kl in ("acc_id", "id") and kl in current and len(current) >= 2:
+                _flush()
+            if kl in current and current[kl] and kl in ("tab", "tabs", "tags", "remark"):
+                if val:
+                    sep = "\n" if kl == "remark" else ","
+                    current[kl] = f"{current[kl]}{sep}{val}"
+            else:
+                current[kl] = val
+            current_key = kl
+        elif line.strip() and current_key is not None:
+            prev = current.get(current_key, "")
+            current[current_key] = f"{prev}\n{line}" if prev else line
+
+    _flush()
+
+    if not records:
+        raise TableImportError("AdsPower 文本内容中未解析到有效的环境记录")
+    if len(records) > MAX_ROWS:
+        raise TableImportError(f"单次最多导入 {MAX_ROWS} 行，当前 AdsPower 文本共 {len(records)} 条，请分批导入")
+
+    # Preserve canonical name fallback (acc_id / id) only when `name` is empty
+    for rec in records:
+        if not rec.get("name"):
+            fallback_name = rec.get("acc_id") or rec.get("id") or ""
+            if fallback_name:
+                rec["name"] = fallback_name
+
+    headers: list[str] = []
+    seen: set[str] = set()
+    for rec in records:
+        for k in rec.keys():
+            if k not in seen and len(headers) < MAX_COLS:
+                seen.add(k)
+                headers.append(k)
+
+    rows = [[rec.get(h, "") for h in headers] for rec in records]
+    return headers, rows, "adspower_txt"
 
 
 def _neutralize_formula(value: str) -> str:
@@ -724,6 +861,7 @@ def _flatten_json_profile_record(rec: dict[str, Any]) -> tuple[dict[str, str], s
         _put("proxy_port", upc.get("proxy_port"))
         _put("proxy_username", upc.get("proxy_user"))
         _put("proxy_password", upc.get("proxy_password"))
+        _put("proxyid", upc.get("proxy_id") or upc.get("proxyid"))
 
     fpc = rec.get("fingerprint_config")
     if isinstance(fpc, dict):
@@ -837,6 +975,8 @@ def parse_json_table(text: str) -> tuple[list[str], list[list[str]], str]:
 
 def detect_import_source(headers: list[str], source_hint: str = "") -> dict[str, str]:
     """Identify whether the imported table matches BitBrowser, AdsPower, Moltskin, or generic schema."""
+    if source_hint == "adspower_txt":
+        return {"id": "adspower", "label": "AdsPower 文本导出 (.txt)"}
     if source_hint in _SOURCE_LABELS:
         return {"id": source_hint, "label": _SOURCE_LABELS[source_hint]}
     norm_set = {_normalize_header_token(h) for h in headers if h}
@@ -849,6 +989,7 @@ def detect_import_source(headers: list[str], source_hint: str = "") -> dict[str,
     ads_markers = {
         "proxysoft", "fakey", "domainname", "accid", "serialnumber",
         "userproxyconfig", "fingerprintconfig", "openurls",
+        "proxyid", "tab", "resolution",
         "代理软件", "账号平台", "打开网址",
     }
     moltskin_markers = {"所属模块", "起始页网址", "chromiumuseragent", "2fatotp密钥"}
@@ -894,15 +1035,23 @@ def _parse_input_table_with_source(
             if ext == ".json" or stripped.startswith(("[", "{")):
                 headers, data_rows, source_hint = parse_json_table(decoded)
                 return headers, data_rows, True, source_hint
+            if looks_like_adspower_kv_text(decoded):
+                headers, data_rows, source_hint = parse_adspower_kv_text(decoded)
+                return headers, data_rows, True, source_hint
             raw_rows = parse_delimited_text(decoded)
     elif (pasted_text or "").strip():
+        if len(pasted_text.encode("utf-8")) > MAX_FILE_BYTES:
+            raise TableImportError(f"粘贴内容体积超过上限（最大 {MAX_FILE_BYTES // (1024 * 1024)} MB）")
         stripped = pasted_text.lstrip("\ufeff").lstrip()
         if stripped.startswith(("[", "{")):
             headers, data_rows, source_hint = parse_json_table(pasted_text)
             return headers, data_rows, True, source_hint
+        if looks_like_adspower_kv_text(pasted_text):
+            headers, data_rows, source_hint = parse_adspower_kv_text(pasted_text)
+            return headers, data_rows, True, source_hint
         raw_rows = parse_delimited_text(pasted_text)
     else:
-        raise TableImportError("请上传 .xlsx / .csv / .json 文件，或直接从 Excel / WPS / 比特浏览器粘贴内容")
+        raise TableImportError("请上传 .xlsx / .csv / .txt / .json 文件，或直接粘贴表格、JSON 或 AdsPower 导出文本")
 
     if not raw_rows:
         raise TableImportError("表格中没有可导入的数据行")
@@ -1199,6 +1348,11 @@ def _parse_modules_cell(raw: str, default_modules: list[str] | None) -> tuple[st
     return formatted, unknown
 
 
+_PLATFORM_PLACEHOLDER_TOKENS = frozenset({
+    "other", "none", "null", "n/a", "-", "无", "其他", "其它",
+})
+
+
 def _parse_platform_cell(raw: str) -> tuple[str, list[str]]:
     """Return (canonical_social_platform, extra_tags_for_unknown_platforms)."""
     if not raw.strip():
@@ -1207,6 +1361,8 @@ def _parse_platform_cell(raw: str) -> tuple[str, list[str]]:
     known: list[str] = []
     extra_tags: list[str] = []
     for tok in tokens:
+        if tok.lower() in _PLATFORM_PLACEHOLDER_TOKENS:
+            continue
         try:
             canon = social_accounts.parse_platforms(tok)
             for item in canon:
@@ -1219,14 +1375,30 @@ def _parse_platform_cell(raw: str) -> tuple[str, list[str]]:
 
 
 def _parse_startup_urls_cell(raw: str) -> tuple[list[str], str | None]:
-    if not raw.strip():
+    text = (raw or "").strip()
+    if not text or text.lower() in ("[]", "none", "null", "无", "-"):
         return [], None
-    parts = [p.strip() for p in re.split(r"[\s,，;；]+", raw) if p.strip()]
+    parts: list[str] = []
+    if text.startswith("["):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                parts = [str(item).strip() for item in parsed if item is not None and str(item).strip()]
+        except ValueError:
+            parts = []
+    if not parts:
+        parts = [p.strip() for p in re.split(r"[\s,，;；|]+", text) if p.strip()]
+    if not parts:
+        return [], None
     normalized: list[str] = []
     for p in parts:
+        if p.lower() in ("none", "null", "about:blank"):
+            continue
         if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", p):
             p = "https://" + p
         normalized.append(p)
+    if not normalized:
+        return [], None
     try:
         validated = config.validate_startup_urls(normalized)
         return validated, None
@@ -1235,11 +1407,21 @@ def _parse_startup_urls_cell(raw: str) -> tuple[list[str], str | None]:
 
 
 def _parse_tags_cell(raw: str) -> list[str]:
-    if not raw.strip():
+    text = (raw or "").strip()
+    if not text or text.lower() in ("[]", "none", "null", "无", "-"):
         return []
+    raw_items: list[str] = []
+    if text.startswith("["):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                raw_items = [str(item).strip() for item in parsed if item is not None and str(item).strip()]
+        except ValueError:
+            raw_items = []
+    if not raw_items:
+        raw_items = [t.strip() for t in re.split(r"[,，;；]+", text) if t.strip()]
     out: list[str] = []
-    for t in re.split(r"[,，;；]+", raw):
-        clean = t.strip()
+    for clean in raw_items:
         if clean and clean not in out:
             out.append(clean[:40])
     return out[:20]
@@ -1249,17 +1431,45 @@ def _normalize_os_family(raw: str) -> str:
     tok = (raw or "").strip().lower()
     if not tok:
         return ""
-    if any(k in tok for k in ("mac", "darwin", "osx", "os x")):
-        return "macos"
-    if any(k in tok for k in ("win", "windows nt")):
-        return "windows"
-    if "android" in tok:
-        return "android"
+    # Check mobile tokens before desktop tokens (iPhone UAs contain "like Mac OS X", Android UAs contain "Linux").
     if any(k in tok for k in ("ios", "iphone", "ipad")):
         return "ios"
+    if "android" in tok:
+        return "android"
+    if any(k in tok for k in ("win", "windows nt")):
+        return "windows"
+    if any(k in tok for k in ("mac", "darwin", "osx", "os x")):
+        return "macos"
     if any(k in tok for k in ("linux", "ubuntu", "x11")):
         return "linux"
     return ""
+
+
+def _parse_resolution_cell(raw: str, os_family: str = "") -> tuple[str, str]:
+    """Map AdsPower/CSV resolution (e.g. '1920_1080' or '1440x900') to (chromium_screen, browser_window_size)."""
+    text = (raw or "").strip()
+    if not text or text.lower() in ("default", "random", "none", "null", "0_0", "0x0", "默认", "随机", "-"):
+        return "", ""
+    if text in config.CHROMIUM_SCREEN_PRESETS:
+        dim = text.split("x24@", 1)[0]
+        win = dim if dim in config.CHROMIUM_BROWSER_WINDOW_SIZES else ""
+        return text, win
+    m = re.match(r"^(\d{3,4})\s*[xX*_×,]\s*(\d{3,4})(?:\s*x\s*24)?(?:\s*@\s*([0-9.]+))?$", text)
+    if not m:
+        return "", ""
+    w_s, h_s, dpr_s = m.group(1), m.group(2), m.group(3)
+    dim = f"{w_s}x{h_s}"
+    win = dim if dim in config.CHROMIUM_BROWSER_WINDOW_SIZES else ""
+    if dpr_s:
+        exact = f"{dim}x24@{dpr_s}"
+        if exact in config.CHROMIUM_SCREEN_PRESETS:
+            return exact, win
+    preferred_dprs = ("2", "1", "1.25", "1.5") if os_family == "macos" else ("1", "1.25", "1.5", "2")
+    for dpr in preferred_dprs:
+        cand = f"{dim}x24@{dpr}"
+        if cand in config.CHROMIUM_SCREEN_PRESETS:
+            return cand, win
+    return "", win
 
 
 @dataclass
@@ -1273,6 +1483,8 @@ class ParsedImportRow:
     sms_phone: str = ""
     proxy: dict[str, Any] | None = None
     proxy_action: str = "none"  # none | reuse | create
+    proxy_ref_id: str = ""
+    direct_ip_warning: bool = False
     group_name: str = ""
     group_id: str | None = None
     modules: str = ""
@@ -1281,6 +1493,8 @@ class ParsedImportRow:
     remark: str = ""
     cookies: list[dict[str, Any]] = field(default_factory=list)
     os_family: str = ""
+    chromium_screen: str = ""
+    browser_window_size: str = ""
     user_agent: str = ""
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -1292,6 +1506,46 @@ class ParsedImportRow:
         if self.warnings:
             return "warning"
         return "ok"
+
+
+def _parse_cookies_for_table_row(raw_cookies: str) -> tuple[list[dict[str, Any]], list[str], str | None]:
+    """Parse cookies for a batch-import row, gracefully skipping CHIPS partitioned cookies if mixed in."""
+    try:
+        parsed_cookies, _ = cookie_store.parse_payload(raw_cookies)
+        if not parsed_cookies:
+            return [], ["Cookie 列内容为空，将跳过写入"], None
+        return parsed_cookies, [], None
+    except cookie_store.CookieImportError as exc:
+        err_msg = str(exc)
+        if "分区" in err_msg:
+            try:
+                raw_obj = json.loads(raw_cookies.lstrip("\ufeff"))
+                if isinstance(raw_obj, str):
+                    raw_obj = json.loads(raw_obj)
+            except (ValueError, RecursionError):
+                raw_obj = None
+            if isinstance(raw_obj, dict):
+                raw_obj = raw_obj.get("cookies") or raw_obj.get("cookie") or raw_obj.get("data")
+            if isinstance(raw_obj, list):
+                valid: list[dict[str, Any]] = []
+                skipped_partitioned = 0
+                for entry in raw_obj:
+                    if not isinstance(entry, dict):
+                        continue
+                    try:
+                        valid.append(cookie_store._normalize(entry))
+                    except cookie_store.CookieImportError as item_exc:
+                        if "分区" in str(item_exc):
+                            skipped_partitioned += 1
+                            continue
+                        return [], [], f"Cookie 格式无效：{item_exc}"
+                if valid and skipped_partitioned > 0:
+                    return (
+                        valid,
+                        [f"已跳过 {skipped_partitioned} 条 CHIPS 分区 Cookie，其余 {len(valid)} 条正常导入"],
+                        None,
+                    )
+        return [], [], f"Cookie 格式无效：{exc}"
 
 
 def _analyze_rows(
@@ -1355,7 +1609,9 @@ def _analyze_rows(
         raw_remark = _cell(row, mapping, "remark")
         raw_cookies = _cell(row, mapping, "cookies")
         raw_os_family = _cell(row, mapping, "os_family")
+        raw_resolution = _cell(row, mapping, "resolution")
         raw_user_agent = _cell(row, mapping, "user_agent")
+        raw_proxy_ref = _cell(row, mapping, "proxy_ref_id")
 
         plat_canon, extra_plat_tags = _parse_platform_cell(raw_platform)
         item.social_platform = plat_canon
@@ -1368,6 +1624,12 @@ def _analyze_rows(
                 item.user_agent = config.validate_chromium_user_agent(raw_user_agent)
             except ValueError:
                 item.warnings.append("自定义 User-Agent 含非法字符，已忽略并改用自动指纹 UA")
+        if not item.os_family and item.user_agent:
+            item.os_family = _normalize_os_family(item.user_agent)
+        if raw_resolution:
+            scr, win = _parse_resolution_cell(raw_resolution, item.os_family)
+            item.chromium_screen = scr
+            item.browser_window_size = win
 
         # Name auto-generation when omitted
         if raw_name:
@@ -1412,6 +1674,12 @@ def _analyze_rows(
             else:
                 item.proxy_action = "create"
                 seen_proxies_in_batch.add(pkey)
+        elif raw_proxy_ref and raw_proxy_ref.lower() not in ("0", "none", "null", "false", "-", "无"):
+            item.proxy_ref_id = raw_proxy_ref[:80]
+            item.direct_ip_warning = True
+            item.warnings.append(
+                f"仅含原平台代理编号（proxyid={item.proxy_ref_id}），缺少主机与端口，导入后将变为系统直连；请导入后先重新绑定代理 IP 再打开窗口，避免暴露真实 IP"
+            )
 
         # Group lookup / auto-create
         if raw_group:
@@ -1452,15 +1720,13 @@ def _analyze_rows(
         item.tags = tags
 
         # Cookies
-        if raw_cookies:
-            try:
-                parsed_cookies, _ = cookie_store.parse_payload(raw_cookies)
-                if not parsed_cookies:
-                    item.warnings.append("Cookie 列内容为空，将跳过写入")
-                else:
-                    item.cookies = parsed_cookies
-            except cookie_store.CookieImportError as exc:
-                item.errors.append(f"Cookie 格式无效：{exc}")
+        if raw_cookies and raw_cookies.strip().lower() not in ("[]", "{}", "null", "none", "无"):
+            parsed_cookies, cookie_warns, cookie_err = _parse_cookies_for_table_row(raw_cookies)
+            if cookie_err:
+                item.errors.append(cookie_err)
+            else:
+                item.cookies = parsed_cookies
+                item.warnings.extend(cookie_warns)
 
         parsed_rows.append(item)
 
@@ -1473,6 +1739,7 @@ def _analyze_rows(
         "error_rows": sum(1 for r in parsed_rows if r.status == "error"),
         "proxies_to_create": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "create"),
         "proxies_to_reuse": sum(1 for r in parsed_rows if not r.errors and r.proxy_action == "reuse"),
+        "direct_proxy_warning_rows": sum(1 for r in parsed_rows if not r.errors and r.direct_ip_warning),
         "groups_to_create": len(seen_new_groups),
         "cookies_rows": sum(1 for r in parsed_rows if not r.errors and r.cookies),
         "profile_limit": profile_limit,
@@ -1549,6 +1816,8 @@ def preview_table(
                 "sms_phone": item.sms_phone,
                 "proxy_summary": _mask_proxy_summary(item.proxy),
                 "proxy_action": item.proxy_action,
+                "proxy_ref_id": item.proxy_ref_id,
+                "direct_ip_warning": item.direct_ip_warning,
                 "group_name": item.group_name,
                 "modules": [m for m in item.modules.split(",") if m],
                 "startup_urls": item.startup_urls,
@@ -1782,8 +2051,8 @@ def commit_table(
                         int(preset.get("chromium_device_memory") or 0),
                         eff_lang,
                         eff_tz,
-                        preset.get("browser_window_size") or "",
-                        preset.get("chromium_screen") or "",
+                        item.browser_window_size or preset.get("browser_window_size") or "",
+                        item.chromium_screen or preset.get("chromium_screen") or "",
                         preset.get("chromium_platform") or "",
                         preset.get("chromium_webgl") or "",
                         int(preset.get("chromium_canvas_noise", 1)),

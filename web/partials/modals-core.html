@@ -734,8 +734,8 @@
       <div id="tiStep1">
         <div class="ti-tpl-bar">
           <div>
-            <strong>支持 Excel (.xlsx)、CSV、JSON 及比特浏览器 / AdsPower 一键迁移</strong>
-            <div class="hint">单次最多 500 行；自动识别比特浏览器 / AdsPower 导出表头、代理、2FA、系统指纹与 Cookie（JSON / Netscape / Base64）</div>
+            <strong>支持 Excel (.xlsx)、CSV、JSON 及 AdsPower 文本导出 (.txt) 一键迁移</strong>
+            <div class="hint">单次最多 500 行；自动识别比特浏览器 / AdsPower 导出的表格、JSON 与 key=value 文本、代理、2FA、系统指纹与大体积 Cookie</div>
           </div>
           <div class="ti-tpl-actions">
             <button class="btn small" type="button" id="tiTplXlsxBtn">下载 Excel 模板 (.xlsx)</button>
@@ -743,17 +743,17 @@
           </div>
         </div>
 
-        <div class="ti-dropzone" id="tiDropZone" tabindex="0" role="button" aria-label="点击或拖拽上传 Excel、CSV 或 JSON 文件">
-          <input type="file" id="tiFileInput" accept=".xlsx,.csv,.tsv,.txt,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <div class="ti-dropzone" id="tiDropZone" tabindex="0" role="button" aria-label="点击或拖拽上传 Excel、CSV、TXT 或 JSON 文件">
+          <input type="file" id="tiFileInput" accept=".xlsx,.csv,.tsv,.txt,.json,text/csv,text/plain,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
           <svg class="i ti-drop-ico" aria-hidden="true"><use href="#i-import"/></svg>
-          <div class="ti-drop-title" id="tiDropTitle">点击选择或将 .xlsx / .csv / .json 文件拖到此处</div>
-          <div class="hint" id="tiDropSub">兼容比特浏览器 / AdsPower 导出的 Excel、CSV 或 JSON，自动识别编码与中英文表头，最大 5 MB</div>
+          <div class="ti-drop-title" id="tiDropTitle">点击选择或将 .xlsx / .csv / .txt / .json 文件拖到此处</div>
+          <div class="hint" id="tiDropSub">兼容比特浏览器 / AdsPower 导出的 Excel、CSV、JSON 与 AdsPower 文本 (.txt)，自动识别编码与字段，最大 20 MB</div>
           <button class="btn small ghost" type="button" id="tiClearFileBtn" hidden>清除已选文件</button>
         </div>
 
         <div class="ti-paste-box">
-          <label for="tiPasteArea" class="ti-label">或直接粘贴 Excel / WPS 单元格内容、BitBrowser / AdsPower JSON（可选）</label>
-          <textarea class="input" id="tiPasteArea" rows="4" spellcheck="false" placeholder="在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 数组"></textarea>
+          <label for="tiPasteArea" class="ti-label">或直接粘贴 Excel / WPS 表格、BitBrowser / AdsPower JSON 或 AdsPower 导出文本（可选）</label>
+          <textarea class="input" id="tiPasteArea" rows="4" spellcheck="false" placeholder="在 Excel / WPS 中框选账号、代理与 Cookie 列按 Ctrl+C 复制，或直接粘贴比特浏览器 / AdsPower 导出的 JSON 或 .txt（key=value 与星号分隔）"></textarea>
         </div>
 
         <div class="ti-options-grid">
@@ -786,6 +786,7 @@
       <div id="tiStep2" hidden>
         <div class="ti-summary-bar" id="tiSummaryBar"></div>
         <div class="ti-limit-warn" id="tiLimitWarn" role="alert" hidden></div>
+        <div class="ti-limit-warn" id="tiDirectProxyWarn" role="alert" hidden></div>
 
         <details class="ti-mapper" id="tiMapperBox">
           <summary>

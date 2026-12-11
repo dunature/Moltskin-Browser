@@ -102,14 +102,14 @@
     if ($("tiDropTitle")) {
       $("tiDropTitle").textContent = file
         ? `已选文件：${file.name}`
-        : "点击选择或将 .xlsx / .csv / .json 文件拖到此处";
+        : "点击选择或将 .xlsx / .csv / .txt / .json 文件拖到此处";
     }
     if ($("tiDropSub")) {
       if (file) {
         const kb = Math.max(1, Math.round(file.size / 1024));
         $("tiDropSub").textContent = `文件大小：${kb >= 1024 ? (kb / 1024).toFixed(2) + " MB" : kb + " KB"}`;
       } else {
-        $("tiDropSub").textContent = "兼容比特浏览器 / AdsPower 导出的 Excel、CSV 或 JSON，自动识别编码与中英文表头，最大 5 MB";
+        $("tiDropSub").textContent = "兼容比特浏览器 / AdsPower 导出的 Excel、CSV、JSON 与 AdsPower 文本 (.txt)，自动识别编码与字段，最大 20 MB";
       }
     }
     if ($("tiClearFileBtn")) $("tiClearFileBtn").hidden = !file;
@@ -167,6 +167,7 @@
         `<span class="ti-pill ok">可导入 ${s.valid_rows || 0} 行</span>`,
       );
       if (s.warning_rows) pills.push(`<span class="ti-pill warn">提示 ${s.warning_rows} 行</span>`);
+      if (s.direct_proxy_warning_rows) pills.push(`<span class="ti-pill warn">将变直连 ${s.direct_proxy_warning_rows} 行</span>`);
       if (s.error_rows) pills.push(`<span class="ti-pill err">异常 ${s.error_rows} 行（自动跳过）</span>`);
       if (s.proxies_to_create) pills.push(`<span class="ti-pill">新建代理 ${s.proxies_to_create}</span>`);
       if (s.proxies_to_reuse) pills.push(`<span class="ti-pill">复用代理 ${s.proxies_to_reuse}</span>`);
@@ -182,6 +183,16 @@
         limitWarn.hidden = false;
       } else {
         limitWarn.hidden = true;
+      }
+    }
+
+    const directProxyWarn = $("tiDirectProxyWarn");
+    if (directProxyWarn) {
+      if (s.direct_proxy_warning_rows) {
+        directProxyWarn.textContent = `高危提醒：有 ${s.direct_proxy_warning_rows} 个环境在原导出文件中仅包含代理编号（proxyid）而缺少主机与端口，导入后将变为系统直连；请导入后先重新绑定代理 IP 再打开窗口，避免暴露真实 IP。`;
+        directProxyWarn.hidden = false;
+      } else {
+        directProxyWarn.hidden = true;
       }
     }
 
@@ -255,6 +266,8 @@
             ? `<span class="ti-badge neutral">复用</span>`
             : `<span class="ti-badge ok">新建</span>`;
           proxyHtml = `<div><code style="font-size:11.5px">${esc(r.proxy_summary)}</code></div><div style="margin-top:2px">${pxTag}</div>`;
+        } else if (r.direct_ip_warning) {
+          proxyHtml = `<div><span class="ti-badge warn">将变直连</span></div><div class="ti-cell-sub" style="color:#b45309">仅含 proxyid: ${esc(r.proxy_ref_id || "")}</div>`;
         }
 
         const noteLines = [
@@ -293,7 +306,7 @@
     _showError("tiStep2Error", "");
     const pasted = ($("tiPasteArea")?.value || "").trim();
     if (!tiState.file && !pasted) {
-      _showError("tiStep1Error", "请先选择 .xlsx / .csv / .json 文件，或在下方粘贴表格 / JSON 内容。");
+      _showError("tiStep1Error", "请先选择 .xlsx / .csv / .txt / .json 文件，或在下方粘贴表格、JSON 或 AdsPower 导出文本。");
       return;
     }
     tiState.busy = true;

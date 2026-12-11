@@ -449,3 +449,207 @@ def test_bitbrowser_and_adspower_json_and_base64_cookie_migration(api):
         p_ads = conn.execute("SELECT user_data_dir FROM profiles WHERE id=?", (p_ads_id,)).fetchone()
     ads_loaded = cookie_store.read_cookies(Path(p_ads["user_data_dir"]), engine="chromium")
     assert any(c["name"] == "sessionid" and c["value"] == "ads_val_99" for c in ads_loaded)
+
+
+def test_adspower_txt_import_large_cookies_and_proxyid_warning(api):
+    # Build a realistic ~200 KB Cookie JSON array (700 cookies, > Python default 128 KB csv limit)
+    large_cookies = [
+        {
+            "name": f"ck_{i:04d}",
+            "value": f"val_{i:04d}_" + ("x" * 180),
+            "domain": ".tiktok.com",
+            "path": "/",
+            "secure": True,
+            "httpOnly": (i % 2 == 0),
+        }
+        for i in range(700)
+    ]
+    large_cookie_json = json.dumps(large_cookies, ensure_ascii=False)
+    assert len(large_cookie_json.encode("utf-8")) > 180_000
+
+    adspower_txt = (
+        "acc_id=k_ads_001\n"
+        "id=1001\n"
+        "group=AdsPower文本迁移组\n"
+        "name=Ads-Txt-US-01\n"
+        "remark=老号含700条Cookie\n"
+        "tags=美区,主力\n"
+        "tab=https://www.tiktok.com/,https://studio.tiktok.com/\n"
+        "platform=tiktok\n"
+        "username=ads_txt_01@example.com\n"
+        "password=AdsTxtSecretPwd!1\n"
+        "fakey=JBSWY3DPEHPK3PXP\n"
+        f"cookie={large_cookie_json}\n"
+        "ua=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36\n"
+        "resolution=1920_1080\n"
+        "proxy_type=socks5\n"
+        "proxy_host=198.51.100.71\n"
+        "proxy_port=10808\n"
+        "proxy_user=adstxtu\n"
+        "proxy_password=AdsTxtProxySecret!1\n"
+        "**************************************************\n"
+        "acc_id=k_ads_002\n"
+        "id=1002\n"
+        "group=AdsPower文本迁移组\n"
+        "name=\n"
+        "remark=仅保存了代理编号\n"
+        "tags=[\"待绑代理\",\"高敏\"]\n"
+        "tab=[\"https://x.com/home\"]\n"
+        "platform=other\n"
+        "username=ads_txt_02@example.com\n"
+        "password=AdsTxtSecretPwd!2\n"
+        "fakey=\n"
+        "cookie=[]\n"
+        "ua=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36\n"
+        "resolution=1440_900\n"
+        "proxy_type=noproxy\n"
+        "proxy_host=\n"
+        "proxy_port=\n"
+        "proxyid=saved_px_9981\n"
+        "**************************************************\n"
+        "acc_id=k_ads_003\n"
+        "id=1003\n"
+        "name=Ads-Txt-iOS-Direct\n"
+        "platform=none\n"
+        "tab=none\n"
+        "ua=Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1\n"
+        "proxy_type=noproxy\n"
+        "proxyid=\n"
+    )
+
+    # 1) Preview via pasted AdsPower .txt content
+    prev_resp = api.post("/api/v1/import/table/preview", json={"pasted_text": adspower_txt})
+    assert prev_resp.status_code == 200, prev_resp.text
+    assert "AdsTxtSecretPwd!1" not in prev_resp.text
+    assert "AdsTxtProxySecret!1" not in prev_resp.text
+    assert "JBSWY3DPEHPK3PXP" not in prev_resp.text
+
+    prev = prev_resp.json()["data"]
+    assert prev["detected_source"]["id"] == "adspower"
+    assert ".txt" in prev["detected_source"]["label"]
+    assert prev["summary"]["total_rows"] == 3
+    assert prev["summary"]["valid_rows"] == 3
+    assert prev["summary"]["error_rows"] == 0
+    assert prev["summary"]["cookies_rows"] == 1
+    assert prev["summary"]["proxies_to_create"] == 1
+    assert prev["summary"]["direct_proxy_warning_rows"] == 1
+
+    r1, r2, r3 = prev["rows"]
+    assert r1["name"] == "Ads-Txt-US-01"
+    assert r1["has_totp"] is True
+    assert r1["cookie_count"] == 700
+    assert r1["startup_urls"] == ["https://www.tiktok.com/", "https://studio.tiktok.com/"]
+    assert r1["proxy_summary"] == "socks5://adstxtu@198.51.100.71:10808"
+    assert r1["os_family"] == "windows"
+    assert r1["direct_ip_warning"] is False
+
+    # Row 2: unnamed -> falls back to acc_id; only proxyid -> high-visibility direct-IP warning
+    assert r2["name"] == "k_ads_002"
+    assert r2["status"] == "warning"
+    assert r2["direct_ip_warning"] is True
+    assert r2["proxy_ref_id"] == "saved_px_9981"
+    assert r2["proxy_summary"] == ""
+    assert any("proxyid=saved_px_9981" in w and "直连" in w for w in r2["warnings"])
+    assert r2["startup_urls"] == ["https://x.com/home"]
+    assert r2["tags"] == ["待绑代理", "高敏"]  # JSON tags parsed cleanly; platform=other not leaked into tags
+    assert r2["os_family"] == "macos"
+
+    # Row 3: explicit direct without proxyid -> no proxyid warning; iPhone UA -> ios (not macos)
+    assert r3["name"] == "Ads-Txt-iOS-Direct"
+    assert r3["direct_ip_warning"] is False
+    assert r3["os_family"] == "ios"
+    assert r3["tags"] == []
+
+    # 2) Commit via uploaded .txt file
+    commit_resp = api.post(
+        "/api/v1/import/table/commit",
+        files={"file": ("adspower-export.txt", adspower_txt.encode("utf-8"), "text/plain")},
+    )
+    assert commit_resp.status_code == 200, commit_resp.text
+    res = commit_resp.json()["data"]
+    assert res["created"] == 3
+    assert res["failed_count"] == 0
+    assert res["cookies_imported"] == 1
+    assert res["proxies_created"] == 1
+
+    p1_id = res["created_profiles"][0]["id"]
+    p2_id = res["created_profiles"][1]["id"]
+    with db.session() as conn:
+        p1 = conn.execute("SELECT * FROM profiles WHERE id=?", (p1_id,)).fetchone()
+        p2 = conn.execute("SELECT * FROM profiles WHERE id=?", (p2_id,)).fetchone()
+    assert secret_store.decrypt(p1["totp_secret"]) == "JBSWY3DPEHPK3PXP"
+    assert json.loads(p1["startup_urls"]) == ["https://www.tiktok.com/", "https://studio.tiktok.com/"]
+    assert p1["chromium_screen"] == "1920x1080x24@1"
+    assert p1["chromium_platform"].startswith("windows:")
+    assert p2["chromium_screen"] == "1440x900x24@2"
+    assert p2["proxy_id"] is None
+    loaded = cookie_store.read_cookies(Path(p1["user_data_dir"]), engine="chromium")
+    assert len(loaded) == 700
+
+
+def test_large_cookie_csv_exceeding_128kb_and_csv_error_handling(api, monkeypatch):
+    # 1) CSV with a ~200 KB Cookie cell must succeed (no Python csv.Error 128 KB 500 crash)
+    big_cookies = [
+        {"name": f"c{i}", "value": "v" * 220, "domain": ".example.com", "path": "/"}
+        for i in range(700)
+    ]
+    csv_bytes = table_import.build_csv_bytes(
+        [
+            ["name", "username", "fakey", "tab", "proxyid", "cookie"],
+            ["BigCookieWin", "big@example.com", "JBSWY3DPEHPK3PXP", "https://example.com", "px_ref_7", json.dumps(big_cookies)],
+        ]
+    )
+    assert len(csv_bytes) > 170_000
+
+    prev = api.post(
+        "/api/v1/import/table/preview",
+        files={"file": ("big-cookies.csv", csv_bytes, "text/csv")},
+    )
+    assert prev.status_code == 200, prev.text
+    pdata = prev.json()["data"]
+    assert pdata["summary"]["valid_rows"] == 1
+    assert pdata["rows"][0]["cookie_count"] == 700
+    assert pdata["rows"][0]["has_totp"] is True
+    assert pdata["rows"][0]["startup_urls"] == ["https://example.com"]
+    assert pdata["rows"][0]["direct_ip_warning"] is True
+    assert pdata["summary"]["direct_proxy_warning_rows"] == 1
+
+    # 2) If csv.reader still hits a csv.Error (e.g., cell exceeds even raised limit), return 422 instead of 500
+    import csv as _csv
+
+    orig_limit = _csv.field_size_limit()
+    try:
+        monkeypatch.setattr(table_import, "MAX_CSV_FIELD_BYTES", 100)
+        _csv.field_size_limit(100)
+        err_resp = api.post(
+            "/api/v1/import/table/preview",
+            files={"file": ("too-wide-cell.csv", csv_bytes, "text/csv")},
+        )
+        assert err_resp.status_code == 422, err_resp.text
+        assert err_resp.json()["error"]["code"] == "TABLE_PARSE_ERROR"
+    finally:
+        _csv.field_size_limit(orig_limit)
+
+
+def test_adspower_txt_detection_has_no_false_positives_on_csv_and_handles_single_profile():
+    # Normal CSV with `=` in query string / formula must NOT trigger AdsPower KV parser
+    csv_text = "name,startup_urls,remark\nWin1,https://example.com/?a=1&b=2,=1+1\n"
+    assert table_import.looks_like_adspower_kv_text(csv_text) is False
+
+    # Single AdsPower profile pasted without any asterisk separator line must still parse cleanly
+    single_txt = "acc_id=k_single\nname=Single-Ads\nfakey=JBSWY3DPEHPK3PXP\ntab=https://tiktok.com\n"
+    assert table_import.looks_like_adspower_kv_text(single_txt) is True
+    headers, rows, hint = table_import.parse_adspower_kv_text(single_txt)
+    assert hint == "adspower_txt"
+    assert len(rows) == 1
+    assert dict(zip(headers, rows[0]))["name"] == "Single-Ads"
+
+    # Mixed CHIPS partitioned cookies inside a batch import row skip only the partitioned entries with warning
+    mixed = json.dumps([
+        {"name": "sid", "value": "ok_1", "domain": ".tiktok.com", "path": "/"},
+        {"name": "chips_tok", "value": "p_1", "domain": ".google.com", "path": "/", "partitionKey": {"topLevelSite": "https://tiktok.com"}},
+    ])
+    kept, warns, err = table_import._parse_cookies_for_table_row(mixed)
+    assert err is None
+    assert len(kept) == 1 and kept[0]["name"] == "sid"
+    assert any("分区" in w for w in warns)
