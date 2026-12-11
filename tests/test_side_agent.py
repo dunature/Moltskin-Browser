@@ -401,7 +401,8 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
                         req = route.request
                         u = urlsplit(req.url)
                         target = u.path + ("?" + u.query if u.query else "")
-                        resp = client.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
+                        fwd_headers = {k: v for k, v in req.headers.items() if k.lower() not in ("host", "origin", "referer")}
+                        resp = client.request(req.method, target, headers=fwd_headers, content=req.post_data_buffer)
                         route.fulfill(status=resp.status_code, headers=dict(resp.headers), body=resp.content)
 
                     page.route("http://panel.test/**", serve)
@@ -419,7 +420,7 @@ def test_side_agent_confirm_flow_and_ui_drawer_with_native_chromium(data_dir, mo
                     first_card = page.locator(".agent-confirm-card").first
                     expect(first_card).to_be_visible(timeout=15000)
                     expect(first_card).to_contain_text("@moltskin_ai")
-                    expect(first_card).to_contain_text("确认操作目标浏览器窗口")
+                    expect(first_card).to_contain_text("确认执行窗口操作")
 
                     # Click confirm -> launches window, navigates, human-types draft, updates Live Monitor, and pauses at Publish!
                     first_card.locator('[data-cfm="yes"]').click()
@@ -762,7 +763,8 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
                         req = route.request
                         u = urlsplit(req.url)
                         target = u.path + ("?" + u.query if u.query else "")
-                        resp = client.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
+                        fwd_headers = {k: v for k, v in req.headers.items() if k.lower() not in ("host", "origin", "referer")}
+                        resp = client.request(req.method, target, headers=fwd_headers, content=req.post_data_buffer)
                         route.fulfill(status=resp.status_code, headers=dict(resp.headers), body=resp.content)
 
                     page.route("http://panel.test/**", serve)
@@ -770,7 +772,7 @@ def test_multi_window_picker_editable_drafts_batch_dispatch_and_threads(data_dir
 
                     # Open Side Agent (defaults to wide multi-window studio workspace on >= 1220px)
                     page.locator("#openSideAgentBtn").click()
-                    expect(page.locator("#agentDock")).to_have_class(re.compile(r"\bwide\b"))
+                    expect(page.locator("#agentDock")).to_have_class(re.compile(r"\bopen\b"))
 
                     # Send prompt -> triggers Memory Saved Card + Interactive Multi-Account Picker Card
                     page.locator("#agentInput").fill("记住 1 号是美区测评号，然后帮我给矩阵账号并发写两篇不同风格的草稿")

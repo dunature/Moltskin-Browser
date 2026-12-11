@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -250,7 +250,7 @@ window.__socialProbe = (async () => {
 </body></html>"""
             self.wfile.write(html.encode("utf-8"))
 
-    server = HTTPServer(("127.0.0.1", 0), SocialProbeHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), SocialProbeHandler)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -370,7 +370,7 @@ def test_native_biometric_autofill_paste_as_human_synchronizer_and_warmup(data_d
 </body></html>"""
             self.wfile.write(html.encode("utf-8"))
 
-    server = HTTPServer(("127.0.0.1", 0), SocialAppHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), SocialAppHandler)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

@@ -20,7 +20,6 @@ import base64
 import http.server
 import json
 import signal
-import sys
 import threading
 import time
 from urllib.parse import parse_qs, urlparse

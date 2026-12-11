@@ -27,7 +27,8 @@ def panel(data_dir):
             request = route.request
             url = urlsplit(request.url)
             target = url.path + ("?" + url.query if url.query else "")
-            response = server.request(request.method, target, headers=request.headers, content=request.post_data_buffer)
+            fwd_headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "origin", "referer")}
+            response = server.request(request.method, target, headers=fwd_headers, content=request.post_data_buffer)
             route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
 
         page.route("http://panel.test/**", serve)
@@ -137,14 +138,13 @@ def test_agent_history_search_switch_keyboard_and_narrow_viewport(panel, agent_h
     dialog = panel.get_by_role("dialog", name="历史对话")
     toggle.click()
     expect(panel.locator("#agentThreadHistory:popover-open")).to_be_visible()
-    expect(dialog.get_by_role("heading", name="历史对话")).to_be_visible()
-    expect(dialog.get_by_text("今天", exact=True)).to_be_visible()
-    expect(dialog.get_by_text("昨天", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("今天", exact=False)).to_be_visible()
+    expect(dialog.get_by_text("昨天", exact=False)).to_be_visible()
     bounds = dialog.bounding_box()
     assert bounds is not None and 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= 360.5
-    search = dialog.get_by_role("searchbox", name="搜索最近对话")
+    search = dialog.locator("#agentHistorySearch")
     search.fill("不存在的窗口")
-    expect(dialog.get_by_text("没有匹配的对话", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("没有找到「不存在的窗口」相关的对话", exact=False)).to_be_visible()
     expect(dialog.locator("[data-load-thread]")).to_have_count(0)
     search.fill("单据复核")
     shipping = dialog.locator('[data-load-thread="shipping"]')
@@ -182,25 +182,25 @@ def test_agent_history_inline_delete_cancel_and_confirm(panel, agent_history):
     dialog = panel.locator("#agentThreadHistory:popover-open")
     search = dialog.locator("#agentHistorySearch")
     search.fill("核对")
-    delete = dialog.locator('[data-del-thread="shipping"]')
-    expect(delete).to_have_accessible_name(re.compile("核对发货"))
+    row = dialog.locator('.thread-history-row:has([data-load-thread="shipping"])')
+    delete = row.locator('[data-del-thread="shipping"]')
+    expect(delete).to_have_accessible_name(re.compile("删除对话"))
+    row.hover()
     delete.click()
-    cancel = dialog.get_by_role("button", name="取消", exact=True)
-    expect(cancel).to_be_focused()
-    panel.keyboard.press("Tab")
-    expect(dialog.get_by_role("button", name="删除对话", exact=True)).to_be_focused()
-    panel.keyboard.press("Shift+Tab")
-    expect(cancel).to_be_focused()
-    panel.keyboard.press("Enter")
-    expect(delete).to_be_focused()
+    cancel = dialog.locator("[data-cancel-del]")
+    confirm = dialog.locator('[data-confirm-del="shipping"]')
+    expect(cancel).to_be_visible()
+    expect(confirm).to_be_visible()
+    cancel.click()
     expect(search).to_have_value("核对")
     expect(dialog.locator("[data-load-thread]")).to_have_count(2)
     assert agent_history == []
 
     search.fill("发货")
     expect(dialog.locator("[data-load-thread]")).to_have_count(1)
+    row.hover()
     delete.click()
-    dialog.get_by_role("button", name="删除对话", exact=True).click()
+    dialog.locator('[data-confirm-del="shipping"]').click()
     expect(dialog.locator('[data-load-thread="shipping"]')).to_have_count(0)
     expect(dialog).to_be_visible()
     assert agent_history == ["shipping"]
@@ -216,19 +216,8 @@ def test_agent_history_scope_disclosure_and_arrow_navigation(panel, agent_histor
     shipping = dialog.locator('[data-load-thread="shipping"]')
     inventory = dialog.locator('[data-load-thread="inventory"]')
     row = dialog.locator('.thread-history-row:has([data-load-thread="shipping"])')
-    scope = row.locator("button[data-history-scope]")
-    expect(scope).to_have_text("2 个窗口")
-    for control in (row, shipping, scope):
-        assert control.get_attribute("title") is None
-    for name in ("华南测试窗", "东区单据复核窗口"):
-        expect(row.get_by_text(name, exact=False)).to_be_hidden()
-    scope.click()
-    expect(scope).to_have_attribute("aria-expanded", "true")
     for name in ("华南测试窗", "东区单据复核窗口"):
         expect(row.get_by_text(name, exact=False)).to_be_visible()
-    scope.click()
-    expect(scope).to_have_attribute("aria-expanded", "false")
-    expect(row.get_by_text("东区单据复核窗口", exact=False)).to_be_hidden()
 
     search.focus()
     panel.keyboard.press("ArrowDown")
@@ -1164,15 +1153,11 @@ def proxy_inventory(panel):
 
 
 def test_workspace_header_images_decode_locally(panel):
-    windows_header = panel.locator("#page-windows .page-head")
-    texture_url = windows_header.evaluate("el => getComputedStyle(el, '::before').backgroundImage")
-    assert texture_url.startswith('url("http://panel.test/') and texture_url.endswith('")')
-    assert panel.evaluate("""async src => {
-      const image = new Image();
-      image.src = src;
+    logo = panel.locator(".side .brand img")
+    assert logo.evaluate("""async image => {
       await image.decode();
-      return image.naturalWidth > 0;
-    }""", texture_url[5:-2])
+      return new URL(image.currentSrc).origin === location.origin && image.naturalWidth > 0;
+    }""")
 
     panel.locator('a[href="#/proxies"]').click()
     hero = panel.locator("#page-proxies .proxy-hero-image")

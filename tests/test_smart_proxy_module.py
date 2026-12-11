@@ -224,7 +224,8 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
             req = route.request
             url = urlsplit(req.url)
             target = url.path + ("?" + url.query if url.query else "")
-            res = server.request(req.method, target, headers=req.headers, content=req.post_data_buffer)
+            fwd_headers = {k: v for k, v in req.headers.items() if k.lower() not in ("host", "origin", "referer")}
+            res = server.request(req.method, target, headers=fwd_headers, content=req.post_data_buffer)
             route.fulfill(status=res.status_code, headers=dict(res.headers), body=res.content)
 
         page.route("http://control.test/**", serve)
@@ -276,14 +277,15 @@ def test_quick_proxy_modal_parses_curl_and_updates_row_in_panel(data_dir, monkey
         expect(row.locator(".addr")).to_have_text("48.45.79.140")
         expect(row.locator(".geo")).to_contain_text("美国(US)")
 
-        # Closed-loop inline group assignment & group member management
-        expect(row.locator(".group-cell-pill")).to_have_text("未分组")
+        # Closed-loop inline module assignment in table row
+        expect(row.locator(".group-cell-pill")).to_have_text("未选择")
         row.locator(".group-cell").click()
-        expect(page.locator("#quickGroupMask")).to_be_visible()
-        page.locator("#quickGroupNewInput").fill("美区核心店群")
-        page.locator("#quickGroupSaveBtn").click()
-        expect(page.locator("#quickGroupMask")).not_to_be_visible()
-        expect(row.locator(".group-cell-pill")).to_contain_text("美区核心店群")
+        mod_dialog = page.get_by_role("dialog", name="设置所属模块（可多选）")
+        expect(mod_dialog).to_be_visible()
+        mod_dialog.get_by_label("跨境电商").check()
+        mod_dialog.get_by_role("button", name="确定").click()
+        expect(mod_dialog).not_to_be_visible()
+        expect(row.locator(".group-cell-pill")).to_contain_text("跨境电商")
 
         browser.close()
 
