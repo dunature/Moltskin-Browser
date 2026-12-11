@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 def _tool_search_scrape_endpoints(args: dict[str, Any]) -> dict[str, Any]:
-    from ... import site_cli
+    from moltskin import site_cli
     from .. import scraper_ops
 
     plat = site_cli.resolve_platform(str(args.get("platform") or "")) if args.get("platform") else ""
@@ -132,7 +132,7 @@ def _scrape_gate_cards() -> tuple[list[dict[str, Any]], str]:
 
 
 def _scrape_needs_window_choice(args: dict[str, Any], sess: AgentSession) -> bool:
-    from ... import site_cli
+    from moltskin import site_cli
 
     plat = site_cli.resolve_platform(str(args.get("platform") or ""))
     action = str(args.get("action") or "").strip().lower()
@@ -155,7 +155,7 @@ def _scrape_result(result: dict[str, Any], summary: str) -> dict[str, Any]:
 
 
 def _tool_run_scrape(args: dict[str, Any]) -> dict[str, Any]:
-    from ... import site_cli
+    from moltskin import site_cli
     from .. import scraper_ops
 
     plat = site_cli.resolve_platform(str(args.get("platform") or ""))
