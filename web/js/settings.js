@@ -858,6 +858,18 @@ if ($("extStoreBar")) {
 }
 
 /* ---------------- BitBrowser Local API 兼容模式 ---------------- */
+if ($("settingsJumpBar")) {
+  $("settingsJumpBar").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-st-jump]");
+    if (!btn) return;
+    const target = $(btn.getAttribute("data-st-jump"));
+    const scroller = $("settingsScroll");
+    if (!target || !scroller) return;
+    const top = Math.max(0, target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12);
+    scroller.scrollTo({ top, behavior: "smooth" });
+  });
+}
+
 function _renderBitbrowserCompat(data) {
   if (!data) return;
   const enabled = Boolean(data.enabled);

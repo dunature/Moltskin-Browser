@@ -9,7 +9,14 @@
           <button class="btn primary" id="saveSettings">保存设置</button>
         </div>
       </header>
-      <div class="scroll">
+      <div class="scroll" id="settingsScroll">
+        <div class="st-jump-bar" id="settingsJumpBar" aria-label="设置分区快速定位">
+          <button type="button" class="st-jump-pill" data-st-jump="updatePanelCard">版本更新</button>
+          <button type="button" class="st-jump-pill" data-st-jump="kernelsPanelCard">浏览器内核</button>
+          <button type="button" class="st-jump-pill" data-st-jump="aiModelPanelCard">AI 模型</button>
+          <button type="button" class="st-jump-pill" data-st-jump="teamSyncPanelCard">团队协作</button>
+          <button type="button" class="st-jump-pill" data-st-jump="bitbrowserCompatCard">BitBrowser API 兼容</button>
+        </div>
         <div class="settings-grid">
           <div class="panel" style="grid-column: 1 / -1" id="updatePanelCard">
             <div class="panel-head st-panel-head">
@@ -390,7 +397,7 @@
             <div class="panel-body" id="enginePanel"></div>
           </div>
 
-          <div class="panel" style="grid-column: 1 / -1">
+          <div class="panel" style="grid-column: 1 / -1" id="kernelsPanelCard">
             <div class="panel-head st-panel-head">
               <span>浏览器内核</span>
               <button class="btn small" type="button" id="refreshKernelsBtn">刷新</button>
@@ -412,7 +419,7 @@
             </div>
           </div>
 
-          <div class="panel" style="grid-column: 1 / -1">
+          <div class="panel" style="grid-column: 1 / -1" id="aiModelPanelCard">
             <div class="panel-head st-panel-head" style="flex-wrap:wrap">
               <span>AI 中控模型与 API 接口</span>
               <span class="agent-pill warn" id="sAgentKeyBadge" style="font-weight:500;white-space:nowrap">未配置密钥</span>
@@ -739,9 +746,9 @@
                   </div>
                 </div>
 
-                <div class="ai-cfg-foot">
-                  <span class="hint" id="bbCompatMsg" role="status" style="flex:1 1 240px">支持 /browser/open、/browser/close、/browser/list、/browser/detail、/browser/update、/browser/delete、/browser/pids、/windowbounds 与 /health</span>
-                  <div class="ai-cfg-foot-btns">
+                <div class="ai-cfg-foot" style="align-items:flex-start">
+                  <span class="hint" id="bbCompatMsg" role="status" style="flex:1 1 220px;min-width:0;overflow-wrap:anywhere;word-break:break-word;line-height:1.55">支持 <code>/browser/open</code>、<code>/browser/close</code>、<code>/browser/list</code>、<code>/browser/detail</code>、<code>/browser/update</code>、<code>/browser/delete</code>、<code>/browser/pids</code>、<code>/windowbounds</code> 与 <code>/health</code></span>
+                  <div class="ai-cfg-foot-btns" style="flex-shrink:0">
                     <button class="btn small" type="button" id="bbCompatCopyPyBtn">复制 Playwright 接入示例</button>
                     <button class="btn small primary" type="button" id="bbCompatSaveBtn">保存兼容配置</button>
                   </div>
