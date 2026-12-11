@@ -35,7 +35,7 @@ else:
     import macos_bundle
     import native
 
-from platforms import locks as file_locks
+from moltskin._platforms import locks as file_locks
 ACTIVATE_MANAGER = """
 ObjC.import('AppKit')
 ObjC.import('CoreGraphics')
@@ -187,7 +187,7 @@ def ensure_service(port: int, data: Path, log) -> None:
 
 def _process_command(pid: int) -> str:
     if sys.platform == "win32":
-        from platforms import current as host_platform
+        from moltskin._platforms import current as host_platform
 
         return host_platform.process_command(pid) or ""
     try:
@@ -206,7 +206,7 @@ def manager_pid(profile: Path, port: int, saved_port: Path) -> str | None:
     if not saved_port.is_file() or saved_port.read_text().strip() != str(port):
         raise RuntimeError("Close the existing Moltskin manager window before changing its port.")
     if sys.platform == "win32":
-        from platforms.windows import find_process_for_user_data
+        from moltskin._platforms.windows import find_process_for_user_data
 
         pid = find_process_for_user_data(profile)
         if pid is None:
@@ -285,7 +285,7 @@ def open_manager(port: int, data: Path) -> None:
             _ensure_panel_preferences(profile)
             pid = manager_pid(profile, port, saved_port)
             if pid and sys.platform == "win32":
-                from platforms.windows import bring_process_to_front
+                from moltskin._platforms.windows import bring_process_to_front
 
                 # A double click can arrive after the Chromium lock but before
                 # its first window exists.

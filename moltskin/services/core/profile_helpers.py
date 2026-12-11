@@ -95,15 +95,15 @@ def _parse_chromium_webgl(spec: str) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _ua_os(ua: str) -> str:
-    low = (ua or "").lower()
-    if "windows" in low:
+def _ua_os(user_agent: str) -> str | None:
+    ua = user_agent or ""
+    if "Windows" in ua:
         return "windows"
-    if "macintosh" in low or "mac os x" in low:
+    if "Macintosh" in ua or "Mac OS X" in ua:
         return "macos"
-    if "linux" in low:
+    if "Linux" in ua or "X11" in ua:
         return "linux"
-    return ""
+    return None
 
 
 def _preview_from_fields(data: dict[str, Any]) -> dict[str, Any] | None:

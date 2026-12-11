@@ -23,6 +23,7 @@ from ..core import (
 from ..core.profile_helpers import (
     _SAFE_CACHE_RELPATHS,
     _dir_size_bytes,
+    _ua_os,
     chromium_fingerprint_preview,
     get_profile_row,
     raise_launch_error,
@@ -65,17 +66,6 @@ def profile_status(profile_id: str):
         return {"data": launcher.status(profile_id)}
     except launcher.LaunchError as exc:
         raise_launch_error(exc)
-
-
-def _ua_os(user_agent: str) -> str | None:
-    ua = user_agent or ""
-    if "Windows" in ua:
-        return "windows"
-    if "Macintosh" in ua or "Mac OS X" in ua:
-        return "macos"
-    if "Linux" in ua or "X11" in ua:
-        return "linux"
-    return None
 
 
 def _runtime_checks(preview: dict, values: dict) -> list[dict]:

@@ -11,12 +11,16 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
 if __package__:
     from . import native
 else:  # Direct invocation: python3 chromium/launch_preview.py
     import native
 
-from platforms import locks as file_locks
+from moltskin._platforms import locks as file_locks
 
 # The non-default value and native switch for each environment policy.
 POLICIES = {
