@@ -359,9 +359,13 @@ def test_proxy_import_formats_credentials_and_physical_lines(panel):
 
 def test_nested_dialog_keyboard_and_mobile_navigation(panel):
     page = panel
+    page.wait_for_load_state("networkidle")
     trigger = page.locator("#windowEmptyCreate")
+    expect(trigger).to_be_visible()
+    trigger.focus()
     trigger.press("Enter")
     name = page.locator("#fName")
+    expect(name).to_be_visible()
     expect(name).to_be_focused()
     name.fill("Editor draft")
     # 所属模块 is a required multi-select choice when creating a window (it replaced the inline "新建分组" prompt)

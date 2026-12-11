@@ -3,6 +3,7 @@ from moltskin.services.core.web_templates import render_index_html
 
 import os
 from pathlib import Path
+import sys
 
 import pytest
 from playwright.sync_api import sync_playwright
@@ -93,15 +94,18 @@ def test_native_webgl_info_is_consistent():
     binary, _, capabilities = probe_capabilities(default_binary())
     assert WEBGL_INFO_CAPABILITY in capabilities
     assert WEBGL_PARAMS_CAPABILITY in capabilities
+    launch_args = [
+        "--moltskin-webgl-vendor=Google Inc. (Apple)",
+        "--moltskin-webgl-renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "--moltskin-webgl-profile=windows",
+    ]
+    if os.environ.get("CI") and sys.platform != "darwin":
+        launch_args.extend(["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     with sync_playwright() as driver:
         browser = driver.chromium.launch(
             executable_path=str(binary),
             headless=True,
-            args=[
-                "--moltskin-webgl-vendor=Google Inc. (Apple)",
-                "--moltskin-webgl-renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
-                "--moltskin-webgl-profile=windows",
-            ],
+            args=launch_args,
         )
         try:
             page = browser.new_page()

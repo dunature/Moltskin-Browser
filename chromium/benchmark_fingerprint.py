@@ -410,9 +410,11 @@ def _probe_profile(
         extra_flags.append("--remote-debugging-port=0")
     if not any(a.startswith("--remote-debugging-address=") for a in cmd):
         extra_flags.append("--remote-debugging-address=127.0.0.1")
-    if sys.platform != "darwin" and "--enable-unsafe-swiftshader" not in cmd:
-        # Headless Windows/Linux CI VMs lack a physical GPU; enable SwiftShader so WebGL1/2 initialize.
-        extra_flags.append("--enable-unsafe-swiftshader")
+    if sys.platform != "darwin":
+        # Headless Windows/Linux CI VMs lack a physical GPU; force ANGLE SwiftShader so WebGL1/2 initialize.
+        for flag in ("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"):
+            if flag not in cmd:
+                extra_flags.append(flag)
     if extra_flags:
         cmd[1:1] = extra_flags
     if not any(a.startswith(("http://", "https://", "about:")) for a in cmd[1:]):
