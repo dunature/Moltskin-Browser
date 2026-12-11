@@ -105,7 +105,7 @@ Chromium 窗口可在「WebGL 显卡型号」选择 Apple、Intel、NVIDIA 或 A
 
 ### 自动化标记与 WebRTC
 
-Moltskin Chromium 启动时固定传入 `--moltskin-hide-webdriver`，因此即使窗口被 Playwright、CDP 或其他自动化客户端启动，网页读取的 `navigator.webdriver` 仍为 `false`。这是正交补丁 `0010-cdp-and-automation-stealth.patch`（458 行，7 个文件）的行为：既关闭 `AutomationControlled` 与自动化提示栏，又在 Blink/V8 Inspector 层实现内核级 `Runtime.enable` 隐身（在 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 与异常/Promise 上报期间静默抑制 `Error.prepareStackTrace` 副作用触发，同时不影响正常 JS 读取 `err.stack` 与 Playwright 绑定）；而 Moltskin 自研 Python 控制层（`moltskin/services/core/cdp.py`）则进一步采用免 `Runtime.enable` 的 `Page.createIsolatedWorld` 隔离世界调度与拟人鼠标/击键/滚动。实机回归见 [test_chromium_webdriver.py](../../tests/test_chromium_webdriver.py)。
+Moltskin Chromium 启动时固定传入 `--moltskin-hide-webdriver`，因此即使窗口被 Playwright、CDP 或其他自动化客户端启动，网页读取的 `navigator.webdriver` 仍为 `false`。这是正交补丁 `0010-cdp-and-automation-stealth.patch`（551 行，7 个文件）的行为：既关闭 `AutomationControlled` 与自动化提示栏，又在 Blink/V8 Inspector 层实现内核级 `Runtime.enable` 隐身（提供零副作用 `Error` 镜像描述，在 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 与异常/Promise 上报期间静默抑制 `Error.prepareStackTrace`、`stack` 及原型链 `name` getter 副作用触发，同时不影响正常 JS 读取 `err.stack` 与 Playwright 绑定）；而 Moltskin 自研 Python 控制层（`moltskin/services/core/cdp.py`）则进一步采用免 `Runtime.enable` 的 `Page.createIsolatedWorld` 隔离世界调度与拟人鼠标/击键/滚动。实机回归见 [test_chromium_webdriver.py](../../tests/test_chromium_webdriver.py)。
 
 窗口绑定固定代理时，启动参数还会加入 `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`，避免 WebRTC 通过非代理 UDP 暴露本机出口。未绑定代理的窗口保留 Chromium 默认策略；STUN、媒体传输和 UDP 地址替换仍需按站点单独验收。
 

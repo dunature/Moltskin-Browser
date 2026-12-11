@@ -124,7 +124,7 @@
 | `0007` | **定位、WebRTC 与网络防护** | 按代理出口注入经纬度微抖动；WebRTC IPv4 虚拟 `srflx` 候选同步覆盖 `onicecandidate`、多 `m=` 段 SDP 与 `getStats()`，采用 Chromium 原生 `"I"+8位` Base62 统计 ID、桌面级 `network-cost`（`10`/`50`）与 `network_type`（`ethernet`/`wifi`）及按种子派生的 RFC 5245 优先级并管控 IPv6 中继；媒体采集策略与本地回环端口扫描防护。 |
 | `0008` | **Navigator、UA-CH 与屏幕** | 桌面硬件与屏幕参数预设、高熵 `Sec-CH-UA` 头对齐（移除 `kUACHOverrideBlank` 与 `HeadlessChrome`）、`hardwareConcurrency`/`deviceMemory`/配额一致化，以及移动视口与触控仿真。 |
 | `0009` | **语言、时区与语音** | 按窗口同步 `Accept-Language`、Blink/ICU 区域、Windows 进程级 ICU `TZ` 覆盖与默认 `SpeechSynthesis` 语音对齐。 |
-| `0010` | **CDP 与自动化隐身** | 458 行、7 个文件的 Blink/Content 补丁：关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`），并在 Blink/V8 Inspector 层静默抑制 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 及异常/Promise 序列化触发的 `Error.prepareStackTrace` 副作用检测（标准 Playwright / Puppeteer / `browser-use` 直连即享内核级隐身，同时保留原生 `moltskin-browser` CLI / MCP 的零 `Runtime.enable` 隔离世界路径）。 |
+| `0010` | **CDP 与自动化隐身** | 551 行、7 个文件的 Blink/Content 补丁：关闭 `AutomationControlled`（主线程与 Worker 读取 `navigator.webdriver` 为 `false`），并在 Blink/V8 Inspector 层提供零副作用 `Error` 镜像序列化，使 `Runtime.enable` 缓冲重放、实时 `console.*(new Error())` 与异常/Promise 上报均不触发 `Error.prepareStackTrace`、`stack` 或原型链 `name` getter 泄漏（标准 Playwright / Puppeteer / `browser-use` 直连即享内核级隐身，同时保留原生 `moltskin-browser` CLI / MCP 的零 `Runtime.enable` 隔离世界路径）。 |
 
 > **同宿主画像说明**：默认推荐同宿主原生系统画像（macOS 宿主用 macOS 画像、Windows 宿主用 Windows 画像），此时底层图形光栅化与字形度量与系统一致。跨系统预设属于接口层兼容对齐，不替换宿主图形驱动与字体文件。详见 [chromium/README.md](chromium-README.zh-CN.md) · [chromium/fingerprint-coverage.md](fingerprint-coverage.zh-CN.md)。
 

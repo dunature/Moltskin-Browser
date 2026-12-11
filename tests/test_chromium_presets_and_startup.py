@@ -298,6 +298,8 @@ def test_stealth_kernel_patch_invariants():
     p0010 = (patches_dir / "0010-cdp-and-automation-stealth.patch").read_text(encoding="utf-8")
     for token in (
         "MoltskinSuppressPrepareStackTrace",
+        "MoltskinBuildSafeErrorDescription",
+        "MoltskinIsSuppressingInspectorSideEffects",
         "MoltskinStackSuppressionScope",
         "MoltskinBeginConsoleApiStackSuppression",
         "MoltskinEndOneConsoleApiNotification",

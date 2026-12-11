@@ -97,10 +97,36 @@ def test_native_runtime_enable_stealth_with_playwright():
                     Error.prepareStackTrace = prev;
                     probes[method] = { hitDuringConsole, hitOnDirectStackRead, stackVal };
                   }
+
+                  // Rebrowser-style Error subclass prototype `name` getter & own `stack` getter probes:
+                  // Normal non-automated Chrome reads `name` exactly once (V8ValueStringBuilder::toString)
+                  // and never invokes an own `stack` getter during console.debug/log/error.
+                  let stackGetterCount = 0;
+                  const stackProbeErr = new Error('stack-getter');
+                  Object.defineProperty(stackProbeErr, 'stack', {
+                    configurable: false,
+                    enumerable: false,
+                    get() { stackGetterCount += 1; return ''; },
+                  });
+                  console.debug(stackProbeErr);
+
+                  let nameGetterCount = 0;
+                  class NameProbeError extends Error {
+                    get name() {
+                      nameGetterCount += 1;
+                      return 'NameProbeError';
+                    }
+                  }
+                  console.debug(new NameProbeError('a'));
+                  console.log(new NameProbeError('b'));
+                  console.error(new NameProbeError('c'));
+
                   return {
                     webdriver: navigator.webdriver,
                     echo,
                     probes,
+                    stackGetterCount,
+                    nameGetterCount,
                   };
                 }"""
             )
@@ -110,7 +136,9 @@ def test_native_runtime_enable_stealth_with_playwright():
 
     assert result["webdriver"] is False
     assert result["echo"] == "echo:ok"
-    assert len(console_messages) >= 3
+    assert len(console_messages) >= 7
+    assert result["stackGetterCount"] == 0, result
+    assert result["nameGetterCount"] == 3, result  # exactly 1 per console call, zero inspector extras
     for method in ("debug", "log", "error"):
         p = result["probes"][method]
         assert p["hitDuringConsole"] is False, (method, p)

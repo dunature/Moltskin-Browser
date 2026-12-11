@@ -233,7 +233,7 @@ index 7b0b561c8f..ab85b0aca1 100644
  
  void MainThreadDebugger::consoleClear(int context_group_id) {
 diff --git a/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.cc b/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.cc
-index c1f925c66e..6d4e98507b 100644
+index c1f925c66e..be2db2d22a 100644
 --- a/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.cc
 +++ b/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.cc
 @@ -7,8 +7,10 @@
@@ -247,7 +247,7 @@ index c1f925c66e..6d4e98507b 100644
  #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-blink.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_evaluation_result.h"
  #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
-@@ -56,6 +58,129 @@
+@@ -56,6 +58,199 @@
  #include "third_party/blink/renderer/platform/wtf/text/string_hash.h"
  namespace blink {
  
@@ -268,6 +268,69 @@ index c1f925c66e..6d4e98507b 100644
 +  return v8::MaybeLocal<v8::Value>();
 +}
 +
++std::optional<String> MoltskinReadOwnDataStringProperty(
++    v8::Isolate* isolate,
++    v8::Local<v8::Context> context,
++    v8::Local<v8::Object> object,
++    const char* prop_name) {
++  v8::TryCatch try_catch(isolate);
++  v8::MicrotasksScope microtasks_scope(
++      context, v8::MicrotasksScope::kDoNotRunMicrotasks);
++  v8::Local<v8::String> key;
++  if (!v8::String::NewFromUtf8(isolate, prop_name).ToLocal(&key)) {
++    return std::nullopt;
++  }
++  v8::Local<v8::Value> descriptor;
++  if (!object->GetOwnPropertyDescriptor(context, key).ToLocal(&descriptor) ||
++      !descriptor->IsObject()) {
++    // Never fall back to object->Get(context, key): walking the prototype
++    // chain would invoke user getters (e.g., Error subclass `get name()`).
++    return std::nullopt;
++  }
++  v8::Local<v8::Object> desc_obj = descriptor.As<v8::Object>();
++  v8::Local<v8::String> get_key =
++      v8::String::NewFromUtf8Literal(isolate, "get");
++  v8::Local<v8::String> value_key =
++      v8::String::NewFromUtf8Literal(isolate, "value");
++  if (desc_obj->HasOwnProperty(context, get_key).FromMaybe(true) ||
++      !desc_obj->HasOwnProperty(context, value_key).FromMaybe(false)) {
++    return std::nullopt;
++  }
++  v8::Local<v8::Value> prop_val;
++  if (!desc_obj->Get(context, value_key).ToLocal(&prop_val) ||
++      !prop_val->IsString()) {
++    return std::nullopt;
++  }
++  return ToCoreString(isolate, prop_val.As<v8::String>());
++}
++
++std::unique_ptr<v8_inspector::StringBuffer> MoltskinBuildSafeErrorDescription(
++    v8::Isolate* isolate,
++    v8::Local<v8::Context> context,
++    v8::Local<v8::Object> object) {
++  v8::TryCatch try_catch(isolate);
++  v8::MicrotasksScope microtasks_scope(
++      context, v8::MicrotasksScope::kDoNotRunMicrotasks);
++  String name = ToCoreString(isolate, object->GetConstructorName());
++  if (name.empty()) {
++    name = "Error";
++  }
++  if (auto own_name =
++          MoltskinReadOwnDataStringProperty(isolate, context, object, "name");
++      own_name.has_value() && !own_name->empty() && *own_name != "Error") {
++    name = *own_name;
++  }
++  StringBuilder builder;
++  builder.Append(name);
++  if (auto own_msg = MoltskinReadOwnDataStringProperty(isolate, context, object,
++                                                       "message");
++      own_msg.has_value() && !own_msg->empty()) {
++    builder.Append(": ");
++    builder.Append(*own_msg);
++  }
++  return ToV8InspectorStringBuffer(builder.ToString());
++}
++
 +}  // namespace
 +
 +// static
@@ -276,6 +339,13 @@ index c1f925c66e..6d4e98507b 100644
 +      base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          switches::kMoltskinHideWebdriver);
 +  return enabled;
++}
++
++bool ThreadDebuggerCommonImpl::MoltskinIsSuppressingInspectorSideEffects()
++    const {
++  return MoltskinRuntimeStealthEnabled() &&
++         (moltskin_suppress_depth_ > 0 ||
++          moltskin_console_flush_remaining_ > 0);
 +}
 +
 +void ThreadDebuggerCommonImpl::MoltskinPushStackTraceSuppression() {
@@ -377,7 +447,7 @@ index c1f925c66e..6d4e98507b 100644
  ThreadDebuggerCommonImpl::ThreadDebuggerCommonImpl(v8::Isolate* isolate)
      : ThreadDebugger(isolate), isolate_(isolate) {}
  
-@@ -146,6 +271,7 @@ unsigned ThreadDebuggerCommonImpl::PromiseRejected(
+@@ -146,6 +341,7 @@ unsigned ThreadDebuggerCommonImpl::PromiseRejected(
                         mojom::ConsoleMessageSource::kJavaScript,
                         mojom::ConsoleMessageLevel::kError, message, location);
    String url = location->Url();
@@ -385,8 +455,30 @@ index c1f925c66e..6d4e98507b 100644
    return GetV8Inspector()->exceptionThrown(
        context, ToV8InspectorStringView(default_message), exception,
        ToV8InspectorStringView(message), ToV8InspectorStringView(url),
+@@ -613,7 +809,8 @@ ThreadDebuggerCommonImpl::valueSubtype(v8::Local<v8::Value> value) {
+       V8HTMLAllCollection::HasInstance(isolate_, value)) {
+     return ToV8InspectorStringBuffer(kArray);
+   }
+-  if (V8DOMException::HasInstance(isolate_, value)) {
++  if (V8DOMException::HasInstance(isolate_, value) ||
++      (MoltskinIsSuppressingInspectorSideEffects() && value->IsNativeError())) {
+     return ToV8InspectorStringBuffer(kError);
+   }
+   if (V8Blob::HasInstance(isolate_, value)) {
+@@ -631,6 +828,11 @@ std::unique_ptr<v8_inspector::StringBuffer>
+ ThreadDebuggerCommonImpl::descriptionForValueSubtype(
+     v8::Local<v8::Context> context,
+     v8::Local<v8::Value> value) {
++  if (MoltskinIsSuppressingInspectorSideEffects() && value->IsObject() &&
++      (value->IsNativeError() || V8DOMException::HasInstance(isolate_, value))) {
++    return MoltskinBuildSafeErrorDescription(isolate_, context,
++                                             value.As<v8::Object>());
++  }
+   if (TrustedHTML* trusted_html = V8TrustedHTML::ToWrappable(isolate_, value)) {
+     return ToV8InspectorStringBuffer(trusted_html->toString());
+   } else if (TrustedScript* trusted_script =
 diff --git a/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.h b/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.h
-index 952f603822..cf4289e85c 100644
+index 952f603822..a952b027e1 100644
 --- a/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.h
 +++ b/third_party/blink/renderer/core/inspector/thread_debugger_common_impl.h
 @@ -11,6 +11,7 @@
@@ -397,7 +489,7 @@ index 952f603822..cf4289e85c 100644
  #include "third_party/blink/renderer/platform/wtf/vector.h"
  
  namespace blink {
-@@ -49,6 +50,28 @@ class ThreadDebuggerCommonImpl : public ThreadDebugger {
+@@ -49,6 +50,29 @@ class ThreadDebuggerCommonImpl : public ThreadDebugger {
    void ExternalAsyncTaskFinished(
        const v8_inspector::V8StackTraceId& parent) override;
  
@@ -405,6 +497,7 @@ index 952f603822..cf4289e85c 100644
 +  // Error.prepareStackTrace evaluation while V8 Inspector serializes Error
 +  // arguments for consoleAPICalled / exceptionThrown / Runtime.enable replay.
 +  static bool MoltskinRuntimeStealthEnabled();
++  bool MoltskinIsSuppressingInspectorSideEffects() const;
 +  void MoltskinPushStackTraceSuppression();
 +  void MoltskinPopStackTraceSuppression();
 +  void MoltskinSetRuntimeEnabled(int context_group_id, bool enabled);
@@ -426,7 +519,7 @@ index 952f603822..cf4289e85c 100644
   protected:
    virtual int ContextGroupId(ExecutionContext*) = 0;
    virtual void ReportConsoleMessage(ExecutionContext*,
-@@ -123,6 +146,9 @@ class ThreadDebuggerCommonImpl : public ThreadDebugger {
+@@ -123,6 +147,9 @@ class ThreadDebuggerCommonImpl : public ThreadDebugger {
    Vector<std::unique_ptr<TaskRunnerTimer<ThreadDebuggerCommonImpl>>> timers_;
    Vector<v8_inspector::V8InspectorClient::TimerCallback> timer_callbacks_;
    Vector<void*> timer_data_;
